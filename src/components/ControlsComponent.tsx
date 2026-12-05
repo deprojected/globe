@@ -92,7 +92,7 @@ function ControlsComponent(props: IControlsProps) {
 
             if (action.key === 'e') {
 
-                // capture and download immediately as the next numbered png (export_0000.png, ...), nothing is kept in memory
+                // capture and download immediately as the next numbered png (globe_<date-time>_0000.png, ...), nothing is kept in memory
                 // completion is reported once the png is encoded and handed to the browser, the screenshot loop continues from there
                 console.log('⚙ updating controls component (action, instant)', action, instant);
                 ScreenshotUtil.getInstance().captureToSequence(gl, scene, camera, instant).then(handleScreenshotCompleted);

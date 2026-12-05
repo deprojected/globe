@@ -7,7 +7,7 @@ import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { NotificationUtil } from "../utils/NotificationUtil";
-import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 /**
@@ -27,7 +27,11 @@ const formatMegabytes = (bytes: number): string => bytes >= 1024 * 1024 * 1024
     ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
     : `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`;
 const DEFAULT_FRAMES = 120;
-const PREVIEW_FPS = 30;
+const PREVIEW_FPS = KeyframeUtil.FPS;
+/**
+ * the chosen output of rendered sequences
+ */
+const RENDER_OUTPUT_KEY = 'globe.renderOutput.v1';
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
 /**
@@ -59,6 +63,15 @@ export interface IKeyframeRenderProgress {
      * why the render stopped, if it did
      */
     stopReason?: string;
+    /**
+     * file name prefix of the rendered frames, i.e. globe_20261205-153000
+     */
+    fileNamePrefix?: string;
+    output?: TSequenceOutput;
+    /**
+     * true while the video is completed after the last frame
+     */
+    finishing?: boolean;
 }
 
 export interface IKeyframePanelProps {
@@ -79,7 +92,7 @@ export interface IKeyframePanelProps {
      * apply (parts of) a state to the scene, without capturing
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
-    onRender: (track: IKeyframeTrack) => void;
+    onRender: (track: IKeyframeTrack, output: TSequenceOutput) => void;
     onStop: () => void;
     /**
      * uploaded flights, keys can be generated along their routes
@@ -258,6 +271,31 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
      */
     const [renderNoticeOpen, setRenderNoticeOpen] = useState<boolean>(false);
     const [renderNoticeSkip, setRenderNoticeSkip] = useState<boolean>(isRenderNoticeSkipped);
+
+    /**
+     * mp4 (encoded in the browser) when the browser can encode video, png frames otherwise or when chosen
+     * undefined until the codec check has completed
+     */
+    const [videoSupported, setVideoSupported] = useState<boolean>();
+    const [renderOutputChoice, setRenderOutputChoice] = useState<TSequenceOutput>(() => {
+        try {
+            return window.localStorage.getItem(RENDER_OUTPUT_KEY) === 'png' ? 'png' : 'mp4';
+        } catch {
+            return 'mp4';
+        }
+    });
+    useEffect(() => {
+        ScreenshotUtil.getVideoCodec().then(codec => setVideoSupported(!!codec));
+    }, []);
+    const renderOutput: TSequenceOutput = videoSupported === false ? 'png' : renderOutputChoice;
+    const changeRenderOutput = (output: TSequenceOutput) => {
+        setRenderOutputChoice(output);
+        try {
+            window.localStorage.setItem(RENDER_OUTPUT_KEY, output);
+        } catch {
+            // storage unavailable, the choice is kept until reload
+        }
+    };
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -498,8 +536,9 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     }, [track, renderActive]);
 
     const requestRender = () => {
-        if (renderNoticeSkip) {
-            onRender(track);
+        // the notice is about the many png downloads, a video downloads as one file
+        if (renderNoticeSkip || renderOutput === 'mp4') {
+            onRender(track, renderOutput);
         } else {
             setRenderNoticeOpen(true);
         }
@@ -513,21 +552,24 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             }
         }
         setRenderNoticeOpen(false);
-        onRender(track);
+        onRender(track, renderOutput);
     };
     // size of the last exported png, if any, as an estimate for every frame
-    const lastExportBytes = ScreenshotUtil.getInstance().getLastExport()?.sizeBytes;
+    const lastExport = ScreenshotUtil.getInstance().getLastExport();
+    const lastExportBytes = lastExport?.type === 'png' ? lastExport.sizeBytes : undefined;
 
     const renderProgressView = (() => {
         if (!renderProgress) {
             return null;
         }
-        const { frame, totalFrames, startedAt, stopReason } = renderProgress;
+        const { frame, totalFrames, startedAt, stopReason, fileNamePrefix, output, finishing } = renderProgress;
+        const video = output === 'mp4';
+        const ffmpegCommand = fileNamePrefix && !video ? ScreenshotUtil.toFfmpegCommand(fileNamePrefix, PREVIEW_FPS) : undefined;
         const percent = totalFrames > 0 ? Math.min(100, frame / totalFrames * 100) : 0;
         const elapsed = Date.now() - startedAt;
         const remaining = frame > 0 ? elapsed / frame * (totalFrames - frame) : undefined;
         const status = renderActive
-            ? `${remaining !== undefined ? `~${formatDuration(remaining)} left` : 'starting'}`
+            ? finishing ? 'completing video' : `${remaining !== undefined ? `~${formatDuration(remaining)} left` : 'starting'}`
             : `${stopReason ?? 'stopped'} after ${formatDuration(elapsed)}`;
         return (
             <div style={{ marginTop: '6px' }}>
@@ -548,6 +590,27 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     <span>{frame} / {totalFrames} ({Math.floor(percent)}%)</span>
                     <span style={{ opacity: 0.6 }}>{status}</span>
                 </div>
+                {fileNamePrefix ? (
+                    <div style={{ ...rowStyle, opacity: 0.85 }}>
+                        <span style={{ opacity: 0.6 }}>{video ? 'file' : 'files'}</span>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {video ? `${fileNamePrefix}.mp4${!renderActive && stopReason !== 'complete' ? ' (discarded)' : ''}` : `${fileNamePrefix}_0000.png …`}
+                        </span>
+                    </div>
+                ) : null}
+                {!renderActive && ffmpegCommand && frame > 0 ? (
+                    <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
+                        <code style={{ flexGrow: 1, minWidth: 0, padding: '2px 4px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', wordBreak: 'break-all' }}>{ffmpegCommand}</code>
+                        <button
+                            style={buttonStyle}
+                            title="copy the ffmpeg command, run it in the download folder"
+                            onClick={() => navigator.clipboard.writeText(ffmpegCommand).then(
+                                () => NotificationUtil.info('ffmpeg command copied'),
+                                error => NotificationUtil.error('could not copy to the clipboard', error),
+                            )}
+                        >copy</button>
+                    </div>
+                ) : null}
             </div>
         );
     })();
@@ -871,6 +934,19 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         {track.totalFrames} frames ≈ {durationSeconds.toFixed(1)} s @ {PREVIEW_FPS} fps
                     </span>
                 </div>
+                <div style={rowStyle}>
+                    <span style={labelStyle}>output</span>
+                    <select
+                        style={{ ...inputStyle, flexGrow: 1, minWidth: 0 }}
+                        value={renderOutput}
+                        disabled={renderActive}
+                        title="mp4: one video file, encoded in the browser, png: one image per frame, to be joined with ffmpeg"
+                        onChange={e => changeRenderOutput(e.target.value as TSequenceOutput)}
+                    >
+                        <option value="mp4" disabled={videoSupported === false}>mp4 video{videoSupported === false ? ' (not supported by this browser)' : ''}</option>
+                        <option value="png">png frames</option>
+                    </select>
+                </div>
                 {renderNoticeOpen ? (
                     <div style={{ marginTop: '4px', padding: '6px 8px', border: '1px solid rgba(230, 200, 74, 0.5)', borderRadius: '2px' }}>
                         <div style={{ color: '#e6c84a' }}>
@@ -878,7 +954,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             {lastExportBytes ? ` (about ${formatMegabytes(lastExportBytes * track.totalFrames)})` : ''}
                         </div>
                         <ul style={{ margin: '4px 0', paddingLeft: '16px', opacity: 0.85 }}>
-                            <li>every frame downloads as its own PNG file (export_0000.png, ...) to the download folder</li>
+                            <li>every frame downloads as its own PNG file (globe_&lt;date-time&gt;_0000.png, ...) to the download folder, a new name for every render</li>
                             <li>the browser may ask once to allow multiple downloads, allow it, otherwise only the first frame arrives</li>
                             <li>if the browser asks where to save each file, turn that off in its download settings first</li>
                             <li>keep this tab visible while rendering, the browser slows down hidden tabs</li>

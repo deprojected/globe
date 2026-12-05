@@ -2,7 +2,7 @@
 
 An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/) and [three.js](https://threejs.org/).
 It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML) and Starlink satellites.
-Keyframe animations of the view can be exported as PNG sequences.
+Keyframe animations of the view can be exported as MP4 videos, encoded in the browser, or as PNG sequences.
 
 ## Features
 
@@ -12,7 +12,7 @@ Keyframe animations of the view can be exported as PNG sequences.
 - KML overlays, e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Starlink satellite positions and trails from CelesTrak orbital elements (via `satellite.js`)
 - Keyframe panel to animate camera and time
-- Export: single screenshots and numbered PNG sequences
+- Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences
 
 ## Getting started
 
@@ -39,8 +39,10 @@ npm start          # dev server on http://localhost:3000
 
 ## Turning a PNG sequence into a video
 
+MP4 export needs no extra software. For PNG sequences, the keyframes panel shows the matching ffmpeg command after a render, for example:
+
 ```bash
-ffmpeg -framerate 30 -i export_%04d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv420p globe_20261205-153000.mp4
 ```
 
 ## Project structure

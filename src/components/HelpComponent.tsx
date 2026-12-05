@@ -216,13 +216,19 @@ function HelpComponent(props: IHelpProps) {
                         </P>
                         <P>
                             The preview slider steps through the animation.
-                            "render" downloads every frame as export_0000.png, export_0001.png, ... The browser may ask once whether to allow multiple downloads.
-                            Exported images always show the time, and the flight of the current key, in the image.
+                            "render" creates the animation, the output is chosen above the render button:
+                        </P>
+                        <Terms rows={[
+                            ['mp4 video', 'encoded in the browser, downloads as one file (globe_<date-time>.mp4) once complete, no other software needed'],
+                            ['png frames', 'every frame downloads as its own image (globe_<date-time>_0000.png, ...), for the highest quality or further editing; the browser may ask once whether to allow multiple downloads'],
+                        ]} />
+                        <P>
+                            Exported images and videos always show the time, and the flight of the current key.
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
-                        <P>The frames can be joined into a video with ffmpeg, for example:</P>
+                        <P>PNG frames can be joined into a video with ffmpeg. After a render, the keyframes panel shows the command for its files with a copy button, for example:</P>
                         <pre style={{ margin: '4px 0', padding: '6px 8px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                            ffmpeg -framerate 30 -i export_%04d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+                            ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv420p globe_20261205-153000.mp4
                         </pre>
                     </Section>
 

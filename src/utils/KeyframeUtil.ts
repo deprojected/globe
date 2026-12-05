@@ -21,6 +21,10 @@ export class KeyframeUtil {
 
     static readonly DEG_S_MIN = 0;
     static readonly DEG_S_MAX = 180;
+    /**
+     * frame rate of rendered sequences (video, ffmpeg command and the duration shown in the panel)
+     */
+    static readonly FPS = 30;
 
     /**
      * keep the polar angle off the poles, where the azimuth is undefined

@@ -1,13 +1,34 @@
 import { Camera } from '@react-three/fiber';
+// mediabunny is only needed for video export, it is loaded on demand so it does not add to the initial download
+import type { BufferTarget, CanvasSource, Mp4OutputFormat, Output, VideoCodec } from 'mediabunny';
+
+const loadMediabunny = () => import('mediabunny');
 import { Scene, Vector3, WebGLRenderer } from 'three';
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
 
 /**
+ * output of a rendered sequence, one mp4 file (encoded in the browser) or numbered png files
+ */
+export type TSequenceOutput = 'mp4' | 'png';
+
+/**
+ * a video being encoded, frames are drawn into one fixed canvas and taken from there by the encoder
+ */
+interface IVideoExport {
+    output: Output<Mp4OutputFormat, BufferTarget>;
+    source: CanvasSource;
+    canvas: HTMLCanvasElement;
+    fps: number;
+    frameIndex: number;
+    fileName: string;
+}
+
+/**
  * summary of the most recent export
  */
 export interface IScreenshotExport {
-    type: 'png';
+    type: 'png' | 'mp4';
     frameCount: number;
     sizeBytes: number;
     /**
@@ -32,9 +53,31 @@ export class ScreenshotUtil {
     static readonly OUTPUT_DIM_X = 1280; // 1280
     static readonly OUTPUT_DIM_Y = 800; // 800
     /**
-     * zero padding of sequence file names, 4 => export_0000.png ... export_9999.png
+     * zero padding of sequence file names, 4 => globe_20261205-153000_0000.png ... _9999.png
      */
     static readonly SEQUENCE_DIGITS = 4;
+
+    /**
+     * file name prefix of a sequence started at the given time, local date and time to the second, i.e. globe_20261205-153000
+     * every render gets its own names, so a second render into the same folder does not end up as "export_0000 (1).png" next to the old frames
+     */
+    static createSequencePrefix(date: Date = new Date()): string {
+        const pad = (value: number) => value.toString().padStart(2, '0');
+        const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+        const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+        return `globe_${day}-${time}`;
+    }
+
+    static toSequenceFileName(prefix: string, index: number): string {
+        return `${prefix}_${index.toString().padStart(ScreenshotUtil.SEQUENCE_DIGITS, '0')}.png`;
+    }
+
+    /**
+     * ffmpeg command joining the frames of the given sequence into an mp4 video
+     */
+    static toFfmpegCommand(prefix: string, fps: number): string {
+        return `ffmpeg -framerate ${fps} -i ${prefix}_%0${ScreenshotUtil.SEQUENCE_DIGITS}d.png -c:v libx264 -pix_fmt yuv420p ${prefix}.mp4`;
+    }
 
     static getInstance(): ScreenshotUtil {
         if (!this.instance) {
@@ -44,6 +87,28 @@ export class ScreenshotUtil {
     }
 
     private static instance: ScreenshotUtil;
+
+    /**
+     * codecs for mp4 export, in order of preference (h.264 plays everywhere)
+     */
+    private static readonly VIDEO_CODECS: VideoCodec[] = ['avc', 'hevc', 'vp9', 'av1'];
+    private static videoCodecPromise: Promise<VideoCodec | null> | undefined;
+
+    /**
+     * the first codec this browser can encode at the output size into mp4, null if none (no WebCodecs, i.e. older browsers)
+     */
+    static getVideoCodec(): Promise<VideoCodec | null> {
+        if (!ScreenshotUtil.videoCodecPromise) {
+            ScreenshotUtil.videoCodecPromise = typeof VideoEncoder === 'undefined'
+                ? Promise.resolve(null)
+                : loadMediabunny().then(({ getFirstEncodableVideoCodec, QUALITY_HIGH }) => getFirstEncodableVideoCodec(ScreenshotUtil.VIDEO_CODECS, {
+                    width: ScreenshotUtil.OUTPUT_DIM_X,
+                    height: ScreenshotUtil.OUTPUT_DIM_Y,
+                    quality: QUALITY_HIGH,
+                })).catch(() => null);
+        }
+        return ScreenshotUtil.videoCodecPromise;
+    }
 
     /**
      * the part of a view (canvas of the given size, in css pixels) that ends up in a capture
@@ -59,6 +124,11 @@ export class ScreenshotUtil {
     private lastExport: IScreenshotExport | undefined;
     private readonly listeners: Set<() => void>;
     private sequenceIndex: number;
+    private sequencePrefix: string;
+    /**
+     * set while a sequence is encoded into a video instead of being downloaded as png files
+     */
+    private video: IVideoExport | undefined;
     /**
      * information drawn onto captured frames, undefined for none
      */
@@ -84,6 +154,7 @@ export class ScreenshotUtil {
     private constructor() {
         this.counter = 0;
         this.sequenceIndex = 0;
+        this.sequencePrefix = ScreenshotUtil.createSequencePrefix();
         this.listeners = new Set();
     }
 
@@ -107,30 +178,44 @@ export class ScreenshotUtil {
     }
 
     /**
-     * index of the next png in the numbered export sequence (export_0000.png, export_0001.png, ...)
+     * index of the next png in the numbered export sequence (..._0000.png, ..._0001.png, ...)
      */
     getSequenceIndex(): number {
         return this.sequenceIndex;
     }
 
     /**
-     * restart the numbered export sequence at export_0000.png
+     * file name prefix of the current sequence, i.e. globe_20261205-153000
      */
-    resetSequence(): void {
+    getSequencePrefix(): string {
+        return this.sequencePrefix;
+    }
+
+    /**
+     * start a new numbered export sequence at ..._0000.png, with a new prefix
+     * @returns the prefix of the new sequence
+     */
+    resetSequence(): string {
         this.sequenceIndex = 0;
+        this.sequencePrefix = ScreenshotUtil.createSequencePrefix();
         this.notify();
+        return this.sequencePrefix;
     }
 
     /**
      * render the scene and download it immediately as the next png of the numbered sequence
      * the frame is not kept in memory, so long sequences (i.e. 1440 frames for a day in 1 minute steps) are possible
-     * assemble with ffmpeg, i.e.: ffmpeg -framerate 30 -i export_%04d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+     * assemble with ffmpeg, see toFfmpegCommand
      */
     captureToSequence(gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): Promise<void> {
 
+        if (this.video) {
+            return this.captureToVideo(this.video, gl, scene, camera, instant);
+        }
+
         // rendering and drawImage are synchronous (drawImage waits for the gpu), only the png encoding is asynchronous
         const canvas = this.renderToCanvas(gl, scene, camera, instant);
-        const fileName = `export_${this.sequenceIndex.toString().padStart(ScreenshotUtil.SEQUENCE_DIGITS, '0')}.png`;
+        const fileName = ScreenshotUtil.toSequenceFileName(this.sequencePrefix, this.sequenceIndex);
         this.sequenceIndex++;
 
         // resolves once the png is encoded and the download has been handed to the browser (also on failure, so a loop can not get stuck)
@@ -184,16 +269,117 @@ export class ScreenshotUtil {
 
     }
 
-    renderToCanvas(gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): HTMLCanvasElement {
+    /**
+     * start encoding the frames of the current sequence into an mp4 video, until finishVideo or cancelVideo
+     * @throws Error if the browser can not encode video
+     */
+    async startVideo(fps: number): Promise<void> {
 
-        gl.render(scene, camera);
+        await this.cancelVideo();
 
+        const codec = await ScreenshotUtil.getVideoCodec();
+        if (!codec) {
+            throw new Error('this browser can not encode video, render png frames instead');
+        }
+
+        const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } = await loadMediabunny();
+        const canvas = this.createOutputCanvas();
+        const output = new Output({
+            format: new Mp4OutputFormat({ fastStart: 'in-memory' }), // playable while downloading / streaming
+            target: new BufferTarget(),
+        });
+        const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
+        output.addVideoTrack(source, { frameRate: fps });
+        await output.start();
+
+        this.video = { output, source, canvas, fps, frameIndex: 0, fileName: `${this.sequencePrefix}.mp4` };
+        console.log(`🎞 video export started (${codec}, ${fps} fps)`);
+
+    }
+
+    /**
+     * draw the frame into the video canvas and pass it to the encoder
+     * resolves once the encoder is ready for the next frame (backpressure)
+     */
+    private async captureToVideo(video: IVideoExport, gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): Promise<void> {
+        this.drawFrame(video.canvas, gl, scene, camera, instant);
+        try {
+            await video.source.add(video.frameIndex / video.fps, 1 / video.fps);
+            video.frameIndex++;
+            this.sequenceIndex++;
+        } catch (error) {
+            NotificationUtil.error(`frame ${video.frameIndex} could not be encoded: ${NotificationUtil.toMessage(error)}`, error);
+        }
+    }
+
+    /**
+     * complete the video and download it as one mp4 file
+     * @returns the file name, undefined if no video was being encoded
+     */
+    async finishVideo(): Promise<string | undefined> {
+
+        const video = this.video;
+        this.video = undefined;
+        if (!video) {
+            return undefined;
+        }
+
+        await video.output.finalize();
+        const buffer = video.output.target.buffer;
+        if (!buffer) {
+            throw new Error('the video is empty');
+        }
+
+        const blob = new Blob([buffer], { type: 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = video.fileName;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+        console.log(`🎞 video export complete (${video.frameIndex} frames, ${(blob.size / 1024 / 1024).toFixed(1)} MB)`);
+        this.lastExport = { type: 'mp4', frameCount: video.frameIndex, sizeBytes: blob.size, instant: Date.now(), fileName: video.fileName };
+        this.notify();
+        return video.fileName;
+
+    }
+
+    /**
+     * discard a video being encoded (i.e. when the render is stopped)
+     */
+    async cancelVideo(): Promise<void> {
+        const video = this.video;
+        this.video = undefined;
+        if (video && video.output.state !== 'finalized' && video.output.state !== 'canceled') {
+            await video.output.cancel().catch(error => console.warn('failed to cancel the video export', error));
+        }
+    }
+
+    private createOutputCanvas(): HTMLCanvasElement {
         const outputCanvas = document.createElement('canvas');
         outputCanvas.width = ScreenshotUtil.OUTPUT_DIM_X;
         outputCanvas.height = ScreenshotUtil.OUTPUT_DIM_Y;
         outputCanvas.style.width = 'inherit'; // for correct width in the preview window
-        const outputContext = outputCanvas.getContext('2d');
-        outputContext.fillStyle = document.body.style.backgroundColor;
+        return outputCanvas;
+    }
+
+    renderToCanvas(gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): HTMLCanvasElement {
+        const outputCanvas = this.createOutputCanvas();
+        this.drawFrame(outputCanvas, gl, scene, camera, instant);
+        return outputCanvas;
+    }
+
+    /**
+     * render the scene and draw it, with the frame info, into the given output canvas (OUTPUT_DIM_X x OUTPUT_DIM_Y)
+     */
+    private drawFrame(outputCanvas: HTMLCanvasElement, gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): void {
+
+        gl.render(scene, camera);
+
+        const outputContext = outputCanvas.getContext('2d')!;
+        // the video canvas is reused for every frame, so the fill must not depend on the style left by the previous frame
+        outputContext.fillStyle = document.body.style.backgroundColor || '#000000';
         outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
 
         outputContext.fillStyle = 'white';
@@ -255,8 +441,6 @@ export class ScreenshotUtil {
         //     outputContext.lineTo(axisB.x + 260, axisB.y);
         //     outputContext.stroke();
         // }
-
-        return outputCanvas;
 
     }
 

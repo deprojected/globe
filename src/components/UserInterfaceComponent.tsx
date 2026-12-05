@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
-import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
+import { KeyframeUtil } from "../utils/KeyframeUtil";
+import { NotificationUtil } from "../utils/NotificationUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
@@ -205,6 +207,8 @@ function UserInterfaceComponent() {
 
   const stopRender = (reason: string) => {
     cancelPending();
+    // a video still being encoded is discarded (it is finished before stopRender on completion)
+    ScreenshotUtil.getInstance().cancelVideo();
     if (renderActiveRef.current) {
       renderActiveRef.current = false;
       viewApiRef.current?.setInteractive(true);
@@ -294,9 +298,11 @@ function UserInterfaceComponent() {
   }
 
   /**
-   * render a keyframe sequence, every frame is downloaded as the next numbered png (export_0000.png, ...)
+   * render a keyframe sequence
+   * mp4: every frame is encoded in the browser, the video downloads as one file once complete (globe_<date-time>.mp4)
+   * png: every frame is downloaded as the next numbered png (globe_<date-time>_0000.png, ...)
    */
-  const renderKeyframes = async (track: IKeyframeTrack) => {
+  const renderKeyframes = async (track: IKeyframeTrack, output: TSequenceOutput) => {
 
     if (track.totalFrames < 2) {
       return;
@@ -305,18 +311,34 @@ function UserInterfaceComponent() {
     cancelPending();
     renderActiveRef.current = true;
     viewApiRef.current?.setInteractive(false);
-    ScreenshotUtil.getInstance().resetSequence();
+    const screenshotUtil = ScreenshotUtil.getInstance();
+    const fileNamePrefix = screenshotUtil.resetSequence();
 
     const generation = renderGenerationRef.current;
     const isCurrent = () => generation === renderGenerationRef.current;
     const startedAt = Date.now();
-    console.log(`▶ keyframe render started (${track.totalFrames} frames)`);
+    console.log(`▶ keyframe render started (${track.totalFrames} frames, ${output})`);
+
+    if (output === 'mp4') {
+      setRenderProgress({ active: true, frame: 0, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output });
+      try {
+        await screenshotUtil.startVideo(KeyframeUtil.FPS);
+      } catch (error) {
+        NotificationUtil.error(`the video could not be started: ${NotificationUtil.toMessage(error)}`, error);
+        stopRender('failed');
+        return;
+      }
+      if (!isCurrent()) {
+        screenshotUtil.cancelVideo();
+        return;
+      }
+    }
 
     for (let frame = 0; frame < track.totalFrames; frame++) {
 
       const sample = track.sample(frame);
       applyState(sample);
-      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt });
+      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output });
 
       await waitForFrames(SETTLE_FRAMES);
       if (!isCurrent()) {
@@ -330,7 +352,21 @@ function UserInterfaceComponent() {
 
     }
 
-    setRenderProgress({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt });
+    setRenderProgress({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, finishing: output === 'mp4' });
+    if (output === 'mp4') {
+      try {
+        const fileName = await screenshotUtil.finishVideo();
+        if (!isCurrent()) {
+          return;
+        }
+        NotificationUtil.info(`video saved as ${fileName}`);
+      } catch (error) {
+        NotificationUtil.error(`the video could not be completed: ${NotificationUtil.toMessage(error)}`, error);
+        stopRender('failed');
+        return;
+      }
+    }
+    setRenderProgress(prev => prev ? { ...prev, finishing: false } : prev);
     stopRender('complete');
 
   }
