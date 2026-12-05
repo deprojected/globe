@@ -1,4 +1,5 @@
 import { IFlightTrack } from "../components/types/IFlightTrack";
+import { FlightUtil } from "./FlightUtil";
 import { ObjectUtil } from "./ObjectUtil";
 
 const GRAD_TO_RAD = Math.PI / 180;
@@ -50,6 +51,11 @@ export class SampleFlightUtil {
     static readonly FILE_NAME = 'sample flight (generated)';
     static readonly NAME = 'SAMPLE';
     static readonly ROUTE = 'LOWW - RJTT';
+    static readonly START = START;
+    /**
+     * time after takeoff to show when the sample is loaded from the welcome, the plane is over eastern europe, heading into the night
+     */
+    static readonly PREVIEW_OFFSET_MS = 2 * 60 * 60 * 1000;
 
     /**
      * great circle angle between origin and destination in radians
@@ -74,6 +80,20 @@ export class SampleFlightUtil {
         const y = wA * a[1] + wB * b[1];
         const z = wA * a[2] + wB * b[2];
         return [Math.atan2(y, x) * RAD_TO_GRAD, Math.atan2(z, Math.sqrt(x * x + y * y)) * RAD_TO_GRAD];
+    }
+
+    static isLoaded(flights: IFlightTrack[]): boolean {
+        return flights.some(f => f.fileName === SampleFlightUtil.FILE_NAME);
+    }
+
+    /**
+     * the given flights plus the sample flight (in the next free color), sorted by takeoff, unchanged if the sample is already present
+     */
+    static addTo(flights: IFlightTrack[]): IFlightTrack[] {
+        if (SampleFlightUtil.isLoaded(flights)) {
+            return flights;
+        }
+        return [...flights, SampleFlightUtil.create(FlightUtil.nextColor(flights))].sort((a, b) => a.start - b.start);
     }
 
     static create(color: number): IFlightTrack {

@@ -5,10 +5,12 @@ import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
+import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HelpComponent from "./HelpComponent";
 import LoadingComponent from "./LoadingComponent";
+import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./WelcomeComponent";
 import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
@@ -94,6 +96,24 @@ function UserInterfaceComponent() {
    * visibility of the help popup ("h", "esc")
    */
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+
+  /**
+   * visibility of the welcome card, shown until dismissed once (remembered in local storage)
+   * mirrored to a ref for the keyboard handler (registered once)
+   */
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !isWelcomeDismissed());
+  const welcomeOpenRef = useRef<boolean>(welcomeOpen);
+  welcomeOpenRef.current = welcomeOpen;
+  const closeWelcome = () => {
+    storeWelcomeDismissed();
+    setWelcomeOpen(false);
+  };
+  // opening the help (button or key) also counts as having seen the welcome
+  useEffect(() => {
+    if (helpOpen && welcomeOpenRef.current) {
+      closeWelcome();
+    }
+  }, [helpOpen]);
 
   /**
    * flight number of the current key, shown in the frame info
@@ -297,6 +317,9 @@ function UserInterfaceComponent() {
         setHelpOpen(open => !open);
         return;
       } else if (e.key === 'Escape') {
+        if (welcomeOpenRef.current) {
+          closeWelcome();
+        }
         setHelpOpen(false);
         return;
       }
@@ -339,6 +362,17 @@ function UserInterfaceComponent() {
         onKeysChange={handleKeysChange}
       />
       <LoadingComponent />
+      <WelcomeComponent
+        open={welcomeOpen}
+        sampleAvailable={!SampleFlightUtil.isLoaded(flights)}
+        onClose={() => setWelcomeOpen(false)}
+        onOpenHelp={() => setHelpOpen(true)}
+        onLoadSample={() => {
+          setFlights(prev => SampleFlightUtil.addTo(prev));
+          // jump into the flight, so the plane is on the globe right away
+          applyState({ instant: SampleFlightUtil.START + SampleFlightUtil.PREVIEW_OFFSET_MS });
+        }}
+      />
       <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
 
     </ThemeProvider >

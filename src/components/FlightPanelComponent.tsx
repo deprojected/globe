@@ -1,20 +1,8 @@
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
+import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
-
-/**
- * route colors, assigned to uploaded flights in turn
- */
-const FLIGHT_COLORS = [0xe6c84a, 0x4ac8e6, 0xe6744a, 0x8fe64a, 0xc87ae6, 0xffffff];
-
-/**
- * the first palette color not used by the given flights, cycling through the palette once all are in use
- */
-const nextFlightColor = (flights: IFlightTrack[]): number => {
-    const unused = FLIGHT_COLORS.find(color => !flights.some(f => f.color === color));
-    return unused ?? FLIGHT_COLORS[flights.length % FLIGHT_COLORS.length];
-};
 
 export interface IFlightPanelProps {
     flights: IFlightTrack[];
@@ -116,7 +104,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
             }
             try {
                 // colors of existing flights are kept, new flights take colors not in use (also across reloads)
-                const color = nextFlightColor([...flights, ...added]);
+                const color = FlightUtil.nextColor([...flights, ...added]);
                 const flight = KmlUtil.parseFlight(await file.text(), file.name, color);
                 added.push(flight);
                 console.log(`✈ loaded ${file.name} (${flight.name}, ${flight.coordinates.length} points)`);
@@ -132,10 +120,10 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     };
 
-    const sampleLoaded = flights.some(f => f.fileName === SampleFlightUtil.FILE_NAME);
+    const sampleLoaded = SampleFlightUtil.isLoaded(flights);
     const addSample = () => {
         setErrors([]);
-        onChange([...flights, SampleFlightUtil.create(nextFlightColor(flights))].sort((a, b) => a.start - b.start));
+        onChange(SampleFlightUtil.addTo(flights));
     };
 
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {

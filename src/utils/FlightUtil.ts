@@ -94,6 +94,19 @@ const toUnitVector = (lon: number, lat: number): Vector3 => {
 export class FlightUtil {
 
     /**
+     * route colors, assigned to added flights in turn
+     */
+    static readonly COLORS = [0xe6c84a, 0x4ac8e6, 0xe6744a, 0x8fe64a, 0xc87ae6, 0xffffff];
+
+    /**
+     * the first palette color not used by the given flights, cycling through the palette once all are in use
+     */
+    static nextColor(flights: IFlightTrack[]): number {
+        const unused = FlightUtil.COLORS.find(color => !flights.some(f => f.color === color));
+        return unused ?? FlightUtil.COLORS[flights.length % FlightUtil.COLORS.length];
+    }
+
+    /**
      * height of routes and markers above the surface (plus the scaled altitude of each point)
      */
     static readonly ROUTE_OFF_H = 0.001;
