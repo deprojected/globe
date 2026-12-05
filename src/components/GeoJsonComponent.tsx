@@ -180,8 +180,11 @@ function GeoJsonComponent(props: IGeoJsonProps) {
      */
     const buildSegmentData = async (): Promise<ISegmentData> => {
 
-        const geojson = await new JsonLoader().load(url);
-        const rasterData = await RasterUtil.getRasterData('/images/elev_merge.jpg');
+        // loaded in parallel, so both downloads show in the load progress from the start
+        const [geojson, rasterData] = await Promise.all([
+            new JsonLoader().load(url),
+            RasterUtil.getRasterData('/images/elev_merge.jpg'),
+        ]);
 
         const positions: number[] = [];
         const geoVectors: number[] = [];

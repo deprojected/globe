@@ -7,6 +7,7 @@ import SphereCapComponent from "./SphereCapComponent";
 import SphereWallComponent from "./SphereWallComponent";
 import { IGlobeProps } from "./types/IGlobeProps";
 import { MeshTransmissionMaterial } from "@react-three/drei";
+import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 
 /**
  * width and height of the canvases the terminator shading is drawn into
@@ -33,8 +34,14 @@ interface IShadedMaps {
     night: CanvasTexture;
 }
 
+/**
+ * id of the globe build step in the load progress (images loaded, shaded and mounted)
+ */
+const LOAD_ID_GLOBE = 'globe';
+
 const loadTexture = (url: string): Promise<Texture> => {
-    return new TextureLoader().loadAsync(url).catch(e => {
+    // downloaded through the load progress, so the loading indicator can show received bytes
+    return LoadProgressUtil.withObjectUrl(url, objectUrl => new TextureLoader().loadAsync(objectUrl)).catch(e => {
         throw new Error(`failed to load texture ${url}: ${e?.message ?? e}`);
     });
 };
@@ -84,6 +91,7 @@ function GlobeComponent(props: IGlobeProps) {
         let cancelled = false;
         let loaded: Texture[] = [];
 
+        LoadProgressUtil.begin(LOAD_ID_GLOBE);
         Promise.all([
             loadTexture('/images/world.topo.bathy.200408.3x5400x2700.jpg'),
             loadTexture('/images/elev_merge.png'), // '/images/elevation_landsea.png', // 3840 / 1920
@@ -98,7 +106,10 @@ function GlobeComponent(props: IGlobeProps) {
             const _sourceMaps: ISourceMaps = { color, elev, specular, night };
             sourceMapsRef.current = _sourceMaps;
             setSourceMaps(_sourceMaps);
-        }).catch(e => console.error(e.message));
+        }).catch(e => {
+            console.error(e.message);
+            LoadProgressUtil.end(LOAD_ID_GLOBE, e.message);
+        });
 
         // new TextureLoader().load(
         //     '/images/clouds.png',
@@ -148,6 +159,7 @@ function GlobeComponent(props: IGlobeProps) {
         // the meshes mount with the textures already set, so their shaders are compiled with map / alphaMap
         setShadedMaps(_shadedMaps);
         completeCallback(); // canvasRefColor.current
+        LoadProgressUtil.end(LOAD_ID_GLOBE);
 
         return () => {
             shadedMapsRef.current = undefined;

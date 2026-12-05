@@ -1,3 +1,4 @@
+import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { IRasterData } from "./IRasterData";
 
 export class RasterLoader {
@@ -8,9 +9,10 @@ export class RasterLoader {
      */
     async load(url: string): Promise<IRasterData> {
         console.debug('☁ loading', url);
-        return new Promise(function (resolve, reject) {
+        // downloaded through the load progress, so the loading indicator can show received bytes
+        return LoadProgressUtil.withObjectUrl(url, objectUrl => new Promise<IRasterData>(function (resolve, reject) {
             const image = new Image();
-            image.src = url;
+            image.src = objectUrl;
             image.addEventListener("load", () => {
 
                 const canvasElement = document.createElement('canvas');
@@ -44,10 +46,10 @@ export class RasterLoader {
                 // console.log('image loaded', image.src, image.width, image.height, imageData);
             });
             image.addEventListener("error", () => {
-
+                reject(new Error(`failed to decode image ${url}`));
             });
 
-        });
+        }));
     }
 
 }

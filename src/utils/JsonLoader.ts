@@ -1,3 +1,5 @@
+import { LoadProgressUtil } from "./LoadProgressUtil";
+
 /**
  * helper type that that loads json-content
  */
@@ -9,27 +11,9 @@ export class JsonLoader {
      */
     async load(url: string): Promise<any> {
         console.debug('☁ loading', url);
-        return new Promise(function (resolve, reject) {
-            var xhr = new XMLHttpRequest();
-            xhr.open('GET', url);
-            xhr.onload = function () {
-                if (this.status >= 200 && this.status < 300) {
-                    resolve(JSON.parse(xhr.responseText));
-                } else {
-                    reject({
-                        status: this.status,
-                        statusText: xhr.statusText
-                    });
-                }
-            };
-            xhr.onerror = function () {
-                reject({
-                    status: this.status,
-                    statusText: xhr.statusText
-                });
-            };
-            xhr.send();
-        });
+        // downloaded through the load progress, so the loading indicator can show received bytes
+        const blob = await LoadProgressUtil.fetchBlob(url);
+        return JSON.parse(await blob.text());
     }
 
 }

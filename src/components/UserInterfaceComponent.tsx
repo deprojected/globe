@@ -8,6 +8,7 @@ import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HelpComponent from "./HelpComponent";
+import LoadingComponent from "./LoadingComponent";
 import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
@@ -337,6 +338,7 @@ function UserInterfaceComponent() {
         flights={flights}
         onKeysChange={handleKeysChange}
       />
+      <LoadingComponent />
       <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
 
     </ThemeProvider >
