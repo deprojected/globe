@@ -380,12 +380,12 @@ function UserInterfaceComponent() {
   });
 
   /**
-   * information drawn onto captured frames (and onto the capture preview), undefined when switched off
+   * information drawn onto captured frames (and onto the capture preview), always on
    */
-  const frameInfo = useMemo<IFrameInfo | undefined>(() => layers.frameInfo ? {
+  const frameInfo = useMemo<IFrameInfo>(() => ({
     instant: sceneProps.instant,
     flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
-  } : undefined, [layers.frameInfo, sceneProps.instant, frameFlight, keyFlights]);
+  }), [sceneProps.instant, frameFlight, keyFlights]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);

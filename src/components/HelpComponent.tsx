@@ -186,7 +186,6 @@ function HelpComponent(props: IHelpProps) {
                             ['countries', 'country borders'],
                             ['graticule', 'latitude / longitude grid'],
                             ['terminator', 'the line between day and night'],
-                            ['frame info', 'time (and flight) drawn onto exported frames'],
                         ]} />
                         <P>The selection is remembered in this browser.</P>
                     </Section>
@@ -218,6 +217,7 @@ function HelpComponent(props: IHelpProps) {
                         <P>
                             The preview slider steps through the animation.
                             "render" downloads every frame as export_0000.png, export_0001.png, ... The browser may ask once whether to allow multiple downloads.
+                            Exported images always show the time, and the flight of the current key, in the image.
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
                         <P>The frames can be joined into a video with ffmpeg, for example:</P>
