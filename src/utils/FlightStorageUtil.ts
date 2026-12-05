@@ -1,4 +1,5 @@
 import { IFlightTrack } from "../components/types/IFlightTrack";
+import { NotificationUtil } from "./NotificationUtil";
 
 const STORAGE_KEY = 'globe.flights.v1';
 
@@ -53,11 +54,11 @@ export class FlightStorageUtil {
             }
             const flights = stored.map(sanitizeFlight).filter((f): f is IFlightTrack => f !== undefined);
             if (flights.length < stored.length) {
-                console.warn(`dropped ${stored.length - flights.length} invalid stored flights`);
+                NotificationUtil.warning(`${stored.length - flights.length} saved flights could not be restored and were dropped`);
             }
             return flights;
         } catch (error) {
-            console.warn('failed to load stored flights', error);
+            NotificationUtil.warning('saved flights could not be restored', error);
             return [];
         }
     }

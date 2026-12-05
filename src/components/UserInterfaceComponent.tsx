@@ -10,6 +10,8 @@ import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HelpComponent from "./HelpComponent";
 import LoadingComponent from "./LoadingComponent";
+import NotificationComponent from "./NotificationComponent";
+import SceneErrorBoundary from "./SceneErrorBoundary";
 import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./WelcomeComponent";
 import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
@@ -346,7 +348,9 @@ function UserInterfaceComponent() {
   return (
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
-      <SceneComponent {...sceneProps} layers={layers} flights={flights} style={{ height: '100%', width: '100%' }} />
+      <SceneErrorBoundary>
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} style={{ height: '100%', width: '100%' }} />
+      </SceneErrorBoundary>
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <TableOfContentComponent layers={layers} onChange={setLayers} />
       <FlightPanelComponent flights={flights} onChange={setFlights} stored={flightsStored} />
@@ -374,6 +378,7 @@ function UserInterfaceComponent() {
         }}
       />
       <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
+      <NotificationComponent />
 
     </ThemeProvider >
   );

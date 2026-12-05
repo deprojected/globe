@@ -1,6 +1,7 @@
 import { Camera } from '@react-three/fiber';
 import { Scene, Vector3, WebGLRenderer } from 'three';
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
+import { NotificationUtil } from "./NotificationUtil";
 
 /**
  * summary of the most recent export
@@ -136,7 +137,7 @@ export class ScreenshotUtil {
         return new Promise<void>(resolve => canvas.toBlob(
             blob => {
                 if (!blob) {
-                    console.error(`failed to encode ${fileName}`);
+                    NotificationUtil.error(`frame ${fileName} could not be created, it is missing from the sequence`);
                     resolve();
                     return;
                 }
@@ -164,6 +165,10 @@ export class ScreenshotUtil {
 
         this.renderToCanvas(gl, scene, camera, instant).toBlob(
             blob => {
+                if (!blob) {
+                    NotificationUtil.error('the screenshot could not be created');
+                    return;
+                }
                 var a = document.createElement('a');
                 var url = URL.createObjectURL(blob!);
                 a.href = url;

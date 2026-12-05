@@ -13,6 +13,7 @@ import FlightMarkerComponent from './FlightMarkerComponent';
 import { FlightUtil } from '../utils/FlightUtil';
 import Object3DComponent from './Object3DComponent';
 import StarlinkComponent from './StarlinkComponent';
+import { NotificationUtil } from "../utils/NotificationUtil";
 
 export const ID_CANVAS = 'dashcanvas';
 
@@ -30,6 +31,10 @@ function SceneComponent(props: ISceneProps) {
 
     function onCreated(state: RootState): void {
         // state.gl.autoClearColor = false;
+        // the gpu can drop the context (driver reset, too many tabs using webgl, low memory), the globe can not be restored without a reload
+        state.gl.domElement.addEventListener('webglcontextlost', () => {
+            NotificationUtil.error('the graphics context was lost (i.e. a graphics driver reset or low memory), please reload the page');
+        });
     }
 
     const globeCompleteCallback = (canvas?: HTMLCanvasElement) => {

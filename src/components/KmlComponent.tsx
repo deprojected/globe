@@ -12,6 +12,7 @@ import { IKmlProps } from "./types/IKmlProps";
 import { LineString, Position } from "geojson";
 import { KmlUtil } from "../utils/KmlUtil";
 import { Line } from "@react-three/drei";
+import { NotificationUtil } from "../utils/NotificationUtil";
 
 /**
  * functional react component describing a globe
@@ -161,7 +162,7 @@ function KmlComponent(props: IKmlProps) {
                     const parsed = KmlUtil.parseFlight(text, url, color);
                     setKLine({ type: 'LineString', coordinates: parsed.coordinates });
                 })
-                .catch(error => console.error(`failed to load kml ${url}`, error));
+                .catch(error => NotificationUtil.error(`could not load ${url}: ${NotificationUtil.toMessage(error)}`, error));
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps

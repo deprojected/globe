@@ -277,6 +277,9 @@ function GeoJsonComponent(props: IGeoJsonProps) {
             if (!cancelled) {
                 setSegmentData(_segmentData);
             }
+        }).catch(error => {
+            // a failed download is already listed by the loading indicator
+            console.error(`failed to build ${url}`, error);
         });
 
         return () => {

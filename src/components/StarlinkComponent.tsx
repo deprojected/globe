@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import { SatRec } from 'satellite.js';
 import { SatelliteUtil } from '../utils/SatelliteUtil';
 import { IStarlinkProps } from './types/IStarlinkProps';
+import { NotificationUtil } from "../utils/NotificationUtil";
 
 /**
  * functional react component rendering starlink satellite positions as a single point cloud
@@ -33,7 +34,7 @@ function StarlinkComponent(props: IStarlinkProps) {
                 console.debug(`🛰 loaded ${_satRecs.length} satellites`);
                 setSatRecs(_satRecs);
             }
-        }).catch(e => console.error(e));
+        }).catch(e => NotificationUtil.error(`could not load satellites: ${NotificationUtil.toMessage(e)}`, e));
         return () => {
             cancelled = true;
         };

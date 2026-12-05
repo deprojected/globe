@@ -6,6 +6,7 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
+import { NotificationUtil } from "../utils/NotificationUtil";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 const DEFAULT_FRAMES = 120;
@@ -307,7 +308,12 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     }, [flights]);
 
     useEffect(() => {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
+        } catch (error) {
+            // i.e. the storage quota is exceeded, the keys stay usable until reload
+            NotificationUtil.warning('keyframes could not be saved in the browser, export them to keep them', error);
+        }
         onKeysChange?.(keys);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [keys]);
@@ -330,7 +336,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const captureCurrent = (): IKeyframeSample | undefined => {
         const view = getViewApi()?.getView();
         if (!view) {
-            console.warn('camera not available yet');
+            NotificationUtil.warning('the camera is not ready yet, try again in a moment');
             return undefined;
         }
         return { instant, degS, ...view };
@@ -407,10 +413,19 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             return;
         }
         file.text().then(text => {
-            const imported = sanitizeKeys(JSON.parse(text));
-            console.log(`📂 imported ${imported.length} keyframes`);
+            let parsed: unknown;
+            try {
+                parsed = JSON.parse(text);
+            } catch {
+                throw new Error('not a valid JSON file');
+            }
+            const imported = sanitizeKeys(parsed);
+            if (imported.length === 0) {
+                throw new Error('no usable keyframes found');
+            }
             setKeys(imported);
-        }).catch(error => console.error('failed to import keyframes', error));
+            NotificationUtil.info(`imported ${imported.length} keyframes from ${file.name}`);
+        }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
     };
 
     const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
