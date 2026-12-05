@@ -109,15 +109,7 @@ function ControlsComponent(props: IControlsProps) {
             } else if (action.key === 'p') {
 
                 console.log('⚙ updating controls component (action, instant)', action, instant);
-                ScreenshotUtil.getInstance().renderToFrame(gl, scene, camera, instant);
-                if (ScreenshotUtil.getInstance().getFrameCount() === 1) {
-                    ScreenshotUtil.getInstance().exportToPng();
-                } else {
-                    ScreenshotUtil.getInstance().exportToGif();
-                }
-                // start the next recording from scratch (previously only the first frame was removed, so frames accumulated across exports)
-                console.log(`🗑 clearing ${ScreenshotUtil.getInstance().getFrameCount()} frames after export`);
-                ScreenshotUtil.getInstance().clearFrames();
+                ScreenshotUtil.getInstance().exportToPng(gl, scene, camera, instant);
                 handleScreenshotCompleted();
 
             } else if (action.key === 'a' || action.key === 'd') {

@@ -1,13 +1,11 @@
 import { Camera } from '@react-three/fiber';
-import GIFEncoder from 'gif-encoder-2';
 import { Scene, Vector3, WebGLRenderer } from 'three';
-import { IScreenshot } from "./IScreenshot";
 
 /**
  * summary of the most recent export
  */
 export interface IScreenshotExport {
-    type: 'png' | 'gif';
+    type: 'png';
     frameCount: number;
     sizeBytes: number;
     /**
@@ -22,7 +20,7 @@ export interface IScreenshotExport {
 
 
 /**
- * utility type for taking snapshots of the current scene and exporting it to either PNG or GIF
+ * utility type for taking snapshots of the current scene and exporting them as PNG
  *
  * @author deprojected
  * @since 13.01.2021
@@ -55,22 +53,19 @@ export class ScreenshotUtil {
         return { x: (viewW - w) / 2, y: 0, w, h: viewH };
     }
 
-    // private screenshotOptions: IScreenshotOptions | undefined;
-    private readonly frames: IScreenshot[];
     private counter: number;
     private lastExport: IScreenshotExport | undefined;
     private readonly listeners: Set<() => void>;
     private sequenceIndex: number;
 
     private constructor() {
-        this.frames = [];
         this.counter = 0;
         this.sequenceIndex = 0;
         this.listeners = new Set();
     }
 
     /**
-     * register a listener that is called whenever frames are added, removed or exported
+     * register a listener that is called whenever a png is exported or the sequence is reset
      * @returns a function that removes the listener
      */
     subscribe(listener: () => void): () => void {
@@ -86,37 +81,6 @@ export class ScreenshotUtil {
 
     getLastExport(): IScreenshotExport | undefined {
         return this.lastExport;
-    }
-
-    setDelay(frameIndex: number, delay: number): void {
-        this.frames[frameIndex].delay = delay;
-    }
-
-    getFrameCount(): number {
-        return this.frames.length;
-    }
-
-    removeFrame(frameIndex: number): void {
-        this.frames.splice(frameIndex, 1);
-        this.notify();
-    }
-
-    clearFrames(): void {
-        this.frames.length = 0;
-        this.notify();
-    }
-
-    renderToFrame(gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number) {
-
-        // console.warn('renderToFrame');
-        this.frames.push({
-            canvas: this.renderToCanvas(gl, scene, camera, instant),
-            delay: 100
-        });
-        this.notify();
-
-        // console.log('frames', this.frames);
-
     }
 
     /**
@@ -171,37 +135,12 @@ export class ScreenshotUtil {
 
     }
 
-    exportToGif() {
+    /**
+     * render the scene and download it as a single png
+     */
+    exportToPng(gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number) {
 
-        const gifEncoder = new GIFEncoder(ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, 'neuquant', false);
-        gifEncoder.setDelay(25);
-
-        gifEncoder.start();
-        this.frames.forEach(gifFrame => {
-            gifEncoder.setDelay(gifFrame.delay);
-            gifEncoder.addFrame(gifFrame.canvas.getContext('2d'));
-        });
-        gifEncoder.finish();
-
-        const data = gifEncoder.out.data;
-        // console.log('data', data);
-        const blob = new Blob([new Uint8Array(data)], {
-            type: 'image/gif'
-        });
-
-        var anchor = document.createElement('a');
-        anchor.href = URL.createObjectURL(blob);
-        anchor.download = `canvas_3d_${Date.now()}.gif`;
-        anchor.click();
-
-        this.lastExport = { type: 'gif', frameCount: this.frames.length, sizeBytes: blob.size, instant: Date.now() };
-        this.notify();
-
-    }
-
-    exportToPng() {
-
-        this.frames[0].canvas.toBlob(
+        this.renderToCanvas(gl, scene, camera, instant).toBlob(
             blob => {
                 var a = document.createElement('a');
                 var url = URL.createObjectURL(blob!);

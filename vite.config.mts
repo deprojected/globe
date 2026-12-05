@@ -4,13 +4,6 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
     plugins: [react()],
-    resolve: {
-        alias: {
-            // gif-encoder-2 is written for node and requires these built-ins when it loads
-            stream: 'stream-browserify',
-            buffer: 'buffer/',
-        },
-    },
     server: {
         port: 3000,
         open: true,
