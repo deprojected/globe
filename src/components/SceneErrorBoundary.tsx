@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 interface ISceneErrorBoundaryState {
     error?: Error;
@@ -17,7 +18,7 @@ const cardStyle: React.CSSProperties = {
     borderLeft: '3px solid #e6744a',
     borderRadius: '4px',
     color: '#e6e6e6',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '12px',
     lineHeight: '18px',
     boxSizing: 'border-box',

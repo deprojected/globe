@@ -1,3 +1,5 @@
+import { FONT_FAMILY } from "./FontUtil";
+
 /**
  * information about a frame, drawn onto captured frames (and onto the capture preview)
  */
@@ -51,7 +53,7 @@ export class FrameInfoUtil {
         const y = height - MARGIN_Y;
 
         context.save();
-        context.font = `${FONT_SIZE}px Consolas`;
+        context.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
         context.textBaseline = 'alphabetic';
         context.fillStyle = 'rgb(230, 230, 230)';
         // a soft shadow keeps the text readable on bright (day side) and dark (night side) backgrounds

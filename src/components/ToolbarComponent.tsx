@@ -1,3 +1,5 @@
+import { FONT_FAMILY } from "../utils/FontUtil";
+
 export interface IToolbarProps {
     captureFrameVisible: boolean;
     /**
@@ -21,7 +23,7 @@ const barStyle: React.CSSProperties = {
     backgroundColor: 'rgba(30, 30, 28, 0.85)',
     border: '1px solid rgba(255, 255, 255, 0.15)',
     borderRadius: '4px',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '11px',
     userSelect: 'none',
     zIndex: 10,

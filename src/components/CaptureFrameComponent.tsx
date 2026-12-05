@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FrameInfoUtil, IFrameInfo } from "../utils/FrameInfoUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
  * overlay marking the part of the view that ends up in frames captured by the ScreenshotUtil
@@ -59,7 +60,7 @@ function CaptureFrameComponent(props: { visible: boolean, frameInfo?: IFrameInfo
         top: '6px',
         left: '8px',
         color: 'rgba(230, 200, 74, 0.8)',
-        fontFamily: 'Consolas, "Courier New", monospace',
+        fontFamily: FONT_FAMILY,
         fontSize: '11px',
     };
 

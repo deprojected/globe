@@ -1,4 +1,5 @@
 import { Theme, createTheme } from "@mui/material";
+import { FONT_FAMILY } from "./FontUtil";
 
 export class ThemeUtil {
 
@@ -6,7 +7,7 @@ export class ThemeUtil {
     static getTheme(): Theme {
 
         const backgroundColor = 'rgba(77, 77, 68, 0.85)';
-        const fontFamily = 'Consolas, "Courier New", monospace';
+        const fontFamily = FONT_FAMILY;
         return createTheme({
             components: {
                 // Name of the component

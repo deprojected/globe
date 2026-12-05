@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { INotification, NotificationUtil, TNotificationLevel } from "../utils/NotificationUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 const LEVEL_COLORS: Record<TNotificationLevel, string> = {
     info: '#e6e6e6',
@@ -28,7 +29,7 @@ const itemStyle: React.CSSProperties = {
     border: '1px solid rgba(255, 255, 255, 0.15)',
     borderRadius: '4px',
     color: '#e6e6e6',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '11px',
     lineHeight: '17px',
     boxSizing: 'border-box',

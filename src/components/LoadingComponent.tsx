@@ -1,6 +1,7 @@
 import { LinearProgress } from "@mui/material";
 import { useEffect, useState } from "react";
 import { ILoadProgress, LoadProgressUtil } from "../utils/LoadProgressUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 const ACCENT = '#e6c84a';
 const ERROR = '#e6744a';
@@ -21,7 +22,7 @@ const cardStyle: React.CSSProperties = {
     border: '1px solid rgba(255, 255, 255, 0.15)',
     borderRadius: '4px',
     color: '#e6e6e6',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '11px',
     lineHeight: '17px',
     userSelect: 'none',

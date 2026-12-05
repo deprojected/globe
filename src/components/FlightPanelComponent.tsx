@@ -5,6 +5,7 @@ import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 export interface IFlightPanelProps {
     flights: IFlightTrack[];
@@ -27,7 +28,7 @@ const panelStyle: React.CSSProperties = {
     border: '1px solid rgba(255, 255, 255, 0.15)',
     borderRadius: '4px',
     color: '#e6e6e6',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '11px',
     lineHeight: '17px',
     userSelect: 'none',

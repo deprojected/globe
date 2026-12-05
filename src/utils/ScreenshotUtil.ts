@@ -6,6 +6,7 @@ const loadMediabunny = () => import('mediabunny');
 import { Scene, Vector3, WebGLRenderer } from 'three';
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
+import { FONT_FAMILY } from "./FontUtil";
 
 /**
  * output of a rendered sequence, one mp4 file (encoded in the browser) or numbered png files
@@ -453,7 +454,7 @@ export class ScreenshotUtil {
         // console.log('bgImage',  bgImage.src);
         // outputContext.drawImage(bgImage, 0, 0, dimX, dimY);
 
-        outputContext.font = '36px Consolas';
+        outputContext.font = `36px ${FONT_FAMILY}`;
         outputContext.drawImage(gl.domElement, offX, offY, dimX, dimY);
 
         if (this.frameInfo) {

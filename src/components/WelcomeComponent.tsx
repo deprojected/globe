@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 const STORAGE_KEY = 'globe.welcome.v1';
 
@@ -46,7 +47,7 @@ const cardStyle: React.CSSProperties = {
     border: '1px solid rgba(255, 255, 255, 0.15)',
     borderRadius: '4px',
     color: '#e6e6e6',
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: FONT_FAMILY,
     fontSize: '12px',
     lineHeight: '18px',
     boxSizing: 'border-box',

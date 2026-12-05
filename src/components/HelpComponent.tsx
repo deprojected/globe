@@ -1,12 +1,12 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { StorageUtil } from "../utils/StorageUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 
 export interface IHelpProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
 
-const FONT_FAMILY = 'Consolas, "Courier New", monospace';
 const ACCENT = '#e6c84a';
 
 const buttonStyle: React.CSSProperties = {
