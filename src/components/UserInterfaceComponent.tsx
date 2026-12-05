@@ -9,6 +9,7 @@ import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HelpComponent from "./HelpComponent";
+import ToolbarComponent from "./ToolbarComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
@@ -376,6 +377,13 @@ function UserInterfaceComponent() {
           // jump into the flight, so the plane is on the globe right away
           applyState({ instant: SampleFlightUtil.START + SampleFlightUtil.PREVIEW_OFFSET_MS });
         }}
+      />
+      <ToolbarComponent
+        captureFrameVisible={captureFrameVisible}
+        renderActive={!!renderProgress?.active}
+        onScreenshot={() => handleActionRequested('p')}
+        onToggleCaptureFrame={() => setCaptureFrameVisible(visible => !visible)}
+        onOpenHelp={() => setHelpOpen(true)}
       />
       <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
       <NotificationComponent />

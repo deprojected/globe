@@ -43,3 +43,8 @@ body {
     transform: rotate(360deg);
   }
 }
+/* panel buttons are styled inline, disabled ones are dimmed here (inline styles can not target :disabled) */
+button:disabled {
+  opacity: 0.4;
+  cursor: default !important;
+}

@@ -18,18 +18,6 @@ const buttonStyle: React.CSSProperties = {
     padding: '1px 6px',
     cursor: 'pointer',
 };
-const openerStyle: React.CSSProperties = {
-    position: 'absolute',
-    bottom: '12px',
-    right: '12px',
-    padding: '4px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    zIndex: 10,
-};
 const backdropStyle: React.CSSProperties = {
     position: 'absolute',
     inset: 0,
@@ -110,8 +98,8 @@ const Terms = (props: { rows: [ReactNode, ReactNode][] }) => (
 const P = (props: { children: ReactNode }) => <p style={{ margin: '4px 0', opacity: 0.85 }}>{props.children}</p>;
 
 /**
- * help button (bottom right) and a closable help popup describing navigation, shortcuts and panels
- * opened with the button or "h", closed with the close button, "esc", "h" or a click outside
+ * closable help popup describing navigation, shortcuts and panels
+ * opened with the toolbar button or "h", closed with the close button, "esc", "h" or a click outside
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -131,11 +119,7 @@ function HelpComponent(props: IHelpProps) {
     }, [open]);
 
     if (!open) {
-        return (
-            <div style={openerStyle}>
-                <button style={buttonStyle} onClick={() => onOpenChange(true)} title="help [h]">? help</button>
-            </div>
-        );
+        return null;
     }
 
     return (
@@ -176,8 +160,8 @@ function HelpComponent(props: IHelpProps) {
                             [<Key>h</Key>, 'show / hide this help'],
                             [<Key>esc</Key>, 'close this help'],
                             [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
-                            [<Key>p</Key>, 'save the current view as a single PNG'],
-                            [<Key>b</Key>, 'show / hide the capture frame (the area that ends up in exported images)'],
+                            [<Key>p</Key>, 'save the current view as a single PNG ("screenshot" button, bottom right)'],
+                            [<Key>b</Key>, 'show / hide the capture frame, the area that ends up in exported images ("frame" button)'],
                         ]} />
                         <P>Shortcuts are ignored while typing into a field and while a sequence is rendering.</P>
                     </Section>

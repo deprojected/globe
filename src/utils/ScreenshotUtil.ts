@@ -172,7 +172,7 @@ export class ScreenshotUtil {
                 var a = document.createElement('a');
                 var url = URL.createObjectURL(blob!);
                 a.href = url;
-                a.download = `canvas_3d_${this.counter.toString().padStart(3, '0')}`;
+                a.download = `canvas_3d_${this.counter.toString().padStart(3, '0')}.png`;
                 a.click();
                 this.counter++;
                 this.lastExport = { type: 'png', frameCount: 1, sizeBytes: blob?.size ?? 0, instant: Date.now() };
