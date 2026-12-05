@@ -31,7 +31,7 @@ import { ISceneProps } from "./types/ISceneProps";
  * this lets react commit the new instant, including follow-up state set in effects (i.e. the terminator points), the capture itself renders the scene synchronously
  * the next frame starts as soon as the png has been encoded and handed to the browser (no fixed delay)
  */
-const SETTLE_FRAMES = 2;
+const SETTLE_FRAMES = 3;
 
 const LAYERS_STORAGE_KEY = 'globe.layers.v1';
 
