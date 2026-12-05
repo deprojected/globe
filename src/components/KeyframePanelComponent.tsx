@@ -9,6 +9,7 @@ import { IFlightTrack } from "./types/IFlightTrack";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
+import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 /**
@@ -626,9 +627,18 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         );
     })();
 
+    if (collapsed && !renderActive) {
+        return (
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
+            </div>
+        );
+    }
+
+    // while rendering, the collapsed panel keeps the stop button and the progress
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, width: renderActive ? panelStyle.width : 'auto' }}>
+            <div style={panelStyle}>
                 <div style={rowStyle}>
                     <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
                     {renderActive ? <button style={{ ...buttonStyle, marginLeft: 'auto' }} onClick={onStop}>stop rendering</button> : null}

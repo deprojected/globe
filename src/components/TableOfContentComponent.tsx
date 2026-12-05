@@ -1,5 +1,6 @@
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
+import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'borders', label: 'countries' },
@@ -61,7 +62,7 @@ function TableOfContentComponent(props: ITableOfContentProps) {
 
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, minWidth: 0 }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
                 <button style={buttonStyle} onClick={() => setCollapsed(false)}>table of content ▾</button>
             </div>
         );

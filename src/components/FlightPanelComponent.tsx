@@ -4,6 +4,7 @@ import { KmlUtil } from "../utils/KmlUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
+import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 
 export interface IFlightPanelProps {
     flights: IFlightTrack[];
@@ -141,7 +142,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, width: 'auto' }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
                 <button style={buttonStyle} onClick={() => setCollapsed(false)}>flights ({flights.length}) ▴</button>
             </div>
         );
