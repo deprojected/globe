@@ -38,7 +38,6 @@ function SceneComponent(props: ISceneProps) {
     }
 
     const globeCompleteCallback = (canvas?: HTMLCanvasElement) => {
-        console.log('globe is complete');
         setGlobeComplete(true);
         if (canvas) {
             document.body.appendChild(canvas);

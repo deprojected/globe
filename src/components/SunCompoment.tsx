@@ -95,7 +95,6 @@ const SunCompoment = (props: ISunProps) => {
     light.shadow.bias = POINT_SHADOW_BIAS;
 
     const maxTextureSize = gl.capabilities.maxTextureSize;
-    console.log('maxTextureSize', maxTextureSize);
     light.shadow.mapSize.width = maxTextureSize / textureFraction;
     light.shadow.mapSize.height = maxTextureSize / textureFraction;
 
