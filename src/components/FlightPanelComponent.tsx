@@ -32,7 +32,6 @@ const panelStyle: React.CSSProperties = {
     fontSize: '11px',
     lineHeight: '17px',
     userSelect: 'none',
-    zIndex: 10,
     boxSizing: 'border-box',
 };
 const rowStyle: React.CSSProperties = {
@@ -82,7 +81,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [errors, setErrors] = useState<string[]>([]);
-    const [collapsed, setCollapsed] = usePanelCollapsed('flights');
+    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('flights');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // a file dropped next to the panel would make the browser navigate to it (and lose the scene), so drops elsewhere are swallowed
@@ -143,14 +142,14 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
                 <button style={buttonStyle} onClick={() => setCollapsed(false)}>flights ({flights.length}) ▴</button>
             </div>
         );
     }
 
     return (
-        <div style={panelStyle}>
+        <div style={{ ...panelStyle, zIndex }}>
 
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
                 <span>flights</span>

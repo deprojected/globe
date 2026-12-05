@@ -73,7 +73,6 @@ const panelStyle: React.CSSProperties = {
     fontFamily: FONT_FAMILY,
     fontSize: '11px',
     lineHeight: '17px',
-    zIndex: 10,
     boxSizing: 'border-box',
 };
 const rowStyle: React.CSSProperties = {
@@ -150,7 +149,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
     const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange } = props;
 
-    const [collapsed, setCollapsed] = usePanelCollapsed('view');
+    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('view');
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -263,14 +262,14 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
                 <button style={buttonStyle} onClick={() => setCollapsed(false)}>view ▾</button>
             </div>
         );
     }
 
     return (
-        <div style={panelStyle}>
+        <div style={{ ...panelStyle, zIndex }}>
 
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
                 <span>view</span>

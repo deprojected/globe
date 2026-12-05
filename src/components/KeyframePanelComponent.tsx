@@ -168,7 +168,6 @@ const panelStyle: React.CSSProperties = {
     fontFamily: FONT_FAMILY,
     fontSize: '11px',
     lineHeight: '17px',
-    zIndex: 10,
     boxSizing: 'border-box',
 };
 const rowStyle: React.CSSProperties = {
@@ -254,7 +253,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
     const [defaultFrames, setDefaultFrames] = useState<number>(DEFAULT_FRAMES);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
-    const [collapsed, setCollapsed] = usePanelCollapsed('keyframes');
+    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('keyframes');
     /**
      * notice about the downloads, shown in place of the render button before a render starts
      */
@@ -515,7 +514,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
     if (collapsed && !renderActive) {
         return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
                 <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
             </div>
         );
@@ -524,7 +523,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     // while rendering, the collapsed panel keeps the stop button and the progress
     if (collapsed) {
         return (
-            <div style={panelStyle}>
+            <div style={{ ...panelStyle, zIndex }}>
                 <div style={rowStyle}>
                     <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
                     {renderActive ? <button style={{ ...buttonStyle, marginLeft: 'auto' }} onClick={onStop}>stop rendering</button> : null}
@@ -535,7 +534,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     }
 
     return (
-        <div style={panelStyle}>
+        <div style={{ ...panelStyle, zIndex }}>
 
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
                 <span>keyframes</span>
