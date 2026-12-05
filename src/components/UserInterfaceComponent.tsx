@@ -59,7 +59,7 @@ const waitForFrames = (count: number): Promise<void> => new Promise(resolve => {
 
 function UserInterfaceComponent() {
 
-  const degSRef = useRef<number>(179.90); // 0.01, 179.9
+  const degSRef = useRef<number>(180.00); // 0.01, 179.9
   const instantRef = useRef<number>(Date.now());
 
   /**

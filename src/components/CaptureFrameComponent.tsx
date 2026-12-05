@@ -56,8 +56,8 @@ function CaptureFrameComponent(props: { visible: boolean, frameInfo?: IFrameInfo
     const cropped = rect.w < viewSize.w - 0.5;
     const labelStyle: React.CSSProperties = {
         position: 'absolute',
-        bottom: '6px',
-        right: '8px',
+        top: '6px',
+        left: '8px',
         color: 'rgba(230, 200, 74, 0.8)',
         fontFamily: 'Consolas, "Courier New", monospace',
         fontSize: '11px',
