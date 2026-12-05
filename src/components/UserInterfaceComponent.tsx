@@ -1,14 +1,18 @@
 import { ThemeProvider } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
-import { IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
+import { IFrameInfo } from "../utils/FrameInfoUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
+import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
 import TableOfContentComponent from "./TableOfContentComponent";
 import { IViewApi } from "./types/IControlsProps";
+import { IFlightTrack } from "./types/IFlightTrack";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
 
@@ -85,6 +89,21 @@ function UserInterfaceComponent() {
   const [captureFrameVisible, setCaptureFrameVisible] = useState<boolean>(true);
 
   /**
+   * flight number of the current key, shown in the frame info
+   */
+  const [frameFlight, setFrameFlight] = useState<string>();
+
+  /**
+   * flight numbers of the current keys, the frame flight is only shown while a key of that flight exists (i.e. not after all keys were removed)
+   */
+  const [keyFlights, setKeyFlights] = useState<string[]>([]);
+  const handleKeysChange = (keys: IKeyframe[]) => {
+    const flights = Array.from(new Set(keys.map(k => k.flight).filter((f): f is string => !!f)));
+    // keep the previous array while the set of flights is unchanged, so the frame info is not rebuilt on every key edit
+    setKeyFlights(prev => prev.length === flights.length && prev.every(f => flights.includes(f)) ? prev : flights);
+  };
+
+  /**
    * visibility of toggleable layers, persisted to local storage
    */
   const [layers, setLayers] = useState<ILayerSettings>(loadLayers);
@@ -133,6 +152,8 @@ function UserInterfaceComponent() {
 
     if (state.instant !== undefined) {
       instantRef.current = state.instant;
+      // a new instant comes either with the flight of its key or from a manual change (no flight)
+      setFrameFlight(state.flight);
     }
     if (state.degS !== undefined) {
       degSRef.current = state.degS;
@@ -216,6 +237,15 @@ function UserInterfaceComponent() {
 
   }
 
+  /**
+   * flights uploaded as kml through the flight panel
+   */
+  const [flights, setFlights] = useState<IFlightTrack[]>(FlightStorageUtil.load);
+  const [flightsStored, setFlightsStored] = useState<boolean>(true);
+  useEffect(() => {
+    setFlightsStored(FlightStorageUtil.save(flights));
+  }, [flights]);
+
   const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers'>>({
     instant: instantRef.current,
     degS: degSRef.current,
@@ -230,6 +260,17 @@ function UserInterfaceComponent() {
       viewApiRef
     }
   });
+
+  /**
+   * information drawn onto captured frames (and onto the capture preview), undefined when switched off
+   */
+  const frameInfo = useMemo<IFrameInfo | undefined>(() => layers.frameInfo ? {
+    instant: sceneProps.instant,
+    flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
+  } : undefined, [layers.frameInfo, sceneProps.instant, frameFlight, keyFlights]);
+  useEffect(() => {
+    ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
+  }, [frameInfo]);
 
   useEffect(() => {
 
@@ -266,9 +307,10 @@ function UserInterfaceComponent() {
   return (
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
-      <SceneComponent {...sceneProps} layers={layers} style={{ height: '100%', width: '100%' }} />
-      <CaptureFrameComponent visible={captureFrameVisible} />
+      <SceneComponent {...sceneProps} layers={layers} flights={flights} style={{ height: '100%', width: '100%' }} />
+      <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <TableOfContentComponent layers={layers} onChange={setLayers} />
+      <FlightPanelComponent flights={flights} onChange={setFlights} stored={flightsStored} />
       <KeyframePanelComponent
         instant={sceneProps.instant}
         degS={sceneProps.degS}
@@ -277,6 +319,8 @@ function UserInterfaceComponent() {
         onApply={applyState}
         onRender={renderKeyframes}
         onStop={() => stopRender('stopped')}
+        flights={flights}
+        onKeysChange={handleKeysChange}
       />
 
     </ThemeProvider >

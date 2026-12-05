@@ -1,5 +1,6 @@
 import { Camera } from '@react-three/fiber';
 import { Scene, Vector3, WebGLRenderer } from 'three';
+import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 
 /**
  * summary of the most recent export
@@ -57,6 +58,27 @@ export class ScreenshotUtil {
     private lastExport: IScreenshotExport | undefined;
     private readonly listeners: Set<() => void>;
     private sequenceIndex: number;
+    /**
+     * information drawn onto captured frames, undefined for none
+     */
+    private frameInfo: IFrameInfo | undefined;
+
+    /**
+     * the area an output frame covers in a view (canvas of the given size, in css pixels)
+     * unlike getCaptureRect this is not clamped to the view, for a view narrower than the output aspect it extends beyond the view (the side bars of the output)
+     */
+    static getOutputRect(viewW: number, viewH: number): { x: number, y: number, w: number, h: number } {
+        const w = viewH * ScreenshotUtil.OUTPUT_DIM_X / ScreenshotUtil.OUTPUT_DIM_Y;
+        return { x: (viewW - w) / 2, y: 0, w, h: viewH };
+    }
+
+    /**
+     * set the information drawn onto captured frames, undefined for none
+     * the instant passed to the capture methods takes precedence over info.instant
+     */
+    setFrameInfo(frameInfo: IFrameInfo | undefined): void {
+        this.frameInfo = frameInfo;
+    }
 
     private constructor() {
         this.counter = 0;
@@ -183,6 +205,10 @@ export class ScreenshotUtil {
 
         outputContext.font = '36px Consolas';
         outputContext.drawImage(gl.domElement, offX, offY, dimX, dimY);
+
+        if (this.frameInfo) {
+            FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
+        }
 
         outputContext.fillStyle = 'yellow';
         outputContext.strokeStyle = 'yellow';

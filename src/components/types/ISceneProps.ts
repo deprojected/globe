@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
+import { IFlightTrack } from "./IFlightTrack";
 import { ILayerSettings } from "./ILayerSettings";
 
 /**
@@ -19,6 +20,11 @@ export interface ISceneProps {
      * visibility of toggleable layers
      */
     layers: ILayerSettings;
+
+    /**
+     * flights uploaded as kml, shown as routes on the globe
+     */
+    flights?: IFlightTrack[];
 
     style?: React.CSSProperties;
 

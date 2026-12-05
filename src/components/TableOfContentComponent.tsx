@@ -5,6 +5,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'borders', label: 'countries' },
     { key: 'graticule', label: 'graticule' },
     { key: 'terminator', label: 'terminator' },
+    { key: 'frameInfo', label: 'frame info' },
 ];
 
 export interface ITableOfContentProps {

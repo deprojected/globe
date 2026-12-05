@@ -9,8 +9,8 @@ import { ObjectUtil } from "../utils/ObjectUtil";
 import { IGeoJsonProps } from "./types/IGeoJsonProps";
 import { Line2, LineGeometry, LineMaterial } from 'three/examples/jsm/Addons.js';
 import { IKmlProps } from "./types/IKmlProps";
-import { kml } from "@tmcw/togeojson";
-import { FeatureCollection, LineString, Position } from "geojson";
+import { LineString, Position } from "geojson";
+import { KmlUtil } from "../utils/KmlUtil";
 import { Line } from "@react-three/drei";
 
 /**
@@ -21,7 +21,7 @@ import { Line } from "@react-three/drei";
  */
 function KmlComponent(props: IKmlProps) {
 
-    const { url, opacity, degS, offH, color } = props;
+    const { url, flight, opacity, degS, offH, color } = props;
 
     const groupRef = useRef<Group>(null);
 
@@ -55,8 +55,9 @@ function KmlComponent(props: IKmlProps) {
                 if (dL > 1) {
 
                     _lines.push(<Line
+                        key={_lines.length}
                         points={_linePoints}
-                        color={0xffff00}
+                        color={color}
                         opacity={1}
                         lineWidth={lineWidth}
                     />);
@@ -97,8 +98,9 @@ function KmlComponent(props: IKmlProps) {
                     }
 
                     _lines.push(<Line
+                        key={_lines.length}
                         points={_linePoints}
-                        color={0xffff00}
+                        color={color}
                         opacity={1}
                         lineWidth={lineWidth}
                         dashed={true}
@@ -128,12 +130,13 @@ function KmlComponent(props: IKmlProps) {
 
         const _bufferGeometry = new BufferGeometry().setFromPoints(_segmPoints);
         _lineSegments.push(<lineSegments receiveShadow={true} renderOrder={3} geometry={_bufferGeometry} key={ObjectUtil.createId()} frustumCulled={false}>
-            <lineBasicMaterial color={0xffff00} transparent={true} opacity={1} depthTest={true} />
+            <lineBasicMaterial color={color} transparent={true} opacity={1} depthTest={true} />
         </lineSegments>);
 
         _lines.push(<Line
+                        key={_lines.length}
             points={_linePoints}
-            color={0xffff00}
+            color={color}
             opacity={1}
             lineWidth={lineWidth}
         />);
@@ -148,19 +151,18 @@ function KmlComponent(props: IKmlProps) {
 
         console.log('✨ building kml component (props)', props);
 
-        fetch(url)
-            .then(function (response) {
-                return response.text();
-            })
-            .then(function (xml) {
-                const featureCollectiom: FeatureCollection = kml(new DOMParser().parseFromString(xml, "text/xml"));
-                featureCollectiom.features.forEach(fc => {
-                    if (fc.geometry.type == 'LineString') {
-
-                        setKLine(fc.geometry);
-                    }
+        // an already parsed flight (i.e. from a dropped file) or a kml to be loaded from url
+        if (flight) {
+            setKLine({ type: 'LineString', coordinates: flight.coordinates });
+        } else if (url) {
+            fetch(url)
+                .then(response => response.text())
+                .then(text => {
+                    const parsed = KmlUtil.parseFlight(text, url, color);
+                    setKLine({ type: 'LineString', coordinates: parsed.coordinates });
                 })
-            });
+                .catch(error => console.error(`failed to load kml ${url}`, error));
+        }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -174,7 +176,7 @@ function KmlComponent(props: IKmlProps) {
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS, offH]);
+    }, [degS, offH, color]);
 
     useEffect(() => {
 

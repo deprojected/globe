@@ -1,11 +1,15 @@
+import { IFlightTrack } from "./IFlightTrack";
+
 /**
- * definition of properties for the GeojsonComponent
+ * definition of properties for the KmlComponent
+ * either an already parsed flight or the url of a kml file must be given
  *
  * @author deprojected
  * @since 26.08.2023
  */
 export interface IKmlProps {
-    url: string;
+    flight?: IFlightTrack;
+    url?: string;
     degS: number;
     offH: number;
     opacity: number;

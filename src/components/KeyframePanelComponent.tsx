@@ -1,9 +1,11 @@
 import { LinearProgress, Slider } from "@mui/material";
 import { ChangeEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack, TKeyframeMode, TVec3 } from "../utils/IKeyframe";
+import { FlightUtil, TFlightCameraMode } from "../utils/FlightUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
+import { IFlightTrack } from "./types/IFlightTrack";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 const DEFAULT_FRAMES = 120;
@@ -61,6 +63,14 @@ export interface IKeyframePanelProps {
     onApply: (state: Partial<IKeyframeSample>) => void;
     onRender: (track: IKeyframeTrack) => void;
     onStop: () => void;
+    /**
+     * uploaded flights, keys can be generated along their routes
+     */
+    flights?: IFlightTrack[];
+    /**
+     * called with the current keys whenever they change (also once after loading them)
+     */
+    onKeysChange?: (keys: IKeyframe[]) => void;
 }
 
 /**
@@ -96,7 +106,22 @@ const sanitizeKeys = (value: unknown): IKeyframe[] => {
         target: k.target,
         framesToNext: Math.max(1, Math.round(Number(k.framesToNext) || DEFAULT_FRAMES)),
         mode: k.mode === 'stop' ? 'stop' : 'smooth',
+        flight: typeof k.flight === 'string' ? k.flight : undefined,
+        flightId: typeof k.flightId === 'string' ? k.flightId : undefined,
     }));
+};
+
+const NO_FLIGHTS: IFlightTrack[] = [];
+
+/**
+ * whether a key was generated from the given flight
+ * keys generated before flight ids were stored only carry the flight number, they match when no remaining flight has the same number
+ */
+const isKeyOfFlight = (key: IKeyframe, flight: IFlightTrack, remaining: IFlightTrack[]): boolean => {
+    if (key.flightId) {
+        return key.flightId === flight.id;
+    }
+    return key.flight === flight.name && !remaining.some(f => f.name === flight.name);
 };
 
 const loadKeys = (): IKeyframe[] => {
@@ -171,7 +196,7 @@ const sliderSx = {
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, onKeysChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
@@ -188,6 +213,15 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     }, [degS]);
 
     const importRef = useRef<HTMLInputElement>(null);
+
+    // generation of keys along a flight route
+    const [flightId, setFlightId] = useState<string>('');
+    const [flightInterval, setFlightInterval] = useState<number>(30);
+    const [flightFrames, setFlightFrames] = useState<number>(600);
+    const [flightCamera, setFlightCamera] = useState<TFlightCameraMode>('behind');
+    const [flightDistance, setFlightDistance] = useState<number>(0.6);
+    const [flightTilt, setFlightTilt] = useState<number>(45);
+    const selectedFlight = flights.find(f => f.id === flightId) ?? flights[0];
 
     // camera angles around the target, kept in sync with the camera (mouse, keys, preview, render)
     const [angles, setAngles] = useState<IOrbitAngles>({ azimuth: 0, polar: 90 });
@@ -256,8 +290,26 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         });
     };
 
+    // when flights are removed, their keys are removed as well
+    const previousFlightsRef = useRef<IFlightTrack[]>(flights);
+    useEffect(() => {
+        const removed = previousFlightsRef.current.filter(f => !flights.some(g => g.id === f.id));
+        previousFlightsRef.current = flights;
+        if (removed.length > 0) {
+            setKeys(prev => {
+                const next = prev.filter(k => !removed.some(f => isKeyOfFlight(k, f, flights)));
+                if (next.length < prev.length) {
+                    console.log(`🗑 removed ${prev.length - next.length} keys of ${removed.map(f => f.name).join(', ')}`);
+                }
+                return next.length < prev.length ? next : prev;
+            });
+        }
+    }, [flights]);
+
     useEffect(() => {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
+        onKeysChange?.(keys);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [keys]);
 
     const track = useMemo(() => KeyframeUtil.createTrack(keys), [keys]);
@@ -291,31 +343,44 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         }
     };
 
-    const updateKey = (index: number) => {
-        const current = captureCurrent();
-        if (current) {
-            setKeys(prev => prev.map((k, i) => i === index ? { ...k, ...current } : k));
-        }
-    };
-
     const changeKey = (index: number, change: Partial<IKeyframe>) => {
         setKeys(prev => prev.map((k, i) => i === index ? { ...k, ...change } : k));
     };
 
-    const moveKey = (index: number, offset: number) => {
-        setKeys(prev => {
-            const target = index + offset;
-            if (target < 0 || target >= prev.length) {
-                return prev;
-            }
-            const next = [...prev];
-            [next[index], next[target]] = [next[target], next[index]];
-            return next;
+    /**
+     * keys from takeoff to landing of the selected flight, the camera follows the marker (or stays at the current view)
+     */
+    const createFlightKeys = (replace: boolean) => {
+        const view = getViewApi()?.getView();
+        if (!selectedFlight || !view) {
+            return;
+        }
+        const flightKeys = FlightUtil.createKeyframes(selectedFlight, {
+            intervalMinutes: flightInterval,
+            totalFrames: flightFrames,
+            degS,
+            cameraMode: flightCamera,
+            distance: flightDistance,
+            tilt: flightTilt,
+            currentView: view,
         });
+        console.log(`🔑 created ${flightKeys.length} keys along ${selectedFlight.name}`);
+        if (replace) {
+            setKeys(flightKeys);
+            setPreviewFrame(0);
+            onApply(flightKeys[0]);
+        } else {
+            setKeys(prev => [...prev, ...flightKeys]);
+        }
     };
 
     const removeKey = (index: number) => {
         setKeys(prev => prev.filter((_k, i) => i !== index));
+    };
+
+    const removeAllKeys = () => {
+        setKeys([]);
+        setPreviewFrame(0);
     };
 
     const preview = (frame: number) => {
@@ -532,9 +597,99 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                 <button style={buttonStyle} disabled={renderActive} onClick={addKey}>add key</button>
             </div>
 
+            {/* keys along a flight route */}
+            {flights.length > 0 && selectedFlight ? (
+                <div style={sectionStyle}>
+                    <div style={rowStyle}>
+                        <span style={labelStyle}>flight</span>
+                        <select
+                            style={{ ...inputStyle, flexGrow: 1, minWidth: 0 }}
+                            value={selectedFlight.id}
+                            disabled={renderActive}
+                            onChange={e => setFlightId(e.target.value)}
+                        >
+                            {flights.map(f => <option key={f.id} value={f.id}>{f.name} {f.route ?? ''} ({formatInstant(f.start)})</option>)}
+                        </select>
+                    </div>
+                    <div style={rowStyle}>
+                        <span style={labelStyle}>key every</span>
+                        <input
+                            type="number"
+                            style={{ ...inputStyle, width: '48px' }}
+                            min={1}
+                            value={flightInterval}
+                            disabled={renderActive}
+                            title="simulated minutes between keys, shorter intervals follow the route more closely"
+                            onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
+                        />
+                        <span style={{ opacity: 0.6 }}>min</span>
+                        <span style={{ opacity: 0.6, marginLeft: 'auto' }}>frames</span>
+                        <input
+                            type="number"
+                            style={{ ...inputStyle, width: '56px' }}
+                            min={2}
+                            value={flightFrames}
+                            disabled={renderActive}
+                            title="frames of the whole flight sequence"
+                            onChange={e => setFlightFrames(Math.max(2, Math.round(Number(e.target.value)) || 2))}
+                        />
+                    </div>
+                    <div style={rowStyle}>
+                        <span style={labelStyle}>camera</span>
+                        <select
+                            style={inputStyle}
+                            value={flightCamera}
+                            disabled={renderActive}
+                            onChange={e => setFlightCamera(e.target.value as TFlightCameraMode)}
+                        >
+                            <option value="behind">follow, behind</option>
+                            <option value="north">follow, north up</option>
+                            <option value="current">current view</option>
+                        </select>
+                        {flightCamera !== 'current' ? (
+                            <>
+                                <span style={{ opacity: 0.6 }} title="camera distance from the marker">dist</span>
+                                <input
+                                    type="number"
+                                    style={{ ...inputStyle, width: '44px' }}
+                                    min={0.01}
+                                    step={0.1}
+                                    value={flightDistance}
+                                    disabled={renderActive}
+                                    onChange={e => setFlightDistance(Math.max(0.01, Number(e.target.value) || 0.01))}
+                                />
+                                <span style={{ opacity: 0.6 }} title="0° looks straight down">tilt</span>
+                                <input
+                                    type="number"
+                                    style={{ ...inputStyle, width: '40px' }}
+                                    min={0}
+                                    max={85}
+                                    step={5}
+                                    value={flightTilt}
+                                    disabled={renderActive}
+                                    onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
+                                />
+                            </>
+                        ) : null}
+                    </div>
+                    <div style={rowStyle}>
+                        <span style={{ flexGrow: 1, opacity: 0.6 }}>
+                            {Math.max(1, Math.round((selectedFlight.end - selectedFlight.start) / (flightInterval * 60000))) + 1} keys, curvature {degS.toFixed(1)}°
+                        </span>
+                        <button style={buttonStyle} disabled={renderActive} title="replace all keys with keys along the flight" onClick={() => createFlightKeys(true)}>replace keys</button>
+                        <button style={buttonStyle} disabled={renderActive} title="append keys along the flight" onClick={() => createFlightKeys(false)}>append</button>
+                    </div>
+                </div>
+            ) : null}
+
             {/* key list */}
             <div style={sectionStyle}>
-                {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up a view and press "add key"</div> : null}
+                {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up a view and press "add key"</div> : (
+                    <div style={rowStyle}>
+                        <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>
+                        <button style={buttonStyle} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all</button>
+                    </div>
+                )}
                 {keys.map((k, index) => {
                     const isEnd = index === 0 || index === keys.length - 1;
                     return (
@@ -542,7 +697,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             <div style={rowStyle}>
                                 <span style={{ opacity: 0.6, width: '18px' }}>#{index + 1}</span>
                                 <span style={{ flexGrow: 1 }} title={`camera ${k.position.map(v => v.toFixed(2)).join(', ')} → ${k.target.map(v => v.toFixed(2)).join(', ')}`}>
-                                    {formatInstant(k.instant)} · {k.degS.toFixed(1)}°
+                                    {formatInstant(k.instant)} · {k.degS.toFixed(1)}°{k.flight ? ` · ${k.flight}` : ''}
                                 </span>
                                 <select
                                     style={inputStyle}
@@ -555,9 +710,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     <option value="stop">stop</option>
                                 </select>
                                 <button style={buttonStyle} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
-                                <button style={buttonStyle} disabled={renderActive} title="overwrite with the current instant, curvature and camera" onClick={() => updateKey(index)}>set</button>
-                                <button style={buttonStyle} disabled={renderActive || index === 0} title="move up" onClick={() => moveKey(index, -1)}>↑</button>
-                                <button style={buttonStyle} disabled={renderActive || index === keys.length - 1} title="move down" onClick={() => moveKey(index, 1)}>↓</button>
                                 <button style={buttonStyle} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
                             </div>
                             {index < keys.length - 1 ? (

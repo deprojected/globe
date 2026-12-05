@@ -190,6 +190,7 @@ export class KeyframeUtil {
             degS: key.degS,
             position: [...key.position] as TVec3,
             target: [...key.target] as TVec3,
+            flight: key.flight,
         });
 
         if (count < 2) {
@@ -242,6 +243,7 @@ export class KeyframeUtil {
                 degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, values[0])),
                 target,
                 position: KeyframeUtil.fromOrbit(target, values[4], values[5], values[6]),
+                flight: keys[k].flight, // the flight of the key the segment starts at
             };
 
         };

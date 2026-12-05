@@ -1,0 +1,268 @@
+import { Vector3 } from "three";
+import { IFlightTrack } from "../components/types/IFlightTrack";
+import { GeoUtil } from "./GeoUtil";
+import { IKeyframe, TVec3 } from "./IKeyframe";
+import { ObjectUtil } from "./ObjectUtil";
+
+/**
+ * position of a flight at a given instant
+ */
+export interface IFlightSample {
+    /**
+     * degrees, -180..180 east positive
+     */
+    lon: number;
+    lat: number;
+    /**
+     * altitude as given in the kml
+     */
+    alt: number;
+    /**
+     * where the instant lies relative to the flight
+     */
+    phase: 'before' | 'airborne' | 'after';
+    /**
+     * 0 at takeoff, 1 at landing
+     */
+    fraction: number;
+}
+
+/**
+ * position and local orientation of a flight in the scene
+ */
+export interface IFlightSceneFrame {
+    sample: IFlightSample;
+    position: Vector3;
+    /**
+     * surface normal at the position
+     */
+    up: Vector3;
+    /**
+     * direction of travel along the surface (perpendicular to up)
+     */
+    forward: Vector3;
+}
+
+/**
+ * camera placement for keyframes generated from a flight
+ *   behind  - camera trails the marker, rotates with the heading
+ *   north   - camera south of the marker looking north, does not rotate with the heading
+ *   current - every key uses the current camera (only time advances)
+ */
+export type TFlightCameraMode = 'behind' | 'north' | 'current';
+
+export interface IFlightKeyframeOptions {
+    /**
+     * simulated minutes between keys
+     */
+    intervalMinutes: number;
+    /**
+     * frames of the whole sequence, distributed over the keys by simulated time
+     */
+    totalFrames: number;
+    degS: number;
+    cameraMode: TFlightCameraMode;
+    /**
+     * camera distance from the marker (scene units), for behind / north
+     */
+    distance: number;
+    /**
+     * camera angle from the surface normal in degrees (0 looks straight down), for behind / north
+     */
+    tilt: number;
+    /**
+     * camera for cameraMode current
+     */
+    currentView: { position: TVec3, target: TVec3 };
+}
+
+/**
+ * unit vector of a geographic position, same convention as the great circle segments in the KmlComponent
+ */
+const toUnitVector = (lon: number, lat: number): Vector3 => {
+    const radLat = lat * GeoUtil.GRAD_TO_RAD;
+    const radLon = -lon * GeoUtil.GRAD_TO_RAD;
+    return new Vector3(Math.cos(radLon) * Math.cos(radLat), Math.sin(radLat), Math.sin(radLon) * Math.cos(radLat));
+};
+
+/**
+ * position along a flight track over time
+ *
+ * @author deprojected
+ * @since 05.12.2026
+ */
+export class FlightUtil {
+
+    /**
+     * height of routes and markers above the surface (plus the scaled altitude of each point)
+     */
+    static readonly ROUTE_OFF_H = 0.001;
+
+    /**
+     * time span before and after an instant used to derive the heading of the marker
+     */
+    static readonly HEADING_SPAN_MS = 60 * 1000;
+
+    /**
+     * the flight's position at the given instant
+     * before takeoff the start position is returned, after landing the end position
+     * between track points the position follows the great circle (matches the dashed gaps drawn for sparse data, handles the antimeridian)
+     */
+    static sample(flight: IFlightTrack, instant: number): IFlightSample {
+
+        const { times, coordinates, start, end } = flight;
+        const last = times.length - 1;
+
+        if (instant <= start) {
+            const [lon, lat, alt] = coordinates[0];
+            return { lon, lat, alt, phase: 'before', fraction: 0 };
+        }
+        if (instant >= end) {
+            const [lon, lat, alt] = coordinates[last];
+            return { lon, lat, alt, phase: 'after', fraction: 1 };
+        }
+
+        // binary search for the segment, times[lo] <= instant < times[hi]
+        let lo = 0;
+        let hi = last;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if (times[mid] <= instant) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+
+        const t = (instant - times[lo]) / (times[hi] - times[lo] || 1);
+        const [lonA, latA, altA] = coordinates[lo];
+        const [lonB, latB, altB] = coordinates[hi];
+
+        // spherical interpolation between the two points
+        const vA = toUnitVector(lonA, latA);
+        const vB = toUnitVector(lonB, latB);
+        const angle = vA.angleTo(vB);
+        let v: Vector3;
+        if (angle < 1e-9) {
+            v = vA;
+        } else {
+            const sin = Math.sin(angle);
+            v = vA.multiplyScalar(Math.sin((1 - t) * angle) / sin).add(vB.multiplyScalar(Math.sin(t * angle) / sin));
+        }
+
+        return {
+            lon: -Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD,
+            lat: Math.asin(Math.max(-1, Math.min(1, v.y))) * GeoUtil.RAD_TO_GRAD,
+            alt: altA + (altB - altA) * t,
+            phase: 'airborne',
+            fraction: (instant - start) / (end - start),
+        };
+
+    }
+
+    /**
+     * scene position of a flight sample, same placement as the route in the KmlComponent
+     */
+    static toScenePosition(sample: Pick<IFlightSample, 'lon' | 'lat' | 'alt'>, degS: number, offH: number): Vector3 {
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + sample.alt * 0.000001);
+        return GeoUtil.degToSphereCapPos(sample.lon - 180, sample.lat, sphereCapGeo);
+    }
+
+    /**
+     * position, surface normal and direction of travel of a flight at the given instant
+     * the heading is derived from the positions headingSpanMs before and after the instant (larger spans give a smoother heading)
+     * forward is the zero vector when the heading can not be derived (a track standing still)
+     */
+    static toSceneFrame(flight: IFlightTrack, instant: number, degS: number, offH: number, headingSpanMs: number = FlightUtil.HEADING_SPAN_MS): IFlightSceneFrame {
+
+        const sample = FlightUtil.sample(flight, instant);
+        const position = FlightUtil.toScenePosition(sample, degS, offH);
+        const up = GeoUtil.degToSphereCapNrm(sample.lon - 180, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize();
+
+        // at the ends of the track, use the first / last span
+        const span = Math.min(headingSpanMs, (flight.end - flight.start) / 2);
+        const clamp = (t: number) => Math.max(flight.start, Math.min(flight.end, t));
+        const tA = Math.min(clamp(instant - span), flight.end - 2 * span);
+        const tB = Math.max(clamp(instant + span), flight.start + 2 * span);
+        const posA = FlightUtil.toScenePosition(FlightUtil.sample(flight, tA), degS, offH);
+        const posB = FlightUtil.toScenePosition(FlightUtil.sample(flight, tB), degS, offH);
+        const direction = posB.sub(posA);
+        const forward = direction.sub(up.clone().multiplyScalar(direction.dot(up)));
+        if (forward.lengthSq() > 1e-16) {
+            forward.normalize();
+        } else {
+            forward.set(0, 0, 0);
+        }
+
+        return { sample, position, up, forward };
+
+    }
+
+    /**
+     * keys from takeoff to landing, so that a rendered sequence moves the marker along the route
+     * the instant advances linearly within each segment, so the marker moves at the speed recorded in the track
+     * the camera targets the marker at each key, the keyframe interpolation smooths the camera between keys
+     */
+    static createKeyframes(flight: IFlightTrack, options: IFlightKeyframeOptions): IKeyframe[] {
+
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView } = options;
+        const duration = flight.end - flight.start;
+        const segmentCount = Math.max(1, Math.round(duration / (Math.max(1, intervalMinutes) * 60000)));
+        const instants = Array.from({ length: segmentCount + 1 }, (_v, i) => flight.start + duration * i / segmentCount);
+
+        // frames per segment, rounded so they add up to the total (at least one frame per segment)
+        const frameCount = Math.max(segmentCount + 1, Math.round(totalFrames));
+        const boundaries = instants.map((_v, i) => Math.round((frameCount - 1) * i / segmentCount));
+
+        const radTilt = tilt * GeoUtil.GRAD_TO_RAD;
+        // a smoother heading than the marker uses (at least +-10 min), so the camera does not swing with every turn (i.e. the climb-out after takeoff)
+        const cameraHeadingSpanMs = Math.max(10 * 60000, intervalMinutes * 60000 / 2);
+        let lastForward = new Vector3();
+
+        return instants.map((instant, i) => {
+
+            let position: TVec3 = currentView.position;
+            let target: TVec3 = currentView.target;
+
+            if (cameraMode !== 'current') {
+                const frame = FlightUtil.toSceneFrame(flight, instant, degS, FlightUtil.ROUTE_OFF_H, cameraHeadingSpanMs);
+                let forward: Vector3;
+                if (cameraMode === 'north') {
+                    // towards a slightly higher latitude, valid for any curvature (on a flat disc north points to the center)
+                    const { lon, lat, alt } = frame.sample;
+                    const toNorth = lat < 89.9
+                        ? FlightUtil.toScenePosition({ lon, lat: lat + 0.1, alt }, degS, FlightUtil.ROUTE_OFF_H).sub(frame.position)
+                        : new Vector3();
+                    forward = toNorth.sub(frame.up.clone().multiplyScalar(toNorth.dot(frame.up)));
+                } else {
+                    forward = frame.forward.lengthSq() > 0 ? frame.forward.clone() : lastForward.clone();
+                }
+                if (forward.lengthSq() < 1e-12) { // at a pole or without heading, any direction along the surface
+                    forward = new Vector3(1, 0, 0).sub(frame.up.clone().multiplyScalar(frame.up.x));
+                }
+                forward.normalize();
+                lastForward = forward;
+                const camera = frame.position.clone()
+                    .add(frame.up.clone().multiplyScalar(distance * Math.cos(radTilt)))
+                    .add(forward.clone().multiplyScalar(-distance * Math.sin(radTilt)));
+                position = camera.toArray() as TVec3;
+                target = frame.position.toArray() as TVec3;
+            }
+
+            return {
+                id: ObjectUtil.createId(),
+                instant,
+                degS,
+                position: [...position] as TVec3,
+                target: [...target] as TVec3,
+                framesToNext: i < segmentCount ? Math.max(1, boundaries[i + 1] - boundaries[i]) : 1,
+                mode: 'smooth',
+                flight: flight.name,
+                flightId: flight.id,
+            };
+
+        });
+
+    }
+
+}
