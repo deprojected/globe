@@ -14,7 +14,7 @@ const RENDER_ORDER = 3;
 /**
  * latitude spacing of the twilight dashes
  */
-const OFF_LAT = 0.5;
+const OFF_LAT = 2.5;
 
 /**
  * maximum longitude step when sampling a dash along its latitude
