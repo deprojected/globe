@@ -246,7 +246,8 @@ const SunCompoment = (props: ISunProps) => {
 
     const position = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
 
-    const sphereCapGeo = GeoUtil.toSphereCapGeo(degS);
+    // finite sun position near degS 180 (see GeoUtil.DEG_S_SUN_MAX), the shadow bound below still uses the actual degS
+    const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS));
     // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
 
     const sunVirtualPosition000 = GeoUtil.toSunVirtualPositions(instant, position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);

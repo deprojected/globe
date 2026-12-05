@@ -34,12 +34,40 @@ export class GeoUtil {
     static readonly TERRAIN_SEGMENTS_LON = 720;
     static readonly TERRAIN_SEGMENTS_LAT = 720;
 
+    /**
+     * smallest magnitude of degS used for the sphere cap geometry
+     * at degS 0 the cap radius is infinite (flat plane) and the geometry becomes NaN, so the cap is built at this angle instead (visually flat, cap height about 1e-4)
+     */
+    static readonly DEG_S_GEO_MIN = 0.01;
+
+    /**
+     * largest magnitude of degS used for the sun position
+     * the sun distance grows like 1 / (180 - degS) and is infinite at 180 (the intersecting planes become parallel)
+     * beyond this angle the sun is placed as for this angle, far away (about 1700), where the directional light is used and only its direction matters
+     */
+    static readonly DEG_S_SUN_MAX = 179.9;
+
+    /**
+     * degS clamped to the range where the sphere cap geometry is defined, sign preserved (0 counts as positive)
+     */
+    static toGeoDegS(degS: number): number {
+        return Math.abs(degS) < GeoUtil.DEG_S_GEO_MIN ? (degS < 0 ? -1 : 1) * GeoUtil.DEG_S_GEO_MIN : degS;
+    }
+
+    /**
+     * degS clamped to the range where the sun position is finite, sign preserved
+     */
+    static toSunDegS(degS: number): number {
+        return Math.abs(degS) > GeoUtil.DEG_S_SUN_MAX ? Math.sign(degS) * GeoUtil.DEG_S_SUN_MAX : degS;
+    }
+
     static toDegLatS = (degLat: number, sphereCapGeo: ISphereCapGeo): number => {
         return (degLat - 90) * sphereCapGeo.degS / 180 + 90;
     };
 
     static toAreaFactor(degS: number): number {
 
+        degS = GeoUtil.toGeoDegS(degS);
         const radS = degS * Math.PI / 180;
         let radius = radS !== 0 ? Math.PI / radS : Number.NaN;
         let height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
@@ -53,6 +81,7 @@ export class GeoUtil {
 
     static toSphereCapGeo(degS: number, offH: number = 0): ISphereCapGeo {
 
+        degS = GeoUtil.toGeoDegS(degS); // also stored in the result, so toDegLatS stays consistent with radius and center
         const radS = degS * Math.PI / 180;
         let radius = radS !== 0 ? Math.PI / radS : Number.NaN;
         let height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
@@ -101,7 +130,7 @@ export class GeoUtil {
 
         const position = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
 
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS);
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS)); // finite sun position near degS 180
         // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
 
         const sunVirtualPosition000 = GeoUtil.toSunVirtualPositions(instant, position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);

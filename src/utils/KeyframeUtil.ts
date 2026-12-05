@@ -19,8 +19,8 @@ import { IKeyframe, IKeyframeSample, IKeyframeTrack, TVec3 } from "./IKeyframe";
  */
 export class KeyframeUtil {
 
-    static readonly DEG_S_MIN = 0.01;
-    static readonly DEG_S_MAX = 179.9;
+    static readonly DEG_S_MIN = 0;
+    static readonly DEG_S_MAX = 180;
 
     /**
      * keep the polar angle off the poles, where the azimuth is undefined
