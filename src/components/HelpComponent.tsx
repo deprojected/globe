@@ -1,0 +1,244 @@
+import { ReactNode, useEffect, useRef } from "react";
+
+export interface IHelpProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}
+
+const FONT_FAMILY = 'Consolas, "Courier New", monospace';
+const ACCENT = '#e6c84a';
+
+const buttonStyle: React.CSSProperties = {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    border: '1px solid rgba(255, 255, 255, 0.2)',
+    borderRadius: '2px',
+    color: '#e6e6e6',
+    fontFamily: 'inherit',
+    fontSize: '11px',
+    padding: '1px 6px',
+    cursor: 'pointer',
+};
+const openerStyle: React.CSSProperties = {
+    position: 'absolute',
+    bottom: '12px',
+    right: '12px',
+    padding: '4px',
+    backgroundColor: 'rgba(30, 30, 28, 0.85)',
+    border: '1px solid rgba(255, 255, 255, 0.15)',
+    borderRadius: '4px',
+    fontFamily: FONT_FAMILY,
+    fontSize: '11px',
+    zIndex: 10,
+};
+const backdropStyle: React.CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    zIndex: 20,
+};
+const dialogStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    width: 'min(640px, calc(100% - 24px))',
+    maxHeight: 'calc(100% - 24px)',
+    backgroundColor: 'rgba(30, 30, 28, 0.96)',
+    border: '1px solid rgba(255, 255, 255, 0.15)',
+    borderRadius: '4px',
+    color: '#e6e6e6',
+    fontFamily: FONT_FAMILY,
+    fontSize: '12px',
+    lineHeight: '18px',
+    boxSizing: 'border-box',
+};
+const headerStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '8px 12px',
+    borderBottom: '1px solid rgba(255, 255, 255, 0.15)',
+};
+const bodyStyle: React.CSSProperties = {
+    overflowY: 'auto',
+    padding: '4px 12px 12px 12px',
+};
+const keyStyle: React.CSSProperties = {
+    display: 'inline-block',
+    minWidth: '14px',
+    padding: '0 4px',
+    border: '1px solid rgba(255, 255, 255, 0.3)',
+    borderRadius: '2px',
+    textAlign: 'center',
+    color: ACCENT,
+};
+const tableStyle: React.CSSProperties = {
+    borderCollapse: 'collapse',
+};
+const termCellStyle: React.CSSProperties = {
+    padding: '2px 12px 2px 0',
+    verticalAlign: 'top',
+    whiteSpace: 'nowrap',
+};
+
+const Key = (props: { children: ReactNode }) => <span style={keyStyle}>{props.children}</span>;
+
+const Section = (props: { title: string, children: ReactNode }) => (
+    <section>
+        <h3 style={{ margin: '14px 0 4px 0', fontSize: '12px', color: ACCENT, fontWeight: 'normal' }}>{props.title}</h3>
+        {props.children}
+    </section>
+);
+
+/**
+ * term / description rows
+ */
+const Terms = (props: { rows: [ReactNode, ReactNode][] }) => (
+    <table style={tableStyle}>
+        <tbody>
+            {props.rows.map(([term, description], index) => (
+                <tr key={index}>
+                    <td style={termCellStyle}>{term}</td>
+                    <td style={{ padding: '2px 0', opacity: 0.85 }}>{description}</td>
+                </tr>
+            ))}
+        </tbody>
+    </table>
+);
+
+const P = (props: { children: ReactNode }) => <p style={{ margin: '4px 0', opacity: 0.85 }}>{props.children}</p>;
+
+/**
+ * help button (bottom right) and a closable help popup describing navigation, shortcuts and panels
+ * opened with the button or "h", closed with the close button, "esc", "h" or a click outside
+ * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
+ *
+ * @author deprojected
+ * @since 05.12.2026
+ */
+function HelpComponent(props: IHelpProps) {
+
+    const { open, onOpenChange } = props;
+
+    const closeRef = useRef<HTMLButtonElement>(null);
+
+    // focus the close button, so "enter" / "space" close and the dialog is announced by screen readers
+    useEffect(() => {
+        if (open) {
+            closeRef.current?.focus();
+        }
+    }, [open]);
+
+    if (!open) {
+        return (
+            <div style={openerStyle}>
+                <button style={buttonStyle} onClick={() => onOpenChange(true)} title="help [h]">? help</button>
+            </div>
+        );
+    }
+
+    return (
+        <div style={backdropStyle} onClick={() => onOpenChange(false)}>
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="help-title"
+                style={dialogStyle}
+                onClick={e => e.stopPropagation()}
+            >
+
+                <div style={headerStyle}>
+                    <span id="help-title">help</span>
+                    <button ref={closeRef} style={buttonStyle} onClick={() => onOpenChange(false)} title="close [esc]">✕</button>
+                </div>
+
+                <div style={bodyStyle}>
+
+                    <Section title="about">
+                        <P>
+                            A 3D globe showing the earth at any moment in time, with daylight, night lights and the day / night terminator.
+                            Flight routes can be added from KML files and turned into camera animations, which are exported as numbered PNG frames.
+                            Everything runs in the browser, files are never uploaded to a server.
+                        </P>
+                    </Section>
+
+                    <Section title="navigation">
+                        <Terms rows={[
+                            ['left drag', 'rotate around the globe'],
+                            ['right drag', 'move the view'],
+                            ['mouse wheel', 'zoom in and out'],
+                        ]} />
+                    </Section>
+
+                    <Section title="keyboard">
+                        <Terms rows={[
+                            [<Key>h</Key>, 'show / hide this help'],
+                            [<Key>esc</Key>, 'close this help'],
+                            [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
+                            [<Key>p</Key>, 'save the current view as a single PNG'],
+                            [<Key>b</Key>, 'show / hide the capture frame (the area that ends up in exported images)'],
+                        ]} />
+                        <P>Shortcuts are ignored while typing into a field and while a sequence is rendering.</P>
+                    </Section>
+
+                    <Section title="layers (top left)">
+                        <Terms rows={[
+                            ['countries', 'country borders'],
+                            ['graticule', 'latitude / longitude grid'],
+                            ['terminator', 'the line between day and night'],
+                            ['frame info', 'time (and flight) drawn onto exported frames'],
+                        ]} />
+                        <P>The selection is remembered in this browser.</P>
+                    </Section>
+
+                    <Section title="flights (bottom left)">
+                        <P>
+                            Drop a KML flight track onto the panel, or click it to choose files.
+                            KML track logs as downloaded from FlightAware are supported.
+                            Each flight gets its own color and is shown with its departure and arrival time.
+                            Flights are remembered in this browser, ✕ removes a flight and its keyframes.
+                        </P>
+                    </Section>
+
+                    <Section title="keyframes (top right)">
+                        <Terms rows={[
+                            ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
+                            ['curvature', '0° shows a flat map, 180° the full globe'],
+                            ['azimuth, polar', 'camera angles around the globe'],
+                            ['add key', 'store the current time, curvature and camera as a key'],
+                            ['↓ frames', 'number of frames from a key to the next one'],
+                            ['smooth / stop', 'pass through a key, or slow down and stop at it'],
+                            ['go', 'jump to a key'],
+                        ]} />
+                        <P>
+                            With a flight loaded, keys can be created along its route.
+                            "key every" sets the simulated minutes between keys, the camera can follow the plane from behind, follow it with north up, or keep the current view.
+                        </P>
+                        <P>
+                            The preview slider steps through the animation.
+                            "render" downloads every frame as export_0000.png, export_0001.png, ... The browser may ask once whether to allow multiple downloads.
+                            "export" and "import" save and load the keys as a JSON file.
+                        </P>
+                        <P>The frames can be joined into a video with ffmpeg, for example:</P>
+                        <pre style={{ margin: '4px 0', padding: '6px 8px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+                            ffmpeg -framerate 30 -i export_%04d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+                        </pre>
+                    </Section>
+
+                    <Section title="more">
+                        <P>
+                            Source code and data sources:{' '}
+                            <a href="https://github.com/deprojected/globe" target="_blank" rel="noreferrer" style={{ color: ACCENT }}>github.com/deprojected/globe</a>
+                        </P>
+                    </Section>
+
+                </div>
+
+            </div>
+        </div>
+    );
+
+}
+
+export default HelpComponent;

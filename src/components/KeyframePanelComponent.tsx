@@ -137,7 +137,7 @@ const panelStyle: React.CSSProperties = {
     top: '12px',
     right: '12px',
     width: '360px',
-    maxHeight: 'calc(100% - 24px)',
+    maxHeight: 'calc(100% - 60px)', // leaves room for the help button below
     overflowY: 'auto',
     padding: '8px 10px',
     backgroundColor: 'rgba(30, 30, 28, 0.85)',

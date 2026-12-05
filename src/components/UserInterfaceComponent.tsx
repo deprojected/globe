@@ -7,6 +7,7 @@ import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
+import HelpComponent from "./HelpComponent";
 import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
@@ -87,6 +88,11 @@ function UserInterfaceComponent() {
    * visibility of the capture area overlay ("b")
    */
   const [captureFrameVisible, setCaptureFrameVisible] = useState<boolean>(true);
+
+  /**
+   * visibility of the help popup ("h", "esc")
+   */
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
 
   /**
    * flight number of the current key, shown in the frame info
@@ -278,10 +284,19 @@ function UserInterfaceComponent() {
 
     // p: export a single png of the current view, a / d: rotate
     // b: show / hide the capture area overlay
+    // h: show / hide the help popup, esc: close it
     const handleKeyUp = (e: KeyboardEvent) => {
       // typing into the keyframe panel must not trigger shortcuts
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      // help is available at all times, also while rendering
+      if (e.key === 'h') {
+        setHelpOpen(open => !open);
+        return;
+      } else if (e.key === 'Escape') {
+        setHelpOpen(false);
         return;
       }
       // while a keyframe sequence renders, shortcuts are ignored (stop from the panel)
@@ -322,6 +337,7 @@ function UserInterfaceComponent() {
         flights={flights}
         onKeysChange={handleKeysChange}
       />
+      <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
 
     </ThemeProvider >
   );
