@@ -46,7 +46,7 @@ const toGlobeBoundRadius = (degS: number): number => {
 
 const SunCompoment = (props: ISunProps) => {
 
-  const { instant, degS } = { ...props };
+  const { instant, degS, shadowCasters } = { ...props };
 
   const geomRefA = useRef<BufferGeometry>(new BufferGeometry());
   const materialRefA = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial());
@@ -332,6 +332,16 @@ const SunCompoment = (props: ISunProps) => {
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instant, degS, colorMapS, colorMapM]);
+
+  /**
+   * objects casting shadows were added or removed, render the shadow maps once without moving the sun
+   * effects run after the commit, so removed objects are already detached from the scene
+   */
+  useEffect(() => {
+    lightRef.current.shadow.needsUpdate = true;
+    dirLightRef.current.shadow.needsUpdate = true;
+    invalidate();
+  }, [shadowCasters]);
 
   return <>
     <pointLight ref={lightRef} />

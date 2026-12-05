@@ -69,7 +69,7 @@ function SceneComponent(props: ISceneProps) {
                 <ambientLight intensity={0.00} />
 
                 {
-                    globeComplete ? <SunCompoment instant={instant} degS={degS} /> : null
+                    globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} /> : null
                 }
 
                 <GlobeComponent instant={instant} degS={degS} completeCallback={globeCompleteCallback} />
