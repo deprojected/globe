@@ -1,0 +1,47 @@
+{
+  "name": "r3f",
+  "version": "1.0.0",
+  "private": true,
+  "description": "globe-r3f",
+  "keywords": [
+    "react",
+    "typescript"
+  ],
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^7.3.11",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@tmcw/togeojson": "^7.1.4",
+    "buffer": "^6.0.3",
+    "events": "^3.3.0",
+    "gif-encoder-2": "^1.0.5",
+    "motion": "^12.43.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "satellite.js": "^7.2.0",
+    "stream-browserify": "^3.0.0",
+    "suncalc": "^1.9.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "start": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fetch:starlink": "node scripts/fetch-starlink.js"
+  }
+}

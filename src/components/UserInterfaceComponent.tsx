@@ -1,0 +1,287 @@
+import { ThemeProvider } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import { IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
+import { ObjectUtil } from "../utils/ObjectUtil";
+import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { ThemeUtil } from "../utils/ThemeUtil";
+import CaptureFrameComponent from "./CaptureFrameComponent";
+import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
+import SceneComponent from "./SceneComponent";
+import TableOfContentComponent from "./TableOfContentComponent";
+import { IViewApi } from "./types/IControlsProps";
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
+import { ISceneProps } from "./types/ISceneProps";
+
+/**
+ * animation frames to wait after applying a keyframe sample before capturing
+ * this lets react commit the new instant, including follow-up state set in effects (i.e. the terminator points), the capture itself renders the scene synchronously
+ * the next frame starts as soon as the png has been encoded and handed to the browser (no fixed delay)
+ */
+const SETTLE_FRAMES = 2;
+
+const LAYERS_STORAGE_KEY = 'globe.layers.v1';
+
+/**
+ * layer visibility from local storage, missing or invalid entries fall back to the defaults
+ */
+const loadLayers = (): ILayerSettings => {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY) ?? '{}');
+    const layers = { ...DEFAULT_LAYER_SETTINGS };
+    (Object.keys(layers) as (keyof ILayerSettings)[]).forEach(key => {
+      if (typeof stored?.[key] === 'boolean') {
+        layers[key] = stored[key];
+      }
+    });
+    return layers;
+  } catch {
+    return { ...DEFAULT_LAYER_SETTINGS };
+  }
+};
+
+/**
+ * resolve after the given number of animation frames
+ */
+const waitForFrames = (count: number): Promise<void> => new Promise(resolve => {
+  const tick = () => {
+    if (count-- <= 0) {
+      resolve();
+    } else {
+      requestAnimationFrame(tick);
+    }
+  };
+  tick();
+});
+
+function UserInterfaceComponent() {
+
+  const degSRef = useRef<number>(179.90); // 0.01, 179.9
+  const instantRef = useRef<number>(Date.now());
+
+  /**
+   * camera access, filled by the controls component
+   */
+  const viewApiRef = useRef<IViewApi>(undefined);
+
+  /**
+   * keyframe render state
+   * refs instead of state, since the handlers below are captured in the initial sceneProps (stale closures)
+   */
+  const renderActiveRef = useRef<boolean>(false);
+  const [renderProgress, setRenderProgress] = useState<IKeyframeRenderProgress>();
+
+  /**
+   * incremented whenever a running render is superseded (new render, stop, unmount), a waiting frame continues only while its generation is current
+   */
+  const renderGenerationRef = useRef<number>(0);
+  /**
+   * resolves the pending capture, called from handleScreenshotCompleted
+   */
+  const captureResolveRef = useRef<() => void>(undefined);
+
+  /**
+   * visibility of the capture area overlay ("b")
+   */
+  const [captureFrameVisible, setCaptureFrameVisible] = useState<boolean>(true);
+
+  /**
+   * visibility of toggleable layers, persisted to local storage
+   */
+  const [layers, setLayers] = useState<ILayerSettings>(loadLayers);
+  useEffect(() => {
+    window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(layers));
+  }, [layers]);
+
+  /**
+   * cancel the pending frame, if any
+   */
+  const cancelPending = () => {
+    renderGenerationRef.current++;
+    captureResolveRef.current = undefined;
+  };
+
+  /**
+   * request a capture ('e') and resolve once the png has been handed to the browser
+   */
+  const requestCapture = (): Promise<void> => new Promise(resolve => {
+    captureResolveRef.current = resolve;
+    handleActionRequested('e');
+  });
+
+  const stopRender = (reason: string) => {
+    cancelPending();
+    if (renderActiveRef.current) {
+      renderActiveRef.current = false;
+      viewApiRef.current?.setInteractive(true);
+      console.log(`⏹ keyframe render stopped (${reason})`);
+    }
+    setRenderProgress(prev => prev ? { ...prev, active: false, stopReason: reason } : prev);
+  };
+
+  const handleScreenshotCompleted = () => {
+    // continue a waiting render frame (only set while a capture requested by the render is pending)
+    const captureResolve = captureResolveRef.current;
+    captureResolveRef.current = undefined;
+    captureResolve?.();
+  };
+
+  /**
+   * apply (parts of) a state to the scene without capturing
+   * the camera is set synchronously, instant and degS go through the scene props
+   */
+  const applyState = (state: Partial<IKeyframeSample>) => {
+
+    if (state.instant !== undefined) {
+      instantRef.current = state.instant;
+    }
+    if (state.degS !== undefined) {
+      degSRef.current = state.degS;
+    }
+    if (state.position && state.target) {
+      viewApiRef.current?.setView({ position: state.position, target: state.target });
+    }
+
+    setSceneProps(prev => ({
+      ...prev,
+      instant: instantRef.current,
+      degS: degSRef.current,
+      controlsProps: {
+        ...prev.controlsProps,
+        instant: instantRef.current,
+        action: { stamp: '', key: '' }, // the controls effect re-runs on instant changes, it must not repeat the last action
+      }
+    }));
+
+  }
+
+  /**
+   * render a keyframe sequence, every frame is downloaded as the next numbered png (export_0000.png, ...)
+   */
+  const renderKeyframes = async (track: IKeyframeTrack) => {
+
+    if (track.totalFrames < 2) {
+      return;
+    }
+
+    cancelPending();
+    renderActiveRef.current = true;
+    viewApiRef.current?.setInteractive(false);
+    ScreenshotUtil.getInstance().resetSequence();
+
+    const generation = renderGenerationRef.current;
+    const isCurrent = () => generation === renderGenerationRef.current;
+    const startedAt = Date.now();
+    console.log(`▶ keyframe render started (${track.totalFrames} frames)`);
+
+    for (let frame = 0; frame < track.totalFrames; frame++) {
+
+      const sample = track.sample(frame);
+      applyState(sample);
+      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt });
+
+      await waitForFrames(SETTLE_FRAMES);
+      if (!isCurrent()) {
+        return;
+      }
+      console.log(`📷 keyframe requested (frame ${frame}, ${new Date(sample.instant).toISOString()}, degS ${sample.degS.toFixed(2)})`);
+      await requestCapture();
+      if (!isCurrent()) {
+        return;
+      }
+
+    }
+
+    setRenderProgress({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt });
+    stopRender('complete');
+
+  }
+
+  const handleActionRequested = (key: string) => {
+
+    console.log('📞 handling action requested (key)', key);
+
+    setSceneProps(prev => ({
+      ...prev,
+      instant: instantRef.current,
+      degS: degSRef.current,
+      controlsProps: {
+        ...prev.controlsProps,
+        instant: instantRef.current,
+        action: {
+          stamp: ObjectUtil.createId(), // indicator for export
+          key
+        },
+      }
+    }));
+
+  }
+
+  const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers'>>({
+    instant: instantRef.current,
+    degS: degSRef.current,
+    controlsProps: {
+      id: ObjectUtil.createId(),
+      action: {
+        stamp: '',
+        key: ''
+      },
+      instant: instantRef.current,
+      handleScreenshotCompleted,
+      viewApiRef
+    }
+  });
+
+  useEffect(() => {
+
+    console.log('✨ building user interface component (no-props)');
+
+    // p: export a single png of the current view, a / d: rotate
+    // b: show / hide the capture area overlay
+    const handleKeyUp = (e: KeyboardEvent) => {
+      // typing into the keyframe panel must not trigger shortcuts
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      // while a keyframe sequence renders, shortcuts are ignored (stop from the panel)
+      if (renderActiveRef.current) {
+        return;
+      }
+      if (e.key === 'b') {
+        setCaptureFrameVisible(visible => !visible);
+      } else if (e.key === 'a' || e.key === 'd' || e.key === 'p') {
+        handleActionRequested(e.key);
+      }
+    };
+    window.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keyup', handleKeyUp);
+      cancelPending();
+    };
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <ThemeProvider theme={ThemeUtil.getTheme()}>
+
+      <SceneComponent {...sceneProps} layers={layers} style={{ height: '100%', width: '100%' }} />
+      <CaptureFrameComponent visible={captureFrameVisible} />
+      <TableOfContentComponent layers={layers} onChange={setLayers} />
+      <KeyframePanelComponent
+        instant={sceneProps.instant}
+        degS={sceneProps.degS}
+        renderProgress={renderProgress}
+        getViewApi={() => viewApiRef.current}
+        onApply={applyState}
+        onRender={renderKeyframes}
+        onStop={() => stopRender('stopped')}
+      />
+
+    </ThemeProvider >
+  );
+
+}
+
+export default UserInterfaceComponent;

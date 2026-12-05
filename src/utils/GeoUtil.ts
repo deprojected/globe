@@ -1,0 +1,288 @@
+import { Matrix3, Plane, Vector3 } from "three";
+import { ISphereCapGeo } from "./ISphereCapGeo";
+import SunCalc from 'suncalc';
+import { ISunVirtualPositions } from "./ISunVirtualPositions";
+import { ITerminatorPoints } from "./ITerminatorPoints";
+
+/**
+ * utility class for geographic functions
+ *
+ * @author deprojected
+ * @since 20.09.2023
+ */
+export class GeoUtil {
+
+    static readonly GRAD_TO_RAD = Math.PI / 180;
+    static readonly RAD_TO_GRAD = 180 / Math.PI;
+
+    /**
+     * observer location (north pole) used for SunCalc position calculations
+     */
+    public static readonly LATITUDE = 90.00;
+    public static readonly LONGITUDE = 0.00;
+
+    /**
+     * height added per unit of elevation raster value (0..1)
+     * used as displacementScale on the globe and for objects placed on the terrain, so both stay in sync
+     */
+    static readonly TERRAIN_DISPLACEMENT_SCALE = 0.035;
+
+    /**
+     * segment counts of the displaced land mesh on the globe
+     * objects placed on the terrain sample heights on the same grid, so they match the rendered (triangulated) surface
+     */
+    static readonly TERRAIN_SEGMENTS_LON = 720;
+    static readonly TERRAIN_SEGMENTS_LAT = 720;
+
+    static toDegLatS = (degLat: number, sphereCapGeo: ISphereCapGeo): number => {
+        return (degLat - 90) * sphereCapGeo.degS / 180 + 90;
+    };
+
+    static toAreaFactor(degS: number): number {
+
+        const radS = degS * Math.PI / 180;
+        let radius = radS !== 0 ? Math.PI / radS : Number.NaN;
+        let height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
+
+        // correct measures, so the cap has the same area that the sphere would have
+        let areaS = 4 * Math.PI; // radius is 1 for the sphere
+        let areaC = Math.PI * height * (4 * radius - height);
+        return (areaS / areaC) ** 0.5; //square root
+
+    }
+
+    static toSphereCapGeo(degS: number, offH: number = 0): ISphereCapGeo {
+
+        const radS = degS * Math.PI / 180;
+        let radius = radS !== 0 ? Math.PI / radS : Number.NaN;
+        let height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
+
+        // correct measures, so the cap has the same area that the sphere would have
+        // let areaS = 4 * Math.PI; // radius is 1 for the sphere
+        // let areaC = Math.PI * height * (4 * radius - height);
+        const areaF = this.toAreaFactor(degS); // (areaS / areaC) ** 0.5; //square root
+
+        radius *= areaF;
+        height *= areaF;
+
+        const center = height / 2 - radius;
+
+        return {
+            degS,
+            scale: (radius + offH) / radius,
+            radius,
+            center,
+            areaF
+        };
+
+    }
+
+    static vertIntersectPlanes = (p1: Plane, p2: Plane, p3: Plane) => {
+
+        let n1 = p1.normal, n2 = p2.normal, n3 = p3.normal;
+
+        let x1 = p1.coplanarPoint(new Vector3());
+        let x2 = p2.coplanarPoint(new Vector3());
+        let x3 = p3.coplanarPoint(new Vector3());
+
+        let f1 = new Vector3().crossVectors(n2, n3).multiplyScalar(x1.dot(n1));
+        let f2 = new Vector3().crossVectors(n3, n1).multiplyScalar(x2.dot(n2));
+        let f3 = new Vector3().crossVectors(n1, n2).multiplyScalar(x3.dot(n3));
+
+        let det = new Matrix3().set(n1.x, n1.y, n1.z, n2.x, n2.y, n2.z, n3.x, n3.y, n3.z).determinant();
+        let vectorSum = new Vector3().add(f1).add(f2).add(f3);
+        let planeIntersection = new Vector3(vectorSum.x / det, vectorSum.y / det, vectorSum.z / det);
+
+        return planeIntersection;
+
+    }
+
+    static toSunFePosition(instant: number, degS: number): Vector3 {
+
+        const position = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS);
+        // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
+
+        const sunVirtualPosition000 = GeoUtil.toSunVirtualPositions(instant, position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
+        const sunVirtualPositionP30 = GeoUtil.toSunVirtualPositions(instant, 30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
+        const sunVirtualPositionM30 = GeoUtil.toSunVirtualPositions(instant, -30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
+
+        const planeP30 = new Plane().setFromCoplanarPoints(sunVirtualPositionP30.surface, sunVirtualPositionP30.virtual, sunVirtualPositionP30.surface.clone().add(sunVirtualPositionP30.normalLat));
+        const planeM30 = new Plane().setFromCoplanarPoints(sunVirtualPositionM30.surface, sunVirtualPositionM30.virtual, sunVirtualPositionM30.surface.clone().add(sunVirtualPositionM30.normalLat));
+        const planeN00 = new Plane(sunVirtualPositionP30.normalLat, 0);
+
+        // scene.add(new PlaneHelper(planeP30));
+        // scene.add(new PlaneHelper(planeM30));
+        // scene.add(new PlaneHelper(planeN00));
+
+        const sunPosL = GeoUtil.vertIntersectPlanes(planeP30, planeM30, planeN00);
+        const sunDir = sunVirtualPosition000.surface.clone().sub(sunVirtualPosition000.virtual).normalize();
+        if (degS < 0) {
+            sunDir.multiplyScalar(-1);
+        }
+        const sunPosT = sunPosL.clone().add(sunDir);
+
+        return sunPosL;
+
+    }
+
+    static toSunVirtualPositions(instant: number, latGrad: number, lonGrad: number, sphereCapGeo: ISphereCapGeo): ISunVirtualPositions {
+
+        // const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+        const radLon00 = position00.azimuth;
+
+        // local azimuth and altitude
+        const lonGradOff = lonGrad - radLon00 * GeoUtil.RAD_TO_GRAD;
+        let positionLL = SunCalc.getPosition(new Date(instant), latGrad, lonGradOff);
+        if (isNaN(positionLL.altitude)) {
+            positionLL = SunCalc.getPosition(new Date(instant + 1000), latGrad, lonGradOff);
+        }
+        const radLonLL = positionLL.azimuth;
+        const radLatLL = positionLL.altitude;
+
+        const scalar = 1; // positionLL.altitude > 0.01 ? 0.5 : 0;
+
+        const capCenter = new Vector3(0, sphereCapGeo.center, 0);
+
+        // actual point on the bent surface
+        const lightPosSurfaceA = GeoUtil.degToSphereCapPos(lonGradOff + 180, latGrad, sphereCapGeo);
+
+        // the normals that will be used as rotation axes
+        const normalLon = lightPosSurfaceA.clone().sub(capCenter).normalize();
+        const normalLat = new Vector3(Math.sin((lonGradOff + 180) * GeoUtil.GRAD_TO_RAD), 0, Math.cos((lonGradOff + 180) * GeoUtil.GRAD_TO_RAD));
+
+        const lightDirC = normalLon.clone().applyAxisAngle(normalLat, Math.PI / 2).applyAxisAngle(normalLat, -radLatLL).applyAxisAngle(normalLon, - radLonLL);
+
+        const lightPosVirtualA = lightPosSurfaceA.clone().add(lightDirC.multiplyScalar(scalar));
+
+        if (isNaN(radLatLL)) {
+            console.log('positionLL', positionLL, 'latGrad', latGrad, 'lonGradOff', lonGradOff);
+        }
+
+        // console.log('azimDeg', radLonLL * GeoUtil.RAD_TO_GRAD);
+
+        return {
+            surface: lightPosSurfaceA,
+            virtual: lightPosVirtualA,
+            normalLat,
+            normalLon,
+            altiDeg: radLatLL * GeoUtil.RAD_TO_GRAD,
+            azimDeg: (radLonLL * GeoUtil.RAD_TO_GRAD + 180)
+        };
+
+    }
+
+    /**
+     * the point where the sun is in zenith at the given instant
+     * derived in the same frame as getTerminatorPoints, so it matches the terminator shading on the globe
+     * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
+     */
+    static getSubsolarPoint(instant: number): [number, number] {
+
+        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+        const radLon00 = position00.azimuth;
+        const radLat00 = position00.altitude;
+
+        const y = Math.sin(radLat00);
+        const z = Math.sin(radLon00) * Math.cos(radLat00);
+        const x = Math.cos(radLon00) * Math.cos(radLat00);
+
+        // longitude in mesh space (see getTerminatorPoints), converted to real longitude
+        const degLonM = Math.atan2(x, z) * GeoUtil.RAD_TO_GRAD + 90;
+        const degLon = ((degLonM - 180) % 360 + 540) % 360 - 180;
+        const degLat = Math.asin(y) * GeoUtil.RAD_TO_GRAD;
+
+        return [degLon, degLat];
+
+    }
+
+    static getTerminatorPoints(instant: number, degS: number, offT: number, offH: number = 0): ITerminatorPoints {
+
+        const pointsT: Vector3[] = [];
+
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
+
+        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+        const radLon00 = position00.azimuth;
+        const radLat00 = position00.altitude;
+
+        const y = Math.sin(radLat00);
+        const z = Math.sin(radLon00) * Math.cos(radLat00);
+        const x = Math.cos(radLon00) * Math.cos(radLat00);
+        const sunDir = new Vector3(x, y, z);
+
+        const sunNrm = new Vector3(z, 0, -x).normalize();
+        const trm000 = sunDir.clone().cross(sunNrm).normalize().applyAxisAngle(sunNrm, offT * GeoUtil.GRAD_TO_RAD); // the original terminator point
+
+        const incr = 0.5;
+        for (let i = 0; i < 360; i += incr) {
+            const vectorA = trm000.clone().applyAxisAngle(sunDir, i * GeoUtil.GRAD_TO_RAD);
+            const radLatA = Math.asin(vectorA.y);
+            const radLonA = Math.atan2(vectorA.x, vectorA.z);
+            pointsT.push(GeoUtil.degToSphereCapPos(radLonA * GeoUtil.RAD_TO_GRAD + 90, radLatA * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
+            const vectorB = trm000.clone().applyAxisAngle(sunDir, (i + incr) * GeoUtil.GRAD_TO_RAD);
+            const radLatB = Math.asin(vectorB.y);
+            const radLonB = Math.atan2(vectorB.x, vectorB.z);
+            pointsT.push(GeoUtil.degToSphereCapPos(radLonB * GeoUtil.RAD_TO_GRAD + 90, radLatB * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
+        }
+
+        return {
+            orientation: sunDir.y > 0 ? 'north' : 'south',
+            points: pointsT,
+        };
+
+    }
+
+    static degToSphereCapPos(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
+        return GeoUtil.radToSphereCapPos((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD, sphereCapGeo);
+    }
+
+    static radToSphereCapPos(radLon: number, radLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
+
+        const radiusAtLat = Math.cos(radLat) * sphereCapGeo.radius * sphereCapGeo.scale;
+
+        const xCartesian = Math.sin(radLon) * radiusAtLat;
+        const yCartesian = sphereCapGeo.center + Math.sin(radLat) * sphereCapGeo.radius * sphereCapGeo.scale;
+        const zCartesian = Math.cos(radLon) * radiusAtLat;
+
+        return new Vector3(xCartesian, yCartesian, zCartesian);
+
+    }
+
+    static degToSphereCapNrm(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
+        return GeoUtil.radToSphereCapNrm((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD);
+    }
+
+    static radToSphereCapNrm(radLon: number, radLat: number): Vector3 {
+
+        const sinPrj = Math.sin(radLat);
+        const cosPrj = Math.cos(radLat);
+
+        const xCartesian = Math.sin(radLon) * cosPrj;
+        const yCartesian = sinPrj;
+        const zCartesian = Math.cos(radLon) * cosPrj;
+
+        return new Vector3(xCartesian, yCartesian, zCartesian);
+
+    }
+
+    static degToSphereWallNrm(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
+        return GeoUtil.radToSphereWallNrm((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD);
+    }
+
+    static radToSphereWallNrm(radLon: number, radLat: number): Vector3 {
+
+        const sinPrj = Math.cos(radLat);
+        const cosPrj = - Math.sin(radLat);
+
+        const xCartesian = Math.sin(radLon) * cosPrj;
+        const yCartesian = sinPrj;
+        const zCartesian = Math.cos(radLon) * cosPrj;
+
+        return new Vector3(xCartesian, yCartesian, zCartesian);
+
+    }
+
+}

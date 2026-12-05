@@ -1,0 +1,70 @@
+# globe-r3f
+
+An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/) and [three.js](https://threejs.org/).
+It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML) and Starlink satellites.
+Keyframe animations of the view can be exported as PNG sequences or GIFs.
+
+## Features
+
+- Textured globe with elevation, specular water and night-side city lights
+- Sun position and day/night terminator for any point in time (via `suncalc`)
+- Toggleable layers: country borders, graticule, terminator (visibility is kept in local storage)
+- KML overlays, e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
+- Starlink satellite positions and trails from CelesTrak orbital elements (via `satellite.js`)
+- Keyframe panel to animate camera and time
+- Export: single screenshots, numbered PNG sequences and animated GIFs
+
+## Getting started
+
+Requires [Node.js](https://nodejs.org/) 20 or newer.
+
+```bash
+npm install
+npm start          # dev server on http://localhost:3000
+```
+
+## Scripts
+
+| Command                  | Description                                                        |
+| ------------------------ | ------------------------------------------------------------------ |
+| `npm start`              | Start the Vite dev server                                          |
+| `npm run build`          | Type-check and build into `build/`                                 |
+| `npm run preview`        | Serve the production build locally                                 |
+| `npm run typecheck`      | Run the TypeScript compiler without emitting                       |
+| `npm test`               | Run the unit tests once (Vitest)                                   |
+| `npm run test:watch`     | Run the unit tests in watch mode                                   |
+| `npm run fetch:starlink` | Download current Starlink orbital elements to `public/data/`       |
+
+`fetch:starlink` skips the download if the local file is younger than 2 hours, as CelesTrak requests. Add `-- --force` to download anyway.
+
+## Turning a PNG sequence into a video
+
+```bash
+ffmpeg -framerate 30 -i export_%04d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+```
+
+## Project structure
+
+```
+public/
+  data/       Starlink orbital elements
+  images/     Globe textures, country borders (GeoJSON), background
+  kml/        KML overlays, e.g. flight tracks (not included in the repo)
+scripts/      Data download scripts
+src/
+  components/ Scene, globe, layers and UI components
+  raster/     Raster (texture) loading and sampling
+  utils/      Geo, sun, satellite, keyframe and screenshot helpers
+```
+
+## Data sources
+
+- Earth imagery: [NASA Blue Marble](https://visibleearth.nasa.gov/collection/1484/blue-marble)
+- Satellite orbital elements: [CelesTrak](https://celestrak.org/)
+- Flight tracks (not included): [FlightAware](https://www.flightaware.com/)
+
+Please check the terms of each source before redistributing its data.
+
+## License
+
+The source code is released under the [MIT License](LICENSE). Third-party data in `public/` is subject to the terms of its respective source.
