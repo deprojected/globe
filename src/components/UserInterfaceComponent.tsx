@@ -19,7 +19,7 @@ import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./W
 import FlightPanelComponent from "./FlightPanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress, loadKeys } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
-import TableOfContentComponent from "./TableOfContentComponent";
+import ViewPanelComponent from "./ViewPanelComponent";
 import { IViewApi, IViewState } from "./types/IControlsProps";
 import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
@@ -477,7 +477,15 @@ function UserInterfaceComponent() {
         <SceneComponent {...sceneProps} layers={layers} flights={flights} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
-      <TableOfContentComponent layers={layers} onChange={setLayers} />
+      <ViewPanelComponent
+        instant={sceneProps.instant}
+        degS={sceneProps.degS}
+        renderActive={!!renderProgress?.active}
+        getViewApi={() => viewApiRef.current}
+        onApply={applyState}
+        layers={layers}
+        onLayersChange={setLayers}
+      />
       <FlightPanelComponent flights={flights} onChange={setFlights} stored={flightsStored} />
       <KeyframePanelComponent
         instant={sceneProps.instant}

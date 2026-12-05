@@ -1,0 +1,431 @@
+import { Slider } from "@mui/material";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { IKeyframeSample } from "../utils/IKeyframe";
+import { KeyframeUtil } from "../utils/KeyframeUtil";
+import { IViewApi } from "./types/IControlsProps";
+import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
+import { usePanelCollapsed } from "../utils/usePanelCollapsed";
+import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
+import { FONT_FAMILY } from "../utils/FontUtil";
+
+const RAD_TO_DEG = 180 / Math.PI;
+const DEG_TO_RAD = Math.PI / 180;
+/**
+ * keep the polar angle off the poles, where the azimuth is undefined (and orbit controls flip)
+ */
+const POLAR_MIN_DEG = 0.1;
+const POLAR_MAX_DEG = 179.9;
+
+const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
+    { key: 'borders', label: 'countries' },
+    { key: 'graticule', label: 'graticule' },
+    { key: 'terminator', label: 'terminator' },
+];
+
+interface IOrbitAngles {
+    azimuth: number; // degrees, -180 .. 180
+    polar: number; // degrees, 0 .. 180
+}
+
+export interface IViewPanelProps {
+    /**
+     * current instant and degS of the scene
+     */
+    instant: number;
+    degS: number;
+    /**
+     * true while a keyframe sequence renders, the view can not be changed then
+     */
+    renderActive: boolean;
+    /**
+     * camera access, undefined until the canvas has mounted
+     */
+    getViewApi: () => IViewApi | undefined;
+    /**
+     * apply (parts of) a state to the scene, without capturing
+     */
+    onApply: (state: Partial<IKeyframeSample>) => void;
+    layers: ILayerSettings;
+    onLayersChange: (layers: ILayerSettings) => void;
+}
+
+/**
+ * instant as value of a datetime-local input, interpreted as utc
+ */
+const toInputValue = (instant: number): string => new Date(instant).toISOString().substring(0, 16);
+const fromInputValue = (value: string): number | undefined => {
+    const instant = Date.parse(`${value}:00Z`);
+    return Number.isFinite(instant) ? instant : undefined;
+};
+
+const panelStyle: React.CSSProperties = {
+    position: 'absolute',
+    top: '12px',
+    left: '12px',
+    width: '360px',
+    maxHeight: 'calc(50% - 24px)', // the flights panel takes the lower half
+    overflowY: 'auto',
+    padding: '8px 10px',
+    backgroundColor: 'rgba(30, 30, 28, 0.85)',
+    border: '1px solid rgba(255, 255, 255, 0.15)',
+    borderRadius: '4px',
+    color: '#e6e6e6',
+    fontFamily: FONT_FAMILY,
+    fontSize: '11px',
+    lineHeight: '17px',
+    zIndex: 10,
+    boxSizing: 'border-box',
+};
+const rowStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    minHeight: '22px',
+};
+const labelStyle: React.CSSProperties = {
+    opacity: 0.6,
+    width: '60px',
+    flexShrink: 0,
+};
+const inputStyle: React.CSSProperties = {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    border: '1px solid rgba(255, 255, 255, 0.2)',
+    borderRadius: '2px',
+    color: '#e6e6e6',
+    fontFamily: 'inherit',
+    fontSize: '11px',
+    padding: '1px 4px',
+    colorScheme: 'dark',
+};
+const buttonStyle: React.CSSProperties = {
+    ...inputStyle,
+    cursor: 'pointer',
+    padding: '1px 6px',
+};
+const sectionStyle: React.CSSProperties = {
+    borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+    marginTop: '6px',
+    paddingTop: '6px',
+};
+/**
+ * curvature, azimuth and polar share one width
+ */
+const FIELD_WIDTH = '58px';
+const FIELD_HEIGHT = '20px';
+const numberInputStyle: React.CSSProperties = {
+    ...inputStyle,
+    width: FIELD_WIDTH,
+    height: FIELD_HEIGHT,
+    boxSizing: 'border-box',
+};
+const fieldButtonStyle: React.CSSProperties = {
+    ...buttonStyle,
+    width: FIELD_WIDTH,
+    height: FIELD_HEIGHT,
+    padding: '0 4px',
+    boxSizing: 'border-box',
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
+};
+/**
+ * curvature, azimuth and polar are shown and applied with one decimal
+ */
+const DECIMALS = 1;
+const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMALS) / 10 ** DECIMALS;
+
+const sliderSx = {
+    color: '#e6c84a',
+    padding: '8px 0',
+    '& .MuiSlider-thumb': { width: 10, height: 10 },
+};
+
+/**
+ * ui for the current view: instant, curvature, camera angles and layer visibility
+ * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
+ *
+ * @author deprojected
+ * @since 05.12.2026
+ */
+function ViewPanelComponent(props: IViewPanelProps) {
+
+    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange } = props;
+
+    const [collapsed, setCollapsed] = usePanelCollapsed('view');
+
+    // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
+    const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
+    const [degSSlider, setDegSSlider] = useState<number>(degS);
+    useEffect(() => {
+        setDegSInput(degS.toFixed(DECIMALS));
+        setDegSSlider(degS);
+    }, [degS]);
+
+    // camera angles around the target, kept in sync with the camera (mouse, keys, preview, render)
+    const [angles, setAngles] = useState<IOrbitAngles>({ azimuth: 0, polar: 90 });
+    const [azimuthInput, setAzimuthInput] = useState<string>('0.0');
+    const [polarInput, setPolarInput] = useState<string>('90.0');
+    const anglesEditingRef = useRef<boolean>(false);
+
+    const readAngles = (): IOrbitAngles | undefined => {
+        const view = getViewApi()?.getView();
+        if (!view) {
+            return undefined;
+        }
+        const orbit = KeyframeUtil.toOrbit(view.position, view.target);
+        return { azimuth: orbit[2] * RAD_TO_DEG, polar: orbit[1] * RAD_TO_DEG };
+    };
+
+    useEffect(() => {
+        // the canvas mounts after this component, retry until the camera is available
+        let unsubscribe: (() => void) | undefined;
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        const sync = () => {
+            const current = readAngles();
+            if (current) {
+                setAngles(current);
+                if (!anglesEditingRef.current) {
+                    setAzimuthInput(current.azimuth.toFixed(DECIMALS));
+                    setPolarInput(current.polar.toFixed(DECIMALS));
+                }
+            }
+        };
+        const trySubscribe = () => {
+            const viewApi = getViewApi();
+            if (viewApi) {
+                unsubscribe = viewApi.subscribe(sync);
+                sync();
+            } else {
+                timeout = setTimeout(trySubscribe, 100);
+            }
+        };
+        trySubscribe();
+        return () => {
+            unsubscribe?.();
+            if (timeout) {
+                clearTimeout(timeout);
+            }
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    /**
+     * move the orbit target back to the center of the globe (panning moves it away), the camera moves along
+     * azimuth, polar and distance stay the same, afterwards azimuth and polar rotate around the globe's center again
+     */
+    const centerView = () => {
+        const viewApi = getViewApi();
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const [px, py, pz] = view.position;
+        const [tx, ty, tz] = view.target;
+        viewApi.setView({
+            position: [px - tx, py - ty, pz - tz],
+            target: [0, 0, 0],
+        });
+    };
+
+    /**
+     * rotate the camera around the target, keeping the distance
+     */
+    const applyAngles = (change: Partial<IOrbitAngles>) => {
+        const viewApi = getViewApi();
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const orbit = KeyframeUtil.toOrbit(view.position, view.target);
+        const azimuth = change.azimuth !== undefined && Number.isFinite(change.azimuth) ? change.azimuth * DEG_TO_RAD : orbit[2];
+        const polarDeg = change.polar !== undefined && Number.isFinite(change.polar) ? change.polar : orbit[1] * RAD_TO_DEG;
+        const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, polarDeg)) * DEG_TO_RAD;
+        viewApi.setView({
+            position: KeyframeUtil.fromOrbit(view.target, orbit[0], polar, azimuth),
+            target: view.target,
+        });
+    };
+
+    const applyDegS = (value: number) => {
+        if (Number.isFinite(value)) {
+            onApply({ degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, roundDecimals(value))) });
+            // the field shows the rounded value even if the curvature did not change (i.e. 120.04 typed while at 120.0)
+            setDegSInput(roundDecimals(value).toFixed(DECIMALS));
+        } else {
+            setDegSInput(degS.toFixed(DECIMALS));
+        }
+    };
+
+    const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') {
+            e.currentTarget.blur();
+        }
+    };
+
+    if (collapsed) {
+        return (
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE }}>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>view ▾</button>
+            </div>
+        );
+    }
+
+    return (
+        <div style={panelStyle}>
+
+            <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+                <span>view</span>
+                <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▴</button>
+            </div>
+
+            <div style={rowStyle}>
+                <span style={labelStyle}>instant</span>
+                <input
+                    type="datetime-local"
+                    style={{ ...inputStyle, flexGrow: 1 }}
+                    value={toInputValue(instant)}
+                    disabled={renderActive}
+                    onChange={e => {
+                        const value = fromInputValue(e.target.value);
+                        if (value !== undefined) {
+                            onApply({ instant: value });
+                        }
+                    }}
+                />
+                <span style={{ opacity: 0.6 }}>UTC</span>
+                <button style={buttonStyle} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
+            </div>
+            <div style={rowStyle}>
+                <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
+                <Slider
+                    size="small"
+                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    min={KeyframeUtil.DEG_S_MIN}
+                    max={KeyframeUtil.DEG_S_MAX}
+                    step={0.1}
+                    value={degSSlider}
+                    disabled={renderActive}
+                    onChange={(_e, value) => {
+                        setDegSSlider(value as number);
+                        setDegSInput((value as number).toFixed(DECIMALS));
+                    }}
+                    onChangeCommitted={(_e, value) => applyDegS(value as number)}
+                />
+                <input
+                    type="number"
+                    style={numberInputStyle}
+                    min={KeyframeUtil.DEG_S_MIN}
+                    max={KeyframeUtil.DEG_S_MAX}
+                    step={0.1}
+                    value={degSInput}
+                    disabled={renderActive}
+                    onChange={e => setDegSInput(e.target.value)}
+                    onBlur={() => applyDegS(parseFloat(degSInput))}
+                    onKeyDown={blurOnEnter}
+                />
+            </div>
+            <div style={rowStyle}>
+                <span style={labelStyle}>azimuth</span>
+                <Slider
+                    size="small"
+                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    min={-180}
+                    max={180}
+                    step={0.1}
+                    value={angles.azimuth}
+                    disabled={renderActive}
+                    onChange={(_e, value) => applyAngles({ azimuth: value as number })}
+                />
+                <input
+                    type="number"
+                    style={numberInputStyle}
+                    min={-180}
+                    max={180}
+                    step={0.1}
+                    value={azimuthInput}
+                    disabled={renderActive}
+                    onFocus={() => anglesEditingRef.current = true}
+                    onChange={e => setAzimuthInput(e.target.value)}
+                    onBlur={() => {
+                        anglesEditingRef.current = false;
+                        const value = parseFloat(azimuthInput);
+                        if (Number.isFinite(value)) {
+                            const azimuth = roundDecimals(value);
+                            applyAngles({ azimuth });
+                            setAzimuthInput(azimuth.toFixed(DECIMALS));
+                        } else {
+                            setAzimuthInput(angles.azimuth.toFixed(DECIMALS));
+                        }
+                    }}
+                    onKeyDown={blurOnEnter}
+                />
+            </div>
+            <div style={rowStyle}>
+                <span style={labelStyle}>polar</span>
+                <Slider
+                    size="small"
+                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    min={POLAR_MIN_DEG}
+                    max={POLAR_MAX_DEG}
+                    step={0.1}
+                    value={angles.polar}
+                    disabled={renderActive}
+                    onChange={(_e, value) => applyAngles({ polar: value as number })}
+                />
+                <input
+                    type="number"
+                    style={numberInputStyle}
+                    min={POLAR_MIN_DEG}
+                    max={POLAR_MAX_DEG}
+                    step={0.1}
+                    value={polarInput}
+                    disabled={renderActive}
+                    onFocus={() => anglesEditingRef.current = true}
+                    onChange={e => setPolarInput(e.target.value)}
+                    onBlur={() => {
+                        anglesEditingRef.current = false;
+                        const value = parseFloat(polarInput);
+                        if (Number.isFinite(value)) {
+                            const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, roundDecimals(value)));
+                            applyAngles({ polar });
+                            setPolarInput(polar.toFixed(DECIMALS));
+                        } else {
+                            setPolarInput(angles.polar.toFixed(DECIMALS));
+                        }
+                    }}
+                    onKeyDown={blurOnEnter}
+                />
+            </div>
+            <div style={rowStyle}>
+                <span style={labelStyle}>target</span>
+                <button
+                    style={fieldButtonStyle}
+                    disabled={renderActive}
+                    title="move the camera target back to the center of the globe, so azimuth and polar rotate around it (right drag moves it away)"
+                    onClick={centerView}
+                >center</button>
+            </div>
+
+            {/* layers are not part of keys, they apply to every frame */}
+            <div style={{ ...sectionStyle, userSelect: 'none' }}>
+                <div style={rowStyle}>
+                    <span style={labelStyle} title="not stored in keys, applies to every rendered frame">layers</span>
+                    {LAYER_LABELS.map(({ key, label }) => (
+                        <label key={key} style={{ ...rowStyle, gap: '4px', cursor: 'pointer', marginRight: '6px' }}>
+                            <input
+                                type="checkbox"
+                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                checked={layers[key]}
+                                onChange={e => onLayersChange({ ...layers, [key]: e.target.checked })}
+                            />
+                            <span style={{ opacity: layers[key] ? 1 : 0.6 }}>{label}</span>
+                        </label>
+                    ))}
+                </div>
+            </div>
+
+        </div>
+    );
+
+}
+
+export default ViewPanelComponent;

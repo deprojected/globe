@@ -1,5 +1,5 @@
 import { LinearProgress, Slider } from "@mui/material";
-import { ChangeEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack, TKeyframeMode, TVec3 } from "../utils/IKeyframe";
 import { FlightUtil, TFlightCameraMode } from "../utils/FlightUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
@@ -35,18 +35,6 @@ const PREVIEW_FPS = KeyframeUtil.FPS;
  * the chosen output of rendered sequences
  */
 const RENDER_OUTPUT_KEY = 'globe.renderOutput.v1';
-const RAD_TO_DEG = 180 / Math.PI;
-const DEG_TO_RAD = Math.PI / 180;
-/**
- * keep the polar angle off the poles, where the azimuth is undefined (and orbit controls flip)
- */
-const POLAR_MIN_DEG = 0.1;
-const POLAR_MAX_DEG = 179.9;
-
-interface IOrbitAngles {
-    azimuth: number; // degrees, -180 .. 180
-    polar: number; // degrees, 0 .. 180
-}
 
 /**
  * progress of the current (or last) keyframe render
@@ -111,14 +99,6 @@ export interface IKeyframePanelProps {
     onKeysChange?: (keys: IKeyframe[]) => void;
 }
 
-/**
- * instant as value of a datetime-local input, interpreted as utc
- */
-const toInputValue = (instant: number): string => new Date(instant).toISOString().substring(0, 16);
-const fromInputValue = (value: string): number | undefined => {
-    const instant = Date.parse(`${value}:00Z`);
-    return Number.isFinite(instant) ? instant : undefined;
-};
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
 const formatDuration = (ms: number): string => {
     const seconds = Math.max(0, Math.round(ms / 1000));
@@ -223,7 +203,7 @@ const sectionStyle: React.CSSProperties = {
     paddingTop: '6px',
 };
 /**
- * curvature, azimuth, polar and frames of the current state share one width
+ * number inputs and the buttons next to them share one size
  */
 const FIELD_WIDTH = '58px';
 const FIELD_HEIGHT = '20px';
@@ -234,7 +214,7 @@ const numberInputStyle: React.CSSProperties = {
     boxSizing: 'border-box',
 };
 /**
- * add key, export and import, the same size as the number inputs
+ * export and import, the same size as the number inputs
  */
 const fieldButtonStyle: React.CSSProperties = {
     ...buttonStyle,
@@ -246,10 +226,12 @@ const fieldButtonStyle: React.CSSProperties = {
     whiteSpace: 'nowrap',
 };
 /**
- * curvature, azimuth and polar are shown and applied with one decimal
+ * "add key from view", "add keys from flight" and "remove all keys", one width so they line up
  */
-const DECIMALS = 1;
-const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMALS) / 10 ** DECIMALS;
+const addButtonStyle: React.CSSProperties = {
+    ...fieldButtonStyle,
+    width: '152px',
+};
 
 const sliderSx = {
     color: '#e6c84a',
@@ -304,14 +286,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         }
     };
 
-    // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
-    const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
-    const [degSSlider, setDegSSlider] = useState<number>(degS);
-    useEffect(() => {
-        setDegSInput(degS.toFixed(DECIMALS));
-        setDegSSlider(degS);
-    }, [degS]);
-
     const importRef = useRef<HTMLInputElement>(null);
 
     // generation of keys along a flight route
@@ -322,91 +296,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [flightDistance, setFlightDistance] = useState<number>(0.6);
     const [flightTilt, setFlightTilt] = useState<number>(45);
     const selectedFlight = flights.find(f => f.id === flightId) ?? flights[0];
-
-    // camera angles around the target, kept in sync with the camera (mouse, keys, preview, render)
-    const [angles, setAngles] = useState<IOrbitAngles>({ azimuth: 0, polar: 90 });
-    const [azimuthInput, setAzimuthInput] = useState<string>('0.0');
-    const [polarInput, setPolarInput] = useState<string>('90.0');
-    const anglesEditingRef = useRef<boolean>(false);
-
-    const readAngles = (): IOrbitAngles | undefined => {
-        const view = getViewApi()?.getView();
-        if (!view) {
-            return undefined;
-        }
-        const orbit = KeyframeUtil.toOrbit(view.position, view.target);
-        return { azimuth: orbit[2] * RAD_TO_DEG, polar: orbit[1] * RAD_TO_DEG };
-    };
-
-    useEffect(() => {
-        // the canvas mounts after this component, retry until the camera is available
-        let unsubscribe: (() => void) | undefined;
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        const sync = () => {
-            const current = readAngles();
-            if (current) {
-                setAngles(current);
-                if (!anglesEditingRef.current) {
-                    setAzimuthInput(current.azimuth.toFixed(DECIMALS));
-                    setPolarInput(current.polar.toFixed(DECIMALS));
-                }
-            }
-        };
-        const trySubscribe = () => {
-            const viewApi = getViewApi();
-            if (viewApi) {
-                unsubscribe = viewApi.subscribe(sync);
-                sync();
-            } else {
-                timeout = setTimeout(trySubscribe, 100);
-            }
-        };
-        trySubscribe();
-        return () => {
-            unsubscribe?.();
-            if (timeout) {
-                clearTimeout(timeout);
-            }
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    /**
-     * rotate the camera around the target, keeping the distance
-     */
-    /**
-     * move the orbit target back to the center of the globe (panning moves it away), the camera moves along
-     * azimuth, polar and distance stay the same, afterwards azimuth and polar rotate around the globe's center again
-     */
-    const centerView = () => {
-        const viewApi = getViewApi();
-        const view = viewApi?.getView();
-        if (!viewApi || !view) {
-            return;
-        }
-        const [px, py, pz] = view.position;
-        const [tx, ty, tz] = view.target;
-        viewApi.setView({
-            position: [px - tx, py - ty, pz - tz],
-            target: [0, 0, 0],
-        });
-    };
-
-    const applyAngles = (change: Partial<IOrbitAngles>) => {
-        const viewApi = getViewApi();
-        const view = viewApi?.getView();
-        if (!viewApi || !view) {
-            return;
-        }
-        const orbit = KeyframeUtil.toOrbit(view.position, view.target);
-        const azimuth = change.azimuth !== undefined && Number.isFinite(change.azimuth) ? change.azimuth * DEG_TO_RAD : orbit[2];
-        const polarDeg = change.polar !== undefined && Number.isFinite(change.polar) ? change.polar : orbit[1] * RAD_TO_DEG;
-        const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, polarDeg)) * DEG_TO_RAD;
-        viewApi.setView({
-            position: KeyframeUtil.fromOrbit(view.target, orbit[0], polar, azimuth),
-            target: view.target,
-        });
-    };
 
     // when flights are removed, their keys are removed as well
     const previousFlightsRef = useRef<IFlightTrack[]>(flights);
@@ -442,16 +331,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         setPreviewFrame(frame => Math.min(frame, Math.max(0, track.totalFrames - 1)));
     }, [track]);
 
-    const applyDegS = (value: number) => {
-        if (Number.isFinite(value)) {
-            onApply({ degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, roundDecimals(value))) });
-            // the field shows the rounded value even if the curvature did not change (i.e. 120.04 typed while at 120.0)
-            setDegSInput(roundDecimals(value).toFixed(DECIMALS));
-        } else {
-            setDegSInput(degS.toFixed(DECIMALS));
-        }
-    };
-
     const captureCurrent = (): IKeyframeSample | undefined => {
         const view = getViewApi()?.getView();
         if (!view) {
@@ -473,9 +352,9 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     };
 
     /**
-     * keys from takeoff to landing of the selected flight, the camera follows the marker (or stays at the current view)
+     * append keys from takeoff to landing of the selected flight, the camera follows the marker (or stays at the current view)
      */
-    const createFlightKeys = (replace: boolean) => {
+    const addFlightKeys = () => {
         const view = getViewApi()?.getView();
         if (!selectedFlight || !view) {
             return;
@@ -490,13 +369,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             currentView: view,
         });
         console.log(`🔑 created ${flightKeys.length} keys along ${selectedFlight.name}`);
-        if (replace) {
-            setKeys(flightKeys);
-            setPreviewFrame(0);
-            onApply(flightKeys[0]);
-        } else {
-            setKeys(prev => [...prev, ...flightKeys]);
-        }
+        setKeys(prev => [...prev, ...flightKeys]);
     };
 
     const removeKey = (index: number) => {
@@ -545,12 +418,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             setKeys(imported);
             NotificationUtil.info(`imported ${imported.length} keyframes from ${file.name}`);
         }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
-    };
-
-    const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') {
-            e.currentTarget.blur();
-        }
     };
 
     const durationSeconds = track.totalFrames / PREVIEW_FPS;
@@ -675,135 +542,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                 <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
 
-            {/* current state */}
             <div style={rowStyle}>
-                <span style={labelStyle}>instant</span>
-                <input
-                    type="datetime-local"
-                    style={{ ...inputStyle, flexGrow: 1 }}
-                    value={toInputValue(instant)}
-                    disabled={renderActive}
-                    onChange={e => {
-                        const value = fromInputValue(e.target.value);
-                        if (value !== undefined) {
-                            onApply({ instant: value });
-                        }
-                    }}
-                />
-                <span style={{ opacity: 0.6 }}>UTC</span>
-                <button style={buttonStyle} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
-            </div>
-            <div style={rowStyle}>
-                <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
-                <Slider
-                    size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
-                    min={KeyframeUtil.DEG_S_MIN}
-                    max={KeyframeUtil.DEG_S_MAX}
-                    step={0.1}
-                    value={degSSlider}
-                    disabled={renderActive}
-                    onChange={(_e, value) => {
-                        setDegSSlider(value as number);
-                        setDegSInput((value as number).toFixed(DECIMALS));
-                    }}
-                    onChangeCommitted={(_e, value) => applyDegS(value as number)}
-                />
-                <input
-                    type="number"
-                    style={numberInputStyle}
-                    min={KeyframeUtil.DEG_S_MIN}
-                    max={KeyframeUtil.DEG_S_MAX}
-                    step={0.1}
-                    value={degSInput}
-                    disabled={renderActive}
-                    onChange={e => setDegSInput(e.target.value)}
-                    onBlur={() => applyDegS(parseFloat(degSInput))}
-                    onKeyDown={blurOnEnter}
-                />
-            </div>
-            <div style={rowStyle}>
-                <span style={labelStyle}>azimuth</span>
-                <Slider
-                    size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
-                    min={-180}
-                    max={180}
-                    step={0.1}
-                    value={angles.azimuth}
-                    disabled={renderActive}
-                    onChange={(_e, value) => applyAngles({ azimuth: value as number })}
-                />
-                <input
-                    type="number"
-                    style={numberInputStyle}
-                    min={-180}
-                    max={180}
-                    step={0.1}
-                    value={azimuthInput}
-                    disabled={renderActive}
-                    onFocus={() => anglesEditingRef.current = true}
-                    onChange={e => setAzimuthInput(e.target.value)}
-                    onBlur={() => {
-                        anglesEditingRef.current = false;
-                        const value = parseFloat(azimuthInput);
-                        if (Number.isFinite(value)) {
-                            const azimuth = roundDecimals(value);
-                            applyAngles({ azimuth });
-                            setAzimuthInput(azimuth.toFixed(DECIMALS));
-                        } else {
-                            setAzimuthInput(angles.azimuth.toFixed(DECIMALS));
-                        }
-                    }}
-                    onKeyDown={blurOnEnter}
-                />
-            </div>
-            <div style={rowStyle}>
-                <span style={labelStyle}>polar</span>
-                <Slider
-                    size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
-                    min={POLAR_MIN_DEG}
-                    max={POLAR_MAX_DEG}
-                    step={0.1}
-                    value={angles.polar}
-                    disabled={renderActive}
-                    onChange={(_e, value) => applyAngles({ polar: value as number })}
-                />
-                <input
-                    type="number"
-                    style={numberInputStyle}
-                    min={POLAR_MIN_DEG}
-                    max={POLAR_MAX_DEG}
-                    step={0.1}
-                    value={polarInput}
-                    disabled={renderActive}
-                    onFocus={() => anglesEditingRef.current = true}
-                    onChange={e => setPolarInput(e.target.value)}
-                    onBlur={() => {
-                        anglesEditingRef.current = false;
-                        const value = parseFloat(polarInput);
-                        if (Number.isFinite(value)) {
-                            const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, roundDecimals(value)));
-                            applyAngles({ polar });
-                            setPolarInput(polar.toFixed(DECIMALS));
-                        } else {
-                            setPolarInput(angles.polar.toFixed(DECIMALS));
-                        }
-                    }}
-                    onKeyDown={blurOnEnter}
-                />
-            </div>
-            <div style={rowStyle}>
-                <span style={labelStyle}>view</span>
-                <button
-                    style={fieldButtonStyle}
-                    disabled={renderActive}
-                    title="move the camera target back to the center of the globe, so azimuth and polar rotate around it (right drag moves it away)"
-                    onClick={centerView}
-                >center</button>
-                <span style={{ flexGrow: 1 }} />
-                <span style={{ opacity: 0.6 }}>frames</span>
+                <span style={labelStyle}>frames</span>
                 <input
                     type="number"
                     style={numberInputStyle}
@@ -813,7 +553,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     title="frames to the next key, for newly added keys"
                     onChange={e => setDefaultFrames(Math.max(1, Math.round(Number(e.target.value)) || 1))}
                 />
-                <button style={fieldButtonStyle} disabled={renderActive} title="store the current time, curvature and camera as a key" onClick={addKey}>add key</button>
+                <span style={{ flexGrow: 1 }} />
+                <button style={addButtonStyle} disabled={renderActive} title="store the time, curvature and camera of the view panel as a key" onClick={addKey}>add key from view</button>
             </div>
 
             {/* keys along a flight route */}
@@ -831,19 +572,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         </select>
                     </div>
                     <div style={rowStyle}>
-                        <span style={labelStyle}>key every</span>
-                        <input
-                            type="number"
-                            style={numberInputStyle}
-                            min={1}
-                            step={1}
-                            value={flightInterval}
-                            disabled={renderActive}
-                            title="simulated minutes between keys, shorter intervals follow the route more closely"
-                            onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
-                        />
-                        <span style={{ opacity: 0.6 }}>min</span>
-                        <span style={{ opacity: 0.6, marginLeft: 'auto' }}>frames</span>
+                        <span style={labelStyle}>frames</span>
                         <input
                             type="number"
                             style={numberInputStyle}
@@ -853,6 +582,17 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             disabled={renderActive}
                             title="frames of the whole flight sequence"
                             onChange={e => setFlightFrames(Math.max(2, Math.round(Number(e.target.value)) || 2))}
+                        />
+                        <span style={{ opacity: 0.6, marginLeft: 'auto' }}>key every (min)</span>
+                        <input
+                            type="number"
+                            style={numberInputStyle}
+                            min={1}
+                            step={1}
+                            value={flightInterval}
+                            disabled={renderActive}
+                            title="simulated minutes between keys, shorter intervals follow the route more closely"
+                            onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
                         />
                     </div>
                     <div style={rowStyle}>
@@ -898,18 +638,17 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>
                             {Math.max(1, Math.round((selectedFlight.end - selectedFlight.start) / (flightInterval * 60000))) + 1} keys, curvature {degS.toFixed(1)}°
                         </span>
-                        <button style={buttonStyle} disabled={renderActive} title="replace all keys with keys along the flight" onClick={() => createFlightKeys(true)}>replace keys</button>
-                        <button style={fieldButtonStyle} disabled={renderActive} title="append keys along the flight" onClick={() => createFlightKeys(false)}>append</button>
+                        <button style={addButtonStyle} disabled={renderActive} title="append keys along the flight to the existing keys" onClick={addFlightKeys}>add keys from flight</button>
                     </div>
                 </div>
             ) : null}
 
             {/* key list */}
             <div style={sectionStyle}>
-                {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up a view and press "add key"</div> : (
+                {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (
                     <div style={rowStyle}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>
-                        <button style={buttonStyle} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all</button>
+                        <button style={addButtonStyle} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all keys</button>
                     </div>
                 )}
                 {keys.map((k, index) => {
@@ -922,7 +661,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     {formatInstant(k.instant)} · {k.degS.toFixed(1)}°{k.flight ? ` · ${k.flight}` : ''}
                                 </span>
                                 <select
-                                    style={inputStyle}
+                                    style={{ ...inputStyle, paddingRight: '29px' }} // 25px wider than its content
                                     value={isEnd ? 'stop' : k.mode}
                                     disabled={isEnd || renderActive}
                                     title={isEnd ? 'first and last key always stop' : 'smooth: pass through, stop: ease in and out'}

@@ -3,7 +3,7 @@ import { useState } from "react";
 /**
  * the collapsible panels, each remembers its own state
  */
-export type TPanel = 'toc' | 'flights' | 'keyframes';
+export type TPanel = 'view' | 'flights' | 'keyframes';
 
 const storageKey = (panel: TPanel) => `globe.panel.${panel}.v1`;
 

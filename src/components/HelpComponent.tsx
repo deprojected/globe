@@ -181,13 +181,17 @@ function HelpComponent(props: IHelpProps) {
                         <P>Shortcuts are ignored while typing into a field and while a sequence is rendering.</P>
                     </Section>
 
-                    <Section title="table of content (top left)">
+                    <Section title="view (top left)">
                         <Terms rows={[
-                            ['countries', 'country borders'],
-                            ['graticule', 'latitude / longitude grid'],
-                            ['terminator', 'the line between day and night'],
+                            ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
+                            ['curvature', '0° shows a flat map, 180° the full globe'],
+                            ['azimuth, polar', 'camera angles around the globe'],
+                            ['center', 'move the camera target back to the center of the globe, after moving the view with right drag'],
+                            ['countries', 'layer: country borders'],
+                            ['graticule', 'layer: latitude / longitude grid'],
+                            ['terminator', 'layer: the line between day and night'],
                         ]} />
-                        <P>The selection is remembered in this browser.</P>
+                        <P>Keys store the instant, curvature and camera. Layers are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
                     </Section>
 
                     <Section title="flights (bottom left)">
@@ -202,17 +206,14 @@ function HelpComponent(props: IHelpProps) {
 
                     <Section title="keyframes (top right)">
                         <Terms rows={[
-                            ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
-                            ['curvature', '0° shows a flat map, 180° the full globe'],
-                            ['azimuth, polar', 'camera angles around the globe'],
-                            ['center', 'move the camera target back to the center of the globe, after moving the view with right drag'],
-                            ['add key', 'store the current time, curvature and camera as a key'],
+                            ['frames', 'frames from a newly added key to the next one'],
+                            ['add key from view', 'store the instant, curvature and camera of the view panel as a key'],
                             ['↓ frames', 'number of frames from a key to the next one'],
                             ['smooth / stop', 'pass through a key, or slow down and stop at it'],
                             ['go', 'jump to a key'],
                         ]} />
                         <P>
-                            With a flight loaded, keys can be created along its route.
+                            With a flight loaded, "add keys from flight" appends keys along its route ("remove all keys" first to start over).
                             "key every" sets the simulated minutes between keys, the camera can follow the plane from behind, follow it with north up, or keep the current view.
                         </P>
                         <P>

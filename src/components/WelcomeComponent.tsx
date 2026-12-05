@@ -131,7 +131,7 @@ function WelcomeComponent(props: IWelcomeProps) {
 
             <ul style={{ margin: '6px 0', paddingLeft: '18px' }}>
                 <Tip>drag to rotate, scroll to zoom</Tip>
-                <Tip>change the time and the curvature in the keyframes panel (top right)</Tip>
+                <Tip>change the time and the curvature in the view panel (top left)</Tip>
                 <Tip>add a flight to follow it and render an animation</Tip>
                 <Tip>press <span style={keyStyle}>h</span> or "? help" (bottom right) at any time</Tip>
             </ul>
