@@ -1,5 +1,6 @@
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
 import { KmlUtil } from "../utils/KmlUtil";
+import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 
 /**
@@ -131,6 +132,12 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     };
 
+    const sampleLoaded = flights.some(f => f.fileName === SampleFlightUtil.FILE_NAME);
+    const addSample = () => {
+        setErrors([]);
+        onChange([...flights, SampleFlightUtil.create(nextFlightColor(flights))].sort((a, b) => a.start - b.start));
+    };
+
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
         e.stopPropagation();
@@ -184,6 +191,13 @@ function FlightPanelComponent(props: IFlightPanelProps) {
                 drop FlightAware .kml here or click to choose
                 <input ref={fileInputRef} type="file" accept=".kml" multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </div>
+
+            {!sampleLoaded ? (
+                <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+                    <span style={{ opacity: 0.6 }}>no kml file at hand?</span>
+                    <button style={buttonStyle} onClick={addSample} title={`a generated flight ${SampleFlightUtil.ROUTE}, not recorded data`}>load sample flight</button>
+                </div>
+            ) : null}
 
             {!stored ? (
                 <div style={{ color: '#e6744a' }}>browser storage full, flights will be lost on reload</div>

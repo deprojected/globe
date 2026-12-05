@@ -196,6 +196,7 @@ function HelpComponent(props: IHelpProps) {
                         <P>
                             Drop a KML flight track onto the panel, or click it to choose files.
                             KML track logs as downloaded from FlightAware are supported.
+                            Without a file at hand, "load sample flight" adds a generated flight from Vienna to Tokyo.
                             Each flight gets its own color and is shown with its departure and arrival time.
                             Flights are remembered in this browser, ✕ removes a flight and its keyframes.
                         </P>
