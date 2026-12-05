@@ -7,8 +7,25 @@ import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
+/**
+ * set once the user chose not to see the download notice before rendering again
+ */
+const RENDER_NOTICE_KEY = 'globe.renderNotice.v1';
+
+const isRenderNoticeSkipped = (): boolean => {
+    try {
+        return window.localStorage.getItem(RENDER_NOTICE_KEY) === 'skip';
+    } catch {
+        return false;
+    }
+};
+
+const formatMegabytes = (bytes: number): string => bytes >= 1024 * 1024 * 1024
+    ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+    : `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`;
 const DEFAULT_FRAMES = 120;
 const PREVIEW_FPS = 30;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -204,6 +221,11 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [defaultFrames, setDefaultFrames] = useState<number>(DEFAULT_FRAMES);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
     const [collapsed, setCollapsed] = useState<boolean>(false);
+    /**
+     * notice about the downloads, shown in place of the render button before a render starts
+     */
+    const [renderNoticeOpen, setRenderNoticeOpen] = useState<boolean>(false);
+    const [renderNoticeSkip, setRenderNoticeSkip] = useState<boolean>(isRenderNoticeSkipped);
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(2));
@@ -435,6 +457,32 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     };
 
     const durationSeconds = track.totalFrames / PREVIEW_FPS;
+
+    // the notice belongs to the sequence it was opened for
+    useEffect(() => {
+        setRenderNoticeOpen(false);
+    }, [track, renderActive]);
+
+    const requestRender = () => {
+        if (renderNoticeSkip) {
+            onRender(track);
+        } else {
+            setRenderNoticeOpen(true);
+        }
+    };
+    const confirmRender = () => {
+        if (renderNoticeSkip) {
+            try {
+                window.localStorage.setItem(RENDER_NOTICE_KEY, 'skip');
+            } catch {
+                // storage unavailable, the notice shows again after reload
+            }
+        }
+        setRenderNoticeOpen(false);
+        onRender(track);
+    };
+    // size of the last exported png, if any, as an estimate for every frame
+    const lastExportBytes = ScreenshotUtil.getInstance().getLastExport()?.sizeBytes;
 
     const renderProgressView = (() => {
         if (!renderProgress) {
@@ -773,10 +821,32 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         {track.totalFrames} frames ≈ {durationSeconds.toFixed(1)} s @ {PREVIEW_FPS} fps
                     </span>
                 </div>
+                {renderNoticeOpen ? (
+                    <div style={{ marginTop: '4px', padding: '6px 8px', border: '1px solid rgba(230, 200, 74, 0.5)', borderRadius: '2px' }}>
+                        <div style={{ color: '#e6c84a' }}>
+                            render {track.totalFrames} frames
+                            {lastExportBytes ? ` (about ${formatMegabytes(lastExportBytes * track.totalFrames)})` : ''}
+                        </div>
+                        <ul style={{ margin: '4px 0', paddingLeft: '16px', opacity: 0.85 }}>
+                            <li>every frame downloads as its own PNG file (export_0000.png, ...) to the download folder</li>
+                            <li>the browser may ask once to allow multiple downloads, allow it, otherwise only the first frame arrives</li>
+                            <li>if the browser asks where to save each file, turn that off in its download settings first</li>
+                            <li>keep this tab visible while rendering, the browser slows down hidden tabs</li>
+                        </ul>
+                        <label style={{ ...rowStyle, cursor: 'pointer', opacity: 0.85 }}>
+                            <input type="checkbox" checked={renderNoticeSkip} onChange={e => setRenderNoticeSkip(e.target.checked)} />
+                            <span>do not show again</span>
+                        </label>
+                        <div style={{ ...rowStyle, justifyContent: 'flex-end' }}>
+                            <button style={buttonStyle} onClick={() => setRenderNoticeOpen(false)}>cancel</button>
+                            <button style={{ ...buttonStyle, borderColor: '#e6c84a', color: '#e6c84a' }} onClick={confirmRender}>start rendering</button>
+                        </div>
+                    </div>
+                ) : null}
                 <div style={{ ...rowStyle, marginTop: '4px' }}>
                     {renderActive
                         ? <button style={{ ...buttonStyle, flexGrow: 1 }} onClick={onStop}>stop rendering</button>
-                        : <button style={{ ...buttonStyle, flexGrow: 1 }} disabled={!canRender} onClick={() => onRender(track)}>render {track.totalFrames} frames</button>
+                        : <button style={{ ...buttonStyle, flexGrow: 1 }} disabled={!canRender || renderNoticeOpen} onClick={requestRender}>render {track.totalFrames} frames</button>
                     }
                     <button style={buttonStyle} disabled={renderActive || keys.length === 0} onClick={exportKeys}>export</button>
                     <button style={buttonStyle} disabled={renderActive} onClick={() => importRef.current?.click()}>import</button>
