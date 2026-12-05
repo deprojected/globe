@@ -15,10 +15,11 @@ import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
 import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./WelcomeComponent";
 import FlightPanelComponent from "./FlightPanelComponent";
-import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
+import KeyframePanelComponent, { IKeyframeRenderProgress, loadKeys } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
 import TableOfContentComponent from "./TableOfContentComponent";
-import { IViewApi } from "./types/IControlsProps";
+import { IViewApi, IViewState } from "./types/IControlsProps";
+import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
@@ -64,10 +65,51 @@ const waitForFrames = (count: number): Promise<void> => new Promise(resolve => {
   tick();
 });
 
+/**
+ * the state shown after a (re)load
+ */
+interface IInitialState {
+  instant: number;
+  degS: number;
+  flight?: string;
+  view?: IViewState;
+}
+
+/**
+ * the first stored key if there is one, otherwise the last view (curvature and camera) at the current time, otherwise the defaults
+ */
+const loadInitialState = (): IInitialState => {
+  const firstKey = loadKeys()[0];
+  if (firstKey) {
+    return {
+      instant: firstKey.instant,
+      degS: firstKey.degS,
+      flight: firstKey.flight,
+      view: { position: firstKey.position, target: firstKey.target },
+    };
+  }
+  const stored = ViewStorageUtil.load();
+  return {
+    instant: Date.now(),
+    degS: stored?.degS ?? 180.00,
+    view: stored ? { position: stored.position, target: stored.target } : undefined,
+  };
+};
+
+/**
+ * delay before the view is written to local storage, so dragging the camera does not write on every frame
+ */
+const VIEW_SAVE_DELAY_MS = 500;
+
 function UserInterfaceComponent() {
 
-  const degSRef = useRef<number>(180.00); // 0.01, 179.9
-  const instantRef = useRef<number>(Date.now());
+  const initialStateRef = useRef<IInitialState>(undefined);
+  if (!initialStateRef.current) {
+    initialStateRef.current = loadInitialState();
+  }
+
+  const degSRef = useRef<number>(initialStateRef.current.degS); // 0.01, 179.9
+  const instantRef = useRef<number>(initialStateRef.current.instant);
 
   /**
    * camera access, filled by the controls component
@@ -121,7 +163,7 @@ function UserInterfaceComponent() {
   /**
    * flight number of the current key, shown in the frame info
    */
-  const [frameFlight, setFrameFlight] = useState<string>();
+  const [frameFlight, setFrameFlight] = useState<string | undefined>(initialStateRef.current.flight);
 
   /**
    * flight numbers of the current keys, the frame flight is only shown while a key of that flight exists (i.e. not after all keys were removed)
@@ -179,6 +221,47 @@ function UserInterfaceComponent() {
   };
 
   /**
+   * remember curvature and camera (debounced), restored after a reload when no keys are stored
+   */
+  const viewSaveTimeoutRef = useRef<number>(undefined);
+  const scheduleViewSave = () => {
+    window.clearTimeout(viewSaveTimeoutRef.current);
+    viewSaveTimeoutRef.current = window.setTimeout(() => {
+      const view = viewApiRef.current?.getView();
+      if (view) {
+        ViewStorageUtil.save({ degS: degSRef.current, ...view });
+      }
+    }, VIEW_SAVE_DELAY_MS);
+  };
+
+  /**
+   * once the camera is available (the canvas mounts after this component), show the initial view and follow camera changes
+   */
+  useEffect(() => {
+    let frame = 0;
+    let unsubscribe: (() => void) | undefined;
+    const tryRestore = () => {
+      const viewApi = viewApiRef.current;
+      if (!viewApi) {
+        frame = requestAnimationFrame(tryRestore);
+        return;
+      }
+      const view = initialStateRef.current?.view;
+      if (view) {
+        viewApi.setView(view);
+      }
+      unsubscribe = viewApi.subscribe(scheduleViewSave);
+    };
+    tryRestore();
+    return () => {
+      cancelAnimationFrame(frame);
+      unsubscribe?.();
+      window.clearTimeout(viewSaveTimeoutRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
    * apply (parts of) a state to the scene without capturing
    * the camera is set synchronously, instant and degS go through the scene props
    */
@@ -191,6 +274,7 @@ function UserInterfaceComponent() {
     }
     if (state.degS !== undefined) {
       degSRef.current = state.degS;
+      scheduleViewSave();
     }
     if (state.position && state.target) {
       viewApiRef.current?.setView({ position: state.position, target: state.target });

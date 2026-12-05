@@ -142,7 +142,10 @@ const isKeyOfFlight = (key: IKeyframe, flight: IFlightTrack, remaining: IFlightT
     return key.flight === flight.name && !remaining.some(f => f.name === flight.name);
 };
 
-const loadKeys = (): IKeyframe[] => {
+/**
+ * the keys stored in local storage, invalid entries are dropped
+ */
+export const loadKeys = (): IKeyframe[] => {
     try {
         return sanitizeKeys(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]'));
     } catch {
