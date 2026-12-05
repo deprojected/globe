@@ -3,6 +3,7 @@ import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
+import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 
 export interface IFlightPanelProps {
     flights: IFlightTrack[];
@@ -79,7 +80,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [errors, setErrors] = useState<string[]>([]);
-    const [collapsed, setCollapsed] = useState<boolean>(false);
+    const [collapsed, setCollapsed] = usePanelCollapsed('flights');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // a file dropped next to the panel would make the browser navigate to it (and lose the scene), so drops elsewhere are swallowed

@@ -8,6 +8,7 @@ import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
+import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 /**
@@ -269,7 +270,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
     const [defaultFrames, setDefaultFrames] = useState<number>(DEFAULT_FRAMES);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
-    const [collapsed, setCollapsed] = useState<boolean>(false);
+    const [collapsed, setCollapsed] = usePanelCollapsed('keyframes');
     /**
      * notice about the downloads, shown in place of the render button before a render starts
      */

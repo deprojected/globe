@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
+import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'borders', label: 'countries' },
@@ -57,7 +57,7 @@ function TableOfContentComponent(props: ITableOfContentProps) {
 
     const { layers, onChange } = props;
 
-    const [collapsed, setCollapsed] = useState<boolean>(false);
+    const [collapsed, setCollapsed] = usePanelCollapsed('toc');
 
     if (collapsed) {
         return (
