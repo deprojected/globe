@@ -10,6 +10,7 @@ import { DayNightColorUtil } from "../utils/DayNightColorUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { JsonLoader } from "../utils/JsonLoader";
 import { IGeoJsonProps } from "./types/IGeoJsonProps";
+import { AssetUtil } from "../utils/AssetUtil";
 
 /**
  * brightness of the default night color relative to the day color
@@ -183,7 +184,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
         // loaded in parallel, so both downloads show in the load progress from the start
         const [geojson, rasterData] = await Promise.all([
             new JsonLoader().load(url),
-            RasterUtil.getRasterData('/images/elev_merge.jpg'),
+            RasterUtil.getRasterData(AssetUtil.url('images/elev_merge.jpg')),
         ]);
 
         const positions: number[] = [];

@@ -5,6 +5,7 @@ import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSid
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { ObjectUtil } from '../utils/ObjectUtil';
+import { AssetUtil } from '../utils/AssetUtil';
 
 
 /**
@@ -194,13 +195,13 @@ const SunCompoment = (props: ISunProps) => {
     // scene.add(arrowRef.current);
 
     new TextureLoader().load(
-      '/images/sun.png',
+      AssetUtil.url('images/sun.png'),
       (t) => {
         setColorMapS(t)
       }
     );
     new TextureLoader().load(
-      '/images/moon.png',
+      AssetUtil.url('images/moon.png'),
       (t) => {
         setColorMapM(t)
       }

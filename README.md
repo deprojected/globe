@@ -4,6 +4,8 @@ An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/
 It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML) and Starlink satellites.
 Keyframe animations of the view can be exported as MP4 videos, encoded in the browser, or as PNG sequences.
 
+**Live:** https://deprojected.github.io/globe/
+
 ## Features
 
 - Textured globe with elevation, specular water and night-side city lights
@@ -22,6 +24,11 @@ Requires [Node.js](https://nodejs.org/) 20 or newer.
 npm install
 npm start          # dev server on http://localhost:3000
 ```
+
+## Deployment
+
+Every push to `main` builds the app and publishes it to GitHub Pages through [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+The build uses the base path `/globe/` (see [vite.config.mts](vite.config.mts)); files in `public/` are referenced through `AssetUtil.url`, so they resolve both locally and on Pages.
 
 ## Scripts
 

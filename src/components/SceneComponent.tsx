@@ -14,6 +14,7 @@ import { FlightUtil } from '../utils/FlightUtil';
 import Object3DComponent from './Object3DComponent';
 import StarlinkComponent from './StarlinkComponent';
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { AssetUtil } from "../utils/AssetUtil";
 
 export const ID_CANVAS = 'dashcanvas';
 
@@ -77,7 +78,7 @@ function SceneComponent(props: ISceneProps) {
                 {/* <GeoJsonComponent instant={instant} url={'/cable-geo-2.json'} degS={degS} opacity={1.00} offH={-0.000} color={0xaaaa00} /> */}
                 {/* layers are hidden rather than unmounted, so their data is not reloaded when toggled back on */}
                 <group visible={layers.borders}>
-                    <GeoJsonComponent instant={instant} url={'/images/custom.geo4.json'} degS={degS} opacity={0.33} offH={-0.0180} color={0xaaaaaa} />
+                    <GeoJsonComponent instant={instant} url={AssetUtil.url('images/custom.geo4.json')} degS={degS} opacity={0.33} offH={-0.0180} color={0xaaaaaa} />
                 </group>
 
                 {/* primary 15° and secondary 5° grid in one object, secondary at half brightness */}

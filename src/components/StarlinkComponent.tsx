@@ -5,6 +5,7 @@ import { SatRec } from 'satellite.js';
 import { SatelliteUtil } from '../utils/SatelliteUtil';
 import { IStarlinkProps } from './types/IStarlinkProps';
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { AssetUtil } from "../utils/AssetUtil";
 
 /**
  * functional react component rendering starlink satellite positions as a single point cloud
@@ -15,7 +16,7 @@ import { NotificationUtil } from "../utils/NotificationUtil";
  */
 function StarlinkComponent(props: IStarlinkProps) {
 
-    const { instant, degS, url = '/data/starlink.json', heightScale = 1, color = 0xffffff, size = 2, opacity = 0.25, trailMinutes = 0, trailSteps = 8 } = props;
+    const { instant, degS, url = AssetUtil.url('data/starlink.json'), heightScale = 1, color = 0xffffff, size = 2, opacity = 0.25, trailMinutes = 0, trailSteps = 8 } = props;
     const trailOpacity = props.trailOpacity ?? opacity;
     const shadowOpacity = props.shadowOpacity ?? 0.15;
     const { invalidate } = useThree();

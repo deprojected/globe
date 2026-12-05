@@ -1,0 +1,47 @@
+# builds the app and publishes it to GitHub Pages (https://deprojected.github.io/globe/) on every push to main
+# requires Settings > Pages > Build and deployment > Source: "GitHub Actions"
+name: deploy to github pages
+
+on:
+  push:
+    branches: [main]
+  # allows a manual run from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time, a newer push replaces a queued one, a running deployment is not cancelled
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # type check and build into build/ with the /globe/ base path
+      - run: npm run build
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

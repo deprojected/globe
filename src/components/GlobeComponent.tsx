@@ -8,6 +8,7 @@ import SphereWallComponent from "./SphereWallComponent";
 import { IGlobeProps } from "./types/IGlobeProps";
 import { MeshTransmissionMaterial } from "@react-three/drei";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
+import { AssetUtil } from "../utils/AssetUtil";
 
 /**
  * width and height of the canvases the terminator shading is drawn into
@@ -93,10 +94,10 @@ function GlobeComponent(props: IGlobeProps) {
 
         LoadProgressUtil.begin(LOAD_ID_GLOBE);
         Promise.all([
-            loadTexture('/images/world.topo.bathy.200408.3x5400x2700.jpg'),
-            loadTexture('/images/elev_merge.png'), // '/images/elevation_landsea.png', // 3840 / 1920
-            loadTexture('/images/map_specular.png'),
-            loadTexture('/images/night_land.jpg'),
+            loadTexture(AssetUtil.url('images/world.topo.bathy.200408.3x5400x2700.jpg')),
+            loadTexture(AssetUtil.url('images/elev_merge.png')), // '/images/elevation_landsea.png', // 3840 / 1920
+            loadTexture(AssetUtil.url('images/map_specular.png')),
+            loadTexture(AssetUtil.url('images/night_land.jpg')),
         ]).then(([color, elev, specular, night]) => {
             loaded = [color, elev, specular, night];
             if (cancelled) {

@@ -2,7 +2,15 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+/**
+ * GitHub Pages serves the app at https://deprojected.github.io/globe/, the build (and its preview) use that base path
+ * the dev server keeps / , so http://localhost:3000/ still works
+ * files in public/ are referenced through AssetUtil.url, which adds the base path
+ */
+const PAGES_BASE = '/globe/';
+
+export default defineConfig(({ command, isPreview }) => ({
+    base: command === 'build' || isPreview ? PAGES_BASE : '/',
     plugins: [react()],
     server: {
         port: 3000,
@@ -21,4 +29,4 @@ export default defineConfig({
         environment: 'node',
         include: ['src/**/*.{test,spec}.{ts,tsx}'],
     },
-});
+}));
