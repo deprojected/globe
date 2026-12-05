@@ -48,3 +48,25 @@ button:disabled {
   opacity: 0.4;
   cursor: default !important;
 }
+
+/* thin dark scrollbars for the panels and the help (keyframe list, flights, help text) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* browsers without scrollbar-color support (older chrome / safari) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(230, 200, 74, 0.6);
+}
