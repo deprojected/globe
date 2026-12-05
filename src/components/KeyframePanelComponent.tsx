@@ -133,7 +133,7 @@ const rowStyle: React.CSSProperties = {
 };
 const labelStyle: React.CSSProperties = {
     opacity: 0.6,
-    width: '52px',
+    width: '60px',
     flexShrink: 0,
 };
 const inputStyle: React.CSSProperties = {
@@ -429,7 +429,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                 <button style={buttonStyle} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
             </div>
             <div style={rowStyle}>
-                <span style={labelStyle}>degS</span>
+                <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
                 <Slider
                     size="small"
                     sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
@@ -555,7 +555,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     <option value="stop">stop</option>
                                 </select>
                                 <button style={buttonStyle} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
-                                <button style={buttonStyle} disabled={renderActive} title="overwrite with the current instant, degS and camera" onClick={() => updateKey(index)}>set</button>
+                                <button style={buttonStyle} disabled={renderActive} title="overwrite with the current instant, curvature and camera" onClick={() => updateKey(index)}>set</button>
                                 <button style={buttonStyle} disabled={renderActive || index === 0} title="move up" onClick={() => moveKey(index, -1)}>↑</button>
                                 <button style={buttonStyle} disabled={renderActive || index === keys.length - 1} title="move down" onClick={() => moveKey(index, 1)}>↓</button>
                                 <button style={buttonStyle} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
