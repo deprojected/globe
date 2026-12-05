@@ -205,6 +205,7 @@ function HelpComponent(props: IHelpProps) {
                             ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
+                            ['center', 'move the camera target back to the center of the globe, after moving the view with right drag'],
                             ['add key', 'store the current time, curvature and camera as a key'],
                             ['↓ frames', 'number of frames from a key to the next one'],
                             ['smooth / stop', 'pass through a key, or slow down and stop at it'],

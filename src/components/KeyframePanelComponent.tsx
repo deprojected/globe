@@ -374,6 +374,24 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     /**
      * rotate the camera around the target, keeping the distance
      */
+    /**
+     * move the orbit target back to the center of the globe (panning moves it away), the camera moves along
+     * azimuth, polar and distance stay the same, afterwards azimuth and polar rotate around the globe's center again
+     */
+    const centerView = () => {
+        const viewApi = getViewApi();
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const [px, py, pz] = view.position;
+        const [tx, ty, tz] = view.target;
+        viewApi.setView({
+            position: [px - tx, py - ty, pz - tz],
+            target: [0, 0, 0],
+        });
+    };
+
     const applyAngles = (change: Partial<IOrbitAngles>) => {
         const viewApi = getViewApi();
         const view = viewApi?.getView();
@@ -778,7 +796,13 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             </div>
             <div style={rowStyle}>
                 <span style={labelStyle}>view</span>
-                <span style={{ flexGrow: 1, opacity: 0.6 }}>current camera</span>
+                <button
+                    style={fieldButtonStyle}
+                    disabled={renderActive}
+                    title="move the camera target back to the center of the globe, so azimuth and polar rotate around it (right drag moves it away)"
+                    onClick={centerView}
+                >center</button>
+                <span style={{ flexGrow: 1 }} />
                 <span style={{ opacity: 0.6 }}>frames</span>
                 <input
                     type="number"
@@ -789,7 +813,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     title="frames to the next key, for newly added keys"
                     onChange={e => setDefaultFrames(Math.max(1, Math.round(Number(e.target.value)) || 1))}
                 />
-                <button style={fieldButtonStyle} disabled={renderActive} onClick={addKey}>add key</button>
+                <button style={fieldButtonStyle} disabled={renderActive} title="store the current time, curvature and camera as a key" onClick={addKey}>add key</button>
             </div>
 
             {/* keys along a flight route */}
