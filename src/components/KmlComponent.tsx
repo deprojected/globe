@@ -59,7 +59,8 @@ function KmlComponent(props: IKmlProps) {
                         key={_lines.length}
                         points={_linePoints}
                         color={color}
-                        opacity={1}
+                        opacity={opacity}
+                        transparent={opacity < 1}
                         lineWidth={lineWidth}
                     />);
                     _linePoints = []; // reset line points
@@ -102,7 +103,8 @@ function KmlComponent(props: IKmlProps) {
                         key={_lines.length}
                         points={_linePoints}
                         color={color}
-                        opacity={1}
+                        opacity={opacity}
+                        transparent={opacity < 1}
                         lineWidth={lineWidth}
                         dashed={true}
                         dashScale={100}
@@ -131,14 +133,15 @@ function KmlComponent(props: IKmlProps) {
 
         const _bufferGeometry = new BufferGeometry().setFromPoints(_segmPoints);
         _lineSegments.push(<lineSegments receiveShadow={true} renderOrder={3} geometry={_bufferGeometry} key={ObjectUtil.createId()} frustumCulled={false}>
-            <lineBasicMaterial color={color} transparent={true} opacity={1} depthTest={true} />
+            <lineBasicMaterial color={color} transparent={true} opacity={opacity} depthTest={true} />
         </lineSegments>);
 
         _lines.push(<Line
                         key={_lines.length}
             points={_linePoints}
             color={color}
-            opacity={1}
+            opacity={opacity}
+            transparent={opacity < 1}
             lineWidth={lineWidth}
         />);
 
@@ -170,14 +173,14 @@ function KmlComponent(props: IKmlProps) {
 
     useEffect(() => {
 
-        console.log('⚙ updating kml component (degS, offH)', degS, offH);
+        console.log('⚙ updating kml component (degS, offH, color, opacity)', degS, offH, color, opacity);
 
         if (kLine) {
             rebuildLines(kLine);
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS, offH, color]);
+    }, [degS, offH, color, opacity]);
 
     useEffect(() => {
 

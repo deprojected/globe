@@ -97,7 +97,7 @@ function SceneComponent(props: ISceneProps) {
                 {
                     flights?.map(flight => (
                         <group key={flight.id}>
-                            <KmlComponent flight={flight} degS={degS} opacity={1} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
+                            <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                             <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
                         </group>
                     ))

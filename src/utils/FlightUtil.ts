@@ -112,6 +112,11 @@ export class FlightUtil {
     static readonly ROUTE_OFF_H = 0.001;
 
     /**
+     * opacity of the route lines, the globe stays visible below them
+     */
+    static readonly ROUTE_OPACITY = 0.75;
+
+    /**
      * time span before and after an instant used to derive the heading of the marker
      */
     static readonly HEADING_SPAN_MS = 60 * 1000;
