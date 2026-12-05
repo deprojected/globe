@@ -138,7 +138,11 @@ function UserInterfaceComponent() {
    */
   const [layers, setLayers] = useState<ILayerSettings>(loadLayers);
   useEffect(() => {
-    window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(layers));
+    try {
+      window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(layers));
+    } catch {
+      // storage unavailable or full, the layers fall back to the defaults after reload
+    }
   }, [layers]);
 
   /**

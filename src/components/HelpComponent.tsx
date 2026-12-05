@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { StorageUtil } from "../utils/StorageUtil";
 
 export interface IHelpProps {
     open: boolean;
@@ -111,6 +112,20 @@ function HelpComponent(props: IHelpProps) {
 
     const closeRef = useRef<HTMLButtonElement>(null);
 
+    /**
+     * the reset asks for confirmation inline, the question is withdrawn whenever the help closes
+     */
+    const [resetConfirm, setResetConfirm] = useState<boolean>(false);
+    useEffect(() => {
+        if (!open) {
+            setResetConfirm(false);
+        }
+    }, [open]);
+    const reset = () => {
+        StorageUtil.clearAll();
+        window.location.reload();
+    };
+
     // focus the close button, so "enter" / "space" close and the dialog is announced by screen readers
     useEffect(() => {
         if (open) {
@@ -216,6 +231,24 @@ function HelpComponent(props: IHelpProps) {
                             Source code and data sources:{' '}
                             <a href="https://github.com/deprojected/globe" target="_blank" rel="noreferrer" style={{ color: ACCENT }}>github.com/deprojected/globe</a>
                         </P>
+                    </Section>
+
+                    <Section title="reset">
+                        <P>
+                            Layers, keyframes and flights are kept in this browser only.
+                            A reset removes all of them and starts over like a first visit.
+                        </P>
+                        {resetConfirm ? (
+                            <div style={{ margin: '6px 0', padding: '6px 8px', border: '1px solid rgba(230, 116, 74, 0.6)', borderRadius: '2px' }}>
+                                <P>Remove all flights, keyframes and settings? Export the keyframes first to keep them. This can not be undone.</P>
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '4px' }}>
+                                    <button style={buttonStyle} onClick={() => setResetConfirm(false)}>cancel</button>
+                                    <button style={{ ...buttonStyle, borderColor: '#e6744a', color: '#e6744a' }} onClick={reset}>reset and reload</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button style={{ ...buttonStyle, marginTop: '4px' }} onClick={() => setResetConfirm(true)}>reset app …</button>
+                        )}
                     </Section>
 
                 </div>
