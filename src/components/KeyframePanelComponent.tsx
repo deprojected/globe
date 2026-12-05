@@ -72,6 +72,10 @@ export interface IKeyframeRenderProgress {
      * true while the video is completed after the last frame
      */
     finishing?: boolean;
+    /**
+     * rate control the video encoder uses, i.e. "avc1.640028, constant quality 18"
+     */
+    encoder?: string;
 }
 
 export interface IKeyframePanelProps {
@@ -562,7 +566,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         if (!renderProgress) {
             return null;
         }
-        const { frame, totalFrames, startedAt, stopReason, fileNamePrefix, output, finishing } = renderProgress;
+        const { frame, totalFrames, startedAt, stopReason, fileNamePrefix, output, finishing, encoder } = renderProgress;
         const video = output === 'mp4';
         const ffmpegCommand = fileNamePrefix && !video ? ScreenshotUtil.toFfmpegCommand(fileNamePrefix, PREVIEW_FPS) : undefined;
         const percent = totalFrames > 0 ? Math.min(100, frame / totalFrames * 100) : 0;
@@ -596,6 +600,12 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {video ? `${fileNamePrefix}.mp4${!renderActive && stopReason !== 'complete' ? ' (discarded)' : ''}` : `${fileNamePrefix}_0000.png …`}
                         </span>
+                    </div>
+                ) : null}
+                {video && encoder ? (
+                    <div style={{ ...rowStyle, opacity: 0.85 }}>
+                        <span style={{ opacity: 0.6 }}>encoder</span>
+                        <span title="constant quality: like ffmpeg's crf, lower is better; Mbit/s: the encoder does not support constant quality and uses this bitrate">{encoder}</span>
                     </div>
                 ) : null}
                 {!renderActive && ffmpegCommand && frame > 0 ? (

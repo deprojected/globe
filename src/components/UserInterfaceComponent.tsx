@@ -338,7 +338,7 @@ function UserInterfaceComponent() {
 
       const sample = track.sample(frame);
       applyState(sample);
-      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output });
+      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
 
       await waitForFrames(SETTLE_FRAMES);
       if (!isCurrent()) {
@@ -352,7 +352,7 @@ function UserInterfaceComponent() {
 
     }
 
-    setRenderProgress({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, finishing: output === 'mp4' });
+    setRenderProgress(prev => ({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, encoder: prev?.encoder, finishing: output === 'mp4' }));
     if (output === 'mp4') {
       try {
         const fileName = await screenshotUtil.finishVideo();

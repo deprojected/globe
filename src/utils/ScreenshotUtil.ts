@@ -22,6 +22,12 @@ interface IVideoExport {
     fps: number;
     frameIndex: number;
     fileName: string;
+    /**
+     * the configuration the encoder was created with, known once the first frame is encoded
+     * mediabunny reports every configuration it tries in order and uses the first supported one, so the last reported one is in use
+     */
+    encoderConfig?: VideoEncoderConfig;
+    quantizer?: number;
 }
 
 /**
@@ -93,6 +99,26 @@ export class ScreenshotUtil {
      */
     private static readonly VIDEO_CODECS: VideoCodec[] = ['avc', 'hevc', 'vp9', 'av1'];
     private static videoCodecPromise: Promise<VideoCodec | null> | undefined;
+
+    /**
+     * constant quality per codec, lower is better (like ffmpeg's crf, h.264 18 is close to visually lossless)
+     * the scales differ: 0-51 for h.264 / hevc, 0-255 for vp9 (chromium 145+) and av1
+     */
+    private static readonly VIDEO_QUANTIZERS: Partial<Record<VideoCodec, number>> = {
+        avc: 18,
+        hevc: 20,
+        vp9: 72,
+        av1: 72,
+    };
+    /**
+     * bitrate for encoders without constant quality support, generous for the thin lines of graticule, borders and routes
+     * about 10 times the default of the browser encoders at 1280 x 800, roughly 90 MB per minute
+     */
+    private static readonly VIDEO_BITRATE = 12_000_000;
+    /**
+     * seconds between key frames, longer intervals leave more bits for the other frames (seeking is not important here)
+     */
+    private static readonly VIDEO_KEY_FRAME_INTERVAL = 5;
 
     /**
      * the first codec this browser can encode at the output size into mp4, null if none (no WebCodecs, i.e. older browsers)
@@ -282,17 +308,32 @@ export class ScreenshotUtil {
             throw new Error('this browser can not encode video, render png frames instead');
         }
 
-        const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } = await loadMediabunny();
+        const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality } = await loadMediabunny();
         const canvas = this.createOutputCanvas();
         const output = new Output({
             format: new Mp4OutputFormat({ fastStart: 'in-memory' }), // playable while downloading / streaming
             target: new BufferTarget(),
         });
-        const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH });
+        // constant quality where the encoder supports it, a high bitrate otherwise
+        const quantizer = ScreenshotUtil.VIDEO_QUANTIZERS[codec];
+        const quality = new Quality(quantizer !== undefined
+            ? { quantizer, bitrate: ScreenshotUtil.VIDEO_BITRATE }
+            : { bitrate: ScreenshotUtil.VIDEO_BITRATE });
+        const source = new CanvasSource(canvas, {
+            codec,
+            quality,
+            keyFrameInterval: ScreenshotUtil.VIDEO_KEY_FRAME_INTERVAL,
+            latencyMode: 'quality',
+            onEncoderConfig: config => {
+                if (this.video?.source === source) {
+                    this.video.encoderConfig = config;
+                }
+            },
+        });
         output.addVideoTrack(source, { frameRate: fps });
         await output.start();
 
-        this.video = { output, source, canvas, fps, frameIndex: 0, fileName: `${this.sequencePrefix}.mp4` };
+        this.video = { output, source, canvas, fps, frameIndex: 0, fileName: `${this.sequencePrefix}.mp4`, quantizer };
         console.log(`🎞 video export started (${codec}, ${fps} fps)`);
 
     }
@@ -305,11 +346,29 @@ export class ScreenshotUtil {
         this.drawFrame(video.canvas, gl, scene, camera, instant);
         try {
             await video.source.add(video.frameIndex / video.fps, 1 / video.fps);
+            if (video.frameIndex === 0) {
+                console.log(`🎞 video encoder: ${this.getVideoEncoderDescription()}`);
+            }
             video.frameIndex++;
             this.sequenceIndex++;
         } catch (error) {
             NotificationUtil.error(`frame ${video.frameIndex} could not be encoded: ${NotificationUtil.toMessage(error)}`, error);
         }
+    }
+
+    /**
+     * rate control of the video being encoded, i.e. "avc1.640028, constant quality 18" or "avc1.640028, 12.0 Mbit/s"
+     * undefined before the first frame is encoded or when no video is being encoded
+     */
+    getVideoEncoderDescription(): string | undefined {
+        const config = this.video?.encoderConfig;
+        if (!config) {
+            return undefined;
+        }
+        const rateControl = config.bitrateMode === 'quantizer'
+            ? `constant quality ${this.video?.quantizer}`
+            : `${((config.bitrate ?? 0) / 1_000_000).toFixed(1)} Mbit/s`;
+        return `${config.codec}, ${rateControl}`;
     }
 
     /**
