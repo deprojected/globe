@@ -63,7 +63,7 @@ function TableOfContentComponent(props: ITableOfContentProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, minWidth: 0 }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>layers ▾</button>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>table of content ▾</button>
             </div>
         );
     }
@@ -71,7 +71,7 @@ function TableOfContentComponent(props: ITableOfContentProps) {
     return (
         <div style={panelStyle}>
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
-                <span>layers</span>
+                <span>table of content</span>
                 <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
             {LAYER_LABELS.map(({ key, label }) => (

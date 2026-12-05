@@ -181,7 +181,7 @@ function HelpComponent(props: IHelpProps) {
                         <P>Shortcuts are ignored while typing into a field and while a sequence is rendering.</P>
                     </Section>
 
-                    <Section title="layers (top left)">
+                    <Section title="table of content (top left)">
                         <Terms rows={[
                             ['countries', 'country borders'],
                             ['graticule', 'latitude / longitude grid'],
