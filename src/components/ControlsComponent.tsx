@@ -3,9 +3,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { ComponentRef, useEffect, useRef } from 'react';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { IControlsProps } from './types/IControlsProps';
-import { GeoUtil } from '../utils/GeoUtil';
-import { Vector3 } from 'three';
-
 
 /**
  * component handling map controls (no actualy contribution to the dom)
@@ -82,15 +79,9 @@ function ControlsComponent(props: IControlsProps) {
         controls.minDistance = 0.1;
         controls.addEventListener('change', () => {
 
-            // console.log('polar angle', controls.getPolarAngle(), camera.position, controls.target, controls.getPolarAngle(), controls.getAzimuthalAngle());
-            console.log(`camera.position.set(${camera.position.x}, ${camera.position.y}, ${camera.position.z});`, controls.getPolarAngle());
+            // console.log(`camera.position.set(${camera.position.x}, ${camera.position.y}, ${camera.position.z});`, controls.getPolarAngle());
 
         });
-
-        // camera.setViewOffset(window.innerWidth, window.innerHeight, 320, 25, window.innerWidth, window.innerHeight);
-
-        // const helper = new CameraHelper(camera);
-        // scene.add(helper);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -129,39 +120,18 @@ function ControlsComponent(props: IControlsProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [action, instant]);
 
-
-    /**
-     * appears to be called only once
-     */
-    // useEffect(() => {
-
-    //     console.debug('⚙ updating controls component (camera, gl)', camera, gl);
-
-    //     // eslint-disable-next-line react-hooks/exhaustive-deps
-    // }, [camera, gl]);
-
     const handleControlsChange = (e: OrbitControlsChangeEvent) => {
 
         e.target.rotateSpeed = camera.position.length() / 15;
 
     }
 
-
     useFrame(({ gl, scene, camera }) => {
 
         // render clears color, depth and stencil itself (autoClear), so no separate clear is needed
         gl.render(scene, camera);
 
-        // const composer = new EffectComposer(gl);
-        // composer.addPass(new RenderPass(scene, camera));
-        // composer.addPass(new EffectPass(camera, new BloomEffect()));
-        // composer.render();
-
-
-
     }, 10);
-
-    //  enablePan={false}
 
     return (
         <OrbitControls ref={controlsRef} enableRotate={true} enablePan={true} dampingFactor={1.05} rotateSpeed={0.01} zoomSpeed={2} onChange={handleControlsChange} minDistance={1.05} />
