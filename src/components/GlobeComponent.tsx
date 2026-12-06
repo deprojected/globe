@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Color, FrontSide, Mesh, SRGBColorSpace, Texture, TextureLoader } from "three";
+import { Color, FrontSide, Mesh, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import SphereCapComponent from "./SphereCapComponent";
 import SphereWallComponent from "./SphereWallComponent";
@@ -8,6 +8,8 @@ import { IGlobeProps } from "./types/IGlobeProps";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { AssetUtil } from "../utils/AssetUtil";
 import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
+import { PngUtil } from "../utils/PngUtil";
+import { ReliefUtil } from "../utils/ReliefUtil";
 
 /**
  * the source images, loaded once
@@ -15,6 +17,7 @@ import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 interface ISourceMaps {
     color: Texture;
     elev: Texture;
+    relief: Texture;
     specular: Texture;
     night: Texture;
 }
@@ -24,11 +27,41 @@ interface ISourceMaps {
  */
 const LOAD_ID_GLOBE = 'globe';
 
+/**
+ * strength of the relief shading, 1 shades the slopes of the displaced terrain as they are (already exaggerated), 0.5 halves them
+ */
+const RELIEF_SCALE = 0.5;
+
 const loadTexture = (url: string): Promise<Texture> => {
     // downloaded through the load progress, so the loading indicator can show received bytes
     return LoadProgressUtil.withObjectUrl(url, objectUrl => new TextureLoader().loadAsync(objectUrl)).catch(e => {
         throw new Error(`failed to load texture ${url}: ${e?.message ?? e}`);
     });
+};
+
+/**
+ * the elevation image as the displacement map (8 bit, as the browser decodes it) and the relief normal map (from the full 16 bit samples)
+ * downloaded once, both are made from the same bytes
+ */
+const loadElevation = async (url: string): Promise<[Texture, Texture]> => {
+    try {
+        const blob = await LoadProgressUtil.fetchBlob(url);
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+            const [elev, image] = await Promise.all([
+                new TextureLoader().loadAsync(objectUrl),
+                blob.arrayBuffer().then(PngUtil.decodeGray),
+            ]);
+            const start = performance.now();
+            const relief = ReliefUtil.toNormalMap(image, GeoUtil.TERRAIN_DISPLACEMENT_SCALE);
+            console.debug(`⛰ relief normal map ${image.width} x ${image.height} in ${(performance.now() - start).toFixed(0)} ms`);
+            return [elev, relief];
+        } finally {
+            URL.revokeObjectURL(objectUrl);
+        }
+    } catch (e) {
+        throw new Error(`failed to load elevation ${url}: ${e instanceof Error ? e.message : e}`);
+    }
 };
 
 /**
@@ -60,6 +93,8 @@ function GlobeComponent(props: IGlobeProps) {
     const twilightNight = useMemo(() => TwilightShaderUtil.toMaterialProps('night', twilightUniforms), [twilightUniforms]);
     const twilightSpecular = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
+    const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
+
     /**
      * load all source images, the globe is only built once all of them are present
      */
@@ -73,11 +108,11 @@ function GlobeComponent(props: IGlobeProps) {
         LoadProgressUtil.begin(LOAD_ID_GLOBE);
         Promise.all([
             loadTexture(AssetUtil.url('images/world.topo.bathy.200408.3x5400x2700.jpg')),
-            loadTexture(AssetUtil.url('images/elev_merge.png')), // '/images/elevation_landsea.png', // 3840 / 1920
+            loadElevation(AssetUtil.url('images/elev_merge.png')), // '/images/elevation_landsea.png', // 3840 / 1920
             loadTexture(AssetUtil.url('images/map_specular.png')),
             loadTexture(AssetUtil.url('images/night_land.jpg')),
-        ]).then(([color, elev, specular, night]) => {
-            loaded = [color, elev, specular, night];
+        ]).then(([color, [elev, relief], specular, night]) => {
+            loaded = [color, elev, relief, specular, night];
             // images holding colors are sRGB encoded, elevation and specular hold data and stay linear
             color.colorSpace = SRGBColorSpace;
             night.colorSpace = SRGBColorSpace;
@@ -85,7 +120,7 @@ function GlobeComponent(props: IGlobeProps) {
                 loaded.forEach(t => t.dispose());
                 return;
             }
-            setSourceMaps({ color, elev, specular, night });
+            setSourceMaps({ color, elev, relief, specular, night });
         }).catch(e => {
             console.error(e.message);
             LoadProgressUtil.end(LOAD_ID_GLOBE, e.message);
@@ -146,6 +181,9 @@ function GlobeComponent(props: IGlobeProps) {
                         {...twilightColor}
                         visible={true}
                         map={sourceMaps.color}
+                        // the displaced terrain keeps the sphere's normals, the relief normal map shades its slopes
+                        normalMap={sourceMaps.relief}
+                        normalScale={reliefScale}
                         displacementMap={sourceMaps.elev}
                         transparent={true}
                         depthTest={true}
