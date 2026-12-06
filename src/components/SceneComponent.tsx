@@ -10,6 +10,7 @@ import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
 import KmlComponent from './KmlComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
+import FlightLabelComponent from './FlightLabelComponent';
 import { FlightUtil } from '../utils/FlightUtil';
 import Object3DComponent from './Object3DComponent';
 import StarlinkComponent from './StarlinkComponent';
@@ -99,6 +100,7 @@ function SceneComponent(props: ISceneProps) {
                         <group key={flight.id}>
                             <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                             <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
+                            <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                         </group>
                     ))
                 }

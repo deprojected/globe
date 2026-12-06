@@ -1,4 +1,24 @@
 /**
+ * label of a flight: flight number and departure date, connected to the route by a leader line
+ * the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), so captured frames look like the view
+ */
+export interface IFlightLabel {
+    visible: boolean;
+    /**
+     * where the leader line attaches, in percent of the route's length (0 departure, 100 arrival)
+     */
+    position: number;
+    /**
+     * direction of the leader line on screen in degrees, 0 right, 90 up (counterclockwise)
+     */
+    angle: number;
+    /**
+     * length of the leader line in output pixels
+     */
+    length: number;
+}
+
+/**
  * a flight parsed from a (FlightAware style) kml file
  * coordinates and times are parallel arrays, coordinates[i] was recorded at times[i]
  *
@@ -33,4 +53,8 @@ export interface IFlightTrack {
      * display color of the route
      */
     color: number;
+    /**
+     * label settings, defaults (FlightUtil.DEFAULT_LABEL) where not set
+     */
+    label?: Partial<IFlightLabel>;
 }

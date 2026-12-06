@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { IFlightTrack } from "../components/types/IFlightTrack";
+import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
 import { GeoUtil } from "./GeoUtil";
 import { IKeyframe, TVec3 } from "./IKeyframe";
 import { ObjectUtil } from "./ObjectUtil";
@@ -115,6 +115,57 @@ export class FlightUtil {
      * opacity of the route lines, the globe stays visible below them
      */
     static readonly ROUTE_OPACITY = 0.75;
+
+    /**
+     * label settings of flights that do not set their own
+     */
+    static readonly DEFAULT_LABEL: IFlightLabel = { visible: true, position: 50, angle: 45, length: 60 };
+
+    /**
+     * the label settings of a flight, defaults where not set
+     * flights with the same flight number (i.e. several days of one route) would put their labels at the same place,
+     * without an own position they are spread evenly along the route in order of departure: 50% for one, 33% and 67% for two, 25%, 50%, 75% for three, ...
+     */
+    static labelOf(flight: IFlightTrack, flights: IFlightTrack[] = [flight]): IFlightLabel {
+        const sameNumber = flights.filter(f => f.name === flight.name).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+        const index = Math.max(0, sameNumber.findIndex(f => f.id === flight.id));
+        const count = Math.max(1, sameNumber.length);
+        const position = Math.round((index + 1) / (count + 1) * 100);
+        return { ...FlightUtil.DEFAULT_LABEL, position, ...flight.label };
+    }
+
+    /**
+     * text of a flight's label, flight number and departure date (utc)
+     */
+    static toLabelText(flight: IFlightTrack): string {
+        return `${flight.name} ${new Date(flight.start).toISOString().substring(0, 10)}`;
+    }
+
+    /**
+     * the instant the flight has covered the given fraction (0..1) of its route's length, measured along the great circle segments
+     * sample() at this instant gives the position at that fraction of the distance
+     */
+    static instantAtDistance(flight: IFlightTrack, fraction: number): number {
+        const { coordinates, times } = flight;
+        const vectors = coordinates.map(([lon, lat]) => toUnitVector(lon, lat));
+        const cumulative = [0];
+        for (let i = 1; i < vectors.length; i++) {
+            cumulative.push(cumulative[i - 1] + vectors[i - 1].angleTo(vectors[i]));
+        }
+        const total = cumulative[cumulative.length - 1];
+        if (total <= 0) {
+            return flight.start;
+        }
+        const target = Math.max(0, Math.min(1, fraction)) * total;
+        for (let i = 1; i < cumulative.length; i++) {
+            if (cumulative[i] >= target) {
+                const segment = cumulative[i] - cumulative[i - 1];
+                const t = segment > 0 ? (target - cumulative[i - 1]) / segment : 0;
+                return times[i - 1] + (times[i] - times[i - 1]) * t;
+            }
+        }
+        return flight.end;
+    }
 
     /**
      * time span before and after an instant used to derive the heading of the marker

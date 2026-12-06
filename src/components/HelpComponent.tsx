@@ -202,6 +202,12 @@ function HelpComponent(props: IHelpProps) {
                             Each flight gets its own color and is shown with its departure and arrival time.
                             Flights are remembered in this browser, ✕ removes a flight and its keyframes.
                         </P>
+                        <Terms rows={[
+                            ['label', 'show the flight number and departure date, connected to the route by a leader line'],
+                            ['at %', 'where the leader line attaches, in percent of the route length; flights with the same number are spread along the route until set'],
+                            ['∠', 'direction of the leader line, 0° right, 90° up, 180° left'],
+                            ['len', 'length of the leader line, in pixels of the exported frame'],
+                        ]} />
                     </Section>
 
                     <Section title="keyframes (top right)">

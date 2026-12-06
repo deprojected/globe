@@ -2,7 +2,7 @@ import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
 import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
-import { IFlightTrack } from "./types/IFlightTrack";
+import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 import { FONT_FAMILY } from "../utils/FontUtil";
@@ -50,6 +50,18 @@ const buttonStyle: React.CSSProperties = {
     padding: '1px 6px',
     cursor: 'pointer',
 };
+const numberInputStyle: React.CSSProperties = {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    border: '1px solid rgba(255, 255, 255, 0.2)',
+    borderRadius: '2px',
+    color: '#e6e6e6',
+    fontFamily: 'inherit',
+    fontSize: '11px',
+    padding: '1px 4px',
+    colorScheme: 'dark',
+    width: '42px',
+    boxSizing: 'border-box',
+};
 const labelStyle: React.CSSProperties = {
     opacity: 0.6,
     width: '24px',
@@ -66,6 +78,64 @@ const formatDuration = (millis: number): string => {
 };
 
 const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
+interface INumberFieldProps {
+    value: number;
+    min?: number;
+    max?: number;
+    step: number;
+    disabled?: boolean;
+    title?: string;
+    onChange: (value: number) => void;
+}
+
+/**
+ * number input that keeps what is typed (i.e. an empty field or a lone "-") and applies every valid number, clamped to min and max
+ * on leaving the field it shows the applied value again
+ */
+function NumberField(props: INumberFieldProps) {
+
+    const { value, min = -Infinity, max = Infinity, step, disabled, title, onChange } = props;
+
+    const [input, setInput] = useState<string>(String(value));
+    const focusedRef = useRef<boolean>(false);
+    useEffect(() => {
+        if (!focusedRef.current) {
+            setInput(String(value));
+        }
+    }, [value]);
+
+    return (
+        <input
+            type="number"
+            style={numberInputStyle}
+            min={min}
+            max={max}
+            step={step}
+            value={input}
+            disabled={disabled}
+            title={title}
+            onFocus={() => focusedRef.current = true}
+            onChange={e => {
+                setInput(e.target.value);
+                const parsed = parseFloat(e.target.value);
+                if (Number.isFinite(parsed)) {
+                    onChange(Math.max(min, Math.min(max, parsed)));
+                }
+            }}
+            onBlur={() => {
+                focusedRef.current = false;
+                setInput(String(value));
+            }}
+            onKeyDown={e => {
+                if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                }
+            }}
+        />
+    );
+
+}
 
 /**
  * drop target for FlightAware style kml files, lists the uploaded flights with takeoff and landing times
@@ -120,6 +190,13 @@ function FlightPanelComponent(props: IFlightPanelProps) {
             onChange([...flights, ...added].sort((a, b) => a.start - b.start));
         }
 
+    };
+
+    /**
+     * change the label settings of one flight
+     */
+    const changeLabel = (flight: IFlightTrack, change: Partial<IFlightLabel>) => {
+        onChange(flights.map(f => f.id === flight.id ? { ...f, label: { ...f.label, ...change } } : f));
     };
 
     const sampleLoaded = SampleFlightUtil.isLoaded(flights);
@@ -211,6 +288,48 @@ function FlightPanelComponent(props: IFlightPanelProps) {
                     </div>
                     <div style={rowStyle}><span style={labelStyle}>dep</span><span>{formatInstant(flight.start)}</span></div>
                     <div style={rowStyle}><span style={labelStyle}>arr</span><span>{formatInstant(flight.end)}</span><span style={{ opacity: 0.6, marginLeft: 'auto' }}>{formatDuration(flight.end - flight.start)}</span></div>
+                    {(() => {
+                        const label = FlightUtil.labelOf(flight, flights);
+                        return (
+                            <div style={rowStyle}>
+                                <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title={`show the label (${FlightUtil.toLabelText(flight)})`}>
+                                    <input
+                                        type="checkbox"
+                                        style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                        checked={label.visible}
+                                        onChange={e => changeLabel(flight, { visible: e.target.checked })}
+                                    />
+                                    <span style={{ opacity: 0.6 }}>label</span>
+                                </label>
+                                <span style={{ opacity: 0.6, marginLeft: 'auto' }} title="where the leader line attaches, in percent of the route's length">at</span>
+                                <NumberField
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    value={label.position}
+                                    disabled={!label.visible}
+                                    onChange={value => changeLabel(flight, { position: value })}
+                                />
+                                <span style={{ opacity: 0.6 }}>%</span>
+                                <span style={{ opacity: 0.6 }} title="direction of the leader line, 0° right, 90° up">∠</span>
+                                <NumberField
+                                    step={15}
+                                    value={label.angle}
+                                    disabled={!label.visible}
+                                    onChange={value => changeLabel(flight, { angle: value })}
+                                />
+                                <span style={{ opacity: 0.6 }}>°</span>
+                                <span style={{ opacity: 0.6 }} title="length of the leader line, in pixels of the exported frame">len</span>
+                                <NumberField
+                                    min={0}
+                                    step={10}
+                                    value={label.length}
+                                    disabled={!label.visible}
+                                    onChange={value => changeLabel(flight, { length: value })}
+                                />
+                            </div>
+                        );
+                    })()}
                 </div>
             ))}
 
