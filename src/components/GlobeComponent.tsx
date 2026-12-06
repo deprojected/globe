@@ -77,7 +77,6 @@ function GlobeComponent(props: IGlobeProps) {
     const { invalidate } = useThree();
 
     const meshRefLand = useRef<Mesh>(null); // land
-    const meshRefNight = useRef<Mesh>(null); // night lights
     const meshRefClouds = useRef<Mesh>(null); // clouds
     const meshRefWall = useRef<Mesh>(null); // wall
 
@@ -89,8 +88,7 @@ function GlobeComponent(props: IGlobeProps) {
      * day / night shading is computed in the shaders from the sun direction, a change of instant only updates this uniform
      */
     const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(GeoUtil.getSunDirection(instant)), []);
-    const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps('color', twilightUniforms), [twilightUniforms]);
-    const twilightNight = useMemo(() => TwilightShaderUtil.toMaterialProps('night', twilightUniforms), [twilightUniforms]);
+    const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
@@ -184,6 +182,10 @@ function GlobeComponent(props: IGlobeProps) {
                         // the displaced terrain keeps the sphere's normals, the relief normal map shades its slopes
                         normalMap={sourceMaps.relief}
                         normalScale={reliefScale}
+                        // night lights, self-illuminated (the night side receives no direct light), faded in by the twilight 'lights' term
+                        emissiveMap={sourceMaps.night}
+                        emissive={new Color(0xffffff)}
+                        emissiveIntensity={0.5}
                         displacementMap={sourceMaps.elev}
                         transparent={true}
                         depthTest={true}
@@ -218,31 +220,6 @@ function GlobeComponent(props: IGlobeProps) {
                         roughness={0.40}
                         reflectivity={0.50}
                         wireframe={false}
-                    />
-                </mesh> : null
-            }
-            {
-                drawLandSea ? <mesh ref={meshRefNight} renderOrder={2} castShadow={false} receiveShadow={true} frustumCulled={false}>
-                    <SphereCapComponent degS={degS} segW={360} segH={360} offH={-0.018} latA={90} latB={-90} />
-                    <meshPhysicalMaterial
-                        {...twilightNight}
-                        visible={true}
-                        // self-illuminated: the night lights must not depend on scene lighting (the night side receives no direct light, only ambient)
-                        emissiveMap={sourceMaps.night}
-                        emissive={new Color(0xffffff)}
-                        emissiveIntensity={0.5}
-                        displacementMap={sourceMaps.elev}
-                        transparent={true}
-                        depthTest={true}
-                        // overlay only: writing depth would hide objects drawn later (i.e. geojson lines) under its coarser, slightly raised surface, even where it is fully transparent
-                        depthWrite={false}
-                        side={FrontSide}
-                        color={new Color(0x000000)}
-                        specularIntensity={0.00}
-                        roughness={0.55}
-                        reflectivity={0.75}
-                        wireframe={false}
-                        displacementScale={GeoUtil.TERRAIN_DISPLACEMENT_SCALE}
                     />
                 </mesh> : null
             }

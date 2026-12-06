@@ -4,9 +4,10 @@ import { IUniform, Vector3, WebGLProgramParametersWithUniforms } from "three";
  * what the twilight term does to a material
  * - color: darkens the diffuse color (land)
  * - specular: removes the specular reflection (water)
- * - night: fades in the material (night lights), transparent in daylight
+ * - lights: fades in the emissive map (night lights), off in daylight
+ *   the lights cover the surface like the separate transparent layer they used to be: by the same amount the lights fade in, the surface below fades out
  */
-export type TTwilightMode = 'color' | 'specular' | 'night';
+export type TTwilightMode = 'color' | 'specular' | 'lights';
 
 /**
  * uniforms shared by all twilight materials, the sun direction is updated in place when the instant changes
@@ -52,6 +53,22 @@ export class TwilightShaderUtil {
     static readonly COLOR_KEEP = 0.90;
     static readonly SPECULAR_KEEP = 0.67;
     static readonly NIGHT_KEEP = 0.90;
+
+    /**
+     * red channel range (linear) over which the night lights fade in, below it is the dark blue base of the night image
+     * sRGB 16 / 255 and 64 / 255
+     */
+    static readonly LIGHTS_RED_MIN = TwilightShaderUtil.srgbToLinear(16 / 255);
+    static readonly LIGHTS_RED_MAX = TwilightShaderUtil.srgbToLinear(64 / 255);
+
+    /**
+     * share of its brightness the dark blue base of the night image keeps, a faint hint of the land at night
+     */
+    static readonly LIGHTS_BASE = 0.30;
+
+    static srgbToLinear(value: number): number {
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    }
 
     /**
      * the color layers darkened the sRGB encoded image, the shader works on linear colors, a factor f in sRGB is about f ^ 2.2 in linear
@@ -141,7 +158,15 @@ const FRAGMENT_MAIN: Record<TTwilightMode, [string, string]> = {
     material.specularColorBlended *= twilightSpecular;
     material.specularF90 *= twilightSpecular;
     `],
-    night: ['#include <alphamap_fragment>', /* glsl */`
-    diffuseColor.a *= 1.0 - pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers());
+    // inserted before the lighting, which reads diffuseColor
+    // the night image has a dark blue base on land without lights (red up to about 15 / 255), the lights are nearly white,
+    // the red channel (linear) fades the emissive in from LIGHTS_RED_MIN to LIGHTS_RED_MAX, the base keeps LIGHTS_BASE of its brightness, a faint hint of the land
+    lights: ['#include <emissivemap_fragment>', /* glsl */`
+    float twilightLights = 1.0 - pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers());
+    #ifdef USE_EMISSIVEMAP
+        totalEmissiveRadiance *= mix(${TwilightShaderUtil.LIGHTS_BASE.toFixed(3)}, 1.0, smoothstep(${TwilightShaderUtil.LIGHTS_RED_MIN.toFixed(5)}, ${TwilightShaderUtil.LIGHTS_RED_MAX.toFixed(5)}, emissiveColor.r));
+    #endif
+    totalEmissiveRadiance *= twilightLights;
+    diffuseColor.rgb *= 1.0 - twilightLights;
     `],
 };
