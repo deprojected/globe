@@ -1,7 +1,7 @@
 import { invalidate, useThree } from '@react-three/fiber';
 import { JSX, useEffect, useMemo, useRef, useState } from 'react';
 import SunCalc from 'suncalc';
-import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Matrix3, MeshPhysicalMaterial, Object3D, Plane, PlaneHelper, PointLight, PointLightHelper, SpotLight, SpotLightHelper, Sprite, Texture, TextureLoader, Vector3 } from 'three';
+import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Matrix3, MeshPhysicalMaterial, Object3D, Plane, PlaneHelper, PointLight, PointLightHelper, SpotLight, SpotLightHelper, Sprite, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { ObjectUtil } from '../utils/ObjectUtil';
@@ -197,12 +197,14 @@ const SunCompoment = (props: ISunProps) => {
     new TextureLoader().load(
       AssetUtil.url('images/sun.png'),
       (t) => {
+        t.colorSpace = SRGBColorSpace;
         setColorMapS(t)
       }
     );
     new TextureLoader().load(
       AssetUtil.url('images/moon.png'),
       (t) => {
+        t.colorSpace = SRGBColorSpace;
         setColorMapM(t)
       }
     );

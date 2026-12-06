@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
-import { CanvasTexture, Color, DoubleSide, FrontSide, Mesh, MeshPhysicalMaterial, Texture, TextureLoader, Vector2 } from "three";
+import { CanvasTexture, Color, DoubleSide, FrontSide, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import { ITerminatorPoints } from "../utils/ITerminatorPoints";
 import SphereCapComponent from "./SphereCapComponent";
@@ -100,6 +100,9 @@ function GlobeComponent(props: IGlobeProps) {
             loadTexture(AssetUtil.url('images/night_land.jpg')),
         ]).then(([color, elev, specular, night]) => {
             loaded = [color, elev, specular, night];
+            // images holding colors are sRGB encoded, elevation and specular hold data and stay linear
+            color.colorSpace = SRGBColorSpace;
+            night.colorSpace = SRGBColorSpace;
             if (cancelled) {
                 loaded.forEach(t => t.dispose());
                 return;
@@ -153,6 +156,8 @@ function GlobeComponent(props: IGlobeProps) {
             specular: new CanvasTexture(createCanvas()),
             night: new CanvasTexture(createCanvas()),
         };
+        // the shaded color map is a copy of the sRGB color image, the specular and night canvases are masks and stay linear
+        _shadedMaps.color.colorSpace = SRGBColorSpace;
         shadedMapsRef.current = _shadedMaps;
 
         redrawShadows();
