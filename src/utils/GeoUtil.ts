@@ -288,11 +288,14 @@ export class GeoUtil {
 
     }
 
-    static degToSphereCapPos(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
-        return GeoUtil.radToSphereCapPos((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD, sphereCapGeo);
+    /**
+     * @param target optional vector to write into, saves an allocation per call when building large meshes
+     */
+    static degToSphereCapPos(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo, target?: Vector3): Vector3 {
+        return GeoUtil.radToSphereCapPos((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD, sphereCapGeo, target);
     }
 
-    static radToSphereCapPos(radLon: number, radLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
+    static radToSphereCapPos(radLon: number, radLat: number, sphereCapGeo: ISphereCapGeo, target: Vector3 = new Vector3()): Vector3 {
 
         const radiusAtLat = Math.cos(radLat) * sphereCapGeo.radius * sphereCapGeo.scale;
 
@@ -300,7 +303,7 @@ export class GeoUtil {
         const yCartesian = sphereCapGeo.center + Math.sin(radLat) * sphereCapGeo.radius * sphereCapGeo.scale;
         const zCartesian = Math.cos(radLon) * radiusAtLat;
 
-        return new Vector3(xCartesian, yCartesian, zCartesian);
+        return target.set(xCartesian, yCartesian, zCartesian);
 
     }
 
@@ -346,11 +349,14 @@ export class GeoUtil {
 
     }
 
-    static degToSphereCapNrm(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
-        return GeoUtil.radToSphereCapNrm((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD);
+    /**
+     * @param target optional vector to write into, saves an allocation per call when building large meshes
+     */
+    static degToSphereCapNrm(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo, target?: Vector3): Vector3 {
+        return GeoUtil.radToSphereCapNrm((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD, target);
     }
 
-    static radToSphereCapNrm(radLon: number, radLat: number): Vector3 {
+    static radToSphereCapNrm(radLon: number, radLat: number, target: Vector3 = new Vector3()): Vector3 {
 
         const sinPrj = Math.sin(radLat);
         const cosPrj = Math.cos(radLat);
@@ -359,7 +365,7 @@ export class GeoUtil {
         const yCartesian = sinPrj;
         const zCartesian = Math.cos(radLon) * cosPrj;
 
-        return new Vector3(xCartesian, yCartesian, zCartesian);
+        return target.set(xCartesian, yCartesian, zCartesian);
 
     }
 
