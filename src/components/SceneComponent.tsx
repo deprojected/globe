@@ -85,7 +85,7 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* primary 15° and secondary 5° grid in one object, secondary at half brightness */}
                 <group visible={layers.graticule}>
-                    <GraticuleComponent instant={instant} degS={degS} opacity={0.5} offH={0.000} gridIncrPrimary={15} gridIncrSecondary={5} secondaryFactor={0.15} />
+                    <GraticuleComponent instant={instant} degS={degS} opacity={0.15} offH={0.000} gridIncrPrimary={15} gridIncrSecondary={5} secondaryFactor={0.15} />
                 </group>
 
                 <group visible={layers.terminator}>
