@@ -74,7 +74,7 @@ function GlobeComponent(props: IGlobeProps) {
 
     const { instant, degS, completeCallback } = props;
 
-    const { invalidate } = useThree();
+    const { gl, invalidate } = useThree();
 
     const meshRefLand = useRef<Mesh>(null); // land
     const meshRefClouds = useRef<Mesh>(null); // clouds
@@ -114,6 +114,11 @@ function GlobeComponent(props: IGlobeProps) {
             // images holding colors are sRGB encoded, elevation and specular hold data and stay linear
             color.colorSpace = SRGBColorSpace;
             night.colorSpace = SRGBColorSpace;
+            // anisotropic filtering keeps the textures sharp where the surface is seen at a flat angle (near the globe's edge, flattened globe)
+            // the elevation is only read for the displacement in the vertex shader, where it does not apply
+            const anisotropy = gl.capabilities.getMaxAnisotropy();
+            [color, relief, specular, night].forEach(t => t.anisotropy = anisotropy);
+            console.debug(`🔍 texture anisotropy ${anisotropy}`);
             if (cancelled) {
                 loaded.forEach(t => t.dispose());
                 return;
