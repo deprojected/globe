@@ -208,7 +208,8 @@ function GlobeComponent(props: IGlobeProps) {
             {
                 // the water surface at sea level, smooth and not shadowed by the seafloor relief below it
                 // it adds the sun glint only: black diffuse color with additive blending leaves the colors below unchanged
-                drawLandSea ? <mesh renderOrder={3} castShadow={false} receiveShadow={true} frustumCulled={false}>
+                // drawn before the lines (borders, terminator and flight routes use 3, the graticule 5): lines write depth, the glint would be missing under lines drawn before it, which then show dark on the bright glint
+                drawLandSea ? <mesh renderOrder={2} castShadow={false} receiveShadow={true} frustumCulled={false}>
                     <SphereCapComponent degS={degS} segW={360} segH={360} offH={0.000} latA={90} latB={-90} />
                     <meshPhysicalMaterial
                         {...twilightWater}
