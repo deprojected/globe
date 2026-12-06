@@ -32,6 +32,12 @@ const LOAD_ID_GLOBE = 'globe';
  */
 const RELIEF_SCALE = 0.5;
 
+/**
+ * height of the water glint surface, sea level (elevation value 142 of 255) is at about 0
+ * one elevation step is 0.035 / 255 (~0.00014), 0.0008 clears values up to 147, which covers the shallow water, higher values under the water mask are few (inland lakes above sea level)
+ */
+const WATER_OFF_H = 0.0008;
+
 const loadTexture = (url: string): Promise<Texture> => {
     // downloaded through the load progress, so the loading indicator can show received bytes
     return LoadProgressUtil.withObjectUrl(url, objectUrl => new TextureLoader().loadAsync(objectUrl)).catch(e => {
@@ -209,8 +215,10 @@ function GlobeComponent(props: IGlobeProps) {
                 // the water surface at sea level, smooth and not shadowed by the seafloor relief below it
                 // it adds the sun glint only: black diffuse color with additive blending leaves the colors below unchanged
                 // drawn before the lines (borders, terminator and flight routes use 3, the graticule 5): lines write depth, the glint would be missing under lines drawn before it, which then show dark on the bright glint
+                // slightly above sea level: the 8 bit displacement puts shallow banks (Bahamas, Sunda shelf, ...) at or one to four steps above sea level (one step is ~0.00014)
+                // at offH 0 the depth test hid the glint there in patches, raised it clears them, on land the water mask keeps the glint off anyway
                 drawLandSea ? <mesh renderOrder={2} castShadow={false} receiveShadow={true} frustumCulled={false}>
-                    <SphereCapComponent degS={degS} segW={360} segH={360} offH={0.000} latA={90} latB={-90} />
+                    <SphereCapComponent degS={degS} segW={360} segH={360} offH={WATER_OFF_H} latA={90} latB={-90} />
                     <meshPhysicalMaterial
                         {...twilightWater}
                         visible={true}
