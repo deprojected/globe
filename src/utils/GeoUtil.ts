@@ -204,11 +204,10 @@ export class GeoUtil {
     }
 
     /**
-     * the point where the sun is in zenith at the given instant
-     * derived in the same frame as getTerminatorPoints, so it matches the terminator shading on the globe
-     * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
+     * unit vector from the globe center toward the sun, in the geographic frame of getTerminatorPoints and toGeoDirection
+     * independent of degS: it describes the real earth, the sphere cap only changes where a geographic position is drawn
      */
-    static getSubsolarPoint(instant: number): [number, number] {
+    static getSunDirection(instant: number): Vector3 {
 
         const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
         const radLon00 = position00.azimuth;
@@ -217,6 +216,38 @@ export class GeoUtil {
         const y = Math.sin(radLat00);
         const z = Math.sin(radLon00) * Math.cos(radLat00);
         const x = Math.cos(radLon00) * Math.cos(radLat00);
+        return new Vector3(x, y, z);
+
+    }
+
+    /**
+     * unit vector from the globe center toward a geographic position, in the frame of getSunDirection
+     * degLon is the mesh longitude (0..360, as in degToSphereCapPos and the globe uvs, u = degLon / 360)
+     * the twilight shader (TwilightShaderUtil) evaluates the same formula per pixel, keep both in step
+     */
+    static toGeoDirection(degLon: number, degLat: number): Vector3 {
+        const radLon = degLon * GeoUtil.GRAD_TO_RAD;
+        const radLat = degLat * GeoUtil.GRAD_TO_RAD;
+        return new Vector3(-Math.cos(radLon) * Math.cos(radLat), Math.sin(radLat), Math.sin(radLon) * Math.cos(radLat));
+    }
+
+    /**
+     * elevation of the sun above the horizon at a geographic position, in degrees (negative at night)
+     * degLon is the mesh longitude, see toGeoDirection
+     */
+    static getSunElevation(sunDir: Vector3, degLon: number, degLat: number): number {
+        const sinElevation = Math.min(1, Math.max(-1, GeoUtil.toGeoDirection(degLon, degLat).dot(sunDir)));
+        return Math.asin(sinElevation) * GeoUtil.RAD_TO_GRAD;
+    }
+
+    /**
+     * the point where the sun is in zenith at the given instant
+     * derived in the same frame as getTerminatorPoints, so it matches the terminator shading on the globe
+     * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
+     */
+    static getSubsolarPoint(instant: number): [number, number] {
+
+        const { x, y, z } = GeoUtil.getSunDirection(instant);
 
         // longitude in mesh space (see getTerminatorPoints), converted to real longitude
         const degLonM = Math.atan2(x, z) * GeoUtil.RAD_TO_GRAD + 90;
@@ -233,16 +264,9 @@ export class GeoUtil {
 
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
 
-        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
-        const radLon00 = position00.azimuth;
-        const radLat00 = position00.altitude;
+        const sunDir = GeoUtil.getSunDirection(instant);
 
-        const y = Math.sin(radLat00);
-        const z = Math.sin(radLon00) * Math.cos(radLat00);
-        const x = Math.cos(radLon00) * Math.cos(radLat00);
-        const sunDir = new Vector3(x, y, z);
-
-        const sunNrm = new Vector3(z, 0, -x).normalize();
+        const sunNrm = new Vector3(sunDir.z, 0, -sunDir.x).normalize();
         const trm000 = sunDir.clone().cross(sunNrm).normalize().applyAxisAngle(sunNrm, offT * GeoUtil.GRAD_TO_RAD); // the original terminator point
 
         const incr = 0.5;

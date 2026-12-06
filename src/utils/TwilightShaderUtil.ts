@@ -1,0 +1,140 @@
+import { IUniform, Vector3, WebGLProgramParametersWithUniforms } from "three";
+
+/**
+ * what the twilight term does to a material
+ * - color: darkens the diffuse color (land)
+ * - specular: removes the specular reflection (water)
+ * - night: fades in the material (night lights), transparent in daylight
+ */
+export type TTwilightMode = 'color' | 'specular' | 'night';
+
+/**
+ * uniforms shared by all twilight materials, the sun direction is updated in place when the instant changes
+ */
+export interface ITwilightUniforms {
+    [name: string]: IUniform;
+    uSunDir: IUniform<Vector3>;
+}
+
+/**
+ * the material properties that patch a material, spread into a material in jsx
+ */
+export interface ITwilightMaterialProps {
+    onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => void;
+    customProgramCacheKey: () => string;
+}
+
+/**
+ * day / night shading computed per pixel from the sun direction
+ *
+ * replaces terminator polygons drawn into canvases: the depth of the sun below the horizon at each pixel
+ * gives the number of twilight layers, 0 in daylight, up to TWILIGHT_LAYERS at TWILIGHT_DEPTH degrees below the horizon and beyond
+ * the canvas version drew TWILIGHT_LAYERS polygons, 1 degree apart, the shader gives the same amount of shading without the steps
+ *
+ * @author deprojected
+ * @since 06.12.2026
+ */
+export class TwilightShaderUtil {
+
+    /**
+     * depth of the sun below the horizon, in degrees, where the shading is complete (about the end of nautical twilight)
+     */
+    static readonly TWILIGHT_DEPTH = 12;
+
+    /**
+     * number of shading layers at full night
+     */
+    static readonly TWILIGHT_LAYERS = 13;
+
+    /**
+     * per layer: color kept (land), specular kept (water), night lights kept hidden
+     */
+    static readonly COLOR_KEEP = 0.90;
+    static readonly SPECULAR_KEEP = 0.67;
+    static readonly NIGHT_KEEP = 0.90;
+
+    /**
+     * the color layers darkened the sRGB encoded image, the shader works on linear colors, a factor f in sRGB is about f ^ 2.2 in linear
+     */
+    static readonly SRGB_GAMMA = 2.2;
+
+    /**
+     * number of twilight layers at the given sun elevation (degrees), mirrors twilightLayers() in the shader
+     */
+    static toTwilightLayers(degElevation: number): number {
+        const depth = Math.min(TwilightShaderUtil.TWILIGHT_DEPTH, Math.max(0, -degElevation));
+        return depth / TwilightShaderUtil.TWILIGHT_DEPTH * TwilightShaderUtil.TWILIGHT_LAYERS;
+    }
+
+    static createUniforms(sunDir: Vector3): ITwilightUniforms {
+        return {
+            uSunDir: { value: sunDir.clone() }
+        };
+    }
+
+    /**
+     * the properties that add the twilight term to a MeshPhysicalMaterial (or MeshStandardMaterial)
+     * every mode has its own program cache key, otherwise materials of different modes would share a program
+     */
+    static toMaterialProps(mode: TTwilightMode, uniforms: ITwilightUniforms): ITwilightMaterialProps {
+        return {
+            onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => {
+                shader.uniforms.uSunDir = uniforms.uSunDir; // shared object, updates reach the shader without recompiling
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>\n\tvTwilightUv = uv;`);
+                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <common>', `#include <common>\n${FRAGMENT_PARS}`);
+                const [chunk, code] = FRAGMENT_MAIN[mode];
+                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, chunk, `${chunk}\n${code}`);
+            },
+            customProgramCacheKey: () => `twilight-${mode}`
+        };
+    }
+
+    /**
+     * replace a shader chunk include, fails loudly if three.js renamed the chunk (i.e. after an upgrade), instead of silently drawing without twilight
+     */
+    private static replaceOnce(source: string, search: string, replacement: string): string {
+        if (!source.includes(search)) {
+            throw new Error(`twilight shader: '${search}' not found, the three.js shader chunks have changed`);
+        }
+        return source.replace(search, replacement);
+    }
+
+}
+
+const VERTEX_PARS = /* glsl */`
+varying vec2 vTwilightUv;
+`;
+
+/**
+ * u = degLon / 360 and v = (degLat + 90) / 180 (see SphereCapComponent), the direction is GeoUtil.toGeoDirection
+ */
+const FRAGMENT_PARS = /* glsl */`
+uniform vec3 uSunDir;
+varying vec2 vTwilightUv;
+float twilightLayers() {
+    float radLon = vTwilightUv.x * 2.0 * PI;
+    float radLat = (vTwilightUv.y - 0.5) * PI;
+    vec3 geoDir = vec3(-cos(radLon) * cos(radLat), sin(radLat), sin(radLon) * cos(radLat));
+    float degElevation = degrees(asin(clamp(dot(geoDir, uSunDir), -1.0, 1.0)));
+    return clamp(-degElevation, 0.0, ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)}) / ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)} * ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)};
+}
+`;
+
+/**
+ * per mode: the chunk after which the code is inserted, and the code
+ */
+const FRAGMENT_MAIN: Record<TTwilightMode, [string, string]> = {
+    color: ['#include <map_fragment>', /* glsl */`
+    diffuseColor.rgb *= pow(${TwilightShaderUtil.COLOR_KEEP.toFixed(2)}, twilightLayers() * ${TwilightShaderUtil.SRGB_GAMMA.toFixed(1)});
+    `],
+    // with metalness 0, specularColor and specularF90 are proportional to the specular intensity, scaling both scales the intensity
+    specular: ['#include <lights_physical_fragment>', /* glsl */`
+    float twilightSpecular = pow(${TwilightShaderUtil.SPECULAR_KEEP.toFixed(2)}, twilightLayers());
+    material.specularColor *= twilightSpecular;
+    material.specularF90 *= twilightSpecular;
+    `],
+    night: ['#include <alphamap_fragment>', /* glsl */`
+    diffuseColor.a *= 1.0 - pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers());
+    `],
+};
