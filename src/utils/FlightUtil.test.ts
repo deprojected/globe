@@ -39,8 +39,8 @@ describe('FlightUtil.instantAtDistance', () => {
 describe('FlightUtil.labelOf', () => {
 
     it('fills missing settings with the defaults', () => {
-        const flight = { ...createFlight([[0, 0, 0], [1, 0, 0]], [0, 1]), label: { angle: 135 } };
-        expect(FlightUtil.labelOf(flight)).toEqual({ ...FlightUtil.DEFAULT_LABEL, angle: 135 });
+        const flight = { ...createFlight([[0, 0, 0], [1, 0, 0]], [0, 1]), label: { length: 135 } };
+        expect(FlightUtil.labelOf(flight)).toEqual({ ...FlightUtil.DEFAULT_LABEL, length: 135 });
     });
 
     it('spreads the labels of flights with the same number along the route, in order of departure', () => {

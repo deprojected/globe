@@ -280,6 +280,48 @@ export class GeoUtil {
 
     }
 
+    /**
+     * geographic position where a ray first meets the surface at height offH, undefined if it misses
+     * the inverse of degToSphereCapPos with the convention of flights and borders (degLon = lon - 180)
+     * the surface is the sphere cap without terrain, so on mountains the result is off by a fraction of a degree at most
+     *
+     * @returns lon -180..180 (east positive) and lat -90..90 in degrees
+     */
+    static intersectSphereCap(origin: Vector3, direction: Vector3, degS: number, offH: number = 0): { lon: number, lat: number } | undefined {
+
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
+        const radius = sphereCapGeo.radius * sphereCapGeo.scale;
+        const d = direction.clone().normalize();
+        const oc = origin.clone().sub(new Vector3(0, sphereCapGeo.center, 0));
+
+        // |oc + t * d| = radius
+        const b = oc.dot(d);
+        const c = oc.lengthSq() - radius * radius;
+        const discriminant = b * b - c;
+        if (discriminant < 0) {
+            return undefined;
+        }
+        const root = Math.sqrt(discriminant);
+
+        // the cap is only part of the sphere, the nearer hit may be on the part that is not drawn
+        for (const t of [-b - root, -b + root]) {
+            if (t <= 0) {
+                continue;
+            }
+            const p = oc.clone().add(d.clone().multiplyScalar(t));
+            const degLatS = Math.asin(Math.max(-1, Math.min(1, p.y / radius))) * GeoUtil.RAD_TO_GRAD;
+            const lat = (degLatS - 90) * 180 / sphereCapGeo.degS + 90;
+            if (lat < -90 - 1e-6) {
+                continue;
+            }
+            const degLon = Math.atan2(p.x, p.z) * GeoUtil.RAD_TO_GRAD + 90;
+            const lon = ((degLon + 180 + 180) % 360 + 360) % 360 - 180;
+            return { lon, lat: Math.min(90, Math.max(-90, lat)) };
+        }
+        return undefined;
+
+    }
+
     static degToSphereCapNrm(degLon: number, degLat: number, sphereCapGeo: ISphereCapGeo): Vector3 {
         return GeoUtil.radToSphereCapNrm((degLon - 90) * GeoUtil.GRAD_TO_RAD, GeoUtil.toDegLatS(degLat, sphereCapGeo) * GeoUtil.GRAD_TO_RAD);
     }

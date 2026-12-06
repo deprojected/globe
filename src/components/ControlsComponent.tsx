@@ -1,6 +1,7 @@
 import { OrbitControls, OrbitControlsChangeEvent } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ComponentRef, useEffect, useRef } from 'react';
+import { Raycaster, Vector2 } from 'three';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { IControlsProps } from './types/IControlsProps';
 
@@ -49,13 +50,28 @@ function ControlsComponent(props: IControlsProps) {
                 controls.addEventListener('change', listener);
                 return () => controls.removeEventListener('change', listener);
             },
+            getCanvas: () => gl.domElement,
+            getRay: (clientX: number, clientY: number) => {
+                const rect = gl.domElement.getBoundingClientRect();
+                const pointer = new Vector2(
+                    (clientX - rect.left) / rect.width * 2 - 1,
+                    -((clientY - rect.top) / rect.height) * 2 + 1,
+                );
+                const raycaster = new Raycaster();
+                raycaster.setFromCamera(pointer, camera);
+                const { origin, direction } = raycaster.ray;
+                return {
+                    origin: [origin.x, origin.y, origin.z],
+                    direction: [direction.x, direction.y, direction.z],
+                };
+            },
         };
 
         return () => {
             viewApiRef.current = undefined;
         };
 
-    }, [camera, invalidate, viewApiRef]);
+    }, [camera, gl, invalidate, viewApiRef]);
 
 
     const resetAngleConstraints = () => {

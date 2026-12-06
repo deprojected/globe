@@ -3,17 +3,42 @@ import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
+import { IGroundLabel } from "./types/IGroundLabel";
+import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 import { FONT_FAMILY } from "../utils/FontUtil";
 
-export interface IFlightPanelProps {
+export interface IFeaturePanelProps {
     flights: IFlightTrack[];
     onChange: (flights: IFlightTrack[]) => void;
     /**
      * false if the flights could not be stored (they are lost on reload)
      */
     stored?: boolean;
+    /**
+     * labels placed on the ground
+     */
+    labels: IGroundLabel[];
+    onLabelsChange: (labels: IGroundLabel[]) => void;
+    /**
+     * false if the labels could not be stored (they are lost on reload)
+     */
+    labelsStored?: boolean;
+    /**
+     * true while the next click on the globe places a label
+     */
+    picking: boolean;
+    onPickingChange: (picking: boolean) => void;
+    /**
+     * a label just placed, its text field is focused once
+     */
+    focusLabelId?: string;
+    onLabelFocused: () => void;
+    /**
+     * true while a keyframe sequence renders, no labels can be placed then
+     */
+    renderActive: boolean;
 }
 
 const panelStyle: React.CSSProperties = {
@@ -61,6 +86,17 @@ const numberInputStyle: React.CSSProperties = {
     colorScheme: 'dark',
     width: '42px',
     boxSizing: 'border-box',
+};
+const sectionTitleStyle: React.CSSProperties = {
+    borderTop: '1px solid rgba(255, 255, 255, 0.3)',
+    marginTop: '8px',
+    paddingTop: '4px',
+};
+const textInputStyle: React.CSSProperties = {
+    ...numberInputStyle,
+    width: 'auto',
+    flexGrow: 1,
+    minWidth: 0,
 };
 const labelStyle: React.CSSProperties = {
     opacity: 0.6,
@@ -138,20 +174,21 @@ function NumberField(props: INumberFieldProps) {
 }
 
 /**
- * drop target for FlightAware style kml files, lists the uploaded flights with takeoff and landing times
- * files are read in the browser, nothing is sent to a server
+ * features shown on the globe: flights and labels on the ground
+ * flights: drop target for FlightAware style kml files, lists the uploaded flights with takeoff and landing times, files are read in the browser, nothing is sent to a server
+ * labels: placed by clicking the globe, text, leader line direction and length are edited here
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
  * @since 05.12.2026
  */
-function FlightPanelComponent(props: IFlightPanelProps) {
+function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true } = props;
+    const { flights, onChange, stored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [errors, setErrors] = useState<string[]>([]);
-    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('flights');
+    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // a file dropped next to the panel would make the browser navigate to it (and lose the scene), so drops elsewhere are swallowed
@@ -199,6 +236,10 @@ function FlightPanelComponent(props: IFlightPanelProps) {
         onChange(flights.map(f => f.id === flight.id ? { ...f, label: { ...f.label, ...change } } : f));
     };
 
+    const changeGroundLabel = (id: string, change: Partial<IGroundLabel>) => {
+        onLabelsChange(labels.map(l => l.id === id ? { ...l, ...change } : l));
+    };
+
     const sampleLoaded = SampleFlightUtil.isLoaded(flights);
     const addSample = () => {
         setErrors([]);
@@ -220,7 +261,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>flights ({flights.length}) ▴</button>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + labels.length}) ▴</button>
             </div>
         );
     }
@@ -229,9 +270,11 @@ function FlightPanelComponent(props: IFlightPanelProps) {
         <div style={{ ...panelStyle, zIndex }}>
 
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
-                <span>flights</span>
+                <span>features</span>
                 <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▾</button>
             </div>
+
+            <div style={{ ...rowStyle, opacity: 0.6 }}>flights</div>
 
             <div
                 onDragEnter={e => { e.preventDefault(); setDragOver(true); }}
@@ -311,15 +354,7 @@ function FlightPanelComponent(props: IFlightPanelProps) {
                                     onChange={value => changeLabel(flight, { position: value })}
                                 />
                                 <span style={{ opacity: 0.6 }}>%</span>
-                                <span style={{ opacity: 0.6 }} title="direction of the leader line, 0° right, 90° up">∠</span>
-                                <NumberField
-                                    step={15}
-                                    value={label.angle}
-                                    disabled={!label.visible}
-                                    onChange={value => changeLabel(flight, { angle: value })}
-                                />
-                                <span style={{ opacity: 0.6 }}>°</span>
-                                <span style={{ opacity: 0.6 }} title="length of the leader line, in pixels of the exported frame">len</span>
+                                <span style={{ opacity: 0.6 }} title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)">len</span>
                                 <NumberField
                                     min={0}
                                     step={10}
@@ -333,9 +368,77 @@ function FlightPanelComponent(props: IFlightPanelProps) {
                 </div>
             ))}
 
+            {/* labels on the ground */}
+            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+                <span style={{ opacity: 0.6 }}>labels</span>
+                {picking ? (
+                    <>
+                        <span style={{ color: '#e6c84a', marginLeft: 'auto' }}>click on the globe</span>
+                        <button style={buttonStyle} title="stop placing a label [esc]" onClick={() => onPickingChange(false)}>cancel</button>
+                    </>
+                ) : (
+                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange(true)}>add label</button>
+                )}
+            </div>
+
+            {!labelsStored ? (
+                <div style={{ color: '#e6744a' }}>browser storage full, labels will be lost on reload</div>
+            ) : null}
+
+            {labels.map(label => (
+                <div key={label.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
+                    <div style={rowStyle}>
+                        <input
+                            type="text"
+                            style={textInputStyle}
+                            value={label.text}
+                            placeholder="label text"
+                            ref={element => {
+                                // a label just placed: focus its text, so typing replaces the coordinates
+                                if (element && label.id === focusLabelId) {
+                                    element.focus();
+                                    element.select();
+                                    onLabelFocused();
+                                }
+                            }}
+                            onChange={e => changeGroundLabel(label.id, { text: e.target.value })}
+                            onKeyDown={e => {
+                                if (e.key === 'Enter') {
+                                    e.currentTarget.blur();
+                                }
+                            }}
+                        />
+                        <button
+                            style={buttonStyle}
+                            title="remove this label"
+                            onClick={() => onLabelsChange(labels.filter(l => l.id !== label.id))}
+                        >✕</button>
+                    </div>
+                    <div style={rowStyle}>
+                        <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title="show the label">
+                            <input
+                                type="checkbox"
+                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                checked={label.visible}
+                                onChange={e => changeGroundLabel(label.id, { visible: e.target.checked })}
+                            />
+                        </label>
+                        <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{GroundLabelUtil.formatCoordinates(label.lon, label.lat)}</span>
+                        <span style={{ opacity: 0.6, marginLeft: 'auto' }} title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)">len</span>
+                        <NumberField
+                            min={0}
+                            step={10}
+                            value={label.length}
+                            disabled={!label.visible}
+                            onChange={value => changeGroundLabel(label.id, { length: value })}
+                        />
+                    </div>
+                </div>
+            ))}
+
         </div>
     );
 
 }
 
-export default FlightPanelComponent;
+export default FeaturePanelComponent;

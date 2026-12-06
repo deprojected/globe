@@ -1,6 +1,6 @@
 /**
  * label of a flight: flight number and departure date, connected to the route by a leader line
- * the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), so captured frames look like the view
+ * the leader line points away from the surface, the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), so captured frames look like the view
  */
 export interface IFlightLabel {
     visible: boolean;
@@ -9,11 +9,7 @@ export interface IFlightLabel {
      */
     position: number;
     /**
-     * direction of the leader line on screen in degrees, 0 right, 90 up (counterclockwise)
-     */
-    angle: number;
-    /**
-     * length of the leader line in output pixels
+     * length of the leader line in output pixels, seen from the side (it points away from the surface)
      */
     length: number;
 }

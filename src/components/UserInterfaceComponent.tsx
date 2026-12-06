@@ -16,13 +16,18 @@ import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
 import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./WelcomeComponent";
-import FlightPanelComponent from "./FlightPanelComponent";
+import FeaturePanelComponent from "./FeaturePanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress, loadKeys } from "./KeyframePanelComponent";
 import SceneComponent from "./SceneComponent";
 import ViewPanelComponent from "./ViewPanelComponent";
 import { IViewApi, IViewState } from "./types/IControlsProps";
 import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
+import { IGroundLabel } from "./types/IGroundLabel";
+import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { GeoUtil } from "../utils/GeoUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
+import { Vector3 } from "three";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
 
@@ -392,13 +397,106 @@ function UserInterfaceComponent() {
   }
 
   /**
-   * flights uploaded as kml through the flight panel
+   * flights uploaded as kml through the features panel
    */
   const [flights, setFlights] = useState<IFlightTrack[]>(FlightStorageUtil.load);
   const [flightsStored, setFlightsStored] = useState<boolean>(true);
   useEffect(() => {
     setFlightsStored(FlightStorageUtil.save(flights));
   }, [flights]);
+
+  /**
+   * labels placed on the ground through the features panel
+   */
+  const [groundLabels, setGroundLabels] = useState<IGroundLabel[]>(GroundLabelUtil.load);
+  const [groundLabelsStored, setGroundLabelsStored] = useState<boolean>(true);
+  useEffect(() => {
+    setGroundLabelsStored(GroundLabelUtil.save(groundLabels));
+  }, [groundLabels]);
+
+  /**
+   * while true, the next click on the globe places a label (a drag still rotates the view)
+   */
+  const [picking, setPicking] = useState<boolean>(false);
+  /**
+   * the label just placed, its text field gets the focus
+   */
+  const [focusLabelId, setFocusLabelId] = useState<string>();
+  /**
+   * coordinates under the mouse while placing a label, shown next to the cursor (not part of captured frames)
+   */
+  const [pickHover, setPickHover] = useState<{ x: number, y: number, text?: string }>();
+  useEffect(() => {
+    if (!picking) {
+      return;
+    }
+    const viewApi = viewApiRef.current;
+    if (!viewApi) {
+      setPicking(false);
+      return;
+    }
+    const canvas = viewApi.getCanvas();
+    const previousCursor = canvas.style.cursor;
+    canvas.style.cursor = 'crosshair';
+
+    const pick = (clientX: number, clientY: number) => {
+      const { origin, direction } = viewApi.getRay(clientX, clientY);
+      return GeoUtil.intersectSphereCap(new Vector3(...origin), new Vector3(...direction), degSRef.current, GroundLabelUtil.OFF_H);
+    };
+    const handlePointerMove = (e: PointerEvent) => {
+      const hit = pick(e.clientX, e.clientY);
+      setPickHover({ x: e.clientX, y: e.clientY, text: hit ? GroundLabelUtil.formatCoordinates(hit.lon, hit.lat) : undefined });
+    };
+    const handlePointerLeave = () => setPickHover(undefined);
+
+    // a click is a press and release at (almost) the same place, anything more is a drag of the view
+    let down: { x: number, y: number } | undefined;
+    const handlePointerDown = (e: PointerEvent) => {
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (!down || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+        down = undefined;
+        return;
+      }
+      down = undefined;
+      const hit = pick(e.clientX, e.clientY);
+      if (!hit) {
+        NotificationUtil.info('click on the globe to place the label');
+        return;
+      }
+      const label = GroundLabelUtil.create(hit.lon, hit.lat);
+      console.log(`🏷 label placed at ${label.text}`);
+      setGroundLabels(prev => [...prev, label]);
+      setFocusLabelId(label.id);
+      setPicking(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPicking(false);
+      }
+    };
+    canvas.addEventListener('pointerdown', handlePointerDown);
+    canvas.addEventListener('pointerup', handlePointerUp);
+    canvas.addEventListener('pointermove', handlePointerMove);
+    canvas.addEventListener('pointerleave', handlePointerLeave);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('pointerup', handlePointerUp);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('pointerleave', handlePointerLeave);
+      window.removeEventListener('keydown', handleKeyDown);
+      canvas.style.cursor = previousCursor;
+      setPickHover(undefined);
+    };
+  }, [picking]);
+  // a render takes over the view, placing a label stops
+  useEffect(() => {
+    if (renderProgress?.active) {
+      setPicking(false);
+    }
+  }, [renderProgress?.active]);
 
   const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers'>>({
     instant: instantRef.current,
@@ -474,7 +572,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} groundLabels={groundLabels} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <ViewPanelComponent
@@ -486,7 +584,19 @@ function UserInterfaceComponent() {
         layers={layers}
         onLayersChange={setLayers}
       />
-      <FlightPanelComponent flights={flights} onChange={setFlights} stored={flightsStored} />
+      <FeaturePanelComponent
+        flights={flights}
+        onChange={setFlights}
+        stored={flightsStored}
+        labels={groundLabels}
+        onLabelsChange={setGroundLabels}
+        labelsStored={groundLabelsStored}
+        picking={picking}
+        onPickingChange={setPicking}
+        focusLabelId={focusLabelId}
+        onLabelFocused={() => setFocusLabelId(undefined)}
+        renderActive={!!renderProgress?.active}
+      />
       <KeyframePanelComponent
         instant={sceneProps.instant}
         degS={sceneProps.degS}
@@ -498,6 +608,23 @@ function UserInterfaceComponent() {
         flights={flights}
         onKeysChange={handleKeysChange}
       />
+      {picking && pickHover ? (
+        <div style={{
+          position: 'fixed',
+          left: pickHover.x + 14,
+          top: pickHover.y + 14,
+          padding: '2px 6px',
+          backgroundColor: 'rgba(30, 30, 28, 0.85)',
+          border: '1px solid rgba(255, 255, 255, 0.15)',
+          borderRadius: '2px',
+          color: pickHover.text ? '#e6c84a' : 'rgba(230, 230, 230, 0.6)',
+          fontFamily: FONT_FAMILY,
+          fontSize: '11px',
+          whiteSpace: 'nowrap',
+          pointerEvents: 'none',
+          zIndex: 12,
+        }}>{pickHover.text ?? 'off the globe'}</div>
+      ) : null}
       <LoadingComponent />
       <WelcomeComponent
         open={welcomeOpen}

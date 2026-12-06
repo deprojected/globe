@@ -11,6 +11,7 @@ import { ISceneProps } from "./types/ISceneProps";
 import KmlComponent from './KmlComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import FlightLabelComponent from './FlightLabelComponent';
+import GroundLabelComponent from './GroundLabelComponent';
 import { FlightUtil } from '../utils/FlightUtil';
 import Object3DComponent from './Object3DComponent';
 import StarlinkComponent from './StarlinkComponent';
@@ -27,7 +28,7 @@ export const ID_CANVAS = 'dashcanvas';
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, groundLabels } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -94,7 +95,7 @@ function SceneComponent(props: ISceneProps) {
                 {/* data from "npm run fetch:starlink" */}
                 {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                {/* flights uploaded through the flight panel */}
+                {/* flights uploaded through the features panel */}
                 {
                     flights?.map(flight => (
                         <group key={flight.id}>
@@ -103,6 +104,11 @@ function SceneComponent(props: ISceneProps) {
                             <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                         </group>
                     ))
+                }
+
+                {/* labels placed on the ground through the features panel */}
+                {
+                    groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
                 }
 
                 {/* <KmlComponent url={'/kml/FlightAware_LAN810_YSSY_SCEL_20261004.kml'} degS={degS} opacity={0.25} offH={0.001} color={0xFFFFFF} /> */}

@@ -63,7 +63,7 @@ const panelStyle: React.CSSProperties = {
     top: '12px',
     left: '12px',
     width: '360px',
-    maxHeight: 'calc(50% - 24px)', // the flights panel takes the lower half
+    maxHeight: 'calc(50% - 24px)', // the features panel takes the lower half
     overflowY: 'auto',
     padding: '8px 10px',
     backgroundColor: 'rgba(30, 30, 28, 0.85)',

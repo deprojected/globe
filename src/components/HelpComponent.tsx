@@ -194,9 +194,9 @@ function HelpComponent(props: IHelpProps) {
                         <P>Keys store the instant, curvature and camera. Layers are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
                     </Section>
 
-                    <Section title="flights (bottom left)">
+                    <Section title="features (bottom left)">
                         <P>
-                            Drop a KML flight track onto the panel, or click it to choose files.
+                            Flights: drop a KML flight track onto the panel, or click it to choose files.
                             KML track logs as downloaded from FlightAware are supported.
                             Without a file at hand, "load sample flight" adds a generated flight from Vienna to Tokyo.
                             Each flight gets its own color and is shown with its departure and arrival time.
@@ -205,9 +205,14 @@ function HelpComponent(props: IHelpProps) {
                         <Terms rows={[
                             ['label', 'show the flight number and departure date, connected to the route by a leader line'],
                             ['at %', 'where the leader line attaches, in percent of the route length; flights with the same number are spread along the route until set'],
-                            ['∠', 'direction of the leader line, 0° right, 90° up, 180° left'],
-                            ['len', 'length of the leader line, in pixels of the exported frame'],
+                            ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                         ]} />
+                        <P>
+                            Labels: "add label", then click on the globe to place a label there (dragging still turns the view, esc cancels).
+                            The text starts as the coordinates, type to replace it.
+                            ☑ shows the label, len sets its leader line like for flights, ✕ removes it.
+                            Labels are remembered in this browser.
+                        </P>
                     </Section>
 
                     <Section title="keyframes (top right)">

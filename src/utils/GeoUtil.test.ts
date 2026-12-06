@@ -44,3 +44,30 @@ describe('GeoUtil degS limits', () => {
     });
 
 });
+
+describe('GeoUtil.intersectSphereCap', () => {
+
+    // a ray from outside, straight toward the surface point of lon / lat (positioned like flights and borders: degLon = lon - 180)
+    const rayTo = (lon: number, lat: number, degS: number, offH: number) => {
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
+        const target = GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
+        const normal = GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize();
+        const origin = target.clone().add(normal.multiplyScalar(3));
+        return { origin, direction: target.clone().sub(origin) };
+    };
+
+    it.each([180, 120, 60, 1])('finds the clicked position at degS %d', degS => {
+        for (const [lon, lat] of [[16.37, 48.21], [-122.4, 37.8], [139.7, 35.7], [-58.4, -34.6], [0, 0], [179.5, -10]]) {
+            const { origin, direction } = rayTo(lon, lat, degS, -0.018);
+            const hit = GeoUtil.intersectSphereCap(origin, direction, degS, -0.018)!;
+            expect(hit.lon).toBeCloseTo(lon, 6);
+            expect(hit.lat).toBeCloseTo(lat, 6);
+        }
+    });
+
+    it('misses when the ray points away', () => {
+        const { origin, direction } = rayTo(10, 10, 180, 0);
+        expect(GeoUtil.intersectSphereCap(origin, direction.negate(), 180, 0)).toBeUndefined();
+    });
+
+});

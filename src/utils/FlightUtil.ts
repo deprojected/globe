@@ -119,7 +119,7 @@ export class FlightUtil {
     /**
      * label settings of flights that do not set their own
      */
-    static readonly DEFAULT_LABEL: IFlightLabel = { visible: true, position: 50, angle: 45, length: 60 };
+    static readonly DEFAULT_LABEL: IFlightLabel = { visible: true, position: 50, length: 50 };
 
     /**
      * the label settings of a flight, defaults where not set

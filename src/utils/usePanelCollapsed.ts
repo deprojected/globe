@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 /**
  * the collapsible panels, each remembers its own state
  */
-export type TPanel = 'view' | 'flights' | 'keyframes';
+export type TPanel = 'view' | 'features' | 'keyframes';
 
 const storageKey = (panel: TPanel) => `globe.panel.${panel}.v1`;
 
@@ -12,7 +12,7 @@ const storageKey = (panel: TPanel) => `globe.panel.${panel}.v1`;
  * on small screens panels overlap, an opened panel comes to the front, a collapsed one goes to the back (so the open button of the other panel is reachable again)
  * starts in render order, which was the stacking before
  */
-let panelStack: TPanel[] = ['view', 'flights', 'keyframes'];
+let panelStack: TPanel[] = ['view', 'features', 'keyframes'];
 const stackListeners = new Set<() => void>();
 
 /**

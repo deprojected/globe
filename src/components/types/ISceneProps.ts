@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
 import { IFlightTrack } from "./IFlightTrack";
+import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
 
 /**
@@ -25,6 +26,11 @@ export interface ISceneProps {
      * flights uploaded as kml, shown as routes on the globe
      */
     flights?: IFlightTrack[];
+
+    /**
+     * labels placed on the ground
+     */
+    groundLabels?: IGroundLabel[];
 
     style?: React.CSSProperties;
 

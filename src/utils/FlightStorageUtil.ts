@@ -19,9 +19,6 @@ const sanitizeLabel = (value: any): Partial<IFlightLabel> | undefined => {
     if (isFiniteNumber(value.position)) {
         label.position = Math.max(0, Math.min(100, value.position));
     }
-    if (isFiniteNumber(value.angle)) {
-        label.angle = value.angle;
-    }
     if (isFiniteNumber(value.length)) {
         label.length = Math.max(0, value.length);
     }

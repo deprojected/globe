@@ -31,6 +31,14 @@ export interface IViewApi {
      * get notified whenever the camera changes (mouse, setView), returns a function that unsubscribes
      */
     subscribe(listener: () => void): () => void;
+    /**
+     * the canvas the scene is drawn into, for pointer input on the scene
+     */
+    getCanvas(): HTMLCanvasElement;
+    /**
+     * ray from the camera through a point of the canvas, given in client (css pixel) coordinates
+     */
+    getRay(clientX: number, clientY: number): { origin: TVec3, direction: TVec3 };
 }
 
 /**
