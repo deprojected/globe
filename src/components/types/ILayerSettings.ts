@@ -8,6 +8,7 @@ export interface ILayerSettings {
     borders: boolean;
     graticule: boolean;
     terminator: boolean;
+    atmosphere: boolean;
 }
 
 export type TLayerKey = keyof ILayerSettings;
@@ -16,4 +17,5 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     borders: true,
     graticule: true,
     terminator: true,
+    atmosphere: true,
 };

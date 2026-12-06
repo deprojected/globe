@@ -10,6 +10,7 @@ import { AssetUtil } from "../utils/AssetUtil";
 import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { PngUtil } from "../utils/PngUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
+import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
 
 /**
  * the source images, loaded once
@@ -78,7 +79,7 @@ const loadElevation = async (url: string): Promise<[Texture, Texture]> => {
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, completeCallback } = props;
+    const { instant, degS, atmosphere, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -98,6 +99,9 @@ function GlobeComponent(props: IGlobeProps) {
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
+
+    const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms.uSunDir), [twilightUniforms]);
+    const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
 
     /**
      * load all source images, the globe is only built once all of them are present
@@ -171,6 +175,17 @@ function GlobeComponent(props: IGlobeProps) {
 
     useEffect(() => {
 
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, AtmosphereShaderUtil.HEIGHT);
+        atmosphereUniforms.uInvRadius.value = 1 / (sphereCapGeo.radius * sphereCapGeo.scale);
+        atmosphereUniforms.uEdgeFade.value = AtmosphereShaderUtil.toEdgeFade(degS);
+        atmosphereUniforms.uArcToEdge.value = sphereCapGeo.radius * sphereCapGeo.scale * sphereCapGeo.degS * GeoUtil.GRAD_TO_RAD;
+        invalidate();
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [degS]);
+
+    useEffect(() => {
+
         console.debug('⚙ updating globe component (instant)', instant);
         twilightUniforms.uSunDir.value.copy(GeoUtil.getSunDirection(instant));
         invalidate();
@@ -196,7 +211,7 @@ function GlobeComponent(props: IGlobeProps) {
                         // night lights, self-illuminated (the night side receives no direct light), faded in by the twilight 'lights' term
                         emissiveMap={sourceMaps.night}
                         emissive={new Color(0xffffff)}
-                        emissiveIntensity={0.5}
+                        emissiveIntensity={0.35}
                         displacementMap={sourceMaps.elev}
                         transparent={true}
                         depthTest={true}
@@ -235,6 +250,15 @@ function GlobeComponent(props: IGlobeProps) {
                         reflectivity={0.50}
                         wireframe={false}
                     />
+                </mesh> : null
+            }
+            {
+                // the atmosphere, a thin shell above the surface, see AtmosphereShaderUtil
+                // after the water glint, before the lines, so lines stay crisp on top of the haze
+                // a toggleable layer, hidden rather than unmounted like the other layers
+                drawLandSea ? <mesh visible={atmosphere} renderOrder={2.5} castShadow={false} receiveShadow={false} frustumCulled={false}>
+                    <SphereCapComponent degS={degS} segW={360} segH={180} offH={AtmosphereShaderUtil.HEIGHT} latA={90} latB={-90} />
+                    <shaderMaterial {...atmosphereParameters} />
                 </mesh> : null
             }
 

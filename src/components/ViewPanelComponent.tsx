@@ -20,6 +20,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'borders', label: 'countries' },
     { key: 'graticule', label: 'graticule' },
     { key: 'terminator', label: 'terminator' },
+    { key: 'atmosphere', label: 'atmosphere' },
 ];
 
 interface IOrbitAngles {
@@ -406,19 +407,22 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
             {/* layers are not part of keys, they apply to every frame */}
             <div style={{ ...sectionStyle, userSelect: 'none' }}>
-                <div style={rowStyle}>
-                    <span style={labelStyle} title="not stored in keys, applies to every rendered frame">layers</span>
-                    {LAYER_LABELS.map(({ key, label }) => (
-                        <label key={key} style={{ ...rowStyle, gap: '4px', cursor: 'pointer', marginRight: '6px' }}>
-                            <input
-                                type="checkbox"
-                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
-                                checked={layers[key]}
-                                onChange={e => onLayersChange({ ...layers, [key]: e.target.checked })}
-                            />
-                            <span style={{ opacity: layers[key] ? 1 : 0.6 }}>{label}</span>
-                        </label>
-                    ))}
+                <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
+                    <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">layers</span>
+                    {/* the checkboxes wrap onto a second line rather than widening the panel */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0 }}>
+                        {LAYER_LABELS.map(({ key, label }) => (
+                            <label key={key} style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                    checked={layers[key]}
+                                    onChange={e => onLayersChange({ ...layers, [key]: e.target.checked })}
+                                />
+                                <span style={{ opacity: layers[key] ? 1 : 0.6 }}>{label}</span>
+                            </label>
+                        ))}
+                    </div>
                 </div>
             </div>
 

@@ -66,6 +66,18 @@ export class TwilightShaderUtil {
      */
     static readonly LIGHTS_BASE = 0.30;
 
+    /**
+     * unit vector from the globe center toward the position of a uv, as GeoUtil.toGeoDirection
+     * u = degLon / 360 and v = (degLat + 90) / 180 (see SphereCapComponent), used by the twilight and the atmosphere shaders
+     */
+    static readonly GLSL_GEO_DIRECTION = /* glsl */`
+vec3 geoDirection(vec2 uv) {
+    float radLon = uv.x * 2.0 * PI;
+    float radLat = (uv.y - 0.5) * PI;
+    return vec3(-cos(radLon) * cos(radLat), sin(radLat), sin(radLon) * cos(radLat));
+}
+`;
+
     static srgbToLinear(value: number): number {
         return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
@@ -126,17 +138,12 @@ const VERTEX_PARS = /* glsl */`
 varying vec2 vTwilightUv;
 `;
 
-/**
- * u = degLon / 360 and v = (degLat + 90) / 180 (see SphereCapComponent), the direction is GeoUtil.toGeoDirection
- */
 const FRAGMENT_PARS = /* glsl */`
 uniform vec3 uSunDir;
 varying vec2 vTwilightUv;
+${TwilightShaderUtil.GLSL_GEO_DIRECTION}
 float twilightLayers() {
-    float radLon = vTwilightUv.x * 2.0 * PI;
-    float radLat = (vTwilightUv.y - 0.5) * PI;
-    vec3 geoDir = vec3(-cos(radLon) * cos(radLat), sin(radLat), sin(radLon) * cos(radLat));
-    float degElevation = degrees(asin(clamp(dot(geoDir, uSunDir), -1.0, 1.0)));
+    float degElevation = degrees(asin(clamp(dot(geoDirection(vTwilightUv), uSunDir), -1.0, 1.0)));
     return clamp(-degElevation, 0.0, ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)}) / ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)} * ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)};
 }
 `;

@@ -190,6 +190,7 @@ function HelpComponent(props: IHelpProps) {
                             ['countries', 'layer: country borders'],
                             ['graticule', 'layer: latitude / longitude grid'],
                             ['terminator', 'layer: the line between day and night'],
+                            ['atmosphere', 'layer: the glow of the air, a blue rim on the day side, a faint line at night'],
                         ]} />
                         <P>Keys store the instant, curvature and camera. Layers are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
                     </Section>
