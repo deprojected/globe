@@ -71,8 +71,56 @@ export class ReliefUtil {
 
     }
 
-    static toNormalMap(image: IGrayImage, heightScale: number): DataTexture {
-        const texture = new DataTexture(ReliefUtil.toNormals(image, heightScale), image.width, image.height, RGBAFormat, UnsignedByteType);
+    /**
+     * the image scaled down to fit maxSize on both sides, aspect kept, unchanged if it already fits
+     * each target pixel averages the source pixels whose centers fall into its footprint
+     */
+    static toFitted(image: IGrayImage, maxSize: number): IGrayImage {
+
+        const scale = Math.min(1, maxSize / image.width, maxSize / image.height);
+        if (scale === 1) {
+            return image;
+        }
+
+        const width = Math.floor(image.width * scale);
+        const height = Math.floor(image.height * scale);
+        const data = new Uint16Array(width * height);
+        const fx = image.width / width;
+        const fy = image.height / height;
+
+        // source ranges per target column, the same for every row
+        const x0s = new Int32Array(width), x1s = new Int32Array(width);
+        for (let x = 0; x < width; x++) {
+            x0s[x] = Math.ceil(x * fx - 0.5);
+            x1s[x] = Math.max(x0s[x] + 1, Math.ceil((x + 1) * fx - 0.5));
+        }
+
+        for (let y = 0; y < height; y++) {
+            const y0 = Math.ceil(y * fy - 0.5);
+            const y1 = Math.max(y0 + 1, Math.ceil((y + 1) * fy - 0.5));
+            for (let x = 0; x < width; x++) {
+                let sum = 0;
+                for (let sy = y0; sy < y1; sy++) {
+                    const row = sy * image.width;
+                    for (let sx = x0s[x]; sx < x1s[x]; sx++) {
+                        sum += image.data[row + sx];
+                    }
+                }
+                data[y * width + x] = Math.round(sum / ((y1 - y0) * (x1s[x] - x0s[x])));
+            }
+        }
+
+        return { width, height, data };
+
+    }
+
+    /**
+     * the normal map as a data texture, at most maxSize on either side
+     * three.js scales oversized images down on upload, but not data textures, those fail to upload (the land then renders unlit, seen on phones with a 4096 limit)
+     */
+    static toNormalMap(image: IGrayImage, heightScale: number, maxSize: number = Number.POSITIVE_INFINITY): DataTexture {
+        const fitted = ReliefUtil.toFitted(image, maxSize);
+        const texture = new DataTexture(ReliefUtil.toNormals(fitted, heightScale), fitted.width, fitted.height, RGBAFormat, UnsignedByteType);
         // data textures default to nearest filtering without mipmaps
         texture.minFilter = LinearMipmapLinearFilter;
         texture.magFilter = LinearFilter;

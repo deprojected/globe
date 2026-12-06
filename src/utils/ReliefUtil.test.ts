@@ -58,3 +58,34 @@ describe('ReliefUtil.toNormals', () => {
     });
 
 });
+
+describe('ReliefUtil.toFitted', () => {
+
+    const ramp = (width: number, height: number) => ({ width, height, data: Uint16Array.from({ length: width * height }, (_, i) => (i % width) * 10) });
+
+    it('keeps an image that fits', () => {
+        const image = ramp(8, 4);
+        expect(ReliefUtil.toFitted(image, 8)).toBe(image);
+    });
+
+    it('scales down to the limit, keeping the aspect', () => {
+        const fitted = ReliefUtil.toFitted(ramp(5400, 2700), 4096);
+        expect(fitted.width).toBe(4096);
+        expect(fitted.height).toBe(2048);
+        expect(fitted.data.length).toBe(4096 * 2048);
+    });
+
+    it('averages the source pixels of each target pixel', () => {
+        const fitted = ReliefUtil.toFitted(ramp(8, 4), 4); // 2 x 2 source pixels each
+        expect(fitted.width).toBe(4);
+        expect(fitted.height).toBe(2);
+        expect(Array.from(fitted.data.slice(0, 4))).toEqual([5, 25, 45, 65]);
+    });
+
+    it('builds a normal map texture within the limit', () => {
+        const texture = ReliefUtil.toNormalMap(ramp(16, 8), 0.035, 8);
+        expect(texture.image.width).toBe(8);
+        expect(texture.image.height).toBe(4);
+    });
+
+});

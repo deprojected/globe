@@ -50,7 +50,7 @@ const loadTexture = (url: string): Promise<Texture> => {
  * the elevation image as the displacement map (8 bit, as the browser decodes it) and the relief normal map (from the full 16 bit samples)
  * downloaded once, both are made from the same bytes
  */
-const loadElevation = async (url: string): Promise<[Texture, Texture]> => {
+const loadElevation = async (url: string, maxTextureSize: number): Promise<[Texture, Texture]> => {
     try {
         const blob = await LoadProgressUtil.fetchBlob(url);
         const objectUrl = URL.createObjectURL(blob);
@@ -60,8 +60,8 @@ const loadElevation = async (url: string): Promise<[Texture, Texture]> => {
                 blob.arrayBuffer().then(PngUtil.decodeGray),
             ]);
             const start = performance.now();
-            const relief = ReliefUtil.toNormalMap(image, GeoUtil.TERRAIN_DISPLACEMENT_SCALE);
-            console.debug(`⛰ relief normal map ${image.width} x ${image.height} in ${(performance.now() - start).toFixed(0)} ms`);
+            const relief = ReliefUtil.toNormalMap(image, GeoUtil.TERRAIN_DISPLACEMENT_SCALE, maxTextureSize);
+            console.debug(`⛰ relief normal map ${relief.image.width} x ${relief.image.height} in ${(performance.now() - start).toFixed(0)} ms`);
             return [elev, relief];
         } finally {
             URL.revokeObjectURL(objectUrl);
@@ -116,7 +116,7 @@ function GlobeComponent(props: IGlobeProps) {
         LoadProgressUtil.begin(LOAD_ID_GLOBE);
         Promise.all([
             loadTexture(AssetUtil.url('images/world.topo.bathy.200408.3x5400x2700.jpg')),
-            loadElevation(AssetUtil.url('images/elev_merge.png')), // '/images/elevation_landsea.png', // 3840 / 1920
+            loadElevation(AssetUtil.url('images/elev_merge.png'), gl.capabilities.maxTextureSize), // '/images/elevation_landsea.png', // 3840 / 1920
             loadTexture(AssetUtil.url('images/map_specular.png')),
             loadTexture(AssetUtil.url('images/night_land.jpg')),
         ]).then(([color, [elev, relief], specular, night]) => {
