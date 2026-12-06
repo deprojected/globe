@@ -144,7 +144,7 @@ function TerminatorComponent(props: ITerminatorProps) {
                     points={pointsS}
                     color={0xffff00}
                     transparent={true}
-                    opacity={0.2}
+                    opacity={0.10}
                     lineWidth={1.0}
                     frustumCulled={false}
                     stencilWrite={true}
@@ -159,7 +159,7 @@ function TerminatorComponent(props: ITerminatorProps) {
                     points={pointsT}
                     color={0xffff00}
                     transparent={true}
-                    opacity={0.5}
+                    opacity={0.33}
                     lineWidth={1}
                     dashed={true}
                     dashScale={100}
