@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Color, FrontSide, Mesh, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
+import { AdditiveBlending, Color, FrontSide, Mesh, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import SphereCapComponent from "./SphereCapComponent";
 import SphereWallComponent from "./SphereWallComponent";
@@ -89,9 +89,9 @@ function GlobeComponent(props: IGlobeProps) {
      * day / night shading is computed in the shaders from the sun direction, a change of instant only updates this uniform
      */
     const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(GeoUtil.getSunDirection(instant)), []);
-    const twilightColor = useMemo(() => TwilightShaderUtil.toMaterialProps('color', twilightUniforms), [twilightUniforms]);
+    const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps('color', twilightUniforms), [twilightUniforms]);
     const twilightNight = useMemo(() => TwilightShaderUtil.toMaterialProps('night', twilightUniforms), [twilightUniforms]);
-    const twilightSpecular = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
+    const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
 
@@ -178,7 +178,7 @@ function GlobeComponent(props: IGlobeProps) {
                 drawLandSea ? <mesh ref={meshRefLand} renderOrder={1} castShadow={true} receiveShadow={true} frustumCulled={false}>
                     <SphereCapComponent degS={degS} segW={GeoUtil.TERRAIN_SEGMENTS_LON} segH={GeoUtil.TERRAIN_SEGMENTS_LAT} offH={-0.01949} latA={90} latB={-90} />
                     <meshPhysicalMaterial
-                        {...twilightColor}
+                        {...twilightLand}
                         visible={true}
                         map={sourceMaps.color}
                         // the displaced terrain keeps the sphere's normals, the relief normal map shades its slopes
@@ -189,11 +189,35 @@ function GlobeComponent(props: IGlobeProps) {
                         depthTest={true}
                         side={FrontSide}
                         color={new Color(0xffffff)}
+                        // no specular reflection: where there is water this surface is the seafloor, the glint is drawn by the water surface below
                         specularIntensity={0.00}
                         roughness={0.55}
                         reflectivity={0.75}
                         wireframe={false}
                         displacementScale={GeoUtil.TERRAIN_DISPLACEMENT_SCALE}
+                    />
+                </mesh> : null
+            }
+            {
+                // the water surface at sea level, smooth and not shadowed by the seafloor relief below it
+                // it adds the sun glint only: black diffuse color with additive blending leaves the colors below unchanged
+                drawLandSea ? <mesh renderOrder={3} castShadow={false} receiveShadow={true} frustumCulled={false}>
+                    <SphereCapComponent degS={degS} segW={360} segH={360} offH={0.000} latA={90} latB={-90} />
+                    <meshPhysicalMaterial
+                        {...twilightWater}
+                        visible={true}
+                        transparent={true}
+                        blending={AdditiveBlending}
+                        depthTest={true}
+                        depthWrite={false}
+                        side={FrontSide}
+                        color={new Color(0x000000)}
+                        // the alpha of the specular image is a water mask (1 on water, about 0.27 on antarctic ice, 0 on land)
+                        specularIntensityMap={sourceMaps.specular}
+                        specularIntensity={1.00}
+                        roughness={0.40}
+                        reflectivity={0.50}
+                        wireframe={false}
                     />
                 </mesh> : null
             }
@@ -219,25 +243,6 @@ function GlobeComponent(props: IGlobeProps) {
                         reflectivity={0.75}
                         wireframe={false}
                         displacementScale={GeoUtil.TERRAIN_DISPLACEMENT_SCALE}
-                    />
-                </mesh> : null
-            }
-            {
-                drawLandSea ? <mesh renderOrder={3} castShadow={false} receiveShadow={true} frustumCulled={false}>
-                    <SphereCapComponent degS={degS} segW={360} segH={360} offH={0.000} latA={90} latB={-90} />
-                    <meshPhysicalMaterial
-                        {...twilightSpecular}
-                        visible={true}
-                        transparent={true}
-                        opacity={0.25}
-                        depthTest={true}
-                        side={FrontSide}
-                        color={'#1e1e49'}
-                        specularIntensityMap={sourceMaps.specular}
-                        specularIntensity={1.00}
-                        roughness={0.40}
-                        reflectivity={0.50}
-                        wireframe={false}
                     />
                 </mesh> : null
             }

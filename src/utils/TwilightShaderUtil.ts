@@ -73,20 +73,23 @@ export class TwilightShaderUtil {
     }
 
     /**
-     * the properties that add the twilight term to a MeshPhysicalMaterial (or MeshStandardMaterial)
-     * every mode has its own program cache key, otherwise materials of different modes would share a program
+     * the properties that add the twilight term to a MeshPhysicalMaterial (or MeshStandardMaterial), one or more modes
+     * every combination of modes has its own program cache key, otherwise materials of different modes would share a program
      */
-    static toMaterialProps(mode: TTwilightMode, uniforms: ITwilightUniforms): ITwilightMaterialProps {
+    static toMaterialProps(modes: TTwilightMode | TTwilightMode[], uniforms: ITwilightUniforms): ITwilightMaterialProps {
+        const _modes = Array.isArray(modes) ? modes : [modes];
         return {
             onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => {
                 shader.uniforms.uSunDir = uniforms.uSunDir; // shared object, updates reach the shader without recompiling
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>\n\tvTwilightUv = uv;`);
                 shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <common>', `#include <common>\n${FRAGMENT_PARS}`);
-                const [chunk, code] = FRAGMENT_MAIN[mode];
-                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, chunk, `${chunk}\n${code}`);
+                _modes.forEach(mode => {
+                    const [chunk, code] = FRAGMENT_MAIN[mode];
+                    shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, chunk, `${chunk}\n${code}`);
+                });
             },
-            customProgramCacheKey: () => `twilight-${mode}`
+            customProgramCacheKey: () => `twilight-${_modes.join('-')}`
         };
     }
 
@@ -128,10 +131,14 @@ const FRAGMENT_MAIN: Record<TTwilightMode, [string, string]> = {
     color: ['#include <map_fragment>', /* glsl */`
     diffuseColor.rgb *= pow(${TwilightShaderUtil.COLOR_KEEP.toFixed(2)}, twilightLayers() * ${TwilightShaderUtil.SRGB_GAMMA.toFixed(1)});
     `],
-    // with metalness 0, specularColor and specularF90 are proportional to the specular intensity, scaling both scales the intensity
+    // with metalness 0, the specular colors and specularF90 are proportional to the specular intensity, scaling them scales the intensity
+    // specularColorBlended is derived from specularColor inside the chunk and is what direct lighting uses, so it must be scaled as well
+    // the curve is shifted to reach exactly 0 at full night, otherwise a strong glint (low sun, grazing view) still shows on the night side
     specular: ['#include <lights_physical_fragment>', /* glsl */`
-    float twilightSpecular = pow(${TwilightShaderUtil.SPECULAR_KEEP.toFixed(2)}, twilightLayers());
+    float twilightSpecularNight = pow(${TwilightShaderUtil.SPECULAR_KEEP.toFixed(2)}, ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)});
+    float twilightSpecular = max(0.0, pow(${TwilightShaderUtil.SPECULAR_KEEP.toFixed(2)}, twilightLayers()) - twilightSpecularNight) / (1.0 - twilightSpecularNight);
     material.specularColor *= twilightSpecular;
+    material.specularColorBlended *= twilightSpecular;
     material.specularF90 *= twilightSpecular;
     `],
     night: ['#include <alphamap_fragment>', /* glsl */`
