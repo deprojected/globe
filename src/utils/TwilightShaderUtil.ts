@@ -124,10 +124,11 @@ vec3 geoDirection(vec2 uv) {
 
     /**
      * replace a shader chunk include, fails loudly if three.js renamed the chunk (i.e. after an upgrade), instead of silently drawing without twilight
+     * also used by the atmosphere, which patches the terrain material after the twilight term
      */
-    private static replaceOnce(source: string, search: string, replacement: string): string {
+    static replaceOnce(source: string, search: string, replacement: string): string {
         if (!source.includes(search)) {
-            throw new Error(`twilight shader: '${search}' not found, the three.js shader chunks have changed`);
+            throw new Error(`shader patch: '${search}' not found, the three.js shader chunks have changed`);
         }
         return source.replace(search, replacement);
     }

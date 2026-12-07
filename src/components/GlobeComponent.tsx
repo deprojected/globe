@@ -39,6 +39,11 @@ const RELIEF_SCALE = 0.5;
  */
 const WATER_OFF_H = 0.0008;
 
+/**
+ * offset of the terrain surface before displacement, puts sea level (elevation value 142 of 255) at about 0
+ */
+const TERRAIN_OFF_H = -0.01949;
+
 const loadTexture = (url: string): Promise<Texture> => {
     // downloaded through the load progress, so the loading indicator can show received bytes
     return LoadProgressUtil.withObjectUrl(url, objectUrl => new TextureLoader().loadAsync(objectUrl)).catch(e => {
@@ -102,6 +107,8 @@ function GlobeComponent(props: IGlobeProps) {
 
     const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms.uSunDir), [twilightUniforms]);
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
+    // the terrain adds the haze of the air in front of it to itself, so mountains at the rim are not covered by the air behind them
+    const atmosphereLand = useMemo(() => AtmosphereShaderUtil.toTerrainMaterialProps(twilightLand, atmosphereUniforms, TERRAIN_OFF_H), [twilightLand, atmosphereUniforms]);
 
     /**
      * load all source images, the globe is only built once all of them are present
@@ -186,6 +193,14 @@ function GlobeComponent(props: IGlobeProps) {
 
     useEffect(() => {
 
+        atmosphereUniforms.uAtmosphere.value = atmosphere ? 1 : 0;
+        invalidate();
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [atmosphere]);
+
+    useEffect(() => {
+
         console.debug('⚙ updating globe component (instant)', instant);
         twilightUniforms.uSunDir.value.copy(GeoUtil.getSunDirection(instant));
         invalidate();
@@ -200,9 +215,9 @@ function GlobeComponent(props: IGlobeProps) {
 
             {
                 drawLandSea ? <mesh ref={meshRefLand} renderOrder={1} castShadow={true} receiveShadow={true} frustumCulled={false}>
-                    <SphereCapComponent degS={degS} segW={GeoUtil.TERRAIN_SEGMENTS_LON} segH={GeoUtil.TERRAIN_SEGMENTS_LAT} offH={-0.01949} latA={90} latB={-90} />
+                    <SphereCapComponent degS={degS} segW={GeoUtil.TERRAIN_SEGMENTS_LON} segH={GeoUtil.TERRAIN_SEGMENTS_LAT} offH={TERRAIN_OFF_H} latA={90} latB={-90} />
                     <meshPhysicalMaterial
-                        {...twilightLand}
+                        {...atmosphereLand}
                         visible={true}
                         map={sourceMaps.color}
                         // the displaced terrain keeps the sphere's normals, the relief normal map shades its slopes
@@ -254,6 +269,7 @@ function GlobeComponent(props: IGlobeProps) {
             }
             {
                 // the atmosphere, a thin shell above the surface, see AtmosphereShaderUtil
+                // drawn only where there is no terrain (stencil), the terrain adds its own haze
                 // after the water glint, before the lines, so lines stay crisp on top of the haze
                 // a toggleable layer, hidden rather than unmounted like the other layers
                 drawLandSea ? <mesh visible={atmosphere} renderOrder={2.5} castShadow={false} receiveShadow={false} frustumCulled={false}>

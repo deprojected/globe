@@ -1,5 +1,5 @@
-import { AdditiveBlending, FrontSide, IUniform, ShaderMaterialParameters, Vector3 } from "three";
-import { TwilightShaderUtil } from "./TwilightShaderUtil";
+import { AdditiveBlending, AlwaysStencilFunc, FrontSide, IUniform, NotEqualStencilFunc, ReplaceStencilOp, ShaderMaterialParameters, StencilFunc, StencilOp, Vector3, WebGLProgramParametersWithUniforms } from "three";
+import { ITwilightMaterialProps, TwilightShaderUtil } from "./TwilightShaderUtil";
 
 /**
  * uniforms of the atmosphere material, degS dependent values are updated in place
@@ -19,6 +19,26 @@ export interface IAtmosphereUniforms {
      * arc length on the outer surface from the north pole to the edge of the cap
      */
     uArcToEdge: IUniform<number>;
+    /**
+     * 1 when the atmosphere layer is shown, 0 when hidden, switches the haze the terrain adds to itself
+     */
+    uAtmosphere: IUniform<number>;
+}
+
+/**
+ * stencil value marking pixels covered by the terrain, the shell skips them (the terrain adds its own haze there)
+ * the lines use 1 to 3, they are drawn after the shell and may overwrite it
+ */
+const STENCIL_REF_TERRAIN = 4;
+
+/**
+ * the properties that add the haze to the terrain material, spread into the material in jsx
+ */
+export interface ITerrainMaterialProps extends ITwilightMaterialProps {
+    stencilWrite: boolean;
+    stencilRef: number;
+    stencilFunc: StencilFunc;
+    stencilZPass: StencilOp;
 }
 
 /**
@@ -32,6 +52,11 @@ export interface IAtmosphereUniforms {
  * seen at the rim the band's path is longest just above its own lower boundary, so it shows as a faint thin line above a dark gap
  * where the cap has an edge (degS < 180) a line of sight heading outward leaves the layer through its cut side, so its path is limited by the distance to the edge
  * on top the haze fades out toward the edge, the layer would otherwise end in a glowing cut
+ *
+ * the heights are strongly exaggerated, a line of sight near the rim can hit a mountain long before it would reach sea level
+ * the path down to sea level would then put the haze of the air behind the mountain on top of it, the mountain looked transparent
+ * so the shell is only drawn where no terrain is (the sky beyond the rim and above the horizon), the terrain marks its pixels in the stencil buffer
+ * the terrain adds the haze to itself, with the path from where the line enters the shell down to the terrain point it hits
  *
  * @author deprojected
  * @since 06.12.2026
@@ -141,6 +166,24 @@ export class AtmosphereShaderUtil {
         return reachesGround ? band : 2 * band;
     }
 
+    /**
+     * length of a line of sight from where it enters the shell to a point at the given depth below the outer surface, mirrors terrainPath() in the shader
+     * @param cosT cosine between the direction toward the camera and the outward normal at the point (negative when the line has passed its lowest point and rises again)
+     * @param depth depth of the point below the outer surface
+     * @param invRadius 1 / radius of the outer surface (0 for a plane)
+     */
+    static toTerrainPathLength(cosT: number, depth: number, invRadius: number): number {
+        // the line keeps its distance from the center, R sin(entry) = r sin(point), gives the cosine where it enters the shell
+        const r = 1 - depth * invRadius;
+        const mu = -Math.sqrt(Math.max(0, 1 - r * r * (1 - cosT * cosT)));
+        if (cosT >= 0) {
+            // still descending at the point, the first crossing of its depth
+            return AtmosphereShaderUtil.toPathLength(mu, invRadius, depth);
+        }
+        // the line has passed its lowest point, from the entry down to the lowest point and up again
+        return (-mu - r * cosT) / invRadius;
+    }
+
     static toEdgeFade(degS: number): number {
         return Math.min(1, Math.max(0, (180 - degS) / AtmosphereShaderUtil.EDGE_FADE_DEG_S));
     }
@@ -151,6 +194,35 @@ export class AtmosphereShaderUtil {
             uInvRadius: { value: 1 },
             uEdgeFade: { value: 0 },
             uArcToEdge: { value: Math.PI },
+            uAtmosphere: { value: 1 },
+        };
+    }
+
+    /**
+     * extends the terrain material (already patched with the twilight term) with the haze of the air in front of it
+     * the terrain also marks its pixels in the stencil buffer, the shell is not drawn there
+     * @param twilight the twilight properties of the terrain material, applied first (the haze uses its uSunDir and geoDirection())
+     * @param offH offset of the terrain surface before displacement, height above sea level is offH + displacement
+     */
+    static toTerrainMaterialProps(twilight: ITwilightMaterialProps, uniforms: IAtmosphereUniforms, offH: number): ITerrainMaterialProps {
+        return {
+            onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => {
+                twilight.onBeforeCompile(shader);
+                shader.uniforms.uInvRadius = uniforms.uInvRadius;
+                shader.uniforms.uEdgeFade = uniforms.uEdgeFade;
+                shader.uniforms.uArcToEdge = uniforms.uArcToEdge;
+                shader.uniforms.uAtmosphere = uniforms.uAtmosphere;
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${TERRAIN_VERTEX_PARS}`);
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>\n${TERRAIN_VERTEX_MAIN}`);
+                // before main, after all declarations (the twilight term declares uSunDir and geoDirection() after <common>)
+                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, 'void main() {', `${GLSL_ATMOSPHERE_PARS}\n${terrainFragmentPars(offH)}\nvoid main() {`);
+                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <opaque_fragment>', `#include <opaque_fragment>\n${TERRAIN_FRAGMENT_MAIN}`);
+            },
+            customProgramCacheKey: () => `${twilight.customProgramCacheKey()}-atmosphere`,
+            stencilWrite: true,
+            stencilRef: STENCIL_REF_TERRAIN,
+            stencilFunc: AlwaysStencilFunc,
+            stencilZPass: ReplaceStencilOp,
         };
     }
 
@@ -164,6 +236,10 @@ export class AtmosphereShaderUtil {
             depthTest: true,
             depthWrite: false,
             side: FrontSide,
+            // not where the terrain is, it adds its own haze there, see toTerrainMaterialProps
+            stencilWrite: true,
+            stencilRef: STENCIL_REF_TERRAIN,
+            stencilFunc: NotEqualStencilFunc,
         };
     }
 
@@ -187,17 +263,13 @@ void main() {
 const f = (value: number) => value.toFixed(5);
 const v = (value: Vector3) => `vec3(${f(value.x)}, ${f(value.y)}, ${f(value.z)})`;
 
-const FRAGMENT_SHADER = /* glsl */`
-#include <common>
-uniform vec3 uSunDir;
+/**
+ * declarations shared by the shell and the terrain, expects uSunDir and geoDirection() to be declared before
+ */
+const GLSL_ATMOSPHERE_PARS = /* glsl */`
 uniform float uInvRadius;
 uniform float uEdgeFade;
 uniform float uArcToEdge;
-varying vec3 vWorldPos;
-varying vec3 vWorldNrm;
-varying vec3 vWorldAxis;
-varying vec2 vUv;
-${TwilightShaderUtil.GLSL_GEO_DIRECTION}
 // path from the outer surface down to the depth h, or through the shell if it never gets that deep, see toPathLength
 float atmospherePath(float mu, float h) {
     if (mu >= 0.0) {
@@ -207,6 +279,43 @@ float atmospherePath(float mu, float h) {
     float disc = mu * mu - k;
     return disc > 0.0 ? k / (-mu + sqrt(disc)) / uInvRadius : -2.0 * mu / uInvRadius;
 }
+// distance from a point at arc v along the meridian to the edge of the cap, along dir, see toEdgePathLength
+// heading toward the edge of the cap (south along the meridian), a line leaves the layer through its cut side
+// the arc to the edge shrinks with v (0 at the edge), dividing by uEdgeFade lets the limit vanish toward the full globe
+float atmospherePathToEdge(vec3 dir, vec3 nrm, vec3 axis, float v) {
+    vec3 toEdge = -(axis - nrm * dot(nrm, axis));
+    float toEdgeLength = length(toEdge);
+    float outward = toEdgeLength > 1e-6 ? dot(dir, toEdge / toEdgeLength) : 0.0;
+    return outward > 0.0 && uEdgeFade > 0.0 ? uArcToEdge * v / outward / uEdgeFade : 1e10;
+}
+// light of the air along a path, path in the whole shell, pathGlow in the glowing band at its top
+vec3 atmosphereLight(float path, float pathGlow, vec2 uv) {
+    float haze = 1.0 - exp(-${f(AtmosphereShaderUtil.DENSITY)} * path / ${f(AtmosphereShaderUtil.HEIGHT)});
+    float glow = 1.0 - exp(-${f(AtmosphereShaderUtil.GLOW_DENSITY)} * pathGlow / ${f(AtmosphereShaderUtil.GLOW_HEIGHT)});
+
+    // sun height at this point: blue air in daylight, a muted warm tone near the terminator, the glowing band at night
+    float sinElevation = dot(geoDirection(uv), uSunDir);
+    vec3 color = mix(${v(AtmosphereShaderUtil.COLOR_DUSK)}, ${v(AtmosphereShaderUtil.COLOR_DAY)}, smoothstep(-0.02, ${f(AtmosphereShaderUtil.DUSK_TO_DAY)}, sinElevation));
+    float light = smoothstep(-0.15, 0.05, sinElevation);
+    vec3 sunlit = color * haze * ${f(AtmosphereShaderUtil.INTENSITY)};
+    vec3 night = ${v(AtmosphereShaderUtil.COLOR_NIGHT)} * glow;
+
+    // fade out toward the edge of the cap, v is 0 at its south end
+    float edge = mix(1.0, smoothstep(0.0, ${f(AtmosphereShaderUtil.EDGE_FADE_LAT / 180)}, uv.y), uEdgeFade);
+
+    return mix(night, sunlit, light) * edge;
+}
+`;
+
+const FRAGMENT_SHADER = /* glsl */`
+#include <common>
+uniform vec3 uSunDir;
+varying vec3 vWorldPos;
+varying vec3 vWorldNrm;
+varying vec3 vWorldAxis;
+varying vec2 vUv;
+${TwilightShaderUtil.GLSL_GEO_DIRECTION}
+${GLSL_ATMOSPHERE_PARS}
 // path inside the glowing band at the top, see toGlowPathLength
 float glowPath(float mu) {
     float h = ${f(AtmosphereShaderUtil.GLOW_HEIGHT)};
@@ -222,35 +331,70 @@ void main() {
     vec3 viewDir = normalize(vWorldPos - cameraPosition);
     vec3 nrm = normalize(vWorldNrm);
     float mu = dot(viewDir, nrm);
-    float path = atmospherePath(mu, ${f(AtmosphereShaderUtil.HEIGHT)});
-    float pathGlow = glowPath(mu);
-
-    // heading toward the edge of the cap (south along the meridian), the line leaves the layer through its cut side
-    // the arc to the edge shrinks with v (0 at the edge), dividing by uEdgeFade lets the limit vanish toward the full globe
-    vec3 toEdge = -(vWorldAxis - nrm * dot(nrm, vWorldAxis));
-    float toEdgeLength = length(toEdge);
-    float outward = toEdgeLength > 1e-6 ? dot(viewDir, toEdge / toEdgeLength) : 0.0;
-    if (outward > 0.0 && uEdgeFade > 0.0) {
-        float pathToEdge = uArcToEdge * vUv.y / outward / uEdgeFade;
-        path = min(path, pathToEdge);
-        pathGlow = min(pathGlow, pathToEdge);
-    }
-
-    float haze = 1.0 - exp(-${f(AtmosphereShaderUtil.DENSITY)} * path / ${f(AtmosphereShaderUtil.HEIGHT)});
-    float glow = 1.0 - exp(-${f(AtmosphereShaderUtil.GLOW_DENSITY)} * pathGlow / ${f(AtmosphereShaderUtil.GLOW_HEIGHT)});
-
-    // sun height at this point: blue air in daylight, a muted warm tone near the terminator, the glowing band at night
-    float sinElevation = dot(geoDirection(vUv), uSunDir);
-    vec3 color = mix(${v(AtmosphereShaderUtil.COLOR_DUSK)}, ${v(AtmosphereShaderUtil.COLOR_DAY)}, smoothstep(-0.02, ${f(AtmosphereShaderUtil.DUSK_TO_DAY)}, sinElevation));
-    float light = smoothstep(-0.15, 0.05, sinElevation);
-    vec3 sunlit = color * haze * ${f(AtmosphereShaderUtil.INTENSITY)};
-    vec3 night = ${v(AtmosphereShaderUtil.COLOR_NIGHT)} * glow;
-
-    // fade out toward the edge of the cap, v is 0 at its south end
-    float edge = mix(1.0, smoothstep(0.0, ${f(AtmosphereShaderUtil.EDGE_FADE_LAT / 180)}, vUv.y), uEdgeFade);
-
-    gl_FragColor = vec4(mix(night, sunlit, light) * edge, 1.0);
+    float pathToEdge = atmospherePathToEdge(viewDir, nrm, vWorldAxis, vUv.y);
+    float path = min(atmospherePath(mu, ${f(AtmosphereShaderUtil.HEIGHT)}), pathToEdge);
+    float pathGlow = min(glowPath(mu), pathToEdge);
+    gl_FragColor = vec4(atmosphereLight(path, pathGlow, vUv), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
 }
+`;
+
+const TERRAIN_VERTEX_PARS = /* glsl */`
+varying vec3 vAtmoWorldPos;
+varying vec3 vAtmoWorldNrm;
+varying vec3 vAtmoWorldAxis;
+varying vec2 vAtmoUv;
+varying float vAtmoDisplacement;
+`;
+
+// after <project_vertex>, transformed is displaced, objectNormal is the normal of the undisplaced sphere
+const TERRAIN_VERTEX_MAIN = /* glsl */`
+    vAtmoWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+    vAtmoWorldNrm = normalize(mat3(modelMatrix) * objectNormal);
+    vAtmoWorldAxis = normalize(mat3(modelMatrix) * vec3(0.0, 1.0, 0.0));
+    vAtmoUv = uv;
+    #ifdef USE_DISPLACEMENTMAP
+        vAtmoDisplacement = texture2D(displacementMap, vDisplacementMapUv).x * displacementScale + displacementBias;
+    #else
+        vAtmoDisplacement = 0.0;
+    #endif
+`;
+
+const terrainFragmentPars = (offH: number) => /* glsl */`
+uniform float uAtmosphere;
+varying vec3 vAtmoWorldPos;
+varying vec3 vAtmoWorldNrm;
+varying vec3 vAtmoWorldAxis;
+varying vec2 vAtmoUv;
+varying float vAtmoDisplacement;
+// path from where the line of sight enters the shell to the terrain point, see toTerrainPathLength
+float terrainPath(float cosT, float depth) {
+    float r = 1.0 - depth * uInvRadius;
+    float mu = -sqrt(max(0.0, 1.0 - r * r * (1.0 - cosT * cosT)));
+    return cosT >= 0.0 ? atmospherePath(mu, depth) : (-mu - r * cosT) / uInvRadius;
+}
+// the same for the glowing band at the top, the terrain is below the band, the line crosses it once
+float terrainGlowPath(float cosT, float depth) {
+    float r = 1.0 - depth * uInvRadius;
+    float mu = -sqrt(max(0.0, 1.0 - r * r * (1.0 - cosT * cosT)));
+    return atmospherePath(mu, ${f(AtmosphereShaderUtil.GLOW_HEIGHT)});
+}
+vec3 terrainHaze() {
+    vec3 toCamera = normalize(cameraPosition - vAtmoWorldPos);
+    vec3 nrm = normalize(vAtmoWorldNrm);
+    float cosT = clamp(dot(toCamera, nrm), -1.0, 1.0);
+    float depth = max(0.0, ${f(AtmosphereShaderUtil.HEIGHT)} - (${f(offH)} + vAtmoDisplacement));
+    // the line toward the camera leaves the layer through the cut side when the camera is beyond the edge
+    float pathToEdge = atmospherePathToEdge(toCamera, nrm, normalize(vAtmoWorldAxis), vAtmoUv.y);
+    float path = min(terrainPath(cosT, depth), pathToEdge);
+    float pathGlow = min(terrainGlowPath(cosT, depth), pathToEdge);
+    return atmosphereLight(path, pathGlow, vAtmoUv);
+}
+`;
+
+const TERRAIN_FRAGMENT_MAIN = /* glsl */`
+    if (uAtmosphere > 0.5) {
+        gl_FragColor.rgb += terrainHaze();
+    }
 `;

@@ -89,3 +89,42 @@ describe('AtmosphereShaderUtil glow', () => {
     });
 
 });
+
+describe('AtmosphereShaderUtil terrain', () => {
+
+    /**
+     * from the point (0, r) toward the camera, along (sin, cos) of the angle to the outward normal, until it leaves the outer sphere (radius R)
+     */
+    const referenceTerrainPath = (cosT: number, radius: number, depth: number) => {
+        const r = radius - depth;
+        const b = r * cosT;
+        return -b + Math.sqrt(b * b - (r * r - radius * radius));
+    };
+
+    it.each([
+        [1.0, 1.0, 0.025], [1.0, 0.3, 0.01], [1.0, 0.02, 0.015], [1.0, 0.0, 0.01], [1.0, -0.05, 0.01],
+        [5.0, 0.1, 0.02], [50.0, 0.01, 0.025],
+    ])('matches the ray / sphere path (radius %d, cosT %d, depth %d)', (radius, cosT, depth) => {
+        expect(AtmosphereShaderUtil.toTerrainPathLength(cosT, depth, 1 / radius)).toBeCloseTo(referenceTerrainPath(cosT, radius, depth), 8);
+    });
+
+    it('is the path through the whole shell for a point at sea level', () => {
+        const h = AtmosphereShaderUtil.HEIGHT;
+        [1, 0.5, 0.2].forEach(cosT => {
+            const mu = -Math.sqrt(1 - (1 - h) ** 2 * (1 - cosT * cosT));
+            expect(AtmosphereShaderUtil.toTerrainPathLength(cosT, h, 1)).toBeCloseTo(AtmosphereShaderUtil.toPathLength(mu, 1, h), 10);
+        });
+    });
+
+    it('is much shorter for a mountain at the rim than the path down to sea level', () => {
+        const h = AtmosphereShaderUtil.HEIGHT;
+        const grazing = AtmosphereShaderUtil.toPathLength(-Math.sqrt(h * (2 - h)) + 1e-9, 1, h);
+        const peak = AtmosphereShaderUtil.toTerrainPathLength(0.05, h - 0.015, 1);
+        expect(peak).toBeLessThan(grazing / 2);
+    });
+
+    it('becomes the path through a flat layer for a very large radius', () => {
+        expect(AtmosphereShaderUtil.toTerrainPathLength(0.2, 0.01, 1e-6)).toBeCloseTo(0.01 / 0.2, 5);
+    });
+
+});
