@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { ViewStorageUtil } from './ViewStorageUtil';
 
 describe('ViewStorageUtil.sanitize', () => {

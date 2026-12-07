@@ -25,6 +25,7 @@ export default defineConfig(({ command, isPreview }) => ({
         chunkSizeWarningLimit: 2000,
     },
     test: {
+        // tests use the globals (describe, it, expect) and do not import them from 'vitest': an import could load a second copy of vitest's runner, and the tests then failed now and then with "Cannot read properties of undefined (reading 'config')"
         globals: true,
         environment: 'node',
         include: ['src/**/*.{test,spec}.{ts,tsx}'],

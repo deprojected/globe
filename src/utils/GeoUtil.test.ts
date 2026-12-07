@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { GeoUtil } from './GeoUtil';
 

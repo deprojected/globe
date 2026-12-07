@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { ScreenshotUtil } from './ScreenshotUtil';
 
 describe('ScreenshotUtil sequence names', () => {
