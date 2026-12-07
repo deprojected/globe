@@ -186,7 +186,7 @@ function HelpComponent(props: IHelpProps) {
                             ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
-                            ['center', 'move the camera target back to the center of the globe, after moving the view with right drag'],
+                            ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
                             ['countries', 'layer: country borders'],
                             ['graticule', 'layer: latitude / longitude grid'],
                             ['terminator', 'layer: the line between day and night'],

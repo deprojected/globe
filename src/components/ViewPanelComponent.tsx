@@ -1,4 +1,5 @@
 import { Slider } from "@mui/material";
+import { CenterViewUtil } from "../utils/CenterViewUtil";
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
@@ -209,8 +210,8 @@ function ViewPanelComponent(props: IViewPanelProps) {
     }, []);
 
     /**
-     * move the orbit target back to the center of the globe (panning moves it away), the camera moves along
-     * azimuth, polar and distance stay the same, afterwards azimuth and polar rotate around the globe's center again
+     * center the globe in the view (panning moves it away), azimuth, polar and distance stay the same
+     * the target goes back to the globe's center, for a tilted flat or curved display it is then moved along the ground until the outline is centered on screen (see CenterViewUtil)
      */
     const centerView = () => {
         const viewApi = getViewApi();
@@ -218,12 +219,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
         if (!viewApi || !view) {
             return;
         }
-        const [px, py, pz] = view.position;
-        const [tx, ty, tz] = view.target;
-        viewApi.setView({
-            position: [px - tx, py - ty, pz - tz],
-            target: [0, 0, 0],
-        });
+        viewApi.setView(CenterViewUtil.toCenteredView(view.position, view.target, degS));
     };
 
     /**
@@ -400,7 +396,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 <button
                     style={fieldButtonStyle}
                     disabled={renderActive}
-                    title="move the camera target back to the center of the globe, so azimuth and polar rotate around it (right drag moves it away)"
+                    title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen"
                     onClick={centerView}
                 >center</button>
             </div>
