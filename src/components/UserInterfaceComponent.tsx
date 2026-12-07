@@ -7,6 +7,7 @@ import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
+import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
@@ -23,6 +24,7 @@ import ViewPanelComponent from "./ViewPanelComponent";
 import { IViewApi, IViewState } from "./types/IControlsProps";
 import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
+import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GeoUtil } from "../utils/GeoUtil";
@@ -406,6 +408,15 @@ function UserInterfaceComponent() {
   }, [flights]);
 
   /**
+   * geojson files uploaded through the features panel
+   */
+  const [geoJsonLayers, setGeoJsonLayers] = useState<IGeoJsonLayer[]>(GeoJsonLayerUtil.load);
+  const [geoJsonLayersStored, setGeoJsonLayersStored] = useState<boolean>(true);
+  useEffect(() => {
+    setGeoJsonLayersStored(GeoJsonLayerUtil.save(geoJsonLayers));
+  }, [geoJsonLayers]);
+
+  /**
    * labels placed on the ground through the features panel
    */
   const [groundLabels, setGroundLabels] = useState<IGroundLabel[]>(GroundLabelUtil.load);
@@ -572,7 +583,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} groundLabels={groundLabels} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <ViewPanelComponent
@@ -588,6 +599,9 @@ function UserInterfaceComponent() {
         flights={flights}
         onChange={setFlights}
         stored={flightsStored}
+        geoJsonLayers={geoJsonLayers}
+        onGeoJsonLayersChange={setGeoJsonLayers}
+        geoJsonLayersStored={geoJsonLayersStored}
         labels={groundLabels}
         onLabelsChange={setGroundLabels}
         labelsStored={groundLabelsStored}

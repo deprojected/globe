@@ -11,6 +11,7 @@ import { GeoUtil } from "../utils/GeoUtil";
 import { JsonLoader } from "../utils/JsonLoader";
 import { IGeoJsonProps } from "./types/IGeoJsonProps";
 import { AssetUtil } from "../utils/AssetUtil";
+import { TerrainUtil } from "../utils/TerrainUtil";
 
 /**
  * brightness of the default night color relative to the day color
@@ -24,15 +25,6 @@ const DEFAULT_NIGHT_FACTOR = 0.10;
  * different from the value used by the TerminatorComponent, so the two do not block each other
  */
 const STENCIL_REF = 2;
-
-/**
- * dimming by water depth (waterDim), the brightness kept is WATER_DIM_MIN + (1 - WATER_DIM_MIN) * exp(-depth / WATER_DIM_DEPTH)
- * the depth is in scene units of the (exaggerated) terrain, the deep ocean floor is about 0.0195 below sea level, one raster step about 0.00014
- * WATER_DIM_DEPTH: depth where the dimmable part has dropped to about a third (about 30 raster steps, past the continental shelves)
- * WATER_DIM_MIN: brightness kept in the deep ocean, the cables stay visible there
- */
-const WATER_DIM_DEPTH = 0.004;
-const WATER_DIM_MIN = 0.10;
 
 /**
  * merged line data, every two consecutive vertices form one segment
@@ -92,63 +84,9 @@ function GeoJsonComponent(props: IGeoJsonProps) {
     }, [lineMaterial]);
 
     /**
-     * raster value at a vertex of the globe's land mesh, sampled the way the GPU samples the displacement map (texel centers, linear filtering, clamp to edge)
-     * @param degLonM longitude in mesh space (0..360, which is real longitude + 180)
-     * @param degLat latitude
+     * raster value of the rendered globe surface at the given lon/lat (see TerrainUtil)
      */
-    const toVertexValue = (degLonM: number, degLat: number, rasterData: IRasterData): number => {
-        const x = degLonM / 360 * rasterData.width - 0.5;
-        const y = (90 - degLat) / 180 * rasterData.height - 0.5;
-        return RasterUtil.getRasterValue(
-            rasterData,
-            Math.min(Math.max(x, 0), rasterData.width - 1),
-            Math.min(Math.max(y, 0), rasterData.height - 1)
-        );
-    }
-
-    /**
-     * raster value of the rendered globe surface at the given lon/lat
-     * the globe only reads the displacement map at its mesh vertices and is flat in between, so this interpolates within the same triangle the globe renders at that location (see SphereCapComponent for the triangle layout)
-     */
-    const toSurfaceValue = (degLon: number, degLat: number, rasterData: IRasterData): number => {
-
-        const degLonIncr = 360 / GeoUtil.TERRAIN_SEGMENTS_LON;
-        const degLatIncr = 180 / GeoUtil.TERRAIN_SEGMENTS_LAT;
-
-        const degLonM = (((degLon + 180) % 360) + 360) % 360;
-        const col = Math.min(Math.floor(degLonM / degLonIncr), GeoUtil.TERRAIN_SEGMENTS_LON - 1);
-        const row = Math.min(Math.max(Math.floor((90 - degLat) / degLatIncr), 0), GeoUtil.TERRAIN_SEGMENTS_LAT - 1);
-
-        // cell corners (A = west / north, B = east / south)
-        const lonA = col * degLonIncr;
-        const lonB = lonA + degLonIncr;
-        const latA = 90 - row * degLatIncr;
-        const latB = latA - degLatIncr;
-
-        // fractional position inside the cell
-        const fx = (degLonM - lonA) / degLonIncr;
-        const fy = (latA - degLat) / degLatIncr;
-
-        // the cell is split along the diagonal from (lonA, latA) to (lonB, latB)
-        const vAA = toVertexValue(lonA, latA, rasterData);
-        const vBB = toVertexValue(lonB, latB, rasterData);
-        if (fx >= fy) {
-            const vBA = toVertexValue(lonB, latA, rasterData);
-            return vAA + (vBA - vAA) * fx + (vBB - vBA) * fy;
-        } else {
-            const vAB = toVertexValue(lonA, latB, rasterData);
-            return vAA + (vAB - vAA) * fy + (vBB - vAB) * fx;
-        }
-
-    }
-
-    /**
-     * brightness kept at a raster value, 1 above sea level, less the deeper the water (see WATER_DIM_DEPTH)
-     */
-    const toWaterDimWeight = (rasterValue: number): number => {
-        const depth = Math.max(0, GeoUtil.TERRAIN_SEA_LEVEL_VALUE - rasterValue) * GeoUtil.TERRAIN_DISPLACEMENT_SCALE;
-        return WATER_DIM_MIN + (1 - WATER_DIM_MIN) * Math.exp(-depth / WATER_DIM_DEPTH);
-    }
+    const toSurfaceValue = (degLon: number, degLat: number, rasterData: IRasterData): number => TerrainUtil.toSurfaceValue(degLon, degLat, rasterData);
 
     /**
      * position on the sphere cap for the given raster value at the given lon/lat (the terrain height at that location)
@@ -230,7 +168,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
                 for (const j of [i - 1, i]) {
                     positions.push(linePoints[j].x, linePoints[j].y, linePoints[j].z);
                     geoVectors.push(lineVectors[j].x, lineVectors[j].y, lineVectors[j].z);
-                    weights.push(toWaterDimWeight(lineValues[j]));
+                    weights.push(TerrainUtil.toWaterDimWeight(lineValues[j]));
                 }
             }
 

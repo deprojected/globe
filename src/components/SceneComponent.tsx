@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { PCFSoftShadowMap } from "three";
 import ControlsComponent from "./ControlsComponent";
 import GeoJsonComponent from './GeoJsonComponent';
+import GeoJsonLayerComponent from './GeoJsonLayerComponent';
 import GlobeComponent from "./GlobeComponent";
 import GraticuleComponent from './GraticuleComponent';
 import SunCompoment from './SunCompoment';
@@ -29,7 +30,7 @@ export const ID_CANVAS = 'dashcanvas';
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, groundLabels } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -97,6 +98,15 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* data from "npm run fetch:starlink" */}
                 {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
+
+                {/* geojson uploaded through the features panel, hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                {
+                    geoJsonLayers?.map((layer, index) => (
+                        <group key={layer.id} visible={layer.visible}>
+                            <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} />
+                        </group>
+                    ))
+                }
 
                 {/* flights uploaded through the features panel */}
                 {

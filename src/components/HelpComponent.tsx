@@ -209,6 +209,20 @@ function HelpComponent(props: IHelpProps) {
                             ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                         ]} />
                         <P>
+                            Layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
+                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined; in the sea they lie on the seafloor and are dimmed by the depth of the water, like the borders.
+                            Layers are remembered in this browser, ✕ removes a layer.
+                        </P>
+                        <Terms rows={[
+                            ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
+                            ['scheme', 'categorical schemes give distinct colors in turn; continuous ramps (viridis, magma, ...) run from the lowest to the highest value, numbers by their value, text in order; "reverse" runs a ramp the other way'],
+                            ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
+                            ['fill %', 'opacity of polygon fills'],
+                            ['line %', 'opacity of lines, polygon outlines and points'],
+                            ['night', 'darken the layer on the night side, like the borders'],
+                            ['width, point', 'line width and point diameter in pixels'],
+                        ]} />
+                        <P>
                             Labels: "add label", then click on the globe to place a label there (dragging still turns the view, esc cancels).
                             The text starts as the coordinates, type to replace it.
                             ☑ shows the label, len sets its leader line like for flights, ✕ removes it.

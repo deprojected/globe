@@ -1,6 +1,8 @@
-import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
+import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
+import { IGeoJsonLayer, TColorScheme } from "./types/IGeoJsonLayer";
 import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
 import { IGroundLabel } from "./types/IGroundLabel";
@@ -16,6 +18,15 @@ export interface IFeaturePanelProps {
      * false if the flights could not be stored (they are lost on reload)
      */
     stored?: boolean;
+    /**
+     * geojson files uploaded here, drawn on the terrain
+     */
+    geoJsonLayers: IGeoJsonLayer[];
+    onGeoJsonLayersChange: (layers: IGeoJsonLayer[]) => void;
+    /**
+     * false if the geojson layers could not be stored (they are lost on reload)
+     */
+    geoJsonLayersStored?: boolean;
     /**
      * labels placed on the ground
      */
@@ -173,9 +184,240 @@ function NumberField(props: INumberFieldProps) {
 
 }
 
+const colorInputStyle: React.CSSProperties = {
+    width: '18px',
+    height: '14px',
+    padding: 0,
+    border: '1px solid rgba(255, 255, 255, 0.3)',
+    borderRadius: '2px',
+    backgroundColor: 'transparent',
+    cursor: 'pointer',
+    flexShrink: 0,
+};
+const selectStyle: React.CSSProperties = {
+    ...numberInputStyle,
+    width: 'auto',
+    flexGrow: 1,
+    minWidth: 0,
+};
+
+const fromCssColor = (color: string): number => parseInt(color.substring(1), 16);
+
 /**
- * features shown on the globe: flights and labels on the ground
- * flights: drop target for FlightAware style kml files, lists the uploaded flights with takeoff and landing times, files are read in the browser, nothing is sent to a server
+ * legend rows shown before "show all", and at most with it
+ */
+const LEGEND_ROWS_COLLAPSED = 8;
+const LEGEND_ROWS_MAX = 200;
+
+interface IGeoJsonLayerItemProps {
+    layer: IGeoJsonLayer;
+    onChange: (change: Partial<IGeoJsonLayer>) => void;
+    onRemove: () => void;
+}
+
+/**
+ * one uploaded geojson file: visibility, symbology (single color or unique values of a field), transparency and sizes
+ */
+function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
+
+    const { layer, onChange, onRemove } = props;
+
+    const [legendExpanded, setLegendExpanded] = useState<boolean>(false);
+
+    const counts = useMemo(() => GeoJsonLayerUtil.countGeometries(layer), [layer.features]);
+    const fields = useMemo(() => GeoJsonLayerUtil.fieldsOf(layer), [layer.features]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const values = useMemo(() => GeoJsonLayerUtil.distinctValues(layer), [layer.features, layer.field, layer.scheme, layer.reversed, layer.period, layer.overrides]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const range = useMemo(() => GeoJsonLayerUtil.valueRangeOf(layer), [layer.features, layer.field]);
+
+    /**
+     * ends of the gradient in the legend: the numeric range, or the first and last value in order
+     */
+    const cyclic = GeoJsonLayerUtil.isCyclic(layer.scheme);
+    const period = GeoJsonLayerUtil.cyclePeriodOf(layer);
+    const formatValue = (value: number) => String(Number(value.toPrecision(4)));
+    const rampEnds = (() => {
+        if (range) {
+            // a cyclic ramp shows one full turn, which ends where it starts
+            return (cyclic ? [range.min, range.min + period] : [range.min, range.max]).map(formatValue);
+        }
+        const labels = values.filter(v => v.key !== '').map(v => v.label);
+        return labels.length > 0 ? [labels[0], labels[labels.length - 1]] : ['', ''];
+    })();
+
+    const summary = [
+        counts.polygons > 0 ? `${counts.polygons} polygons` : '',
+        counts.lines > 0 ? `${counts.lines} lines` : '',
+        counts.points > 0 ? `${counts.points} points` : '',
+    ].filter(text => text.length > 0).join(' · ');
+
+    const shownValues = values.slice(0, legendExpanded ? LEGEND_ROWS_MAX : LEGEND_ROWS_COLLAPSED);
+    const hasPolygons = counts.polygons > 0;
+    const hasLines = counts.lines > 0 || counts.polygons > 0;
+    const hasPoints = counts.points > 0;
+
+    return (
+        <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
+
+            <div style={rowStyle}>
+                <input
+                    type="checkbox"
+                    style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                    checked={layer.visible}
+                    title="show the layer"
+                    onChange={e => onChange({ visible: e.target.checked })}
+                />
+                <span style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={layer.fileName}>{layer.fileName}</span>
+                <button style={{ ...buttonStyle, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
+            </div>
+            <div style={{ ...rowStyle, opacity: 0.6 }}>{summary}</div>
+
+            <div style={rowStyle}>
+                <span style={{ opacity: 0.6, width: '36px', flexShrink: 0 }}>color</span>
+                <select
+                    style={selectStyle}
+                    value={layer.field ?? ''}
+                    title="one color for all features, or a color for every distinct value of a field"
+                    // overrides and period belong to the values of the previous field
+                    onChange={e => onChange({ field: e.target.value || undefined, overrides: {}, period: undefined })}
+                >
+                    <option value="">single color</option>
+                    {fields.map(field => <option key={field} value={field}>by {field}</option>)}
+                </select>
+                {layer.field ? (
+                    <select
+                        style={{ ...selectStyle, flexGrow: 0 }}
+                        value={layer.scheme}
+                        title="color scheme: categorical schemes give distinct colors (repeating when there are more values), continuous ramps run from the lowest to the highest value (numbers by value, text in order)"
+                        onChange={e => onChange({ scheme: e.target.value as TColorScheme })}
+                    >
+                        <optgroup label="categorical">
+                            {Object.keys(GeoJsonLayerUtil.SCHEMES).map(scheme => <option key={scheme} value={scheme}>{scheme}</option>)}
+                        </optgroup>
+                        <optgroup label="continuous">
+                            {Object.keys(GeoJsonLayerUtil.RAMPS).filter(scheme => !GeoJsonLayerUtil.isCyclic(scheme as TColorScheme)).map(scheme => <option key={scheme} value={scheme}>{scheme}</option>)}
+                        </optgroup>
+                        <optgroup label="cyclic (no seam)">
+                            {Array.from(GeoJsonLayerUtil.CYCLIC).map(scheme => <option key={scheme} value={scheme}>{scheme}</option>)}
+                        </optgroup>
+                    </select>
+                ) : (
+                    <input type="color" style={colorInputStyle} value={toCssColor(layer.color)} title="color" onChange={e => onChange({ color: fromCssColor(e.target.value) })} />
+                )}
+            </div>
+
+            {layer.field ? (
+                <div style={{ margin: '2px 0 2px 8px' }}>
+                    {GeoJsonLayerUtil.isContinuous(layer.scheme) ? (
+                        <>
+                            <div style={rowStyle}>
+                                <div style={{ flexGrow: 1, height: '10px', borderRadius: '2px', border: '1px solid rgba(255, 255, 255, 0.3)', background: GeoJsonLayerUtil.toCssGradient(layer.scheme, layer.reversed) }} />
+                                <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title="run the ramp the other way">
+                                    <input
+                                        type="checkbox"
+                                        style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                        checked={layer.reversed}
+                                        onChange={e => onChange({ reversed: e.target.checked })}
+                                    />
+                                    <span style={{ opacity: 0.6 }}>reverse</span>
+                                </label>
+                            </div>
+                            <div style={{ ...rowStyle, minHeight: '14px', lineHeight: '14px', opacity: 0.6 }}>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rampEnds[0]}</span>
+                                <span style={{ marginLeft: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rampEnds[1]}</span>
+                                <span style={{ width: '62px', flexShrink: 0 }} />
+                            </div>
+                            {cyclic && range ? (
+                                <div style={rowStyle}>
+                                    <span style={{ opacity: 0.6 }} title="the values one full turn of the ramp covers, values this far apart get the same color (i.e. 24 for time zones in hours, 360 for directions in degrees); empty for the field's range">period</span>
+                                    <NumberField
+                                        min={0}
+                                        step={1}
+                                        value={layer.period ?? Number(period.toPrecision(6))}
+                                        onChange={value => onChange({ period: value > 0 ? value : undefined })}
+                                    />
+                                    {layer.period !== undefined ? (
+                                        <button style={buttonStyle} title="one turn over the field's range again" onClick={() => onChange({ period: undefined })}>range</button>
+                                    ) : <span style={{ opacity: 0.6 }}>(range)</span>}
+                                </div>
+                            ) : null}
+                        </>
+                    ) : null}
+                    {shownValues.map(value => (
+                        <div key={value.key} style={{ ...rowStyle, minHeight: '18px' }}>
+                            <input
+                                type="color"
+                                style={colorInputStyle}
+                                value={toCssColor(value.color)}
+                                title={`color of ${value.label}`}
+                                onChange={e => onChange({ overrides: { ...layer.overrides, [value.key]: fromCssColor(e.target.value) } })}
+                            />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: value.key === '' ? 'italic' : undefined }} title={value.label}>{value.label}</span>
+                            <span style={{ opacity: 0.6, marginLeft: 'auto' }}>{value.count}</span>
+                        </div>
+                    ))}
+                    <div style={{ ...rowStyle, minHeight: '18px' }}>
+                        {values.length > LEGEND_ROWS_COLLAPSED ? (
+                            <button style={buttonStyle} onClick={() => setLegendExpanded(expanded => !expanded)}>
+                                {legendExpanded ? 'show less' : `show all ${values.length} values`}
+                            </button>
+                        ) : null}
+                        {legendExpanded && values.length > LEGEND_ROWS_MAX ? <span style={{ opacity: 0.6 }}>first {LEGEND_ROWS_MAX} shown</span> : null}
+                        {Object.keys(layer.overrides).length > 0 ? (
+                            <button style={{ ...buttonStyle, marginLeft: 'auto' }} title="colors from the scheme again" onClick={() => onChange({ overrides: {} })}>reset colors</button>
+                        ) : null}
+                    </div>
+                </div>
+            ) : null}
+
+            <div style={rowStyle}>
+                {hasPolygons ? (
+                    <>
+                        <span style={{ opacity: 0.6 }} title="opacity of polygon fills">fill</span>
+                        <NumberField min={0} max={100} step={5} value={Math.round(layer.fillOpacity * 100)} onChange={value => onChange({ fillOpacity: value / 100 })} />
+                        <span style={{ opacity: 0.6 }}>%</span>
+                    </>
+                ) : null}
+                <span style={{ opacity: 0.6 }} title="opacity of lines, polygon outlines and points">line</span>
+                <NumberField min={0} max={100} step={5} value={Math.round(layer.lineOpacity * 100)} onChange={value => onChange({ lineOpacity: value / 100 })} />
+                <span style={{ opacity: 0.6 }}>%</span>
+                <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer', marginLeft: 'auto' }} title="darken on the night side of the globe">
+                    <input
+                        type="checkbox"
+                        style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                        checked={layer.nightDim}
+                        onChange={e => onChange({ nightDim: e.target.checked })}
+                    />
+                    <span style={{ opacity: 0.6 }}>night</span>
+                </label>
+            </div>
+            <div style={rowStyle}>
+                {hasLines ? (
+                    <>
+                        <span style={{ opacity: 0.6 }} title="width of lines and polygon outlines in pixels">width</span>
+                        <NumberField min={0.5} max={20} step={0.5} value={layer.lineWidth} onChange={value => onChange({ lineWidth: value })} />
+                    </>
+                ) : null}
+                {hasPoints ? (
+                    <>
+                        <span style={{ opacity: 0.6 }} title="diameter of points in pixels">point</span>
+                        <NumberField min={1} max={50} step={1} value={layer.pointSize} onChange={value => onChange({ pointSize: value })} />
+                    </>
+                ) : null}
+                <span style={{ opacity: 0.6 }}>px</span>
+            </div>
+
+        </div>
+    );
+
+}
+
+/**
+ * features shown on the globe: flights, geojson layers and labels on the ground
+ * the drop target takes FlightAware style kml files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), files are read in the browser, nothing is sent to a server
+ * flights: lists the uploaded flights with takeoff and landing times
+ * layers: points, lines and polygons on the terrain, with a single color or a color per distinct value of a field
  * labels: placed by clicking the globe, text, leader line direction and length are edited here
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
@@ -184,7 +426,7 @@ function NumberField(props: INumberFieldProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [errors, setErrors] = useState<string[]>([]);
@@ -205,10 +447,28 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const addFiles = async (files: File[]) => {
 
         const added: IFlightTrack[] = [];
+        const addedLayers: IGeoJsonLayer[] = [];
         const failed: string[] = [];
         for (const file of files) {
+            if (GeoJsonLayerUtil.isGeoJsonFile(file.name)) {
+                if (file.size > GeoJsonLayerUtil.MAX_FILE_BYTES) {
+                    failed.push(`${file.name}: ${GeoJsonLayerUtil.formatBytes(file.size)}, geojson files can be ${GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)} at most`);
+                    continue;
+                }
+                try {
+                    const { layer, skipped } = GeoJsonLayerUtil.parse(await file.text(), file.name, GeoJsonLayerUtil.nextColor([...geoJsonLayers, ...addedLayers]));
+                    addedLayers.push(layer);
+                    if (skipped > 0) {
+                        failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
+                    }
+                    console.log(`🗺 loaded ${file.name} (${layer.features.length} features)`);
+                } catch (error) {
+                    failed.push(`${file.name}: ${error instanceof Error ? error.message : error}`);
+                }
+                continue;
+            }
             if (!file.name.toLowerCase().endsWith('.kml')) {
-                failed.push(`${file.name}: not a .kml file`);
+                failed.push(`${file.name}: not a .kml or .geojson file`);
                 continue;
             }
             try {
@@ -226,6 +486,9 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         if (added.length > 0) {
             onChange([...flights, ...added].sort((a, b) => a.start - b.start));
         }
+        if (addedLayers.length > 0) {
+            onGeoJsonLayersChange([...geoJsonLayers, ...addedLayers]);
+        }
 
     };
 
@@ -234,6 +497,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
      */
     const changeLabel = (flight: IFlightTrack, change: Partial<IFlightLabel>) => {
         onChange(flights.map(f => f.id === flight.id ? { ...f, label: { ...f.label, ...change } } : f));
+    };
+
+    const changeGeoJsonLayer = (id: string, change: Partial<IGeoJsonLayer>) => {
+        onGeoJsonLayersChange(geoJsonLayers.map(l => l.id === id ? { ...l, ...change } : l));
     };
 
     const changeGroundLabel = (id: string, change: Partial<IGroundLabel>) => {
@@ -261,7 +528,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + labels.length}) ▴</button>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + geoJsonLayers.length + labels.length}) ▴</button>
             </div>
         );
     }
@@ -273,8 +540,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 <span>features</span>
                 <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▾</button>
             </div>
-
-            <div style={{ ...rowStyle, opacity: 0.6 }}>flights</div>
 
             <div
                 onDragEnter={e => { e.preventDefault(); setDragOver(true); }}
@@ -298,9 +563,15 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     cursor: 'pointer',
                 }}
             >
-                drop FlightAware .kml here or click to choose
-                <input ref={fileInputRef} type="file" accept=".kml" multiple style={{ display: 'none' }} onChange={handleFileInput} />
+                drop FlightAware .kml or .geojson (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)}) here or click to choose
+                <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </div>
+
+            {errors.map(error => (
+                <div key={error} style={{ color: '#e6744a', wordBreak: 'break-word' }}>{error}</div>
+            ))}
+
+            <div style={{ ...rowStyle, ...sectionTitleStyle }}><span style={{ opacity: 0.6 }}>flights</span></div>
 
             {!sampleLoaded ? (
                 <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
@@ -312,10 +583,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {!stored ? (
                 <div style={{ color: '#e6744a' }}>browser storage full, flights will be lost on reload</div>
             ) : null}
-
-            {errors.map(error => (
-                <div key={error} style={{ color: '#e6744a', wordBreak: 'break-word' }}>{error}</div>
-            ))}
 
             {flights.map(flight => (
                 <div key={flight.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
@@ -366,6 +633,25 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         );
                     })()}
                 </div>
+            ))}
+
+            {/* geojson layers */}
+            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+                <span style={{ opacity: 0.6 }}>layers</span>
+                {geoJsonLayers.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a .geojson above</span> : null}
+            </div>
+
+            {!geoJsonLayersStored ? (
+                <div style={{ color: '#e6744a' }}>browser storage full, layers will be lost on reload</div>
+            ) : null}
+
+            {geoJsonLayers.map(layer => (
+                <GeoJsonLayerItem
+                    key={layer.id}
+                    layer={layer}
+                    onChange={change => changeGeoJsonLayer(layer.id, change)}
+                    onRemove={() => onGeoJsonLayersChange(geoJsonLayers.filter(l => l.id !== layer.id))}
+                />
             ))}
 
             {/* labels on the ground */}

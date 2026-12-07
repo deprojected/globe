@@ -1,0 +1,350 @@
+import { invalidate, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useState } from "react";
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, InterleavedBufferAttribute, Mesh, MeshBasicMaterial, NotEqualStencilFunc, Points, PointsMaterial, ReplaceStencilOp, Texture, Vector3 } from "three";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { RasterUtil } from "../raster/RasterUtil";
+import { AssetUtil } from "../utils/AssetUtil";
+import { DayNightColorUtil } from "../utils/DayNightColorUtil";
+import { GeoJsonLayerGeometryUtil, IGeoJsonLayerGeometry, IGeoJsonVertexData } from "../utils/GeoJsonLayerGeometryUtil";
+import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
+import { GeoUtil } from "../utils/GeoUtil";
+import { TerrainUtil } from "../utils/TerrainUtil";
+import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
+
+export interface IGeoJsonLayerProps {
+    layer: IGeoJsonLayer;
+    instant: number;
+    degS: number;
+    /**
+     * stencil value of this layer's lines, different per layer, so the lines of one layer do not hide those of another
+     */
+    stencilRef: number;
+}
+
+/**
+ * heights above the terrain surface (the globe's land mesh is at -0.01949 before displacement, one elevation step is about 0.00014)
+ * the fill floats a little above the terrain (about 0.0012, 8 steps), so it stays clear of the surface also where the terrain is steep, lines at the height of the borders above the fill, points above the lines
+ */
+const FILL_OFF_H = -0.0183;
+const LINE_OFF_H = -0.0180;
+const POINT_OFF_H = -0.0177;
+
+/**
+ * brightness kept on the night side when nightDim is on
+ */
+const NIGHT_FACTOR = 0.25;
+
+/**
+ * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like borders and routes (3), before clouds (4) and graticule (5)
+ */
+const RENDER_ORDER_FILL = 3;
+const RENDER_ORDER_LINES = 3.1;
+const RENDER_ORDER_POINTS = 3.2;
+
+/**
+ * per vertex buffers of one kind of geometry, positions are rewritten when the curvature changes, colors when time or symbology change
+ */
+interface IVertexBuffers<T extends IGeoJsonVertexData> {
+    data: T;
+    /**
+     * brightness factor per vertex by the depth of the water above it (see TerrainUtil.toWaterDimWeight), 1 on land
+     */
+    waterWeights: Float32Array;
+    geoVectors: Float32Array;
+    baseColors: Float32Array;
+    colors: Float32Array;
+}
+
+const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T): IVertexBuffers<T> => {
+    const count = data.lons.length;
+    const geoVectors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+        const v = DayNightColorUtil.toUnitVector(data.lons[i], data.lats[i]);
+        geoVectors[i * 3] = v.x;
+        geoVectors[i * 3 + 1] = v.y;
+        geoVectors[i * 3 + 2] = v.z;
+    }
+    const waterWeights = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+        waterWeights[i] = TerrainUtil.toWaterDimWeight(data.values[i]);
+    }
+    return { data, waterWeights, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
+};
+
+/**
+ * scene positions of the vertices on the terrain, at the given height above it
+ */
+const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number): Float32Array => {
+    const count = data.lons.length;
+    const positions = new Float32Array(count * 3);
+    // the cap geometry depends on the height through its scale only
+    const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0);
+    const vertexGeo = { ...sphereCapGeo };
+    const target = new Vector3();
+    for (let i = 0; i < count; i++) {
+        vertexGeo.scale = (sphereCapGeo.radius + offH + data.values[i] * GeoUtil.TERRAIN_DISPLACEMENT_SCALE) / sphereCapGeo.radius;
+        GeoUtil.degToSphereCapPos(data.lons[i] - 180, data.lats[i], vertexGeo, target);
+        positions[i * 3] = target.x;
+        positions[i * 3 + 1] = target.y;
+        positions[i * 3 + 2] = target.z;
+    }
+    return positions;
+};
+
+/**
+ * round point symbol with a darker rim, tinted by the vertex color
+ */
+let pointTexture: Texture | undefined;
+const getPointTexture = (): Texture => {
+    if (!pointTexture) {
+        const size = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d')!;
+        context.beginPath();
+        context.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+        context.fillStyle = '#333333';
+        context.fill();
+        context.beginPath();
+        context.arc(size / 2, size / 2, size / 2 - 7, 0, Math.PI * 2);
+        context.fillStyle = '#ffffff';
+        context.fill();
+        pointTexture = new CanvasTexture(canvas);
+    }
+    return pointTexture;
+};
+
+/**
+ * functional react component rendering a geojson file uploaded through the features panel
+ * polygons are filled and outlined, lines and points are drawn as well, everything follows the rendered terrain (see GeoJsonLayerGeometryUtil)
+ * colors come from the layer's symbology (a single color or unique values of a field), dimmed by the depth of the water above them (like the borders), optionally darkened on the night side
+ *
+ * @author deprojected
+ * @since 07.12.2026
+ */
+function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
+
+    const { layer, instant, degS, stencilRef } = props;
+    const { features, field, scheme, reversed, period, overrides, color, fillOpacity, lineOpacity, lineWidth, pointSize, nightDim } = layer;
+
+    const size = useThree(state => state.size);
+
+    const [geometry, setGeometry] = useState<IGeoJsonLayerGeometry>();
+
+    // build the geometry on the terrain when the features change
+    useEffect(() => {
+        let cancelled = false;
+        RasterUtil.getRasterData(AssetUtil.url('images/elev_merge.jpg')).then(rasterData => {
+            if (cancelled) {
+                return;
+            }
+            const start = performance.now();
+            const _geometry = GeoJsonLayerGeometryUtil.build(features, rasterData);
+            console.debug(`⚙ geojson layer ${layer.fileName}: ${_geometry.fill.index.length / 3} triangles, ${_geometry.lines.lons.length / 2} segments, ${_geometry.points.lons.length} points in ${(performance.now() - start).toFixed(0)} ms`);
+            setGeometry(_geometry);
+        }).catch(error => {
+            // a failed download is already listed by the loading indicator
+            console.error(`failed to build geojson layer ${layer.fileName}`, error);
+        });
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [features]);
+
+    const buffers = useMemo(() => geometry ? {
+        fill: toVertexBuffers(geometry.fill),
+        lines: toVertexBuffers(geometry.lines),
+        points: toVertexBuffers(geometry.points),
+    } : undefined, [geometry]);
+
+    // objects and materials, built once, geometries are swapped
+    const fillMaterial = useMemo(() => new MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        // the fill lies on the same triangles as the terrain, pulled towards the camera to stay in front of it
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -4,
+    }), []);
+    const lineMaterial = useMemo(() => new LineMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        linewidth: 1.0,
+        // every pixel blended once, even where segments overlap at their joints (see GeoJsonComponent)
+        stencilWrite: true,
+        stencilFunc: NotEqualStencilFunc,
+        stencilZPass: ReplaceStencilOp,
+    }), []);
+    const pointMaterial = useMemo(() => new PointsMaterial({
+        vertexColors: true,
+        map: getPointTexture(),
+        sizeAttenuation: false,
+        transparent: true,
+        depthWrite: false,
+        alphaTest: 0.05,
+    }), []);
+
+    const objects = useMemo(() => {
+        const mesh = new Mesh(new BufferGeometry(), fillMaterial);
+        mesh.renderOrder = RENDER_ORDER_FILL;
+        const lineSegments = new LineSegments2(new LineSegmentsGeometry(), lineMaterial);
+        lineSegments.renderOrder = RENDER_ORDER_LINES;
+        const points = new Points(new BufferGeometry(), pointMaterial);
+        points.renderOrder = RENDER_ORDER_POINTS;
+        [mesh, lineSegments, points].forEach(o => {
+            o.frustumCulled = false;
+            o.visible = false;
+        });
+        return { mesh, lineSegments, points };
+    }, [fillMaterial, lineMaterial, pointMaterial]);
+
+    /**
+     * write the colors of all vertices: the symbology's color of its feature, darkened at night if enabled
+     */
+    const featureColors = useMemo(
+        () => GeoJsonLayerUtil.featureColors(layer).map(c => new Color(c)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [features, field, scheme, reversed, period, overrides, color]
+    );
+
+    const writeBaseColors = () => {
+        if (!buffers) {
+            return;
+        }
+        [buffers.fill, buffers.lines, buffers.points].forEach(({ data, waterWeights, baseColors }) => {
+            for (let i = 0; i < data.features.length; i++) {
+                const c = featureColors[data.features[i]];
+                const w = waterWeights[i];
+                baseColors[i * 3] = c.r * w;
+                baseColors[i * 3 + 1] = c.g * w;
+                baseColors[i * 3 + 2] = c.b * w;
+            }
+        });
+    };
+
+    const recolor = () => {
+
+        if (!buffers) {
+            return;
+        }
+        [buffers.fill, buffers.lines, buffers.points].forEach(({ geoVectors, baseColors, colors }) => {
+            if (nightDim) {
+                DayNightColorUtil.applyVertexColors(instant, geoVectors, baseColors, colors, NIGHT_FACTOR);
+            } else {
+                colors.set(baseColors);
+            }
+        });
+
+        // the geometries keep the color arrays, they only need to be flagged for upload
+        const fillColor = objects.mesh.geometry.getAttribute('color');
+        if (fillColor) {
+            fillColor.needsUpdate = true;
+        }
+        const instanceColorStart = objects.lineSegments.geometry.getAttribute('instanceColorStart') as InterleavedBufferAttribute;
+        if (instanceColorStart) {
+            instanceColorStart.data.needsUpdate = true;
+        }
+        const pointColor = objects.points.geometry.getAttribute('color');
+        if (pointColor) {
+            pointColor.needsUpdate = true;
+        }
+        invalidate();
+
+    };
+
+    // new geometries when the data or the curvature changes
+    useEffect(() => {
+
+        if (!buffers) {
+            return;
+        }
+
+        const fillGeometry = new BufferGeometry();
+        fillGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.fill.data, degS, FILL_OFF_H), 3));
+        fillGeometry.setAttribute('color', new BufferAttribute(buffers.fill.colors, 3));
+        fillGeometry.setIndex(new BufferAttribute(buffers.fill.data.index, 1));
+
+        const lineGeometry = new LineSegmentsGeometry();
+        if (buffers.lines.data.lons.length > 0) {
+            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H));
+            lineGeometry.setColors(buffers.lines.colors);
+        }
+
+        const pointGeometry = new BufferGeometry();
+        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H), 3));
+        pointGeometry.setAttribute('color', new BufferAttribute(buffers.points.colors, 3));
+
+        const previous = [objects.mesh.geometry, objects.lineSegments.geometry, objects.points.geometry];
+        objects.mesh.geometry = fillGeometry;
+        objects.lineSegments.geometry = lineGeometry;
+        objects.points.geometry = pointGeometry;
+        previous.forEach(g => g.dispose());
+
+        writeBaseColors();
+        recolor();
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [buffers, degS]);
+
+    // colors only, when time or symbology change
+    useEffect(() => {
+        writeBaseColors();
+        recolor();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [featureColors]);
+    useEffect(() => {
+        recolor();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [instant, nightDim]);
+
+    // material properties and visibility (nothing drawn while fully transparent or empty)
+    useEffect(() => {
+
+        fillMaterial.opacity = fillOpacity;
+        lineMaterial.opacity = lineOpacity;
+        lineMaterial.transparent = lineOpacity < 1;
+        lineMaterial.linewidth = lineWidth;
+        lineMaterial.stencilRef = stencilRef;
+        lineMaterial.resolution.set(size.width, size.height);
+        lineMaterial.needsUpdate = true;
+        pointMaterial.opacity = lineOpacity;
+        pointMaterial.size = pointSize;
+        pointMaterial.needsUpdate = true;
+
+        objects.mesh.visible = fillOpacity > 0 && !!buffers && buffers.fill.data.index.length > 0;
+        objects.lineSegments.visible = lineOpacity > 0 && !!buffers && buffers.lines.data.lons.length > 0;
+        objects.points.visible = lineOpacity > 0 && !!buffers && buffers.points.data.lons.length > 0;
+
+        invalidate();
+
+    }, [fillOpacity, lineOpacity, lineWidth, pointSize, stencilRef, size, buffers, objects, fillMaterial, lineMaterial, pointMaterial]);
+
+    // dispose on unmount
+    useEffect(() => {
+        return () => {
+            objects.mesh.geometry.dispose();
+            objects.lineSegments.geometry.dispose();
+            objects.points.geometry.dispose();
+            fillMaterial.dispose();
+            lineMaterial.dispose();
+            pointMaterial.dispose();
+        };
+    }, [objects, fillMaterial, lineMaterial, pointMaterial]);
+
+    return (
+        <group>
+            <primitive object={objects.mesh} />
+            <primitive object={objects.lineSegments} />
+            <primitive object={objects.points} />
+        </group>
+    );
+
+}
+
+export default GeoJsonLayerComponent;

@@ -12,7 +12,7 @@ const PREFIX = 'globe.';
 export class StorageUtil {
 
     /**
-     * remove all stored settings and data of the app (layers, keyframes, flights, dismissed hints), other sites' data is untouched
+     * remove all stored settings and data of the app (layers, keyframes, flights, geojson layers, dismissed hints), other sites' data is untouched
      * @returns the number of removed entries
      */
     static clearAll(): number {

@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
 import { IFlightTrack } from "./IFlightTrack";
+import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
 
@@ -26,6 +27,11 @@ export interface ISceneProps {
      * flights uploaded as kml, shown as routes on the globe
      */
     flights?: IFlightTrack[];
+
+    /**
+     * geojson files uploaded through the features panel
+     */
+    geoJsonLayers?: IGeoJsonLayer[];
 
     /**
      * labels placed on the ground
