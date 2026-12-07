@@ -26,6 +26,15 @@ const DEFAULT_NIGHT_FACTOR = 0.10;
 const STENCIL_REF = 2;
 
 /**
+ * dimming by water depth (waterDim), the brightness kept is WATER_DIM_MIN + (1 - WATER_DIM_MIN) * exp(-depth / WATER_DIM_DEPTH)
+ * the depth is in scene units of the (exaggerated) terrain, the deep ocean floor is about 0.0195 below sea level, one raster step about 0.00014
+ * WATER_DIM_DEPTH: depth where the dimmable part has dropped to about a third (about 30 raster steps, past the continental shelves)
+ * WATER_DIM_MIN: brightness kept in the deep ocean, the cables stay visible there
+ */
+const WATER_DIM_DEPTH = 0.004;
+const WATER_DIM_MIN = 0.10;
+
+/**
  * merged line data, every two consecutive vertices form one segment
  */
 interface ISegmentData {
@@ -41,17 +50,22 @@ interface ISegmentData {
      * rgb color per vertex, written in place when the instant changes
      */
     colors: Float32Array;
+    /**
+     * brightness factor per vertex (water depth dimming), undefined when not dimmed
+     */
+    weights?: Float32Array;
 }
 
 /**
  * functional react component rendering the lines of a geojson file on the terrain, colored by day and night
+ * lines in the sea lie on the seafloor, with waterDim they are dimmed by the depth of the water above them
  *
  * @author deprojected
  * @since 26.08.2023
  */
 function GeoJsonComponent(props: IGeoJsonProps) {
 
-    const { url, instant, opacity, degS, offH, color, nightColor } = props;
+    const { url, instant, opacity, degS, offH, color, nightColor, waterDim, lineWidth } = props;
 
     const size = useThree(state => state.size);
 
@@ -129,10 +143,17 @@ function GeoJsonComponent(props: IGeoJsonProps) {
     }
 
     /**
-     * position on the sphere cap for the given lon/lat, lifted by the terrain height at that location
+     * brightness kept at a raster value, 1 above sea level, less the deeper the water (see WATER_DIM_DEPTH)
      */
-    const toTerrainPoint = (degLon: number, degLat: number, rasterData: IRasterData): Vector3 => {
-        const rasterValue = toSurfaceValue(degLon, degLat, rasterData);
+    const toWaterDimWeight = (rasterValue: number): number => {
+        const depth = Math.max(0, GeoUtil.TERRAIN_SEA_LEVEL_VALUE - rasterValue) * GeoUtil.TERRAIN_DISPLACEMENT_SCALE;
+        return WATER_DIM_MIN + (1 - WATER_DIM_MIN) * Math.exp(-depth / WATER_DIM_DEPTH);
+    }
+
+    /**
+     * position on the sphere cap for the given raster value at the given lon/lat (the terrain height at that location)
+     */
+    const toTerrainPoint = (degLon: number, degLat: number, rasterValue: number): Vector3 => {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + rasterValue * GeoUtil.TERRAIN_DISPLACEMENT_SCALE); // same scale as the globe's displacement
         return GeoUtil.degToSphereCapPos(degLon - 180, degLat, sphereCapGeo);
     }
@@ -189,6 +210,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
 
         const positions: number[] = [];
         const geoVectors: number[] = [];
+        const weights: number[] = [];
         const unhandledTypes = new Set<string>();
 
         // one polyline per coordinate sequence (LineString, or a single ring of a Polygon), added as segments (start, end, start, end, ...)
@@ -200,12 +222,15 @@ function GeoJsonComponent(props: IGeoJsonProps) {
             }
 
             const lineVectors = toLineVectors(coordinates, rasterData);
-            const linePoints = lineVectors.map(v => toTerrainPoint(Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD, Math.asin(v.y) * GeoUtil.RAD_TO_GRAD, rasterData));
+            const lineLonLats = lineVectors.map(v => [Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD, Math.asin(v.y) * GeoUtil.RAD_TO_GRAD]);
+            const lineValues = lineLonLats.map(([degLon, degLat]) => toSurfaceValue(degLon, degLat, rasterData));
+            const linePoints = lineLonLats.map(([degLon, degLat], i) => toTerrainPoint(degLon, degLat, lineValues[i]));
 
             for (let i = 1; i < linePoints.length; i++) {
                 for (const j of [i - 1, i]) {
                     positions.push(linePoints[j].x, linePoints[j].y, linePoints[j].z);
                     geoVectors.push(lineVectors[j].x, lineVectors[j].y, lineVectors[j].z);
+                    weights.push(toWaterDimWeight(lineValues[j]));
                 }
             }
 
@@ -242,7 +267,8 @@ function GeoJsonComponent(props: IGeoJsonProps) {
         return {
             positions: new Float32Array(positions),
             geoVectors: new Float32Array(geoVectors),
-            colors: new Float32Array(positions.length)
+            colors: new Float32Array(positions.length),
+            weights: waterDim ? new Float32Array(weights) : undefined
         };
 
     }
@@ -256,7 +282,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
             return;
         }
 
-        DayNightColorUtil.applyColors(instant, segmentData.geoVectors, segmentData.colors, color ?? 0x3344ff, nightColor, DEFAULT_NIGHT_FACTOR);
+        DayNightColorUtil.applyColors(instant, segmentData.geoVectors, segmentData.colors, color ?? 0x3344ff, nightColor, DEFAULT_NIGHT_FACTOR, segmentData.weights);
 
         // setColors keeps the given Float32Array, so the instance color buffer only needs to be flagged for upload
         const instanceColorStart = lineSegments.geometry.getAttribute('instanceColorStart') as InterleavedBufferAttribute;
@@ -271,7 +297,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
     // rebuild the lines when the source or the terrain placement changes
     useEffect(() => {
 
-        console.debug('⚙ building geojson component (url, degS, offH)', url, degS, offH);
+        console.debug('⚙ building geojson component (url, degS, offH, waterDim)', url, degS, offH, waterDim);
 
         let cancelled = false;
         buildSegmentData().then(_segmentData => {
@@ -288,7 +314,7 @@ function GeoJsonComponent(props: IGeoJsonProps) {
         };
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [url, degS, offH]);
+    }, [url, degS, offH, waterDim]);
 
     // swap in a new geometry when the data has been rebuilt
     useEffect(() => {
@@ -321,13 +347,14 @@ function GeoJsonComponent(props: IGeoJsonProps) {
     // material properties
     useEffect(() => {
 
+        lineMaterial.linewidth = lineWidth ?? 1.0;
         lineMaterial.opacity = opacity;
         lineMaterial.transparent = opacity < 1;
         lineMaterial.resolution.set(size.width, size.height);
         lineMaterial.needsUpdate = true;
         invalidate();
 
-    }, [opacity, size, lineMaterial]);
+    }, [opacity, lineWidth, size, lineMaterial]);
 
     // dispose on unmount
     useEffect(() => {

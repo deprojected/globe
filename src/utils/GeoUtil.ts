@@ -28,6 +28,11 @@ export class GeoUtil {
     static readonly TERRAIN_DISPLACEMENT_SCALE = 0.035;
 
     /**
+     * elevation raster value (0..1) of sea level, lower values are below the water
+     */
+    static readonly TERRAIN_SEA_LEVEL_VALUE = 142 / 255;
+
+    /**
      * segment counts of the displaced land mesh on the globe
      * objects placed on the terrain sample heights on the same grid, so they match the rendered (triangulated) surface
      */

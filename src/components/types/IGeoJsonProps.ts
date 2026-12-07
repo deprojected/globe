@@ -14,6 +14,10 @@ export interface IGeoJsonProps {
     offH: number;
     opacity: number;
     /**
+     * line width in pixels, defaults to 1
+     */
+    lineWidth?: number;
+    /**
      * line color on the day side
      */
     color: number;
@@ -22,4 +26,9 @@ export interface IGeoJsonProps {
      * defaults to the day color at 25% brightness
      */
     nightColor?: number;
+    /**
+     * dim the lines by the depth of the water above them (i.e. submarine cables on the seafloor), see GeoJsonComponent
+     * meant for lines in the sea only, land below sea level (Dead Sea, Caspian depression) would be dimmed as well
+     */
+    waterDim?: boolean;
 }
