@@ -7,7 +7,7 @@ import { GeoUtil } from "../utils/GeoUtil";
 import { ITerminatorProps } from "./types/ITerminatorProps";
 
 /**
- * draw after the transparent globe meshes (land 1, water glint 2), otherwise semi-transparent lines blend with the empty background and end up dark (see GeoJsonComponent)
+ * draw after the transparent globe meshes (land 1, water glint 2), otherwise semi-transparent lines blend with the empty background and end up dark (see GeoJsonLayerComponent)
  */
 const RENDER_ORDER = 3;
 

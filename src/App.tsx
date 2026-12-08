@@ -10,7 +10,7 @@ import UserInterfaceComponent from './components/UserInterfaceComponent';
  * TODO :: have a central util to convert coordinates
  * in WindComponent
  * in GlobeComponent
- * in GeoJsonComponent
+ * in GeoJsonLayerComponent
  *
  * TODO :: remove double borders in countries
  * TODO :: merge geojson with graticule to be a single geometry (performance in terms of draw calls)

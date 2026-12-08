@@ -6,7 +6,6 @@ import { RasterUtil } from "../raster/RasterUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { JsonLoader } from "../utils/JsonLoader";
 import { ObjectUtil } from "../utils/ObjectUtil";
-import { IGeoJsonProps } from "./types/IGeoJsonProps";
 import { Line2, LineGeometry, LineMaterial } from 'three/examples/jsm/Addons.js';
 import { IKmlProps } from "./types/IKmlProps";
 import { LineString, Position } from "geojson";

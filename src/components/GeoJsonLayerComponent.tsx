@@ -204,7 +204,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         color: 0xffffff,
         vertexColors: true,
         linewidth: 1.0,
-        // every pixel blended once, even where segments overlap at their joints (see GeoJsonComponent)
+        // every pixel blended once, even where segments overlap at their joints (short segments overlap entirely), so transparent lines look evenly bright (requires stencil: true on the canvas)
         stencilWrite: true,
         stencilFunc: NotEqualStencilFunc,
         stencilZPass: ReplaceStencilOp,

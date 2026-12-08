@@ -190,7 +190,7 @@ export class SatelliteUtil {
         }
 
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, geodetic.height / EARTH_RADIUS_KM * heightScale);
-        // same longitude convention as the geographic layers (GeoJsonComponent, KmlComponent): degToSphereCapPos expects lon - 180
+        // same longitude convention as the geographic layers (GeoJsonLayerComponent, KmlComponent): degToSphereCapPos expects lon - 180
         const scenePos = GeoUtil.degToSphereCapPos(degreesLong(geodetic.longitude) - 180, degreesLat(geodetic.latitude), sphereCapGeo);
 
         target[offset] = scenePos.x;

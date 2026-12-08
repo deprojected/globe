@@ -2,7 +2,6 @@ import { Canvas, RootState } from '@react-three/fiber';
 import { useRef, useState } from 'react';
 import { PCFSoftShadowMap } from "three";
 import ControlsComponent from "./ControlsComponent";
-import GeoJsonComponent from './GeoJsonComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
 import GlobeComponent from "./GlobeComponent";
 import SunCompoment from './SunCompoment';
@@ -77,8 +76,7 @@ function SceneComponent(props: ISceneProps) {
 
                 <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} completeCallback={globeCompleteCallback} />
 
-                {/* https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
-                {/* <GeoJsonComponent instant={instant} url={'data/bak/cable-geo-2.json'} lineWidth={1} degS={degS} opacity={0.66} offH={-0.0180} color={0x00ffff} waterDim={true} /> */}
+                {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
 
                 {/* layers are hidden rather than unmounted, so their data is not reloaded when toggled back on */}
                 <group visible={layers.terminator}>

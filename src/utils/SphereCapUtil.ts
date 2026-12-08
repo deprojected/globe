@@ -18,7 +18,7 @@ export interface ISphereCapGrid {
  * builds the indexed geometry of the sphere cap
  *
  * every cell is split into two triangles along the diagonal from (lonA, latA) to (lonB, latB), with A the west / north and B the east / south edge
- * GeoJsonComponent interpolates terrain heights within the same triangles, keep both in step
+ * TerrainUtil interpolates terrain heights within the same triangles (for the geojson layers), keep both in step
  *
  * @author deprojected
  * @since 06.12.2026
