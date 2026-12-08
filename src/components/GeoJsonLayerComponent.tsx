@@ -52,10 +52,10 @@ const toOutlineColor = (color: Color): Color => {
 };
 
 /**
- * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like the terminator and routes (3), before clouds (4) and graticule (5)
+ * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like the terminator and routes (3), before clouds (4)
+ * the lines use the layer's rendering (3.1 by default, 5 for the graticule, after the clouds), see GeoJsonLayerUtil.renderingOf
  */
 const RENDER_ORDER_FILL = 3;
-const RENDER_ORDER_LINES = 3.1;
 const RENDER_ORDER_POINTS = 3.2;
 
 /**
@@ -76,7 +76,7 @@ interface IVertexBuffers<T extends IGeoJsonVertexData> {
     colors: Float32Array;
 }
 
-const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T): IVertexBuffers<T> => {
+const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T, waterDim: boolean): IVertexBuffers<T> => {
     const count = data.lons.length;
     const geoVectors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -88,15 +88,16 @@ const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T): IVertexBuffers<
     const outlines = 'outlines' in data ? data.outlines as Uint8Array : undefined;
     const weights = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-        weights[i] = TerrainUtil.toWaterDimWeight(data.values[i]);
+        weights[i] = waterDim ? TerrainUtil.toWaterDimWeight(data.values[i]) : 1;
     }
     return { data, weights, outlines, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
 };
 
 /**
  * scene positions of the vertices on the terrain, at the given height above it
+ * @param followTerrain false to place the vertices at the given height above sea level instead (see IGeoJsonLayerRendering)
  */
-const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number): Float32Array => {
+const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, followTerrain: boolean): Float32Array => {
     const count = data.lons.length;
     const positions = new Float32Array(count * 3);
     // the cap geometry depends on the height through its scale only
@@ -104,7 +105,8 @@ const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number): Floa
     const vertexGeo = { ...sphereCapGeo };
     const target = new Vector3();
     for (let i = 0; i < count; i++) {
-        vertexGeo.scale = (sphereCapGeo.radius + offH + data.values[i] * GeoUtil.TERRAIN_DISPLACEMENT_SCALE) / sphereCapGeo.radius;
+        const value = followTerrain ? data.values[i] : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
+        vertexGeo.scale = (sphereCapGeo.radius + offH + value * GeoUtil.TERRAIN_DISPLACEMENT_SCALE) / sphereCapGeo.radius;
         GeoUtil.degToSphereCapPos(data.lons[i] - 180, data.lats[i], vertexGeo, target);
         positions[i * 3] = target.x;
         positions[i * 3 + 1] = target.y;
@@ -148,6 +150,7 @@ const getPointTexture = (): Texture => {
 function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const { layer, instant, degS, stencilRef } = props;
+    const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
     const { features, field, scheme, reversed, period, overrides, color, fillOpacity, lineOpacity, lineWidth, pointSize, nightDim } = layer;
 
     const size = useThree(state => state.size);
@@ -181,10 +184,10 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     }, [features, needFill]);
 
     const buffers = useMemo(() => geometry ? {
-        fill: toVertexBuffers(geometry.fill),
-        lines: toVertexBuffers(geometry.lines),
-        points: toVertexBuffers(geometry.points),
-    } : undefined, [geometry]);
+        fill: toVertexBuffers(geometry.fill, rendering.waterDim),
+        lines: toVertexBuffers(geometry.lines, rendering.waterDim),
+        points: toVertexBuffers(geometry.points, rendering.waterDim),
+    } : undefined, [geometry, rendering]);
 
     // objects and materials, built once, geometries are swapped
     const fillMaterial = useMemo(() => new MeshBasicMaterial({
@@ -219,7 +222,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         const mesh = new Mesh(new BufferGeometry(), fillMaterial);
         mesh.renderOrder = RENDER_ORDER_FILL;
         const lineSegments = new LineSegments2(new LineSegmentsGeometry(), lineMaterial);
-        lineSegments.renderOrder = RENDER_ORDER_LINES;
+        lineSegments.renderOrder = rendering.lineRenderOrder;
         const points = new Points(new BufferGeometry(), pointMaterial);
         points.renderOrder = RENDER_ORDER_POINTS;
         [mesh, lineSegments, points].forEach(o => {
@@ -227,7 +230,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
             o.visible = false;
         });
         return { mesh, lineSegments, points };
-    }, [fillMaterial, lineMaterial, pointMaterial]);
+    }, [fillMaterial, lineMaterial, pointMaterial, rendering]);
 
     /**
      * write the colors of all vertices: the symbology's color of its feature, darkened at night if enabled
@@ -292,18 +295,18 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         }
 
         const fillGeometry = new BufferGeometry();
-        fillGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.fill.data, degS, FILL_OFF_H), 3));
+        fillGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.fill.data, degS, FILL_OFF_H, rendering.followTerrain), 3));
         fillGeometry.setAttribute('color', new BufferAttribute(buffers.fill.colors, 3));
         fillGeometry.setIndex(new BufferAttribute(buffers.fill.data.index, 1));
 
         const lineGeometry = new LineSegmentsGeometry();
         if (buffers.lines.data.lons.length > 0) {
-            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H));
+            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H, rendering.followTerrain));
             lineGeometry.setColors(buffers.lines.colors);
         }
 
         const pointGeometry = new BufferGeometry();
-        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H), 3));
+        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H, rendering.followTerrain), 3));
         pointGeometry.setAttribute('color', new BufferAttribute(buffers.points.colors, 3));
 
         const previous = [objects.mesh.geometry, objects.lineSegments.geometry, objects.points.geometry];

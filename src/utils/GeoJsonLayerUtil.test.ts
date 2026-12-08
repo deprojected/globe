@@ -25,11 +25,20 @@ describe('GeoJsonLayerUtil', () => {
         delete (globalThis as any).window;
     });
 
-    it('lists the built-in countries first, hidden if the earlier borders toggle was off', () => {
+    it('lists the built-in layers first, hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['countries']);
+        expect(layers.map(l => l.id)).toEqual(['countries', 'graticule']);
         expect(layers[0]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+        expect(layers[1]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
+    });
+
+    it('generates the graticule, colored by line type, at sea level over the clouds', async () => {
+        const features = await GeoJsonLayerUtil.loadBuiltInFeatures('graticule');
+        const graticule = { ...GeoJsonLayerUtil.createBuiltIn('graticule', true), features };
+        expect(GeoJsonLayerUtil.distinctValues(graticule).map(v => [v.label, v.color])).toEqual([['5°', 0x6c6c6c], ['15°', 0xffffff]]);
+        expect(GeoJsonLayerUtil.renderingOf('graticule')).toEqual({ followTerrain: false, waterDim: false, lineRenderOrder: 5 });
+        expect(GeoJsonLayerUtil.renderingOf(undefined)).toMatchObject({ followTerrain: true, waterDim: true });
     });
 
     it('stores the style of built-in layers, not their features, and restores it', () => {
@@ -42,9 +51,9 @@ describe('GeoJsonLayerUtil', () => {
         expect(storage.has(`globe.geojsonLayers.v1.data.${upload.id}`)).toBe(true);
 
         const restored = GeoJsonLayerUtil.load();
-        expect(restored.map(l => l.id)).toEqual(['countries', upload.id]);
+        expect(restored.map(l => l.id)).toEqual(['countries', 'graticule', upload.id]);
         expect(restored[0]).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
-        expect(restored[1].features).toHaveLength(1);
+        expect(restored[2].features).toHaveLength(1);
 
         // reset gives the defaults again
         expect(GeoJsonLayerUtil.builtInStyle('countries')).toMatchObject({ fillOpacity: 0, lineOpacity: 0.33, field: undefined });

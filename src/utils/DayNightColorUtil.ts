@@ -2,7 +2,7 @@ import { Color, ColorRepresentation, Vector3 } from "three";
 import { GeoUtil } from "./GeoUtil";
 
 /**
- * per vertex day / night coloring of merged line geometries (GeoJsonComponent, GraticuleComponent)
+ * per vertex day / night coloring of merged line geometries (GeoJsonComponent, GeoJsonLayerComponent)
  */
 export class DayNightColorUtil {
 

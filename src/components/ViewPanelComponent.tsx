@@ -18,7 +18,6 @@ const POLAR_MIN_DEG = 0.1;
 const POLAR_MAX_DEG = 179.9;
 
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
-    { key: 'graticule', label: 'graticule' },
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
 ];

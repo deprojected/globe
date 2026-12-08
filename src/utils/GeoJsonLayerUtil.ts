@@ -3,6 +3,7 @@ import { IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer, TCategoricalScheme,
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
+import { GraticuleUtil } from "./GraticuleUtil";
 
 /**
  * list of layers with their symbology (small, written on every change)
@@ -23,14 +24,40 @@ const LEGACY_LAYERS_KEY = 'globe.layers.v1';
 export type TGeoJsonLayerStyle = Omit<IGeoJsonLayer, 'id' | 'fileName' | 'builtIn' | 'features' | 'visible'>;
 
 /**
+ * how a layer is placed and drawn, fixed per layer (not part of its style), see GeoJsonLayerUtil.renderingOf
+ */
+export interface IGeoJsonLayerRendering {
+    /**
+     * true: on the terrain (on the seafloor in the sea), false: at a fixed height just above sea level, i.e. for a graticule with clean circles
+     */
+    followTerrain: boolean;
+    /**
+     * dim by the depth of the water below sea level (only with followTerrain)
+     */
+    waterDim: boolean;
+    /**
+     * render order of the lines, 5 draws them after the clouds (4)
+     */
+    lineRenderOrder: number;
+}
+
+const DEFAULT_RENDERING: IGeoJsonLayerRendering = {
+    followTerrain: true,
+    waterDim: true,
+    lineRenderOrder: 3.1,
+};
+
+/**
  * a layer that comes with the app
  */
 interface IBuiltInLayerDefinition {
     label: string;
     /**
-     * path of the geojson in the app's assets (see AssetUtil)
+     * path of the geojson in the app's assets (see AssetUtil), or a function creating the features
      */
-    path: string;
+    path?: string;
+    generate?: () => IGeoJsonLayerFeature[];
+    rendering?: Partial<IGeoJsonLayerRendering>;
     /**
      * style differing from the defaults of uploaded layers
      */
@@ -259,7 +286,28 @@ export class GeoJsonLayerUtil {
             path: 'images/custom.geo6.json',
             style: { color: 0xaaaaaa, fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
         },
+        // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
+        graticule: {
+            label: 'graticule',
+            generate: () => GraticuleUtil.toFeatures(15, 5),
+            style: {
+                color: 0xffffff,
+                field: GraticuleUtil.TYPE_FIELD,
+                overrides: { [GraticuleUtil.toTypeValue(15)]: 0xffffff, [GraticuleUtil.toTypeValue(5)]: 0x6c6c6c },
+                fillOpacity: 0,
+                lineOpacity: 0.15,
+                lineWidth: 1,
+            },
+            rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
+        },
     };
+
+    /**
+     * placement and drawing of a layer, uploads follow the terrain
+     */
+    static renderingOf(builtIn: TBuiltInLayer | undefined): IGeoJsonLayerRendering {
+        return { ...DEFAULT_RENDERING, ...(builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].rendering : undefined) };
+    }
 
     /**
      * categorical schemes of the unique value renderer, colors are used in order and repeat when there are more values
@@ -395,10 +443,14 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * the features of a built-in layer, downloaded from the app's assets (listed by the loading indicator)
+     * the features of a built-in layer, generated or downloaded from the app's assets (listed by the loading indicator)
      */
     static async loadBuiltInFeatures(builtIn: TBuiltInLayer): Promise<IGeoJsonLayerFeature[]> {
-        const geojson = await new JsonLoader().load(AssetUtil.url(GeoJsonLayerUtil.BUILT_IN[builtIn].path));
+        const definition = GeoJsonLayerUtil.BUILT_IN[builtIn];
+        if (definition.generate) {
+            return definition.generate();
+        }
+        const geojson = await new JsonLoader().load(AssetUtil.url(definition.path!));
         return toFeatures(geojson).features;
     }
 

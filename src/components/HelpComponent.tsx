@@ -187,7 +187,6 @@ function HelpComponent(props: IHelpProps) {
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
-                            ['graticule', 'layer: latitude / longitude grid'],
                             ['terminator', 'layer: the line between day and night'],
                             ['atmosphere', 'layer: the glow of the air, a blue rim on the day side, a faint line at night'],
                         ]} />
@@ -208,10 +207,12 @@ function HelpComponent(props: IHelpProps) {
                             ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                         ]} />
                         <P>
-                            Layers: the countries come with the app, as outlines (their fill starts at 0 %, a fill of all countries takes a second or two to build).
+                            Layers: the countries and the graticule come with the app.
+                            The countries are outlines at first (their fill starts at 0 %, a fill of all countries takes a second or two to build).
+                            The graticule's lines have a "type", 15° or 5°, and are colored by it, so each type can get its own color; it stays at sea level, over the clouds.
                             Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
                             Points, lines and polygons are drawn on the terrain, polygons filled and outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water.
-                            Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, "reset" sets the countries back to their default style.
+                            Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, "reset" sets a built-in layer back to its default style.
                         </P>
                         <Terms rows={[
                             ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
