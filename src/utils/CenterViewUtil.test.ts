@@ -39,6 +39,12 @@ describe('CenterViewUtil', () => {
         expect(view.target[1]).toBe(0);
     });
 
+    it('tells a centered view from a panned one', () => {
+        const view = CenterViewUtil.toCenteredView(position, target, 0.01);
+        expect(CenterViewUtil.isCentered(view.position, view.target, 0.01)).toBe(true);
+        expect(CenterViewUtil.isCentered(position, target, 0.01)).toBe(false);
+    });
+
     it('centers a sphere on its center', () => {
         const view = CenterViewUtil.toCenteredView(position, target, 180);
         // within the sampling of the surface (3°), far below a pixel

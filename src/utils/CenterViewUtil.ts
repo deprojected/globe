@@ -18,6 +18,11 @@ const MAX_SHIFT = 3;
 const BISECTION_STEPS = 40;
 
 /**
+ * how far a target may be from the centered one and still count as centered, in scene units (well above the bisection's precision, well below a pixel)
+ */
+const CENTERED_TOLERANCE = 1e-4;
+
+/**
  * points on the globe surface (no terrain) for the given curvature, the rim included
  */
 const toSurfaceSamples = (degS: number): Vector3[] => {
@@ -117,6 +122,14 @@ export class CenterViewUtil {
             target: [shiftedTarget.x, shiftedTarget.y, shiftedTarget.z],
         };
 
+    }
+
+    /**
+     * true if the view is centered as toCenteredView would center it (i.e. after the "center" button, not panned since)
+     */
+    static isCentered(position: TVec3, target: TVec3, degS: number): boolean {
+        const centered = CenterViewUtil.toCenteredView(position, target, degS);
+        return Math.hypot(centered.target[0] - target[0], centered.target[1] - target[1], centered.target[2] - target[2]) < CENTERED_TOLERANCE;
     }
 
 }

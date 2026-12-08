@@ -224,6 +224,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
     /**
      * rotate the camera around the target, keeping the distance
+     * a centered view (see centerView) rotates around the globe's center and stays centered
      */
     const applyAngles = (change: Partial<IOrbitAngles>) => {
         const viewApi = getViewApi();
@@ -235,6 +236,12 @@ function ViewPanelComponent(props: IViewPanelProps) {
         const azimuth = change.azimuth !== undefined && Number.isFinite(change.azimuth) ? change.azimuth * DEG_TO_RAD : orbit[2];
         const polarDeg = change.polar !== undefined && Number.isFinite(change.polar) ? change.polar : orbit[1] * RAD_TO_DEG;
         const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, polarDeg)) * DEG_TO_RAD;
+        // a centered view stays centered: the angles turn around the globe's center, then the outline is centered again
+        // (after "center" the target of a tilted flat disk is off the globe's center, turning around it would swing the disk)
+        if (CenterViewUtil.isCentered(view.position, view.target, degS)) {
+            viewApi.setView(CenterViewUtil.toCenteredView(KeyframeUtil.fromOrbit([0, 0, 0], orbit[0], polar, azimuth), [0, 0, 0], degS));
+            return;
+        }
         viewApi.setView({
             position: KeyframeUtil.fromOrbit(view.target, orbit[0], polar, azimuth),
             target: view.target,
