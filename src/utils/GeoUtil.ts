@@ -138,7 +138,6 @@ export class GeoUtil {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS)); // finite sun position near degS 180
         // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
 
-        const sunVirtualPosition000 = GeoUtil.toSunVirtualPositions(instant, position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
         const sunVirtualPositionP30 = GeoUtil.toSunVirtualPositions(instant, 30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
         const sunVirtualPositionM30 = GeoUtil.toSunVirtualPositions(instant, -30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
 
@@ -150,14 +149,7 @@ export class GeoUtil {
         // scene.add(new PlaneHelper(planeM30));
         // scene.add(new PlaneHelper(planeN00));
 
-        const sunPosL = GeoUtil.vertIntersectPlanes(planeP30, planeM30, planeN00);
-        const sunDir = sunVirtualPosition000.surface.clone().sub(sunVirtualPosition000.virtual).normalize();
-        if (degS < 0) {
-            sunDir.multiplyScalar(-1);
-        }
-        const sunPosT = sunPosL.clone().add(sunDir);
-
-        return sunPosL;
+        return GeoUtil.vertIntersectPlanes(planeP30, planeM30, planeN00);
 
     }
 
