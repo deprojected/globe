@@ -76,54 +76,13 @@ describe('TerrainUtil', () => {
         }
     });
 
-    it('cuts a triangle into pieces on single mesh triangles that cover its area', () => {
-        const triangle = [10.3, 5.2, 16.8, 7.9, 11.1, 12.6];
-        let area = 0;
-        const check = (polygon: number[]) => {
-            let mu = 0, mv = 0;
-            for (let i = 0; i < polygon.length; i += 2) {
-                mu += polygon[i];
-                mv += polygon[i + 1];
-            }
-            const { col, row, upper } = meshTriangleOf(mu / (polygon.length / 2), mv / (polygon.length / 2));
-            for (let i = 0; i < polygon.length; i += 2) {
-                expect(inMeshTriangle(polygon[i], polygon[i + 1], col, row, upper)).toBe(true);
-            }
-            area += Math.abs(TerrainUtil.signedArea2(polygon)) / 2;
-        };
-        let gridTriangles = 0;
-        TerrainUtil.clipTriangleToMesh(triangle, (c0, r0, c1, r1, c2, r2) => {
-            gridTriangles++;
-            check([c0, r0, c1, r1, c2, r2]);
-        }, check);
-        expect(gridTriangles).toBeGreaterThan(0);
-        expect(area).toBeCloseTo(Math.abs(TerrainUtil.signedArea2(triangle)) / 2, 8);
-    });
-
 });
 
 describe('GeoJsonLayerGeometryUtil', () => {
 
     const raster = createRaster(720, 360);
 
-    /**
-     * area of the fill in grid units
-     */
-    const fillArea = (geometry: ReturnType<typeof GeoJsonLayerGeometryUtil.build>) => {
-        const { lons, lats, index } = geometry.fill;
-        let area = 0;
-        for (let i = 0; i < index.length; i += 3) {
-            const p = [index[i], index[i + 1], index[i + 2]].flatMap(j => [TerrainUtil.toU(lons[j]), TerrainUtil.toV(lats[j])]);
-            // unwrap the triangle, its vertices may sit on both sides of the antimeridian
-            for (let k = 2; k < 6; k += 2) {
-                p[k] += Math.round((p[0] - p[k]) / GeoUtil.TERRAIN_SEGMENTS_LON) * GeoUtil.TERRAIN_SEGMENTS_LON;
-            }
-            area += Math.abs(TerrainUtil.signedArea2(p)) / 2;
-        }
-        return area;
-    };
-
-    it('fills a polygon with a hole with exactly its area', () => {
+    it('outlines a polygon with a hole: both rings, marked as outlines', () => {
         const geometry = GeoJsonLayerGeometryUtil.build([{
             properties: {},
             geometry: {
@@ -134,32 +93,12 @@ describe('GeoJsonLayerGeometryUtil', () => {
                 ],
             },
         }], raster);
-        // (10° x 8° - 2° x 2°) in cells of 0.5° x 0.25°
-        expect(fillArea(geometry)).toBeCloseTo((80 - 4) / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 6);
-        // the outlines: two closed rings, marked as outlines
         expect(geometry.lines.lons.length).toBeGreaterThan(0);
         expect(Array.from(geometry.lines.outlines).every(o => o === 1)).toBe(true);
         expect(geometry.points.lons.length).toBe(0);
     });
 
-    it('fills a polygon across the antimeridian the short way', () => {
-        const geometry = GeoJsonLayerGeometryUtil.build([{
-            properties: {},
-            geometry: { type: 'Polygon', coordinates: [[[178, -10], [-178, -10], [-178, -5], [178, -5], [178, -10]]] },
-        }], raster);
-        expect(fillArea(geometry)).toBeCloseTo(20 / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 6);
-    });
-
-    it('closes a ring around the south pole along the pole', () => {
-        const ring: [number, number][] = [];
-        for (let lon = -180; lon <= 180; lon += 30) {
-            ring.push([lon, -70]);
-        }
-        const geometry = GeoJsonLayerGeometryUtil.build([{ properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }], raster);
-        expect(fillArea(geometry)).toBeCloseTo(360 * 20 / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 4);
-    });
-
-    it('leaves out outline edges where a dataset cut the polygon (antimeridian, pole), the fill stays closed', () => {
+    it('leaves out outline edges where a dataset cut the polygon (antimeridian, pole)', () => {
         // a polygon cut at the antimeridian, and one reaching the pole along -89.9
         const geometry = GeoJsonLayerGeometryUtil.build([
             { properties: {}, geometry: { type: 'Polygon', coordinates: [[[170, 60], [180, 60], [180, 70], [170, 70], [170, 60]]] } },
@@ -173,15 +112,6 @@ describe('GeoJsonLayerGeometryUtil', () => {
             expect(onAntimeridian || alongPole).toBe(false);
         }
         expect(lons.length).toBeGreaterThan(0);
-        expect(fillArea(geometry)).toBeCloseTo((10 * 10 + 10 * 19.9) / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 4);
-    });
-
-    it('builds outlines only when the fill is not needed', () => {
-        const polygon = { properties: {}, geometry: { type: 'Polygon' as const, coordinates: [[[10, 40], [20, 40], [20, 48], [10, 40]]] } };
-        const withFill = GeoJsonLayerGeometryUtil.build([polygon], raster);
-        const withoutFill = GeoJsonLayerGeometryUtil.build([polygon], raster, { fill: false });
-        expect(withoutFill.fill.index.length).toBe(0);
-        expect(Array.from(withoutFill.lines.lons)).toEqual(Array.from(withFill.lines.lons));
     });
 
     it('places points and splits lines into segments', () => {

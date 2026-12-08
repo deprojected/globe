@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdditiveBlending, Color, FrontSide, Mesh, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
+import { AdditiveBlending, CanvasTexture, Color, DataTexture, FrontSide, IUniform, Mesh, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import SphereCapComponent from "./SphereCapComponent";
 import SphereWallComponent from "./SphereWallComponent";
@@ -11,6 +11,7 @@ import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { PngUtil } from "../utils/PngUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
 import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
+import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
 
 /**
  * the source images, loaded once
@@ -84,7 +85,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, completeCallback } = props;
+    const { instant, degS, atmosphere, fillLayers, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -109,6 +110,68 @@ function GlobeComponent(props: IGlobeProps) {
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
     // the terrain adds the haze of the air in front of it to itself, so mountains at the rim are not covered by the air behind them
     const atmosphereLand = useMemo(() => AtmosphereShaderUtil.toTerrainMaterialProps(twilightLand, atmosphereUniforms, TERRAIN_OFF_H), [twilightLand, atmosphereUniforms]);
+
+    /**
+     * the polygon fills of the geojson layers, drawn into a texture the land blends over its colors (see GroundFillUtil)
+     * a transparent pixel while there are none, the canvases (32 MB each) are only created once a fill is shown
+     */
+    const groundFillEmpty = useMemo(() => {
+        const empty = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
+        empty.needsUpdate = true;
+        return empty;
+    }, []);
+    const groundFillUniform = useMemo<IUniform<Texture>>(() => ({ value: groundFillEmpty }), [groundFillEmpty]);
+    const groundFillCanvas = useRef<{ texture: CanvasTexture, context: TGroundFillContext, scratch: { canvas: HTMLCanvasElement, context: TGroundFillContext } }>(undefined);
+    const groundLand = useMemo(() => ({
+        ...atmosphereLand,
+        onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
+            atmosphereLand.onBeforeCompile(shader);
+            GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
+        },
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill`,
+    }), [atmosphereLand, groundFillUniform]);
+
+    useEffect(() => {
+
+        const layers = fillLayers ?? [];
+        if (!layers.some(GroundFillUtil.isFilled) && !groundFillCanvas.current) {
+            return;
+        }
+        if (!groundFillCanvas.current) {
+            const toCanvas = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = GroundFillUtil.WIDTH;
+                canvas.height = GroundFillUtil.HEIGHT;
+                return { canvas, context: canvas.getContext('2d')! };
+            };
+            const main = toCanvas();
+            const texture = new CanvasTexture(main.canvas);
+            texture.colorSpace = SRGBColorSpace;
+            // premultiplied, so the transparent surroundings of a fill do not darken its edges in the mipmaps
+            texture.premultiplyAlpha = true;
+            // the fills continue across the antimeridian
+            texture.wrapS = RepeatWrapping;
+            texture.anisotropy = gl.capabilities.getMaxAnisotropy();
+            groundFillCanvas.current = { texture, context: main.context, scratch: toCanvas() };
+        }
+
+        const { texture, context, scratch } = groundFillCanvas.current;
+        const start = performance.now();
+        GroundFillUtil.draw(context, scratch, layers, GroundFillUtil.WIDTH, GroundFillUtil.HEIGHT);
+        console.debug(`⚙ ground fill ${layers.filter(GroundFillUtil.isFilled).length} layers in ${(performance.now() - start).toFixed(0)} ms`);
+        texture.needsUpdate = true;
+        groundFillUniform.value = texture;
+        invalidate();
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fillLayers]);
+
+    useEffect(() => {
+        return () => {
+            groundFillCanvas.current?.texture.dispose();
+            groundFillEmpty.dispose();
+        };
+    }, [groundFillEmpty]);
 
     /**
      * load all source images, the globe is only built once all of them are present
@@ -217,7 +280,7 @@ function GlobeComponent(props: IGlobeProps) {
                 drawLandSea ? <mesh ref={meshRefLand} renderOrder={1} castShadow={true} receiveShadow={true} frustumCulled={false}>
                     <SphereCapComponent degS={degS} segW={GeoUtil.TERRAIN_SEGMENTS_LON} segH={GeoUtil.TERRAIN_SEGMENTS_LAT} offH={TERRAIN_OFF_H} latA={90} latB={-90} />
                     <meshPhysicalMaterial
-                        {...atmosphereLand}
+                        {...groundLand}
                         visible={true}
                         map={sourceMaps.color}
                         // the displaced terrain keeps the sphere's normals, the relief normal map shades its slopes

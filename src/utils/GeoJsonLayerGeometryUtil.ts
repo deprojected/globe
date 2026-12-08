@@ -1,5 +1,4 @@
 import { Position } from "geojson";
-import { ShapeUtils, Vector2 } from "three";
 import { IGeoJsonLayerFeature } from "../components/types/IGeoJsonLayer";
 import { IRasterData } from "../raster/IRasterData";
 import { TerrainUtil } from "./TerrainUtil";
@@ -27,10 +26,6 @@ export interface IGeoJsonVertexData {
  * everything a geojson layer draws, independent of curvature and symbology
  */
 export interface IGeoJsonLayerGeometry {
-    /**
-     * polygon fills, triangles through index
-     */
-    fill: IGeoJsonVertexData & { index: Uint32Array };
     /**
      * lines and polygon outlines, every two consecutive vertices form one segment
      */
@@ -105,16 +100,6 @@ const isCutEdge = ([lonA, latA]: [number, number], [lonB, latB]: [number, number
 };
 
 /**
- * options for GeoJsonLayerGeometryUtil.build
- */
-export interface IGeoJsonLayerBuildOptions {
-    /**
-     * build the polygon fills (the costly part), false for outlines only (i.e. while the fill is fully transparent)
-     */
-    fill: boolean;
-}
-
-/**
  * a polygon ring in unwrapped lon/lat, without the closing point
  * a ring around a pole (its unwrapped longitudes end a full turn away from the start, i.e. Antarctica in some datasets) is closed along the pole (two points added at its end, poleClosed)
  * @param refLon the ring is shifted by full turns to be closest to this longitude (holes to their outer ring)
@@ -148,7 +133,8 @@ const toRing = (coordinates: Position[], refLon?: number): { ring: [number, numb
 
 /**
  * build the geometry of uploaded geojson features on the terrain
- * lines are split at every edge of the globe's land mesh they cross, polygons are triangulated and their triangles cut to the mesh triangles, so both follow the rendered terrain exactly (see TerrainUtil)
+ * lines and polygon outlines are split at every edge of the globe's land mesh they cross, so they follow the rendered terrain exactly (see TerrainUtil)
+ * polygon fills are not geometry, they are drawn onto the ground (see GroundFillUtil)
  * lines between positions are straight in lon/lat, as RFC 7946 defines them
  *
  * @author deprojected
@@ -156,10 +142,13 @@ const toRing = (coordinates: Position[], refLon?: number): { ring: [number, numb
  */
 export class GeoJsonLayerGeometryUtil {
 
-    static build(features: IGeoJsonLayerFeature[], rasterData: IRasterData, options: IGeoJsonLayerBuildOptions = { fill: true }): IGeoJsonLayerGeometry {
+    /**
+     * a polygon ring in unwrapped lon/lat, closed along the pole if it runs around one, also used to draw fills into the ground texture (see GroundFillUtil)
+     */
+    static readonly toRing = toRing;
 
-        const fill = new VertexBuilder(rasterData);
-        const fillIndex: number[] = [];
+    static build(features: IGeoJsonLayerFeature[], rasterData: IRasterData): IGeoJsonLayerGeometry {
+
         const lines = new VertexBuilder(rasterData);
         const lineOutlines: number[] = [];
         const points = new VertexBuilder(rasterData);
@@ -186,7 +175,6 @@ export class GeoJsonLayerGeometryUtil {
             }
             const refLon = outer.reduce((sum, [lon]) => sum + lon, 0) / outer.length;
             const holeRings = rings.slice(1).map(ring => toRing(ring, refLon)).filter(({ ring }) => ring.length >= 3);
-            const holes = holeRings.map(({ ring }) => ring);
 
             // outlines, without the segments added to close a ring along the pole, split where the dataset cut the polygon (see isCutEdge)
             [outerRing, ...holeRings].forEach(({ ring, poleClosed }) => {
@@ -206,46 +194,6 @@ export class GeoJsonLayerGeometryUtil {
                 }
                 flush();
             });
-
-            if (!options.fill) {
-                return;
-            }
-
-            // triangulated in grid space, triangulateShape may reorder and trim the given arrays, the face indices refer to them afterwards
-            const contour = outer.map(([lon, lat]) => new Vector2(TerrainUtil.toU(lon), TerrainUtil.toV(lat)));
-            const holeContours = holes.map(ring => ring.map(([lon, lat]) => new Vector2(TerrainUtil.toU(lon), TerrainUtil.toV(lat))));
-            const faces = ShapeUtils.triangulateShape(contour, holeContours);
-            const shapeVertices = [contour, ...holeContours].flat();
-
-            // vertices of the mesh grid are shared by the triangles of this polygon (one color per feature, so not across features)
-            const gridVertices = new Map<number, number>();
-            const addGridVertex = (col: number, row: number): number => {
-                const key = row * 100000 + col + 50000;
-                let index = gridVertices.get(key);
-                if (index === undefined) {
-                    index = fill.addUV(col, row, feature);
-                    gridVertices.set(key, index);
-                }
-                return index;
-            };
-
-            for (const [a, b, c] of faces) {
-                const triangle = [shapeVertices[a].x, shapeVertices[a].y, shapeVertices[b].x, shapeVertices[b].y, shapeVertices[c].x, shapeVertices[c].y];
-                TerrainUtil.clipTriangleToMesh(
-                    triangle,
-                    (c0, r0, c1, r1, c2, r2) => fillIndex.push(addGridVertex(c0, r0), addGridVertex(c1, r1), addGridVertex(c2, r2)),
-                    piece => {
-                        // convex, so a fan from the first point
-                        const indices: number[] = [];
-                        for (let i = 0; i < piece.length; i += 2) {
-                            indices.push(fill.addUV(piece[i], piece[i + 1], feature));
-                        }
-                        for (let i = 1; i < indices.length - 1; i++) {
-                            fillIndex.push(indices[0], indices[i], indices[i + 1]);
-                        }
-                    }
-                );
-            }
 
         };
 
@@ -273,7 +221,6 @@ export class GeoJsonLayerGeometryUtil {
         });
 
         return {
-            fill: { ...fill.toData(), index: new Uint32Array(fillIndex) },
             lines: { ...lines.toData(), outlines: new Uint8Array(lineOutlines) },
             points: points.toData(),
         };

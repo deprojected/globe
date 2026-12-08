@@ -208,10 +208,10 @@ function HelpComponent(props: IHelpProps) {
                         ]} />
                         <P>
                             Layers: the countries and the graticule come with the app.
-                            The countries are outlines at first (their fill starts at 0 %, a fill of all countries takes a second or two to build).
+                            The countries are outlines at first (their fill starts at 0 %).
                             The graticule's lines have a "type", 15° or 5°, and are colored by it, so each type can get its own color; it stays at sea level, over the clouds.
                             Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
-                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water.
+                            Points, lines and polygons are drawn on the terrain, polygons outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water. Polygon fills are painted onto the ground itself, so they are lit, shaded and shadowed like it and fade into the night with it.
                             Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, "reset" sets a built-in layer back to its default style.
                         </P>
                         <Terms rows={[
