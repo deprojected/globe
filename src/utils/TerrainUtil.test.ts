@@ -159,6 +159,31 @@ describe('GeoJsonLayerGeometryUtil', () => {
         expect(fillArea(geometry)).toBeCloseTo(360 * 20 / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 4);
     });
 
+    it('leaves out outline edges where a dataset cut the polygon (antimeridian, pole), the fill stays closed', () => {
+        // a polygon cut at the antimeridian, and one reaching the pole along -89.9
+        const geometry = GeoJsonLayerGeometryUtil.build([
+            { properties: {}, geometry: { type: 'Polygon', coordinates: [[[170, 60], [180, 60], [180, 70], [170, 70], [170, 60]]] } },
+            { properties: {}, geometry: { type: 'Polygon', coordinates: [[[-60, -70], [-60, -89.9], [-50, -89.9], [-50, -70], [-60, -70]]] } },
+        ], raster);
+        const { lons, lats } = geometry.lines;
+        for (let i = 0; i < lons.length; i += 2) {
+            const onAntimeridian = Math.abs(Math.abs(lons[i]) - 180) < 1e-6 && Math.abs(Math.abs(lons[i + 1]) - 180) < 1e-6;
+            // along the pole (sideways), the end of an edge running towards the pole is real
+            const alongPole = lats[i] < -89.5 && lats[i + 1] < -89.5 && Math.abs(lons[i] - lons[i + 1]) > 1e-9;
+            expect(onAntimeridian || alongPole).toBe(false);
+        }
+        expect(lons.length).toBeGreaterThan(0);
+        expect(fillArea(geometry)).toBeCloseTo((10 * 10 + 10 * 19.9) / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 4);
+    });
+
+    it('builds outlines only when the fill is not needed', () => {
+        const polygon = { properties: {}, geometry: { type: 'Polygon' as const, coordinates: [[[10, 40], [20, 40], [20, 48], [10, 40]]] } };
+        const withFill = GeoJsonLayerGeometryUtil.build([polygon], raster);
+        const withoutFill = GeoJsonLayerGeometryUtil.build([polygon], raster, { fill: false });
+        expect(withoutFill.fill.index.length).toBe(0);
+        expect(Array.from(withoutFill.lines.lons)).toEqual(Array.from(withFill.lines.lons));
+    });
+
     it('places points and splits lines into segments', () => {
         const geometry = GeoJsonLayerGeometryUtil.build([
             { properties: {}, geometry: { type: 'MultiPoint', coordinates: [[16.37, 48.21], [2.35, 48.86]] } },

@@ -250,7 +250,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
         counts.polygons > 0 ? `${counts.polygons} polygons` : '',
         counts.lines > 0 ? `${counts.lines} lines` : '',
         counts.points > 0 ? `${counts.points} points` : '',
-    ].filter(text => text.length > 0).join(' · ');
+    ].filter(text => text.length > 0).join(' · ') || (layer.builtIn ? 'loading…' : '');
 
     const shownValues = values.slice(0, legendExpanded ? LEGEND_ROWS_MAX : LEGEND_ROWS_COLLAPSED);
     const hasPolygons = counts.polygons > 0;
@@ -269,7 +269,12 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     onChange={e => onChange({ visible: e.target.checked })}
                 />
                 <span style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={layer.fileName}>{layer.fileName}</span>
-                <button style={{ ...buttonStyle, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
+                {layer.builtIn ? (
+                    // built-in layers can not be removed, only hidden and set back to their default style
+                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} title={`the default style of ${layer.fileName} again`} onClick={() => onChange(GeoJsonLayerUtil.builtInStyle(layer.builtIn!))}>reset</button>
+                ) : (
+                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
+                )}
             </div>
             <div style={{ ...rowStyle, opacity: 0.6 }}>{summary}</div>
 
@@ -638,7 +643,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* geojson layers */}
             <div style={{ ...rowStyle, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>layers</span>
-                {geoJsonLayers.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a .geojson above</span> : null}
+                {geoJsonLayers.every(l => l.builtIn) ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a .geojson above</span> : null}
             </div>
 
             {!geoJsonLayersStored ? (

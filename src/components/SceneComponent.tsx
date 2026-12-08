@@ -17,7 +17,6 @@ import { FlightUtil } from '../utils/FlightUtil';
 import Object3DComponent from './Object3DComponent';
 import StarlinkComponent from './StarlinkComponent';
 import { NotificationUtil } from "../utils/NotificationUtil";
-import { AssetUtil } from "../utils/AssetUtil";
 import SunVirtualComponent from './SunVirtualComponent';
 
 export const ID_CANVAS = 'dashcanvas';
@@ -83,10 +82,6 @@ function SceneComponent(props: ISceneProps) {
                 {/* <GeoJsonComponent instant={instant} url={'data/bak/cable-geo-2.json'} lineWidth={1} degS={degS} opacity={0.66} offH={-0.0180} color={0x00ffff} waterDim={true} /> */}
 
                 {/* layers are hidden rather than unmounted, so their data is not reloaded when toggled back on */}
-                <group visible={layers.borders}>
-                    <GeoJsonComponent instant={instant} url={AssetUtil.url('images/custom.geo4.json')} degS={degS} opacity={0.33} offH={-0.0180} color={0xaaaaaa} waterDim={true} />
-                </group>
-
                 {/* primary 15° and secondary 5° grid in one object, secondary at half brightness */}
                 <group visible={layers.graticule}>
                     <GraticuleComponent instant={instant} degS={degS} opacity={0.15} offH={0.000} gridIncrPrimary={15} gridIncrSecondary={5} secondaryFactor={0.15} />
@@ -99,7 +94,7 @@ function SceneComponent(props: ISceneProps) {
                 {/* data from "npm run fetch:starlink" */}
                 {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                {/* geojson uploaded through the features panel, hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                {/* geojson layers of the features panel (built-in countries first, then uploads), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
                 {
                     geoJsonLayers?.map((layer, index) => (
                         <group key={layer.id} visible={layer.visible}>

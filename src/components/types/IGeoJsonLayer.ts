@@ -25,7 +25,12 @@ export type TContinuousScheme = 'viridis' | 'magma' | 'inferno' | 'plasma' | 'ci
 export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 
 /**
- * a geojson file uploaded through the features panel, drawn on the terrain
+ * layers that come with the app, they can be styled and hidden but not removed, their features are loaded from the app's assets (not stored)
+ */
+export type TBuiltInLayer = 'countries';
+
+/**
+ * a geojson file uploaded through the features panel (or a built-in layer), drawn on the terrain
  * symbology: a single color, or a unique value renderer (every distinct value of a field gets its own color from a scheme, single colors can be overridden)
  *
  * @author deprojected
@@ -33,7 +38,14 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
  */
 export interface IGeoJsonLayer {
     id: string;
+    /**
+     * the uploaded file's name, for a built-in layer its label
+     */
     fileName: string;
+    /**
+     * set for a layer that comes with the app (see TBuiltInLayer), its id is the same
+     */
+    builtIn?: TBuiltInLayer;
     features: IGeoJsonLayerFeature[];
     visible: boolean;
     /**
@@ -75,7 +87,7 @@ export interface IGeoJsonLayer {
      */
     pointSize: number;
     /**
-     * darken on the night side, like borders and graticule
+     * darken on the night side, like the graticule
      */
     nightDim: boolean;
 }

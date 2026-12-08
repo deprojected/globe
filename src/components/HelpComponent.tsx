@@ -187,7 +187,6 @@ function HelpComponent(props: IHelpProps) {
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
-                            ['countries', 'layer: country borders'],
                             ['graticule', 'layer: latitude / longitude grid'],
                             ['terminator', 'layer: the line between day and night'],
                             ['atmosphere', 'layer: the glow of the air, a blue rim on the day side, a faint line at night'],
@@ -209,9 +208,10 @@ function HelpComponent(props: IHelpProps) {
                             ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                         ]} />
                         <P>
-                            Layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
-                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water, like the borders.
-                            Layers are remembered in this browser, ✕ removes a layer.
+                            Layers: the countries come with the app, as outlines (their fill starts at 0 %, a fill of all countries takes a second or two to build).
+                            Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
+                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water.
+                            Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, "reset" sets the countries back to their default style.
                         </P>
                         <Terms rows={[
                             ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
@@ -219,7 +219,7 @@ function HelpComponent(props: IHelpProps) {
                             ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
                             ['fill %', 'opacity of polygon fills'],
                             ['line %', 'opacity of lines, polygon outlines and points'],
-                            ['night', 'darken the layer on the night side, like the borders'],
+                            ['night', 'darken the layer on the night side'],
                             ['width, point', 'line width and point diameter in pixels'],
                         ]} />
                         <P>

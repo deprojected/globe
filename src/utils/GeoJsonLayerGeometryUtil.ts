@@ -84,6 +84,37 @@ class VertexBuilder {
 const toLineUV = (coordinates: Position[]): number[] => TerrainUtil.unwrapLons(coordinates).flatMap(([lon, lat]) => [TerrainUtil.toU(lon), TerrainUtil.toV(lat)]);
 
 /**
+ * latitude beyond which an outline edge counts as running along a pole (see isCutEdge)
+ */
+const POLE_EDGE_LAT = 89.5;
+
+/**
+ * true for a longitude on the antimeridian (±180, in any unwrapped turn)
+ */
+const isOnAntimeridian = (lon: number): boolean => {
+    const turns = (lon + 180) / 360;
+    return Math.abs(turns - Math.round(turns)) < 1e-9;
+};
+
+/**
+ * true for an outline edge where a dataset cut a polygon, not a real boundary: along the antimeridian (i.e. Russia, Fiji, Antarctica) or along a pole (Antarctica)
+ * the fill is closed there, the outline is left out, it would draw a line across the land or to the pole
+ */
+const isCutEdge = ([lonA, latA]: [number, number], [lonB, latB]: [number, number]): boolean => {
+    return (isOnAntimeridian(lonA) && isOnAntimeridian(lonB)) || (Math.abs(latA) >= POLE_EDGE_LAT && Math.abs(latB) >= POLE_EDGE_LAT);
+};
+
+/**
+ * options for GeoJsonLayerGeometryUtil.build
+ */
+export interface IGeoJsonLayerBuildOptions {
+    /**
+     * build the polygon fills (the costly part), false for outlines only (i.e. while the fill is fully transparent)
+     */
+    fill: boolean;
+}
+
+/**
  * a polygon ring in unwrapped lon/lat, without the closing point
  * a ring around a pole (its unwrapped longitudes end a full turn away from the start, i.e. Antarctica in some datasets) is closed along the pole (two points added at its end, poleClosed)
  * @param refLon the ring is shifted by full turns to be closest to this longitude (holes to their outer ring)
@@ -125,7 +156,7 @@ const toRing = (coordinates: Position[], refLon?: number): { ring: [number, numb
  */
 export class GeoJsonLayerGeometryUtil {
 
-    static build(features: IGeoJsonLayerFeature[], rasterData: IRasterData): IGeoJsonLayerGeometry {
+    static build(features: IGeoJsonLayerFeature[], rasterData: IRasterData, options: IGeoJsonLayerBuildOptions = { fill: true }): IGeoJsonLayerGeometry {
 
         const fill = new VertexBuilder(rasterData);
         const fillIndex: number[] = [];
@@ -157,11 +188,28 @@ export class GeoJsonLayerGeometryUtil {
             const holeRings = rings.slice(1).map(ring => toRing(ring, refLon)).filter(({ ring }) => ring.length >= 3);
             const holes = holeRings.map(({ ring }) => ring);
 
-            // outlines, without the segments added to close a ring along the pole
+            // outlines, without the segments added to close a ring along the pole, split where the dataset cut the polygon (see isCutEdge)
             [outerRing, ...holeRings].forEach(({ ring, poleClosed }) => {
-                const uvs = ring.flatMap(([lon, lat]) => [TerrainUtil.toU(lon), TerrainUtil.toV(lat)]);
-                addLine(poleClosed ? uvs.slice(0, -4) : [...uvs, uvs[0], uvs[1]], feature, true);
+                const closed = poleClosed ? ring.slice(0, -2) : [...ring, ring[0]];
+                let run: [number, number][] = [closed[0]];
+                const flush = () => {
+                    if (run.length >= 2) {
+                        addLine(run.flatMap(([lon, lat]) => [TerrainUtil.toU(lon), TerrainUtil.toV(lat)]), feature, true);
+                    }
+                };
+                for (let i = 1; i < closed.length; i++) {
+                    if (isCutEdge(closed[i - 1], closed[i])) {
+                        flush();
+                        run = [];
+                    }
+                    run.push(closed[i]);
+                }
+                flush();
             });
+
+            if (!options.fill) {
+                return;
+            }
 
             // triangulated in grid space, triangulateShape may reorder and trim the given arrays, the face indices refer to them afterwards
             const contour = outer.map(([lon, lat]) => new Vector2(TerrainUtil.toU(lon), TerrainUtil.toV(lat)));

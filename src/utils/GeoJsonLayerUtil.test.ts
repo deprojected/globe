@@ -3,7 +3,52 @@ import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 const collection = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
 const pointFeature = (lon: number, lat: number, properties: Record<string, unknown>) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties });
 
+/**
+ * a local storage in memory, the tests run without a browser
+ */
+const useMemoryStorage = (entries: Record<string, string> = {}) => {
+    const map = new Map(Object.entries(entries));
+    const storage = {
+        get length() { return map.size; },
+        key: (i: number) => Array.from(map.keys())[i] ?? null,
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => { map.set(key, value); },
+        removeItem: (key: string) => { map.delete(key); },
+    };
+    (globalThis as any).window = { localStorage: storage };
+    return map;
+};
+
 describe('GeoJsonLayerUtil', () => {
+
+    afterEach(() => {
+        delete (globalThis as any).window;
+    });
+
+    it('lists the built-in countries first, hidden if the earlier borders toggle was off', () => {
+        useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
+        const layers = GeoJsonLayerUtil.load();
+        expect(layers.map(l => l.id)).toEqual(['countries']);
+        expect(layers[0]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+    });
+
+    it('stores the style of built-in layers, not their features, and restores it', () => {
+        const storage = useMemoryStorage();
+        const [countries] = GeoJsonLayerUtil.load();
+        const { layer: upload } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, {})]), 'a.geojson', 0x123456);
+        const styled = { ...countries, features: upload.features, fillOpacity: 0.5, field: 'iso3cd' };
+        expect(GeoJsonLayerUtil.save([styled, upload])).toBe(true);
+        expect(storage.has('globe.geojsonLayers.v1.data.countries')).toBe(false);
+        expect(storage.has(`globe.geojsonLayers.v1.data.${upload.id}`)).toBe(true);
+
+        const restored = GeoJsonLayerUtil.load();
+        expect(restored.map(l => l.id)).toEqual(['countries', upload.id]);
+        expect(restored[0]).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
+        expect(restored[1].features).toHaveLength(1);
+
+        // reset gives the defaults again
+        expect(GeoJsonLayerUtil.builtInStyle('countries')).toMatchObject({ fillOpacity: 0, lineOpacity: 0.33, field: undefined });
+    });
 
     it('parses feature collections, single features and bare geometries', () => {
         expect(GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { a: 1 })]), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);

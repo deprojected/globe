@@ -25,7 +25,7 @@ export interface IGeoJsonLayerProps {
 
 /**
  * heights above the terrain surface (the globe's land mesh is at -0.01949 before displacement, one elevation step is about 0.00014)
- * the fill floats a little above the terrain (about 0.0012, 8 steps), so it stays clear of the surface also where the terrain is steep, lines at the height of the borders above the fill, points above the lines
+ * the fill floats a little above the terrain (about 0.0012, 8 steps), so it stays clear of the surface also where the terrain is steep, lines above the fill (where the earlier borders layer was), points above the lines
  */
 const FILL_OFF_H = -0.0183;
 const LINE_OFF_H = -0.0180;
@@ -52,7 +52,7 @@ const toOutlineColor = (color: Color): Color => {
 };
 
 /**
- * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like borders and routes (3), before clouds (4) and graticule (5)
+ * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like the terminator and routes (3), before clouds (4) and graticule (5)
  */
 const RENDER_ORDER_FILL = 3;
 const RENDER_ORDER_LINES = 3.1;
@@ -140,7 +140,7 @@ const getPointTexture = (): Texture => {
 /**
  * functional react component rendering a geojson file uploaded through the features panel
  * polygons are filled and outlined, lines and points are drawn as well, everything follows the rendered terrain (see GeoJsonLayerGeometryUtil)
- * colors come from the layer's symbology (a single color or unique values of a field), dimmed by the depth of the water above them (like the borders), optionally darkened on the night side
+ * colors come from the layer's symbology (a single color or unique values of a field), dimmed by the depth of the water above them, optionally darkened on the night side
  *
  * @author deprojected
  * @since 07.12.2026
@@ -154,6 +154,11 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const [geometry, setGeometry] = useState<IGeoJsonLayerGeometry>();
 
+    /**
+     * the polygon fill is the costly part (all countries: over a million triangles, seconds to build), it is only built while it is visible
+     */
+    const needFill = fillOpacity > 0;
+
     // build the geometry on the terrain when the features change
     useEffect(() => {
         let cancelled = false;
@@ -162,7 +167,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
                 return;
             }
             const start = performance.now();
-            const _geometry = GeoJsonLayerGeometryUtil.build(features, rasterData);
+            const _geometry = GeoJsonLayerGeometryUtil.build(features, rasterData, { fill: needFill });
             console.debug(`⚙ geojson layer ${layer.fileName}: ${_geometry.fill.index.length / 3} triangles, ${_geometry.lines.lons.length / 2} segments, ${_geometry.points.lons.length} points in ${(performance.now() - start).toFixed(0)} ms`);
             setGeometry(_geometry);
         }).catch(error => {
@@ -173,7 +178,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [features]);
+    }, [features, needFill]);
 
     const buffers = useMemo(() => geometry ? {
         fill: toVertexBuffers(geometry.fill),

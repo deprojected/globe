@@ -1,6 +1,8 @@
 import { Position } from "geojson";
-import { IGeoJsonLayer, IGeoJsonLayerFeature, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonValue } from "../components/types/IGeoJsonLayer";
+import { IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonValue } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
+import { AssetUtil } from "./AssetUtil";
+import { JsonLoader } from "./JsonLoader";
 
 /**
  * list of layers with their symbology (small, written on every change)
@@ -10,6 +12,30 @@ const STORAGE_KEY = 'globe.geojsonLayers.v1';
  * features of one layer (large, written once per upload), followed by the layer id
  */
 const DATA_KEY_PREFIX = 'globe.geojsonLayers.v1.data.';
+/**
+ * the earlier layer toggles of the view panel, the countries toggle ("borders") seeds the visibility of the built-in countries layer once
+ */
+const LEGACY_LAYERS_KEY = 'globe.layers.v1';
+
+/**
+ * style of a layer, everything but identity and features
+ */
+export type TGeoJsonLayerStyle = Omit<IGeoJsonLayer, 'id' | 'fileName' | 'builtIn' | 'features' | 'visible'>;
+
+/**
+ * a layer that comes with the app
+ */
+interface IBuiltInLayerDefinition {
+    label: string;
+    /**
+     * path of the geojson in the app's assets (see AssetUtil)
+     */
+    path: string;
+    /**
+     * style differing from the defaults of uploaded layers
+     */
+    style: Partial<TGeoJsonLayerStyle>;
+}
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -164,7 +190,9 @@ const toFeatures = (geojson: any): { features: IGeoJsonLayerFeature[], skipped: 
  * validate a stored layer, undefined if it is not usable
  */
 const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLayer | undefined => {
-    if (!value || typeof value.id !== 'string' || features.length === 0) {
+    const builtIn = typeof value?.builtIn === 'string' && value.builtIn in GeoJsonLayerUtil.BUILT_IN ? value.builtIn as TBuiltInLayer : undefined;
+    // the features of a built-in layer are loaded later, see loadBuiltInFeatures
+    if (!value || typeof value.id !== 'string' || (features.length === 0 && !builtIn)) {
         return undefined;
     }
     const defaults = GeoJsonLayerUtil.create('', [], 0xffffff);
@@ -177,9 +205,15 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLa
             }
         });
     }
+    if (builtIn) {
+        // stored style over the built-in defaults, identity always from the definition
+        const builtInDefaults = GeoJsonLayerUtil.createBuiltIn(builtIn, true);
+        Object.assign(defaults, builtInDefaults);
+    }
     return {
-        id: value.id,
-        fileName: typeof value.fileName === 'string' ? value.fileName : value.id,
+        id: builtIn ?? value.id,
+        fileName: builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].label : typeof value.fileName === 'string' ? value.fileName : value.id,
+        builtIn,
         features,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         color: isFiniteNumber(value.color) ? value.color : defaults.color,
@@ -214,6 +248,18 @@ export class GeoJsonLayerUtil {
      * the features are kept in local storage, which holds about 5 MB per site, shared with flights, keyframes and labels: 2 MB leaves room for the rest and a second layer
      */
     static readonly MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+    /**
+     * layers that come with the app, in the order they are listed and drawn (before uploads)
+     * countries: outlines like the earlier borders layer (gray, 33%), the fill starts transparent, it is only built once made visible
+     */
+    static readonly BUILT_IN: Record<TBuiltInLayer, IBuiltInLayerDefinition> = {
+        countries: {
+            label: 'countries',
+            path: 'images/custom.geo6.json',
+            style: { color: 0xaaaaaa, fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
+        },
+    };
 
     /**
      * categorical schemes of the unique value renderer, colors are used in order and repeat when there are more values
@@ -324,6 +370,36 @@ export class GeoJsonLayerUtil {
             pointSize: 8,
             nightDim: true,
         };
+    }
+
+    /**
+     * a built-in layer with its default style, without features (see loadBuiltInFeatures)
+     */
+    static createBuiltIn(builtIn: TBuiltInLayer, visible: boolean): IGeoJsonLayer {
+        const definition = GeoJsonLayerUtil.BUILT_IN[builtIn];
+        return {
+            ...GeoJsonLayerUtil.create(definition.label, [], 0xffffff),
+            ...definition.style,
+            id: builtIn,
+            builtIn,
+            visible,
+        };
+    }
+
+    /**
+     * the default style of a built-in layer, i.e. to reset it
+     */
+    static builtInStyle(builtIn: TBuiltInLayer): TGeoJsonLayerStyle {
+        const { id, fileName, builtIn: _builtIn, features, visible, ...style } = GeoJsonLayerUtil.createBuiltIn(builtIn, true);
+        return style;
+    }
+
+    /**
+     * the features of a built-in layer, downloaded from the app's assets (listed by the loading indicator)
+     */
+    static async loadBuiltInFeatures(builtIn: TBuiltInLayer): Promise<IGeoJsonLayerFeature[]> {
+        const geojson = await new JsonLoader().load(AssetUtil.url(GeoJsonLayerUtil.BUILT_IN[builtIn].path));
+        return toFeatures(geojson).features;
     }
 
     /**
@@ -511,9 +587,30 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * stored layers, invalid entries are dropped
+     * stored layers, invalid entries are dropped, the built-in layers first (without features, see loadBuiltInFeatures), created with their defaults when not stored yet
      */
     static load(): IGeoJsonLayer[] {
+        const uploads = GeoJsonLayerUtil.loadStored();
+        const builtIns = (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn =>
+            uploads.find(l => l.builtIn === builtIn) ?? GeoJsonLayerUtil.createBuiltIn(builtIn, GeoJsonLayerUtil.legacyVisible(builtIn))
+        );
+        return [...builtIns, ...uploads.filter(l => !l.builtIn)];
+    }
+
+    /**
+     * visibility of a built-in layer from the earlier view panel toggles, true if there is none
+     */
+    private static legacyVisible(builtIn: TBuiltInLayer): boolean {
+        try {
+            const legacyKey = builtIn === 'countries' ? 'borders' : builtIn;
+            const legacy = JSON.parse(window.localStorage.getItem(LEGACY_LAYERS_KEY) ?? '{}')?.[legacyKey];
+            return typeof legacy === 'boolean' ? legacy : true;
+        } catch {
+            return true;
+        }
+    }
+
+    private static loadStored(): IGeoJsonLayer[] {
         try {
             const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]');
             if (!Array.isArray(stored)) {
@@ -522,6 +619,13 @@ export class GeoJsonLayerUtil {
             const layers: IGeoJsonLayer[] = [];
             for (const value of stored) {
                 if (typeof value?.id !== 'string') {
+                    continue;
+                }
+                if (typeof value.builtIn === 'string') {
+                    const layer = sanitizeLayer(value, []);
+                    if (layer) {
+                        layers.push(layer);
+                    }
                     continue;
                 }
                 try {
@@ -542,7 +646,8 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * store the symbology of all layers, the features of new layers, and remove the features of layers no longer present
+     * store the symbology of all layers, the features of new uploads, and remove the features of layers no longer present
+     * the features of built-in layers are not stored, they come from the app's assets
      * @returns false if something could not be stored (i.e. the storage quota is exceeded)
      */
     static save(layers: IGeoJsonLayer[]): boolean {
@@ -558,7 +663,7 @@ export class GeoJsonLayerUtil {
             }
             let complete = true;
             for (const layer of layers) {
-                if (storedDataIds.has(layer.id)) {
+                if (layer.builtIn || storedDataIds.has(layer.id)) {
                     continue;
                 }
                 try {
@@ -573,8 +678,8 @@ export class GeoJsonLayerUtil {
                     complete = false;
                 }
             }
-            // only layers with stored features are listed, the others could not be restored anyway
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => storedDataIds.has(l.id)).map(({ features, ...style }) => style)));
+            // only layers with stored (or built-in) features are listed, the others could not be restored anyway
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => style)));
             return complete;
         } catch (error) {
             console.warn('failed to store geojson layers', error);

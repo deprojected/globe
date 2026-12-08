@@ -415,6 +415,18 @@ function UserInterfaceComponent() {
   useEffect(() => {
     setGeoJsonLayersStored(GeoJsonLayerUtil.save(geoJsonLayers));
   }, [geoJsonLayers]);
+  // the features of the built-in layers come from the app's assets, once
+  useEffect(() => {
+    geoJsonLayers.filter(l => l.builtIn).forEach(({ builtIn }) => {
+      GeoJsonLayerUtil.loadBuiltInFeatures(builtIn!).then(features => {
+        setGeoJsonLayers(prev => prev.map(l => l.builtIn === builtIn ? { ...l, features } : l));
+      }).catch(error => {
+        // a failed download is also listed by the loading indicator
+        NotificationUtil.error(`the ${builtIn} layer could not be loaded: ${NotificationUtil.toMessage(error)}`, error);
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /**
    * labels placed on the ground through the features panel
