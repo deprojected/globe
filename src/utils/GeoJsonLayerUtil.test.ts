@@ -28,9 +28,11 @@ describe('GeoJsonLayerUtil', () => {
     it('lists the built-in layers first, hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['countries', 'graticule']);
+        expect(layers.map(l => l.id)).toEqual(['countries', 'cities', 'graticule']);
         expect(layers[0]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
-        expect(layers[1]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
+        // there was no toggle for the cities
+        expect(layers[1]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffffff, pointSize: 4, features: [] });
+        expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
     });
 
     it('generates the graticule, colored by line type, at sea level over the clouds', async () => {
@@ -51,9 +53,9 @@ describe('GeoJsonLayerUtil', () => {
         expect(storage.has(`globe.geojsonLayers.v1.data.${upload.id}`)).toBe(true);
 
         const restored = GeoJsonLayerUtil.load();
-        expect(restored.map(l => l.id)).toEqual(['countries', 'graticule', upload.id]);
+        expect(restored.map(l => l.id)).toEqual(['countries', 'cities', 'graticule', upload.id]);
         expect(restored[0]).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
-        expect(restored[2].features).toHaveLength(1);
+        expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);
 
         // reset gives the defaults again
         expect(GeoJsonLayerUtil.builtInStyle('countries')).toMatchObject({ fillOpacity: 0, lineOpacity: 0.33, field: undefined });

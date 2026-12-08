@@ -207,7 +207,7 @@ function HelpComponent(props: IHelpProps) {
                             ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                         ]} />
                         <P>
-                            Layers: the countries and the graticule come with the app.
+                            Layers: the countries, the cities and the graticule come with the app.
                             The countries are outlines at first (their fill starts at 0 %).
                             The graticule's lines have a "type", 15° or 5°, and are colored by it, so each type can get its own color; it stays at sea level, over the clouds.
                             Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.

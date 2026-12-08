@@ -12,7 +12,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Sun position and day/night terminator for any point in time (via `suncalc`)
 - Toggleable layers: terminator, atmosphere (visibility is kept in local storage)
 - KML overlays, e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
-- GeoJSON layers: the built-in countries and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
+- GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
 - Starlink satellite positions and trails from CelesTrak orbital elements (via `satellite.js`)
 - Keyframe panel to animate camera and time
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences

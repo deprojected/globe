@@ -27,7 +27,7 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 /**
  * layers that come with the app, they can be styled and hidden but not removed, their features are loaded from the app's assets (not stored)
  */
-export type TBuiltInLayer = 'countries' | 'graticule';
+export type TBuiltInLayer = 'countries' | 'cities' | 'graticule';
 
 /**
  * a geojson file uploaded through the features panel (or a built-in layer), drawn on the terrain

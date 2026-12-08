@@ -286,6 +286,12 @@ export class GeoJsonLayerUtil {
             path: 'images/custom.geo6.json',
             style: { color: 0xaaaaaa, fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
         },
+        // points of about 1900 cities (property name), small and white, on the terrain
+        cities: {
+            label: 'cities',
+            path: 'images/cities.json',
+            style: { color: 0xffffff, fillOpacity: 0, lineOpacity: 0.8, lineWidth: 1, pointSize: 4 },
+        },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
         graticule: {
             label: 'graticule',
