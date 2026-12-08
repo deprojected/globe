@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonValue } from "../components/types/IGeoJsonLayer";
+import { IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
@@ -52,6 +52,10 @@ const DEFAULT_RENDERING: IGeoJsonLayerRendering = {
  */
 interface IBuiltInLayerDefinition {
     label: string;
+    /**
+     * known before the features are loaded, so the layer keeps its place in the list
+     */
+    kind: TGeoJsonLayerKind;
     /**
      * path of the geojson in the app's assets (see AssetUtil), or a function creating the features
      */
@@ -283,18 +287,21 @@ export class GeoJsonLayerUtil {
     static readonly BUILT_IN: Record<TBuiltInLayer, IBuiltInLayerDefinition> = {
         countries: {
             label: 'countries',
+            kind: 'polygon',
             path: 'images/custom.geo6.json',
             style: { color: 0xaaaaaa, fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
         },
         // points of about 1900 cities (property name), small and yellow, on the terrain
         cities: {
             label: 'cities',
+            kind: 'point',
             path: 'images/cities.json',
             style: { color: 0xffff00, fillOpacity: 0, lineOpacity: 0.8, lineWidth: 1, pointSize: 4 },
         },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
         graticule: {
             label: 'graticule',
+            kind: 'line',
             generate: () => GraticuleUtil.toFeatures(15, 5),
             style: {
                 color: 0xffffff,
@@ -652,7 +659,35 @@ export class GeoJsonLayerUtil {
         const builtIns = (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn =>
             uploads.find(l => l.builtIn === builtIn) ?? GeoJsonLayerUtil.createBuiltIn(builtIn, GeoJsonLayerUtil.legacyVisible(builtIn))
         );
-        return [...builtIns, ...uploads.filter(l => !l.builtIn)];
+        return GeoJsonLayerUtil.sortByKind([...builtIns, ...uploads.filter(l => !l.builtIn)]);
+    }
+
+    /**
+     * the kind of geometry of a layer, as its built-in definition says, or by its features: polygon if it has any, else line if it has any, else point
+     */
+    static kindOf(layer: IGeoJsonLayer): TGeoJsonLayerKind {
+        if (layer.builtIn) {
+            return GeoJsonLayerUtil.BUILT_IN[layer.builtIn].kind;
+        }
+        const types = new Set(layer.features.map(f => f.geometry.type));
+        if (types.has('Polygon') || types.has('MultiPolygon')) {
+            return 'polygon';
+        }
+        if (types.has('LineString') || types.has('MultiLineString')) {
+            return 'line';
+        }
+        return 'point';
+    }
+
+    /**
+     * the layers in list order: points first, then lines, then polygons, in their given order within each kind (stable)
+     * the list is also the drawing order, a layer higher in the list is drawn over those below it
+     */
+    static sortByKind(layers: IGeoJsonLayer[]): IGeoJsonLayer[] {
+        const rank: Record<TGeoJsonLayerKind, number> = { point: 0, line: 1, polygon: 2 };
+        return layers.map((layer, index) => ({ layer, index, rank: rank[GeoJsonLayerUtil.kindOf(layer)] }))
+            .sort((a, b) => a.rank - b.rank || a.index - b.index)
+            .map(({ layer }) => layer);
     }
 
     /**

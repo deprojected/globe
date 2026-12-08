@@ -25,14 +25,33 @@ describe('GeoJsonLayerUtil', () => {
         delete (globalThis as any).window;
     });
 
-    it('lists the built-in layers first, hidden if their earlier view panel toggle was off', () => {
+    it('lists the built-in layers by kind (points, lines, polygons), hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['countries', 'cities', 'graticule']);
-        expect(layers[0]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+        expect(layers.map(l => l.id)).toEqual(['cities', 'graticule', 'countries']);
         // there was no toggle for the cities
-        expect(layers[1]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffff00, pointSize: 4, features: [] });
-        expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
+        expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffff00, pointSize: 4, features: [] });
+        expect(layers[1]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
+        expect(layers[2]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+    });
+
+    it('sorts layers points first, then lines, then polygons, keeping their order within a kind', () => {
+        const feature = (type: string) => ({
+            type: 'Feature',
+            geometry: type === 'Point' ? { type, coordinates: [1, 2] } : type === 'LineString' ? { type, coordinates: [[1, 2], [3, 4]] } : { type, coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
+            properties: {},
+        });
+        const layer = (name: string, ...types: string[]) => GeoJsonLayerUtil.parse(collection(types.map(feature)), name, 0x123456).layer;
+        const polygonsA = layer('a', 'Polygon');
+        const lines = layer('b', 'LineString');
+        const mixed = layer('c', 'Point', 'LineString');
+        const points = layer('d', 'Point');
+        const polygonsB = layer('e', 'Point', 'Polygon');
+        // a layer is of the highest dimension it holds
+        expect([mixed, polygonsB].map(GeoJsonLayerUtil.kindOf)).toEqual(['line', 'polygon']);
+        expect(GeoJsonLayerUtil.sortByKind([polygonsA, lines, mixed, points, polygonsB]).map(l => l.fileName)).toEqual(['d', 'b', 'c', 'a', 'e']);
+        // built-in layers know their kind before their features are loaded
+        expect(GeoJsonLayerUtil.kindOf(GeoJsonLayerUtil.createBuiltIn('countries', true))).toBe('polygon');
     });
 
     it('generates the graticule, colored by line type, at sea level over the clouds', async () => {
@@ -45,7 +64,7 @@ describe('GeoJsonLayerUtil', () => {
 
     it('stores the style of built-in layers, not their features, and restores it', () => {
         const storage = useMemoryStorage();
-        const [countries] = GeoJsonLayerUtil.load();
+        const countries = GeoJsonLayerUtil.load().find(l => l.id === 'countries')!;
         const { layer: upload } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, {})]), 'a.geojson', 0x123456);
         const styled = { ...countries, features: upload.features, fillOpacity: 0.5, field: 'iso3cd' };
         expect(GeoJsonLayerUtil.save([styled, upload])).toBe(true);
@@ -53,8 +72,9 @@ describe('GeoJsonLayerUtil', () => {
         expect(storage.has(`globe.geojsonLayers.v1.data.${upload.id}`)).toBe(true);
 
         const restored = GeoJsonLayerUtil.load();
-        expect(restored.map(l => l.id)).toEqual(['countries', 'cities', 'graticule', upload.id]);
-        expect(restored[0]).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
+        // the upload holds a point, it is listed with the points, after the built-in cities
+        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'graticule', 'countries']);
+        expect(restored.find(l => l.id === 'countries')).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);
 
         // reset gives the defaults again

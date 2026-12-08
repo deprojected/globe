@@ -100,7 +100,7 @@ describe('GroundFillUtil', () => {
         expect(ring.slice(-2)).toEqual([[360, 180], [0, 180]]);
     });
 
-    it('composites the layers in list order, each with its fill opacity, skipping unfilled ones', () => {
+    it('composites the layers from the bottom of the list up, each with its fill opacity, skipping unfilled ones', () => {
         const main = recordingContext();
         const scratch = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
@@ -110,7 +110,7 @@ describe('GroundFillUtil', () => {
             layerOf([square], { fillOpacity: 1 }),
         ], W, H);
         expect(drawn).toBe(true);
-        expect(main.images).toEqual([0.25, 1]);
+        expect(main.images).toEqual([1, 0.25]);
         expect(main.context.globalAlpha).toBe(1);
         // the scratch canvas is drawn opaque, the opacity is applied once per layer
         expect(scratch.fills.every(f => f.alpha === 1)).toBe(true);

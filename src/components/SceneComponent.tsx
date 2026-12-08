@@ -83,11 +83,12 @@ function SceneComponent(props: ISceneProps) {
                 {/* data from "npm run fetch:starlink" */}
                 {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                {/* geojson layers of the features panel (built-in countries and graticule first, then uploads), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                {/* geojson layers of the features panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
                 {
                     geoJsonLayers?.map((layer, index) => (
                         <group key={layer.id} visible={layer.visible}>
-                            <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} />
+                            <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} />
                         </group>
                     ))
                 }

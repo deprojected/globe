@@ -612,7 +612,7 @@ function UserInterfaceComponent() {
         onChange={setFlights}
         stored={flightsStored}
         geoJsonLayers={geoJsonLayers}
-        onGeoJsonLayersChange={setGeoJsonLayers}
+        onGeoJsonLayersChange={layers => setGeoJsonLayers(GeoJsonLayerUtil.sortByKind(layers))}
         geoJsonLayersStored={geoJsonLayersStored}
         labels={groundLabels}
         onLabelsChange={setGroundLabels}

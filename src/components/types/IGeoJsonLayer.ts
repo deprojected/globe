@@ -30,6 +30,11 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 export type TBuiltInLayer = 'countries' | 'cities' | 'graticule';
 
 /**
+ * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons
+ */
+export type TGeoJsonLayerKind = 'point' | 'line' | 'polygon';
+
+/**
  * a geojson file uploaded through the features panel (or a built-in layer), drawn on the terrain
  * symbology: a single color, or a unique value renderer (every distinct value of a field gets its own color from a scheme, single colors can be overridden)
  *

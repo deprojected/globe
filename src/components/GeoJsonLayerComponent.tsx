@@ -21,6 +21,10 @@ export interface IGeoJsonLayerProps {
      * stencil value of this layer's lines, different per layer, so the lines of one layer do not hide those of another
      */
     stencilRef: number;
+    /**
+     * added to the render orders of lines and points (a fraction of their step), so layers higher in the list are drawn over those below
+     */
+    orderOffset: number;
 }
 
 /**
@@ -148,7 +152,7 @@ const getPointTexture = (): Texture => {
  */
 function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
-    const { layer, instant, degS, stencilRef } = props;
+    const { layer, instant, degS, stencilRef, orderOffset } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
     const { features, field, scheme, reversed, period, overrides, color, lineOpacity, lineWidth, pointSize, nightDim } = layer;
 
@@ -203,15 +207,20 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const objects = useMemo(() => {
         const lineSegments = new LineSegments2(new LineSegmentsGeometry(), lineMaterial);
-        lineSegments.renderOrder = rendering.lineRenderOrder;
         const points = new Points(new BufferGeometry(), pointMaterial);
-        points.renderOrder = RENDER_ORDER_POINTS;
         [lineSegments, points].forEach(o => {
             o.frustumCulled = false;
             o.visible = false;
         });
         return { lineSegments, points };
-    }, [lineMaterial, pointMaterial, rendering]);
+    }, [lineMaterial, pointMaterial]);
+
+    // the place in the list decides the order among layers of the same render order
+    useEffect(() => {
+        objects.lineSegments.renderOrder = rendering.lineRenderOrder + orderOffset;
+        objects.points.renderOrder = RENDER_ORDER_POINTS + orderOffset;
+        invalidate();
+    }, [objects, rendering, orderOffset]);
 
     /**
      * write the colors of all vertices: the symbology's color of its feature, darkened at night if enabled

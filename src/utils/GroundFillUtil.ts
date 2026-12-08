@@ -21,6 +21,7 @@ export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'm
  *
  * the texture spans lon -180..180 left to right and lat 90..-90 top to bottom, as the land's color map (see SphereCapUtil.createUvs)
  * each layer is drawn opaque into a scratch canvas first, then composited with its fill opacity, so overlapping polygons of one layer do not add up
+ * layers higher in the list are drawn over those below them (see GeoJsonLayerUtil.sortByKind)
  *
  * @author deprojected
  * @since 08.12.2026
@@ -101,13 +102,13 @@ export class GroundFillUtil {
     }
 
     /**
-     * draw the fills of all given layers in list order, each with its fill opacity
+     * draw the fills of all given layers, from the bottom of the list up, each with its fill opacity
      * @param scratch a canvas of the same size for one layer at a time
      * @returns true if anything was drawn
      */
     static draw(context: TGroundFillContext, scratch: { context: TGroundFillContext, canvas: CanvasImageSource }, layers: IGeoJsonLayer[], width: number, height: number): boolean {
         context.clearRect(0, 0, width, height);
-        const filled = layers.filter(GroundFillUtil.isFilled);
+        const filled = layers.filter(GroundFillUtil.isFilled).reverse();
         for (const layer of filled) {
             scratch.context.clearRect(0, 0, width, height);
             scratch.context.globalAlpha = 1;
