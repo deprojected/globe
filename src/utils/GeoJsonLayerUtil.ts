@@ -298,7 +298,7 @@ export class GeoJsonLayerUtil {
             label: 'cities',
             kind: 'point',
             path: 'images/cities.json',
-            style: { color: 0xffff00, labelField: 'name', fillOpacity: 0, lineOpacity: 0.8, lineWidth: 1, pointSize: 4 },
+            style: { color: 0xffff00, labelField: 'name', fillOpacity: 0, lineOpacity: 0.3, lineWidth: 1, pointSize: 4 },
         },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
         graticule: {
