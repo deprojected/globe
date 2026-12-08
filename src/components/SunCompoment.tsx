@@ -1,7 +1,6 @@
 import { invalidate, useThree } from '@react-three/fiber';
 import { JSX, useEffect, useMemo, useRef, useState } from 'react';
-import SunCalc from 'suncalc';
-import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Matrix3, MeshPhysicalMaterial, Object3D, Plane, PlaneHelper, PointLight, PointLightHelper, SpotLight, SpotLightHelper, Sprite, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
+import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, MeshPhysicalMaterial, Object3D, PlaneHelper, PointLight, PointLightHelper, SpotLight, SpotLightHelper, Sprite, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { ObjectUtil } from '../utils/ObjectUtil';
@@ -61,7 +60,6 @@ const SunCompoment = (props: ISunProps) => {
   // the directional light points at the globe center
   const dirTargetRef = useRef<Object3D>(new Object3D());
   const helperRef = useRef<PointLightHelper>(undefined);
-  const targetRef = useRef<Object3D>(new Object3D());
   const spriteRefS = useRef<Sprite>(null);
   const spriteRefM = useRef<Sprite>(null);
   const [colorMapS, setColorMapS] = useState<Texture>();
@@ -78,7 +76,6 @@ const SunCompoment = (props: ISunProps) => {
     // light.penumbra = 0.10; // 0.33;
     light.decay = 0.0;
 
-    // light.target = targetRef.current;
 
     light.castShadow = true;
     // the shadow only changes when the sun moves (instant, degS), not when the camera moves
@@ -183,7 +180,6 @@ const SunCompoment = (props: ISunProps) => {
     configureDirectionalLight(dirLightRef.current);
     // lightRef.current.rotateZ(10 * GeoUtil.GRAD_TO_RAD)
 
-    scene.add(targetRef.current);
     scene.add(dirTargetRef.current);
 
     helperRef.current = new PointLightHelper(lightRef.current);
@@ -215,81 +211,17 @@ const SunCompoment = (props: ISunProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /**
-   * https://stackoverflow.com/questions/32597503/finding-the-intersection-point-of-a-bundle-of-planes-3-in-three-js
-   * @param p1
-   * @param p2
-   * @param p3
-   * @returns
-   */
-  const vertIntersectPlanes = (p1: Plane, p2: Plane, p3: Plane) => {
-
-    let n1 = p1.normal, n2 = p2.normal, n3 = p3.normal;
-
-    let x1 = p1.coplanarPoint(new Vector3());
-    let x2 = p2.coplanarPoint(new Vector3());
-    let x3 = p3.coplanarPoint(new Vector3());
-
-    let f1 = new Vector3().crossVectors(n2, n3).multiplyScalar(x1.dot(n1));
-    let f2 = new Vector3().crossVectors(n3, n1).multiplyScalar(x2.dot(n2));
-    let f3 = new Vector3().crossVectors(n1, n2).multiplyScalar(x3.dot(n3));
-
-    let det = new Matrix3().set(n1.x, n1.y, n1.z, n2.x, n2.y, n2.z, n3.x, n3.y, n3.z).determinant();
-    let vectorSum = new Vector3().add(f1).add(f2).add(f3);
-    let planeIntersection = new Vector3(vectorSum.x / det, vectorSum.y / det, vectorSum.z / det);
-
-    return planeIntersection;
-
-  }
-
   useEffect(() => {
 
     console.debug('⚙ updating sun component (instant, degS)', instant, degS);
 
-    const position = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+    // the same sun position as everywhere else, finite near degS 180 (see GeoUtil.DEG_S_SUN_MAX), the shadow bound below still uses the actual degS
+    const sunPosL = GeoUtil.toSunFePosition(instant, degS);
 
-    // finite sun position near degS 180 (see GeoUtil.DEG_S_SUN_MAX), the shadow bound below still uses the actual degS
-    const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS));
-    // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
-
-    const sunVirtualPosition000 = GeoUtil.toSunVirtualPositions(instant, position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
-    const sunVirtualPositionP30 = GeoUtil.toSunVirtualPositions(instant, 30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
-    const sunVirtualPositionM30 = GeoUtil.toSunVirtualPositions(instant, -30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
-
-    const planeP30 = new Plane().setFromCoplanarPoints(sunVirtualPositionP30.surface, sunVirtualPositionP30.virtual, sunVirtualPositionP30.surface.clone().add(sunVirtualPositionP30.normalLat));
-    const planeM30 = new Plane().setFromCoplanarPoints(sunVirtualPositionM30.surface, sunVirtualPositionM30.virtual, sunVirtualPositionM30.surface.clone().add(sunVirtualPositionM30.normalLat));
-    const planeN00 = new Plane(sunVirtualPositionP30.normalLat, 0);
-
-    // scene.add(new PlaneHelper(planeP30));
-    // scene.add(new PlaneHelper(planeM30));
-    // scene.add(new PlaneHelper(planeN00));
-
-    const sunPosL = vertIntersectPlanes(planeP30, planeM30, planeN00);
-    // sunPosL.y = 0.1; // manual override of sun height, 0.1 is low, 0.01 is very low
-    const sunDir = sunVirtualPosition000.surface.clone().sub(sunVirtualPosition000.virtual).normalize();
-    if (degS < 0) {
-      sunDir.multiplyScalar(-1);
-    }
-    const sunPosT = sunPosL.clone().add(sunDir);
-    // console.log('sunPosL', sunPosL)
-    // sunPosL = sunPosL.clone().multiplyScalar(2);
-
-    // console.log('sunVirtualPosition000.surface', sunVirtualPosition000.surface);
-
-    // sunPosL = sunVirtualPosition000.surface.clone();
-
-    // console.log('sunVirtualPosition000', sunVirtualPosition000.virtual);
-
-    // arrowRef.current.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
-    // arrowRef.current.setDirection(sunDir);
-
-    // console.log('spriteRef.current', spriteRefS.current);
     spriteRefS.current?.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
     spriteRefM.current?.position.set(-sunPosL.x, sunPosL.y, -sunPosL.z);
 
     lightRef.current.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
-    targetRef.current.position.set(sunPosT.x, sunPosT.y, sunPosT.z);
-    // targetRef.current.position.set(0, 0, 0);
 
     // pick the light by sun distance: point light while the sun is near (flat cap), directional light when it is far (near sphere)
     // switching changes the number of shadow casting lights, which recompiles the materials once, that only happens when degS crosses the threshold
