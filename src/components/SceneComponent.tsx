@@ -8,6 +8,7 @@ import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
 import GlobeComponent from "./GlobeComponent";
+import GreatCircleComponent from './GreatCircleComponent';
 import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
 import SunCompoment from './SunCompoment';
@@ -24,7 +25,7 @@ export const ID_CANVAS = 'dashcanvas';
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -107,6 +108,11 @@ function SceneComponent(props: ISceneProps) {
                 {/* labels placed on the ground through the features panel */}
                 {
                     groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
+                }
+
+                {/* great circles placed through the features panel */}
+                {
+                    greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
                 }
 
                 {/* <KmlComponent url={'/kml/FlightAware_LAN810_YSSY_SCEL_20261004.kml'} degS={degS} opacity={0.25} offH={0.001} color={0xFFFFFF} /> */}

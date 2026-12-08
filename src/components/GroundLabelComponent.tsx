@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { IRasterData } from "../raster/IRasterData";
-import { RasterUtil } from "../raster/RasterUtil";
-import { AssetUtil } from "../utils/AssetUtil";
+import { useMemo } from "react";
 import { GeoUtil } from "../utils/GeoUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { useElevationRaster } from "../utils/useElevationRaster";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IGroundLabel } from "./types/IGroundLabel";
 
@@ -24,18 +22,7 @@ function GroundLabelComponent(props: IGroundLabelProps) {
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
-    const [rasterData, setRasterData] = useState<IRasterData>();
-    useEffect(() => {
-        let cancelled = false;
-        RasterUtil.getRasterData(AssetUtil.url(GroundLabelUtil.ELEVATION_PATH)).then(data => {
-            if (!cancelled) {
-                setRasterData(data);
-            }
-        }).catch(e => console.warn('elevation for labels not loaded', e));
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+    const rasterData = useElevationRaster();
 
     const { anchor, up } = useMemo(() => {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData));

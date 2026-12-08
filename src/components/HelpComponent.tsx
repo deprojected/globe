@@ -230,6 +230,11 @@ function HelpComponent(props: IHelpProps) {
                             ☑ shows the label, len sets its leader line like for flights, ✕ removes it.
                             Labels are remembered in this browser.
                         </P>
+                        <P>
+                            Great circles: "add great circle", then click its start and its end on the globe, both found like labels (esc cancels). The short way between them is drawn like a flight route, the rest of the circle as a thin line in the same color, both on the ground, and each end gets a label.
+                            The texts of the labels can be changed, ☑ shows the circle, the swatch sets its color, "labels" shows the labels at the ends, len sets their leader lines, ✕ removes it.
+                            Great circles are remembered in this browser.
+                        </P>
                     </Section>
 
                     <Section title="keyframes (top right)">

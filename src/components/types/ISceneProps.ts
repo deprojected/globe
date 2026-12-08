@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
 import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
+import { IGreatCircle } from "./IGreatCircle";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
 
@@ -37,6 +38,11 @@ export interface ISceneProps {
      * labels placed on the ground
      */
     groundLabels?: IGroundLabel[];
+
+    /**
+     * great circles through two places picked on the globe
+     */
+    greatCircles?: IGreatCircle[];
 
     style?: React.CSSProperties;
 

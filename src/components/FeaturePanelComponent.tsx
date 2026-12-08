@@ -7,6 +7,8 @@ import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 import { FONT_FAMILY } from "../utils/FontUtil";
@@ -37,17 +39,26 @@ export interface IFeaturePanelProps {
      */
     labelsStored?: boolean;
     /**
-     * true while the next click on the globe places a label
+     * set while the next click on the globe places a label, or the start or end of a great circle
      */
-    picking: boolean;
-    onPickingChange: (picking: boolean) => void;
+    picking?: TPickMode;
+    onPickingChange: (picking?: TPickMode) => void;
     /**
      * a label just placed, its text field is focused once
      */
     focusLabelId?: string;
     onLabelFocused: () => void;
     /**
-     * true while a keyframe sequence renders, no labels can be placed then
+     * great circles through two places picked on the globe
+     */
+    greatCircles: IGreatCircle[];
+    onGreatCirclesChange: (circles: IGreatCircle[]) => void;
+    /**
+     * false if the great circles could not be stored (they are lost on reload)
+     */
+    greatCirclesStored?: boolean;
+    /**
+     * true while a keyframe sequence renders, no labels or great circles can be placed then
      */
     renderActive: boolean;
 }
@@ -445,7 +456,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [errors, setErrors] = useState<string[]>([]);
@@ -526,6 +537,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         onLabelsChange(labels.map(l => l.id === id ? { ...l, ...change } : l));
     };
 
+    const changeGreatCircle = (id: string, change: Partial<IGreatCircle>) => {
+        onGreatCirclesChange(greatCircles.map(c => c.id === id ? { ...c, ...change } : c));
+    };
+    const changeGreatCircleEnd = (circle: IGreatCircle, end: 'from' | 'to', change: Partial<IGreatCircleEnd>) => {
+        changeGreatCircle(circle.id, { [end]: { ...circle[end], ...change } });
+    };
+
     const sampleLoaded = SampleFlightUtil.isLoaded(flights);
     const addSample = () => {
         setErrors([]);
@@ -547,7 +565,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + geoJsonLayers.length + labels.length}) ▴</button>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
             </div>
         );
     }
@@ -676,13 +694,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* labels on the ground */}
             <div style={{ ...rowStyle, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>labels</span>
-                {picking ? (
+                {picking === 'label' ? (
                     <>
                         <span style={{ color: '#e6c84a', marginLeft: 'auto' }}>click on the globe</span>
-                        <button style={buttonStyle} title="stop placing a label [esc]" onClick={() => onPickingChange(false)}>cancel</button>
+                        <button style={buttonStyle} title="stop placing a label [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
                     </>
                 ) : (
-                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange(true)}>add label</button>
+                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange('label')}>add label</button>
                 )}
             </div>
 
@@ -736,6 +754,85 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             value={label.length}
                             disabled={!label.visible}
                             onChange={value => changeGroundLabel(label.id, { length: value })}
+                        />
+                    </div>
+                </div>
+            ))}
+
+            {/* great circles */}
+            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+                <span style={{ opacity: 0.6 }}>great circles</span>
+                {picking === 'circleFrom' || picking === 'circleTo' ? (
+                    <>
+                        <span style={{ color: '#e6c84a', marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
+                        <button style={buttonStyle} title="stop placing a great circle [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
+                    </>
+                ) : (
+                    <button style={{ ...buttonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a great circle: click this, then click its start and its end on the globe" onClick={() => onPickingChange('circleFrom')}>add great circle</button>
+                )}
+            </div>
+
+            {!greatCirclesStored ? (
+                <div style={{ color: '#e6744a' }}>browser storage full, great circles will be lost on reload</div>
+            ) : null}
+
+            {greatCircles.map(circle => (
+                <div key={circle.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
+                    {(['from', 'to'] as const).map(end => (
+                        <div key={end} style={rowStyle}>
+                            <span style={labelStyle}>{end}</span>
+                            <input
+                                type="text"
+                                style={textInputStyle}
+                                value={circle[end].text}
+                                placeholder={`label text, ${GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}`}
+                                title={GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}
+                                onChange={e => changeGreatCircleEnd(circle, end, { text: e.target.value })}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter') {
+                                        e.currentTarget.blur();
+                                    }
+                                }}
+                            />
+                            {end === 'from' ? (
+                                <button
+                                    style={buttonStyle}
+                                    title="remove this great circle"
+                                    onClick={() => onGreatCirclesChange(greatCircles.filter(c => c.id !== circle.id))}
+                                >✕</button>
+                            ) : (
+                                <span style={{ width: '22px', flexShrink: 0 }} />
+                            )}
+                        </div>
+                    ))}
+                    <div style={rowStyle}>
+                        <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title="show the great circle">
+                            <input
+                                type="checkbox"
+                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                checked={circle.visible}
+                                onChange={e => changeGreatCircle(circle.id, { visible: e.target.checked })}
+                            />
+                        </label>
+                        <input type="color" style={colorInputStyle} value={toCssColor(circle.color)} title="color" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
+                        <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
+                        <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer', marginLeft: 'auto' }} title="show the labels at both ends">
+                            <input
+                                type="checkbox"
+                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                checked={circle.labelsVisible}
+                                disabled={!circle.visible}
+                                onChange={e => changeGreatCircle(circle.id, { labelsVisible: e.target.checked })}
+                            />
+                            <span style={{ opacity: 0.6 }}>labels</span>
+                        </label>
+                        <span style={{ opacity: 0.6 }} title="length of the leader lines, which point away from the surface, in pixels of the exported frame (shorter when seen from above)">len</span>
+                        <NumberField
+                            min={0}
+                            step={10}
+                            value={circle.length}
+                            disabled={!circle.visible || !circle.labelsVisible}
+                            onChange={value => changeGreatCircle(circle.id, { length: value })}
                         />
                     </div>
                 </div>

@@ -27,6 +27,8 @@ import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { AssetUtil } from "../utils/AssetUtil";
@@ -442,9 +444,27 @@ function UserInterfaceComponent() {
   }, [groundLabels]);
 
   /**
-   * while true, the next click on the globe places a label (a drag still rotates the view)
+   * great circles through two places picked on the globe
    */
-  const [picking, setPicking] = useState<boolean>(false);
+  const [greatCircles, setGreatCircles] = useState<IGreatCircle[]>(GreatCircleUtil.load);
+  const [greatCirclesStored, setGreatCirclesStored] = useState<boolean>(true);
+  useEffect(() => {
+    setGreatCirclesStored(GreatCircleUtil.save(greatCircles));
+  }, [greatCircles]);
+
+  /**
+   * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
+   */
+  const [picking, setPicking] = useState<TPickMode>();
+  /**
+   * the start of the great circle being placed, while its end is picked
+   */
+  const [circleFrom, setCircleFrom] = useState<IGreatCircleEnd>();
+  useEffect(() => {
+    if (picking !== 'circleTo') {
+      setCircleFrom(undefined);
+    }
+  }, [picking]);
   /**
    * the label just placed, its text field gets the focus
    */
@@ -464,9 +484,10 @@ function UserInterfaceComponent() {
     }
     const viewApi = viewApiRef.current;
     if (!viewApi) {
-      setPicking(false);
+      setPicking(undefined);
       return;
     }
+    const subject = picking === 'label' ? 'the label' : picking === 'circleFrom' ? 'the start of the great circle' : 'the end of the great circle';
     const canvas = viewApi.getCanvas();
     const previousCursor = canvas.style.cursor;
     canvas.style.cursor = 'crosshair';
@@ -519,7 +540,8 @@ function UserInterfaceComponent() {
             return;
           }
           const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
-          const text = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
+          const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
+          const text = name !== undefined && picking !== 'label' ? `${picking === 'circleFrom' ? 'from' : `${circleFrom?.text ?? ''} →`} ${name}`.trim() : name;
           setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
         });
       }
@@ -542,19 +564,34 @@ function UserInterfaceComponent() {
       down = undefined;
       const { ground, named } = pick(e.clientX, e.clientY);
       if (!named && !ground) {
-        NotificationUtil.info('click on the globe to place the label');
+        NotificationUtil.info(`click on the globe to place ${subject}`);
         return;
       }
       // on a point the label goes onto the point, on a line onto its closest place, in a polygon or elsewhere where clicked
-      const label = named ? GroundLabelUtil.create(named.lon, named.lat, named.text) : GroundLabelUtil.create(ground!.lon, ground!.lat);
-      console.log(`🏷 label placed at ${label.text}`);
-      setGroundLabels(prev => [...prev, label]);
-      setFocusLabelId(label.id);
-      setPicking(false);
+      const end: IGreatCircleEnd = named ? { text: named.text, lon: named.lon, lat: named.lat } : { text: GroundLabelUtil.formatCoordinates(ground!.lon, ground!.lat), lon: ground!.lon, lat: ground!.lat };
+      if (picking === 'label') {
+        const label = GroundLabelUtil.create(end.lon, end.lat, end.text);
+        console.log(`🏷 label placed at ${label.text}`);
+        setGroundLabels(prev => [...prev, label]);
+        setFocusLabelId(label.id);
+        setPicking(undefined);
+      } else if (picking === 'circleFrom') {
+        setCircleFrom(end);
+        setPicking('circleTo');
+      } else if (circleFrom) {
+        if (!GreatCircleUtil.isDefined(circleFrom, end)) {
+          NotificationUtil.info('the end must not be the start or opposite to it, pick another place');
+          return;
+        }
+        const from = circleFrom;
+        console.log(`◯ great circle placed from ${from.text} to ${end.text}`);
+        setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end, prev)]);
+        setPicking(undefined);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPicking(false);
+        setPicking(undefined);
       }
     };
     canvas.addEventListener('pointerdown', handlePointerDown);
@@ -574,11 +611,11 @@ function UserInterfaceComponent() {
       canvas.style.cursor = previousCursor;
       setPickHover(undefined);
     };
-  }, [picking]);
-  // a render takes over the view, placing a label stops
+  }, [picking, circleFrom]);
+  // a render takes over the view, placing a label or great circle stops
   useEffect(() => {
     if (renderProgress?.active) {
-      setPicking(false);
+      setPicking(undefined);
     }
   }, [renderProgress?.active]);
 
@@ -656,7 +693,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <ViewPanelComponent
@@ -682,6 +719,9 @@ function UserInterfaceComponent() {
         onPickingChange={setPicking}
         focusLabelId={focusLabelId}
         onLabelFocused={() => setFocusLabelId(undefined)}
+        greatCircles={greatCircles}
+        onGreatCirclesChange={setGreatCircles}
+        greatCirclesStored={greatCirclesStored}
         renderActive={!!renderProgress?.active}
       />
       <KeyframePanelComponent
