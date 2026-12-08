@@ -1,21 +1,18 @@
 import { Canvas, RootState } from '@react-three/fiber';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { PCFSoftShadowMap } from "three";
+import { FlightUtil } from '../utils/FlightUtil';
+import { NotificationUtil } from "../utils/NotificationUtil";
 import ControlsComponent from "./ControlsComponent";
+import FlightLabelComponent from './FlightLabelComponent';
+import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
 import GlobeComponent from "./GlobeComponent";
+import GroundLabelComponent from './GroundLabelComponent';
+import KmlComponent from './KmlComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
-import KmlComponent from './KmlComponent';
-import FlightMarkerComponent from './FlightMarkerComponent';
-import FlightLabelComponent from './FlightLabelComponent';
-import GroundLabelComponent from './GroundLabelComponent';
-import { FlightUtil } from '../utils/FlightUtil';
-import Object3DComponent from './Object3DComponent';
-import StarlinkComponent from './StarlinkComponent';
-import { NotificationUtil } from "../utils/NotificationUtil";
-import SunVirtualComponent from './SunVirtualComponent';
 
 export const ID_CANVAS = 'dashcanvas';
 
