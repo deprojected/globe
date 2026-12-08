@@ -37,10 +37,15 @@ export interface IViewApi {
     getCanvas(): HTMLCanvasElement;
     /**
      * ray from the camera through a point of the canvas, given in client (css pixel) coordinates
+     * in the geographic frame (the tilted group holding the globe, see EclipticTiltUtil), so it can be intersected with the sphere cap directly
      */
     getRay(clientX: number, clientY: number): { origin: TVec3, direction: TVec3 };
     /**
-     * a function giving the client (css pixel) position of a scene position for the current camera, undefined outside the camera's depth range
+     * camera origin in the geographic frame (see getRay)
+     */
+    getGeoCamera(): TVec3;
+    /**
+     * a function giving the client (css pixel) position of a position in the geographic frame (see getRay) for the current camera, undefined outside the camera's depth range
      * the canvas position and camera are read once, when the function is created, so it is cheap to call for many positions
      */
     getProjector(): (x: number, y: number, z: number) => { x: number, y: number } | undefined;

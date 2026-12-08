@@ -44,6 +44,50 @@ describe('GeoUtil degS limits', () => {
 
 });
 
+describe('GeoUtil.getEclipticPole', () => {
+
+    const OBLIQUITY = 23.44;
+    const UP = new Vector3(0, 1, 0);
+
+    it.each([
+        Date.UTC(2026, 2, 20, 0),
+        Date.UTC(2026, 5, 21, 12),
+        Date.UTC(2026, 8, 23, 6),
+        Date.UTC(2026, 11, 21, 18),
+        Date.UTC(2000, 0, 1, 12),
+    ])('is a unit vector at the obliquity from the north pole at %d', instant => {
+        const pole = GeoUtil.getEclipticPole(instant);
+        expect(pole.length()).toBeCloseTo(1, 9);
+        expect(pole.angleTo(UP) * GeoUtil.RAD_TO_GRAD).toBeCloseTo(OBLIQUITY, 1);
+    });
+
+    it('is perpendicular to the sun direction', () => {
+        for (let day = 0; day < 365; day += 17) {
+            const instant = INSTANT + day * 86400000 + day * 3600000;
+            const pole = GeoUtil.getEclipticPole(instant);
+            expect(Math.abs(pole.dot(GeoUtil.getSunDirection(instant)))).toBeLessThan(1e-3);
+        }
+    });
+
+    it('leans away from the sun at the june solstice and toward it at the december solstice', () => {
+        const horizontal = (v: Vector3) => new Vector3(v.x, 0, v.z).normalize();
+        const june = Date.UTC(2026, 5, 21, 8);
+        const december = Date.UTC(2026, 11, 21, 15);
+        expect(horizontal(GeoUtil.getEclipticPole(june)).dot(horizontal(GeoUtil.getSunDirection(june)))).toBeLessThan(-0.99);
+        expect(horizontal(GeoUtil.getEclipticPole(december)).dot(horizontal(GeoUtil.getSunDirection(december)))).toBeGreaterThan(0.99);
+    });
+
+    it('circles the north pole once per sidereal day', () => {
+        const a = GeoUtil.getEclipticPole(INSTANT);
+        const half = GeoUtil.getEclipticPole(INSTANT + GeoUtil.SIDEREAL_DAY_MS / 2);
+        const full = GeoUtil.getEclipticPole(INSTANT + GeoUtil.SIDEREAL_DAY_MS);
+        expect(a.angleTo(full) * GeoUtil.RAD_TO_GRAD).toBeLessThan(0.01);
+        expect(half.y).toBeCloseTo(a.y, 6);
+        expect(new Vector3(a.x, 0, a.z).angleTo(new Vector3(half.x, 0, half.z)) * GeoUtil.RAD_TO_GRAD).toBeCloseTo(180, 1);
+    });
+
+});
+
 describe('GeoUtil.intersectSphereCap', () => {
 
     // a ray from outside, straight toward the surface point of lon / lat (positioned like flights and borders: degLon = lon - 180)

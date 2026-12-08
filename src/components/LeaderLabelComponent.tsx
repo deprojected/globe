@@ -112,6 +112,9 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const viewDirection = useMemo(() => new Vector3(), []);
     const upOnScreen = useMemo(() => new Vector3(), []);
     const inverseCamera = useMemo(() => new Quaternion(), []);
+    const cameraPosition = useMemo(() => new Vector3(), []);
+    const cameraRotation = useMemo(() => new Quaternion(), []);
+    const parentRotation = useMemo(() => new Quaternion(), []);
 
     // every frame: face the camera, scale so one unit is one output pixel at the anchor's depth, and lay out line and text
     useFrame(({ camera }) => {
@@ -121,8 +124,17 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         if (!group || !line || !box) {
             return;
         }
-        toCamera.copy(camera.position).sub(anchor);
-        const depth = -toCamera.dot(camera.getWorldDirection(viewDirection));
+        // anchor and up are given in the frame of the parent (the tilted geographic frame of the scene), so is the camera here
+        const parent = group.parent;
+        cameraPosition.copy(camera.position);
+        cameraRotation.copy(camera.quaternion);
+        if (parent) {
+            parent.updateWorldMatrix(true, false);
+            parent.worldToLocal(cameraPosition);
+            cameraRotation.premultiply(parent.getWorldQuaternion(parentRotation).invert());
+        }
+        toCamera.copy(cameraPosition).sub(anchor);
+        const depth = -toCamera.dot(viewDirection.set(0, 0, -1).applyQuaternion(cameraRotation));
         group.visible = visible && depth > 0 && toCamera.dot(up) > 0;
         if (!group.visible) {
             return;
@@ -130,11 +142,11 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         const perspective = camera as PerspectiveCamera;
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
         group.position.copy(anchor);
-        group.quaternion.copy(camera.quaternion);
+        group.quaternion.copy(cameraRotation);
         group.scale.setScalar(viewHeight / ScreenshotUtil.OUTPUT_DIM_Y);
 
         // the surface normal as seen on screen: x right, y up, its length shrinks to 0 when looking straight down on the anchor
-        upOnScreen.copy(up).applyQuaternion(inverseCamera.copy(camera.quaternion).invert());
+        upOnScreen.copy(up).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
         const dirX = upOnScreen.x;
         const dirY = upOnScreen.y;
         const endX = dirX * length;

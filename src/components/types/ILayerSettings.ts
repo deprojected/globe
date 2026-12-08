@@ -8,6 +8,10 @@
 export interface ILayerSettings {
     terminator: boolean;
     atmosphere: boolean;
+    /**
+     * the earth's axis on the globe, the sun's daily path on the flat disc (see AxisComponent), off until turned on
+     */
+    axis: boolean;
 }
 
 export type TLayerKey = keyof ILayerSettings;
@@ -15,4 +19,5 @@ export type TLayerKey = keyof ILayerSettings;
 export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     terminator: true,
     atmosphere: true,
+    axis: false,
 };

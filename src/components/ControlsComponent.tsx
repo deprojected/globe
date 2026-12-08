@@ -1,7 +1,8 @@
 import { OrbitControls, OrbitControlsChangeEvent } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ComponentRef, useEffect, useRef } from 'react';
-import { Matrix4, Raycaster, Vector2, Vector3 } from 'three';
+import { Matrix4, Object3D, Raycaster, Vector2, Vector3 } from 'three';
+import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { IControlsProps } from './types/IControlsProps';
 
@@ -16,6 +17,18 @@ function ControlsComponent(props: IControlsProps) {
     const { action, instant, handleScreenshotCompleted, viewApiRef } = { ...props };
     const { gl, scene, camera, invalidate } = useThree();
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+
+    /**
+     * world matrix of the geographic frame (the tilted group holding the globe), the identity before it is mounted
+     */
+    const getGeoMatrix = (): Matrix4 => {
+        const geoFrame: Object3D | undefined = scene.getObjectByName(EclipticTiltUtil.GEO_FRAME_NAME);
+        if (!geoFrame) {
+            return new Matrix4();
+        }
+        geoFrame.updateWorldMatrix(true, false);
+        return geoFrame.matrixWorld.clone();
+    };
 
     /**
      * expose camera origin and target to the user interface (outside the canvas)
@@ -59,16 +72,21 @@ function ControlsComponent(props: IControlsProps) {
                 );
                 const raycaster = new Raycaster();
                 raycaster.setFromCamera(pointer, camera);
-                const { origin, direction } = raycaster.ray;
+                const ray = raycaster.ray.clone().applyMatrix4(getGeoMatrix().invert());
+                const { origin, direction } = ray;
                 return {
                     origin: [origin.x, origin.y, origin.z],
                     direction: [direction.x, direction.y, direction.z],
                 };
             },
+            getGeoCamera: () => {
+                const origin = camera.position.clone().applyMatrix4(getGeoMatrix().invert());
+                return [origin.x, origin.y, origin.z];
+            },
             getProjector: () => {
                 const rect = gl.domElement.getBoundingClientRect();
                 camera.updateMatrixWorld();
-                const viewProjection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+                const viewProjection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(getGeoMatrix());
                 const v = new Vector3();
                 return (x: number, y: number, z: number) => {
                     v.set(x, y, z).applyMatrix4(viewProjection);
@@ -84,7 +102,7 @@ function ControlsComponent(props: IControlsProps) {
             viewApiRef.current = undefined;
         };
 
-    }, [camera, gl, invalidate, viewApiRef]);
+    }, [camera, gl, scene, invalidate, viewApiRef]);
 
 
     const resetAngleConstraints = () => {

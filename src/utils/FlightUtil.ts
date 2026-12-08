@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
+import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { GeoUtil } from "./GeoUtil";
 import { IKeyframe, TVec3 } from "./IKeyframe";
 import { ObjectUtil } from "./ObjectUtil";
@@ -314,8 +315,10 @@ export class FlightUtil {
                 const camera = frame.position.clone()
                     .add(frame.up.clone().multiplyScalar(distance * Math.cos(radTilt)))
                     .add(forward.clone().multiplyScalar(-distance * Math.sin(radTilt)));
-                position = camera.toArray() as TVec3;
-                target = frame.position.toArray() as TVec3;
+                // the route is placed in the geographic frame, which is tilted in the scene (see EclipticTiltUtil), the camera is in the scene
+                const geoFrame = EclipticTiltUtil.toQuaternion(instant, degS);
+                position = camera.applyQuaternion(geoFrame).toArray() as TVec3;
+                target = frame.position.clone().applyQuaternion(geoFrame).toArray() as TVec3;
             }
 
             return {

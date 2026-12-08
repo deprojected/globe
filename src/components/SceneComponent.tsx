@@ -1,8 +1,10 @@
 import { Canvas, RootState } from '@react-three/fiber';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PCFSoftShadowMap } from "three";
+import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
 import { FlightUtil } from '../utils/FlightUtil';
 import { NotificationUtil } from "../utils/NotificationUtil";
+import AxisComponent from './AxisComponent';
 import ControlsComponent from "./ControlsComponent";
 import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
@@ -28,6 +30,9 @@ function SceneComponent(props: ISceneProps) {
     const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
+
+    // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
+    const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS), [instant, degS]);
 
     function onCreated(state: RootState): void {
         // state.gl.autoClearColor = false;
@@ -68,52 +73,61 @@ function SceneComponent(props: ISceneProps) {
 
                 <ambientLight intensity={0.00} />
 
-                {
-                    globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} /> : null
-                }
+                {/* everything placed by geographic position lives in this frame, the view api converts rays and projections into it (see ControlsComponent) */}
+                <group name={EclipticTiltUtil.GEO_FRAME_NAME} quaternion={tilt}>
 
-                <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
+                    {
+                        globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} /> : null
+                    }
 
-                {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
+                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
 
-                {/* layers are hidden rather than unmounted, so their data is not reloaded when toggled back on */}
-                <group visible={layers.terminator}>
-                    <TerminatorComponent instant={instant} degS={degS} opacity={0.1} offH={0.008} />
+                    {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
+
+                    {/* layers are hidden rather than unmounted, so their data is not reloaded when toggled back on */}
+                    <group visible={layers.terminator}>
+                        <TerminatorComponent instant={instant} degS={degS} opacity={0.1} offH={0.008} />
+                    </group>
+
+                    {/* data from "npm run fetch:starlink" */}
+                    {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
+
+                    {/* geojson layers of the features panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                    {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
+                    {
+                        geoJsonLayers?.map((layer, index) => (
+                            <group key={layer.id} visible={layer.visible}>
+                                <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} />
+                            </group>
+                        ))
+                    }
+
+                    {/* flights uploaded through the features panel */}
+                    {
+                        flights?.map(flight => (
+                            <group key={flight.id}>
+                                <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
+                                <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
+                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
+                            </group>
+                        ))
+                    }
+
+                    {/* labels placed on the ground through the features panel */}
+                    {
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
+                    }
+
+                    {/* great circles placed through the features panel */}
+                    {
+                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
+                    }
+
+                    <group visible={layers.axis}>
+                        <AxisComponent instant={instant} degS={degS} />
+                    </group>
+
                 </group>
-
-                {/* data from "npm run fetch:starlink" */}
-                {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
-
-                {/* geojson layers of the features panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
-                {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
-                {
-                    geoJsonLayers?.map((layer, index) => (
-                        <group key={layer.id} visible={layer.visible}>
-                            <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} />
-                        </group>
-                    ))
-                }
-
-                {/* flights uploaded through the features panel */}
-                {
-                    flights?.map(flight => (
-                        <group key={flight.id}>
-                            <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
-                            <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
-                            <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
-                        </group>
-                    ))
-                }
-
-                {/* labels placed on the ground through the features panel */}
-                {
-                    groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
-                }
-
-                {/* great circles placed through the features panel */}
-                {
-                    greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
-                }
 
                 {/* <KmlComponent url={'/kml/FlightAware_LAN810_YSSY_SCEL_20261004.kml'} degS={degS} opacity={0.25} offH={0.001} color={0xFFFFFF} /> */}
 

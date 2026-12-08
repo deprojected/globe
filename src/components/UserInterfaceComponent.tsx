@@ -504,7 +504,7 @@ function UserInterfaceComponent() {
     const toProjector = (): TLabelProjector => {
       const baseGeo = GeoUtil.toSphereCapGeo(degSRef.current, 0);
       const sphereCapGeo = { ...baseGeo };
-      const camera = new Vector3(...viewApi.getView().position);
+      const camera = new Vector3(...viewApi.getGeoCamera());
       const project = viewApi.getProjector();
       const position = new Vector3();
       const normal = new Vector3();

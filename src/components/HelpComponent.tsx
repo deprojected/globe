@@ -189,6 +189,7 @@ function HelpComponent(props: IHelpProps) {
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
                             ['terminator', 'layer: the line between day and night'],
                             ['atmosphere', 'layer: the glow of the air, a blue rim on the day side, a faint line at night'],
+                            ['axis', "layer: on the globe the earth's axis (solid, blue-white, with the ecliptic ring and the 23.4° angle, a line across the ecliptic in the direction the axis leans, and an arc from it to the sun: closed at the solstices, a right angle at the equinoxes), fading out towards the flat map, which shows the sun's daily path instead (dashed, yellow, with an arrow in the direction the sun moves)"],
                         ]} />
                         <P>Keys store the instant, curvature and camera. Layers are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
                     </Section>

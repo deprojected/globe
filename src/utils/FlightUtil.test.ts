@@ -1,4 +1,5 @@
 import { IFlightTrack } from "../components/types/IFlightTrack";
+import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { FlightUtil } from "./FlightUtil";
 
 const createFlight = (coordinates: [number, number, number][], times: number[]): IFlightTrack => ({
@@ -60,6 +61,31 @@ describe('FlightUtil.labelOf', () => {
         const b = { ...createFlight([[0, 0, 0], [1, 0, 0]], [5, 6]), id: 'b' };
         expect(FlightUtil.labelOf(a, [a, b]).position).toBe(10);
         expect(FlightUtil.labelOf(b, [a, b]).position).toBe(67);
+    });
+
+});
+
+describe('FlightUtil.createKeyframes on the tilted globe', () => {
+
+    const start = Date.UTC(2026, 5, 21, 6);
+    const flight = createFlight([[16, 48, 10000], [40, 50, 11000], [100, 40, 10000]], [start, start + 3 * 3600000, start + 9 * 3600000]);
+    const options = { intervalMinutes: 60, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+
+    it('targets the marker turned with the globe at each key', () => {
+        const keys = FlightUtil.createKeyframes(flight, options);
+        keys.forEach(key => {
+            const q = EclipticTiltUtil.toQuaternion(key.instant, key.degS);
+            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H).position;
+            const target = EclipticTiltUtil.toScene(marker.toArray() as [number, number, number], q);
+            for (let c = 0; c < 3; c++) {
+                expect(key.target[c]).toBeCloseTo(target[c], 9);
+            }
+            // the camera keeps its distance from the marker
+            expect(Math.hypot(key.position[0] - key.target[0], key.position[1] - key.target[1], key.position[2] - key.target[2])).toBeCloseTo(options.distance, 9);
+        });
+        // the tilt actually moves the target on the full globe
+        const first = FlightUtil.toSceneFrame(flight, keys[0].instant, 180, FlightUtil.ROUTE_OFF_H).position;
+        expect(Math.abs(keys[0].target[1] - first.y)).toBeGreaterThan(0.01);
     });
 
 });

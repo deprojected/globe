@@ -226,6 +226,24 @@ export class GeoUtil {
     }
 
     /**
+     * length of a sidereal day in milliseconds, as SunCalc's sidereal time advances (360.9856235 degrees per solar day)
+     * after a whole number of sidereal days the earth is turned the same way again, so only the sun's yearly motion is left
+     */
+    static readonly SIDEREAL_DAY_MS = 86400000 * 360 / 360.9856235;
+
+    /**
+     * unit vector toward the north ecliptic pole, in the earth-fixed frame of getSunDirection (+y is the north pole)
+     * the earth is fixed in this frame, so the pole circles the north pole at the obliquity (about 23.44 degrees) once per sidereal day
+     * derived from two sun directions a whole number of sidereal days apart: both lie on the ecliptic in the same earth orientation
+     * 91 sidereal days put them about 90 degrees apart along the ecliptic, which defines the plane far better than a single day
+     */
+    static getEclipticPole(instant: number): Vector3 {
+        const sunDirA = GeoUtil.getSunDirection(instant);
+        const sunDirB = GeoUtil.getSunDirection(instant + 91 * GeoUtil.SIDEREAL_DAY_MS);
+        return sunDirA.cross(sunDirB).normalize();
+    }
+
+    /**
      * unit vector from the globe center toward a geographic position, in the frame of getSunDirection
      * degLon is the mesh longitude (0..360, as in degToSphereCapPos and the globe uvs, u = degLon / 360)
      * the twilight shader (TwilightShaderUtil) evaluates the same formula per pixel, keep both in step

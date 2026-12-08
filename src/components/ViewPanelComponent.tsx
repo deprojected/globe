@@ -1,5 +1,6 @@
 import { Slider } from "@mui/material";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
+import { EclipticTiltUtil } from "../utils/EclipticTiltUtil";
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
@@ -20,6 +21,7 @@ const POLAR_MAX_DEG = 179.9;
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
+    { key: 'axis', label: 'axis' },
 ];
 
 interface IOrbitAngles {
@@ -210,6 +212,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
     /**
      * center the globe in the view (panning moves it away), azimuth, polar and distance stay the same
      * the target goes back to the globe's center, for a tilted flat or curved display it is then moved along the ground until the outline is centered on screen (see CenterViewUtil)
+     * centering works in the geographic frame, which is turned in the scene (see EclipticTiltUtil)
      */
     const centerView = () => {
         const viewApi = getViewApi();
@@ -217,7 +220,9 @@ function ViewPanelComponent(props: IViewPanelProps) {
         if (!viewApi || !view) {
             return;
         }
-        viewApi.setView(CenterViewUtil.toCenteredView(view.position, view.target, degS));
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS);
+        const local = EclipticTiltUtil.toLocalView(view, tilt);
+        viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(local.position, local.target, degS), tilt));
     };
 
     /**
@@ -236,8 +241,11 @@ function ViewPanelComponent(props: IViewPanelProps) {
         const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, polarDeg)) * DEG_TO_RAD;
         // a centered view stays centered: the angles turn around the globe's center, then the outline is centered again
         // (after "center" the target of a tilted flat disk is off the globe's center, turning around it would swing the disk)
-        if (CenterViewUtil.isCentered(view.position, view.target, degS)) {
-            viewApi.setView(CenterViewUtil.toCenteredView(KeyframeUtil.fromOrbit([0, 0, 0], orbit[0], polar, azimuth), [0, 0, 0], degS));
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS);
+        const local = EclipticTiltUtil.toLocalView(view, tilt);
+        if (CenterViewUtil.isCentered(local.position, local.target, degS)) {
+            const orbited = EclipticTiltUtil.toLocalView({ position: KeyframeUtil.fromOrbit([0, 0, 0], orbit[0], polar, azimuth), target: [0, 0, 0] }, tilt);
+            viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(orbited.position, orbited.target, degS), tilt));
             return;
         }
         viewApi.setView({
