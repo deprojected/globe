@@ -113,7 +113,7 @@ function GlobeComponent(props: IGlobeProps) {
 
     /**
      * the polygon fills of the geojson layers, drawn into a texture the land blends over its colors (see GroundFillUtil)
-     * a transparent pixel while there are none, the canvases (32 MB each) are only created once a fill is shown
+     * a transparent pixel while there are none, the canvases (128 MB each at 8192, see GroundFillUtil.WIDTH_LARGE) are only created once a fill is shown
      */
     const groundFillEmpty = useMemo(() => {
         const empty = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
@@ -121,7 +121,7 @@ function GlobeComponent(props: IGlobeProps) {
         return empty;
     }, []);
     const groundFillUniform = useMemo<IUniform<Texture>>(() => ({ value: groundFillEmpty }), [groundFillEmpty]);
-    const groundFillCanvas = useRef<{ texture: CanvasTexture, context: TGroundFillContext, scratch: { canvas: HTMLCanvasElement, context: TGroundFillContext } }>(undefined);
+    const groundFillCanvas = useRef<{ texture: CanvasTexture, width: number, height: number, context: TGroundFillContext, scratch: { canvas: HTMLCanvasElement, context: TGroundFillContext } }>(undefined);
     const groundLand = useMemo(() => ({
         ...atmosphereLand,
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
@@ -138,13 +138,30 @@ function GlobeComponent(props: IGlobeProps) {
             return;
         }
         if (!groundFillCanvas.current) {
-            const toCanvas = () => {
+            const toCanvas = (width: number) => {
                 const canvas = document.createElement('canvas');
-                canvas.width = GroundFillUtil.WIDTH;
-                canvas.height = GroundFillUtil.HEIGHT;
-                return { canvas, context: canvas.getContext('2d')! };
+                canvas.width = width;
+                canvas.height = width / 2;
+                const context = canvas.getContext('2d');
+                return context ? { canvas, context } : undefined;
             };
-            const main = toCanvas();
+            // the largest size the GPU takes, smaller if the browser refuses a canvas that large (it limits their area, i.e. on mobile devices)
+            let width = 0;
+            let main: ReturnType<typeof toCanvas>;
+            let scratch: ReturnType<typeof toCanvas>;
+            for (const w of GroundFillUtil.toWidths(gl.capabilities.maxTextureSize)) {
+                main = toCanvas(w);
+                scratch = main && toCanvas(w);
+                if (main && scratch) {
+                    width = w;
+                    break;
+                }
+            }
+            if (!main || !scratch) {
+                console.warn('ground fill: no canvas available, fills are not drawn');
+                return;
+            }
+            console.debug(`⚙ ground fill texture ${width} x ${width / 2}`);
             const texture = new CanvasTexture(main.canvas);
             texture.colorSpace = SRGBColorSpace;
             // premultiplied, so the transparent surroundings of a fill do not darken its edges in the mipmaps
@@ -152,12 +169,12 @@ function GlobeComponent(props: IGlobeProps) {
             // the fills continue across the antimeridian
             texture.wrapS = RepeatWrapping;
             texture.anisotropy = gl.capabilities.getMaxAnisotropy();
-            groundFillCanvas.current = { texture, context: main.context, scratch: toCanvas() };
+            groundFillCanvas.current = { texture, width, height: width / 2, context: main.context, scratch };
         }
 
-        const { texture, context, scratch } = groundFillCanvas.current;
+        const { texture, width, height, context, scratch } = groundFillCanvas.current;
         const start = performance.now();
-        GroundFillUtil.draw(context, scratch, layers, GroundFillUtil.WIDTH, GroundFillUtil.HEIGHT);
+        GroundFillUtil.draw(context, scratch, layers, width, height);
         console.debug(`⚙ ground fill ${layers.filter(GroundFillUtil.isFilled).length} layers in ${(performance.now() - start).toFixed(0)} ms`);
         texture.needsUpdate = true;
         groundFillUniform.value = texture;

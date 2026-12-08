@@ -51,6 +51,12 @@ describe('GroundFillUtil', () => {
         expect(GroundFillUtil.toY(-90, H)).toBe(180);
     });
 
+    it('uses the larger texture only where the GPU supports it', () => {
+        expect(GroundFillUtil.toWidths(16384)).toEqual([8192, 4096]);
+        expect(GroundFillUtil.toWidths(8192)).toEqual([8192, 4096]);
+        expect(GroundFillUtil.toWidths(4096)).toEqual([4096]);
+    });
+
     it('fills only visible layers with a fill opacity and polygons', () => {
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const line: IGeoJsonLayerFeature = { geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] }, properties: {} };

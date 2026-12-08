@@ -28,10 +28,18 @@ export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'm
 export class GroundFillUtil {
 
     /**
-     * texture size, about 10 km per pixel at the equator
+     * texture widths (twice the height): about 5 km per pixel at the equator where the GPU allows it, about 10 km otherwise
+     * the larger one takes 128 MB on the GPU (plus mipmaps) and two canvases of 128 MB each in the browser
      */
-    static readonly WIDTH = 4096;
-    static readonly HEIGHT = 2048;
+    static readonly WIDTH_LARGE = 8192;
+    static readonly WIDTH_SMALL = 4096;
+
+    /**
+     * the texture widths to try, largest first, those the GPU supports (see WIDTH_LARGE)
+     */
+    static toWidths(maxTextureSize: number): number[] {
+        return [GroundFillUtil.WIDTH_LARGE, GroundFillUtil.WIDTH_SMALL].filter(width => width <= maxTextureSize || width === GroundFillUtil.WIDTH_SMALL);
+    }
 
     static toX(lon: number, width: number): number {
         return (lon + 180) / 360 * width;
