@@ -1,7 +1,6 @@
 import { Line } from "@react-three/drei";
 import { invalidate } from "@react-three/fiber";
 import { useEffect, useState } from "react";
-import SunCalc from 'suncalc';
 import { NotEqualStencilFunc, ReplaceStencilOp, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import { ITerminatorProps } from "./types/ITerminatorProps";
@@ -52,13 +51,7 @@ function TerminatorComponent(props: ITerminatorProps) {
             _pointsT.push(pointsTPairs[i]);
         }
 
-        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
-        const radLon00 = position00.azimuth;
-        const radLat00 = position00.altitude;
-
-        const sunX = Math.cos(radLon00) * Math.cos(radLat00);
-        const sunY = Math.sin(radLat00);
-        const sunZ = Math.sin(radLon00) * Math.cos(radLat00);
+        const { x: sunX, y: sunY, z: sunZ } = GeoUtil.getSunDirection(instant);
 
         const civilDawnThreshold = Math.sin(6 * GeoUtil.GRAD_TO_RAD);
         const nauticDawnThreshold = Math.sin(12 * GeoUtil.GRAD_TO_RAD);

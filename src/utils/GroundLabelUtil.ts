@@ -102,11 +102,7 @@ export class GroundLabelUtil {
         const sample = (t: number) => {
             p.copy(oc).addScaledVector(d, t);
             const length = p.length();
-            const degLatS = Math.asin(Math.max(-1, Math.min(1, p.y / length))) * GeoUtil.RAD_TO_GRAD;
-            const rawLat = (degLatS - 90) * 180 / sphereCapGeo.degS + 90;
-            const lat = Math.min(90, Math.max(-90, rawLat));
-            const degLon = Math.atan2(p.x, p.z) * GeoUtil.RAD_TO_GRAD + 90;
-            const lon = ((degLon + 360) % 360 + 360) % 360 - 180;
+            const { lon, lat, rawLat } = GeoUtil.capOffsetToDeg(p, sphereCapGeo);
             // the part of the sphere beyond the cap is not drawn, the ray passes it
             const above = rawLat < -90 - 1e-6 ? Number.POSITIVE_INFINITY : length - radius - GroundLabelUtil.toOffH(lon, lat, rasterData);
             return { above, lon, lat };

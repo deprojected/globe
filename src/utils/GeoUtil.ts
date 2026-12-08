@@ -262,12 +262,12 @@ export class GeoUtil {
      */
     static getSubsolarPoint(instant: number): [number, number] {
 
-        const { x, y, z } = GeoUtil.getSunDirection(instant);
+        const sunDir = GeoUtil.getSunDirection(instant);
 
         // longitude in mesh space (see getTerminatorPoints), converted to real longitude
-        const degLonM = Math.atan2(x, z) * GeoUtil.RAD_TO_GRAD + 90;
+        const degLonM = GeoUtil.toMeshLon(sunDir);
         const degLon = ((degLonM - 180) % 360 + 540) % 360 - 180;
-        const degLat = Math.asin(y) * GeoUtil.RAD_TO_GRAD;
+        const degLat = Math.asin(sunDir.y) * GeoUtil.RAD_TO_GRAD;
 
         return [degLon, degLat];
 
@@ -287,13 +287,9 @@ export class GeoUtil {
         const incr = 0.5;
         for (let i = 0; i < 360; i += incr) {
             const vectorA = trm000.clone().applyAxisAngle(sunDir, i * GeoUtil.GRAD_TO_RAD);
-            const radLatA = Math.asin(vectorA.y);
-            const radLonA = Math.atan2(vectorA.x, vectorA.z);
-            pointsT.push(GeoUtil.degToSphereCapPos(radLonA * GeoUtil.RAD_TO_GRAD + 90, radLatA * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
+            pointsT.push(GeoUtil.degToSphereCapPos(GeoUtil.toMeshLon(vectorA), Math.asin(vectorA.y) * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
             const vectorB = trm000.clone().applyAxisAngle(sunDir, (i + incr) * GeoUtil.GRAD_TO_RAD);
-            const radLatB = Math.asin(vectorB.y);
-            const radLonB = Math.atan2(vectorB.x, vectorB.z);
-            pointsT.push(GeoUtil.degToSphereCapPos(radLonB * GeoUtil.RAD_TO_GRAD + 90, radLatB * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
+            pointsT.push(GeoUtil.degToSphereCapPos(GeoUtil.toMeshLon(vectorB), Math.asin(vectorB.y) * GeoUtil.RAD_TO_GRAD, sphereCapGeo));
         }
 
         return {
@@ -301,6 +297,25 @@ export class GeoUtil {
             points: pointsT,
         };
 
+    }
+
+    /**
+     * mesh longitude (as degToSphereCapPos takes it, 0..360 is -180..180 real longitude) of a direction or of an offset from the cap's axis
+     */
+    static toMeshLon(v: Vector3): number {
+        return Math.atan2(v.x, v.z) * GeoUtil.RAD_TO_GRAD + 90;
+    }
+
+    /**
+     * geographic position of a point given as offset from the center of the cap's sphere, the inverse of degToSphereCapPos (with degLon = lon - 180)
+     * the point does not have to lie on the cap, only its direction from the center counts
+     * @returns lon -180..180 (east positive), lat clamped to -90..90, and rawLat unclamped: below -90 the point lies on the part of the sphere beyond the cap, which is not drawn
+     */
+    static capOffsetToDeg(offset: Vector3, sphereCapGeo: ISphereCapGeo): { lon: number, lat: number, rawLat: number } {
+        const degLatS = Math.asin(Math.max(-1, Math.min(1, offset.y / offset.length()))) * GeoUtil.RAD_TO_GRAD;
+        const rawLat = (degLatS - 90) * 180 / sphereCapGeo.degS + 90;
+        const lon = ((GeoUtil.toMeshLon(offset) + 360) % 360 + 360) % 360 - 180;
+        return { lon, lat: Math.min(90, Math.max(-90, rawLat)), rawLat };
     }
 
     /**
@@ -350,15 +365,11 @@ export class GeoUtil {
             if (t <= 0) {
                 continue;
             }
-            const p = oc.clone().add(d.clone().multiplyScalar(t));
-            const degLatS = Math.asin(Math.max(-1, Math.min(1, p.y / radius))) * GeoUtil.RAD_TO_GRAD;
-            const lat = (degLatS - 90) * 180 / sphereCapGeo.degS + 90;
-            if (lat < -90 - 1e-6) {
+            const { lon, lat, rawLat } = GeoUtil.capOffsetToDeg(oc.clone().addScaledVector(d, t), sphereCapGeo);
+            if (rawLat < -90 - 1e-6) {
                 continue;
             }
-            const degLon = Math.atan2(p.x, p.z) * GeoUtil.RAD_TO_GRAD + 90;
-            const lon = ((degLon + 180 + 180) % 360 + 360) % 360 - 180;
-            return { lon, lat: Math.min(90, Math.max(-90, lat)) };
+            return { lon, lat };
         }
         return undefined;
 

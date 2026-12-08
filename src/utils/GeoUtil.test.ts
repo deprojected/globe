@@ -88,6 +88,38 @@ describe('GeoUtil.getEclipticPole', () => {
 
 });
 
+describe('GeoUtil.capOffsetToDeg', () => {
+
+    it.each([1, 30, 90, 150, 179.9, 180])('reverses degToSphereCapPos at degS %d', degS => {
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0.02);
+        const center = new Vector3(0, sphereCapGeo.center, 0);
+        for (let lat = -85; lat <= 85; lat += 17) {
+            for (let lon = -175; lon <= 175; lon += 35) {
+                const offset = GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo).sub(center);
+                const result = GeoUtil.capOffsetToDeg(offset, sphereCapGeo);
+                expect(result.lat).toBeCloseTo(lat, 6);
+                expect(result.rawLat).toBeCloseTo(lat, 6);
+                expect(result.lon).toBeCloseTo(lon, 6);
+            }
+        }
+    });
+
+    it('reports points on the sphere beyond the cap below -90', () => {
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(90, 0);
+        // straight down from the center of a half sphere: the cap ends at its equator
+        const result = GeoUtil.capOffsetToDeg(new Vector3(0, -1, 0), sphereCapGeo);
+        expect(result.rawLat).toBeLessThan(-90);
+        expect(result.lat).toBe(-90);
+    });
+
+    it('keeps the subsolar longitude of the mesh longitude helper', () => {
+        const [lon] = GeoUtil.getSubsolarPoint(INSTANT);
+        // around 12:00 utc the sun is near the greenwich meridian
+        expect(Math.abs(lon)).toBeLessThan(5);
+    });
+
+});
+
 describe('GeoUtil.intersectSphereCap', () => {
 
     // a ray from outside, straight toward the surface point of lon / lat (positioned like flights and borders: degLon = lon - 180)
