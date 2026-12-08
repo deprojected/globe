@@ -1,7 +1,7 @@
 import { OrbitControls, OrbitControlsChangeEvent } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ComponentRef, useEffect, useRef } from 'react';
-import { Raycaster, Vector2 } from 'three';
+import { Matrix4, Raycaster, Vector2, Vector3 } from 'three';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { IControlsProps } from './types/IControlsProps';
 
@@ -63,6 +63,19 @@ function ControlsComponent(props: IControlsProps) {
                 return {
                     origin: [origin.x, origin.y, origin.z],
                     direction: [direction.x, direction.y, direction.z],
+                };
+            },
+            getProjector: () => {
+                const rect = gl.domElement.getBoundingClientRect();
+                camera.updateMatrixWorld();
+                const viewProjection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+                const v = new Vector3();
+                return (x: number, y: number, z: number) => {
+                    v.set(x, y, z).applyMatrix4(viewProjection);
+                    if (v.z < -1 || v.z > 1) {
+                        return undefined;
+                    }
+                    return { x: rect.left + (v.x + 1) / 2 * rect.width, y: rect.top + (1 - v.y) / 2 * rect.height };
                 };
             },
         };

@@ -61,6 +61,10 @@ export interface IGeoJsonLayer {
      * field of the unique value renderer, undefined for a single color
      */
     field?: string;
+    /**
+     * field whose value names a feature when a label is placed on it ("add label"), undefined to leave the layer out of the search
+     */
+    labelField?: string;
     scheme: TColorScheme;
     /**
      * run a continuous ramp from its end to its start

@@ -218,14 +218,15 @@ function HelpComponent(props: IHelpProps) {
                             ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
                             ['scheme', 'categorical schemes give distinct colors in turn; continuous ramps (viridis, magma, ...) run from the lowest to the highest value, numbers by their value, text in order; "reverse" runs a ramp the other way'],
                             ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
+                            ['label', 'the field "add label" takes the name of a feature from, "none" leaves the layer out'],
                             ['fill %', 'opacity of polygon fills'],
                             ['line %', 'opacity of lines, polygon outlines and points'],
                             ['night', 'darken the layer on the night side'],
                             ['width, point', 'line width and point diameter in pixels'],
                         ]} />
                         <P>
-                            Labels: "add label", then click on the globe to place a label there (dragging still turns the view, esc cancels).
-                            The text starts as the coordinates, type to replace it.
+                            Labels: "add label", then click on the globe to place a label there (dragging still turns the view, esc cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first.
+                            Without a name the text starts as the coordinates; type to replace it.
                             ☑ shows the label, len sets its leader line like for flights, ✕ removes it.
                             Labels are remembered in this browser.
                         </P>

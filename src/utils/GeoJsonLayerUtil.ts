@@ -249,6 +249,8 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLa
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         color: isFiniteNumber(value.color) ? value.color : defaults.color,
         field: typeof value.field === 'string' ? value.field : undefined,
+        // stored as null when none was chosen, missing in layers stored before there was a label field
+        labelField: typeof value.labelField === 'string' ? value.labelField : value.labelField === null ? undefined : defaults.labelField,
         scheme: typeof value.scheme === 'string' && GeoJsonLayerUtil.isScheme(value.scheme) ? value.scheme : defaults.scheme,
         reversed: typeof value.reversed === 'boolean' ? value.reversed : false,
         period: isFiniteNumber(value.period) && value.period > 0 ? value.period : undefined,
@@ -289,14 +291,14 @@ export class GeoJsonLayerUtil {
             label: 'countries',
             kind: 'polygon',
             path: 'images/custom.geo6.json',
-            style: { color: 0xaaaaaa, fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
+            style: { color: 0xaaaaaa, labelField: 'name', fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
         },
         // points of about 1900 cities (property name), small and yellow, on the terrain
         cities: {
             label: 'cities',
             kind: 'point',
             path: 'images/cities.json',
-            style: { color: 0xffff00, fillOpacity: 0, lineOpacity: 0.8, lineWidth: 1, pointSize: 4 },
+            style: { color: 0xffff00, labelField: 'name', fillOpacity: 0, lineOpacity: 0.8, lineWidth: 1, pointSize: 4 },
         },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
         graticule: {
@@ -415,6 +417,8 @@ export class GeoJsonLayerUtil {
      * a new layer with default symbology
      */
     static create(fileName: string, features: IGeoJsonLayerFeature[], color: number): IGeoJsonLayer {
+        // a field called name (in any case) names the features of a new layer
+        const nameField = features.flatMap(f => Object.keys(f.properties)).find(key => key.toLowerCase() === 'name');
         return {
             id: ObjectUtil.createId(),
             fileName,
@@ -422,6 +426,7 @@ export class GeoJsonLayerUtil {
             visible: true,
             color,
             field: undefined,
+            labelField: nameField,
             scheme: 'bold',
             reversed: false,
             overrides: {},
@@ -772,7 +777,8 @@ export class GeoJsonLayerUtil {
                 }
             }
             // only layers with stored (or built-in) features are listed, the others could not be restored anyway
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => style)));
+            // labelField null: none chosen, so it does not fall back to the default of a built-in layer when loaded
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => ({ ...style, labelField: style.labelField ?? null }))));
             return complete;
         } catch (error) {
             console.warn('failed to store geojson layers', error);

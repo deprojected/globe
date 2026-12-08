@@ -377,6 +377,20 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
             ) : null}
 
             <div style={rowStyle}>
+                <span style={{ opacity: 0.6, width: '36px', flexShrink: 0 }}>label</span>
+                <select
+                    style={selectStyle}
+                    value={layer.labelField ?? ''}
+                    title={'the field that names a feature when "add label" is clicked on it, none to leave the layer out (layers are searched top down, the first feature within a few pixels gives the label)'}
+                    onChange={e => onChange({ labelField: e.target.value || undefined })}
+                >
+                    <option value="">none</option>
+                    {/* a built-in layer's field is listed before its features are loaded */}
+                    {(layer.labelField && !fields.includes(layer.labelField) ? [layer.labelField, ...fields] : fields).map(field => <option key={field} value={field}>{field}</option>)}
+                </select>
+            </div>
+
+            <div style={rowStyle}>
                 {hasPolygons ? (
                     <>
                         <span style={{ opacity: 0.6 }} title="opacity of polygon fills">fill</span>

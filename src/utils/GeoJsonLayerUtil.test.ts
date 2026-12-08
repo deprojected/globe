@@ -35,6 +35,24 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers[2]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
     });
 
+    it('names features by a field called name by default, keeps none when chosen, also for built-in layers', () => {
+        const storage = useMemoryStorage();
+        const { layer: upload } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { id: 1, Name: 'x' })]), 'a.geojson', 0x123456);
+        expect(upload.labelField).toBe('Name');
+        expect(GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { id: 1 })]), 'b.geojson', 0x123456).layer.labelField).toBeUndefined();
+
+        const layers = GeoJsonLayerUtil.load();
+        expect(layers.find(l => l.id === 'countries')?.labelField).toBe('name');
+        expect(layers.find(l => l.id === 'graticule')?.labelField).toBeUndefined();
+        // none chosen for the countries is kept, not replaced by their default
+        GeoJsonLayerUtil.save(layers.map(l => l.id === 'countries' ? { ...l, labelField: undefined } : l).concat(upload));
+        expect(JSON.parse(storage.get('globe.geojsonLayers.v1')!).find((l: any) => l.id === 'countries').labelField).toBeNull();
+        const restored = GeoJsonLayerUtil.load();
+        expect(restored.find(l => l.id === 'countries')?.labelField).toBeUndefined();
+        expect(restored.find(l => l.id === 'cities')?.labelField).toBe('name');
+        expect(restored.find(l => l.id === upload.id)?.labelField).toBe('Name');
+    });
+
     it('sorts layers points first, then lines, then polygons, keeping their order within a kind', () => {
         const feature = (type: string) => ({
             type: 'Feature',

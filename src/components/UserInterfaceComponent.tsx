@@ -27,7 +27,11 @@ import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
 import { GeoUtil } from "../utils/GeoUtil";
+import { AssetUtil } from "../utils/AssetUtil";
+import { RasterUtil } from "../raster/RasterUtil";
+import { IRasterData } from "../raster/IRasterData";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { Vector3 } from "three";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
@@ -446,9 +450,14 @@ function UserInterfaceComponent() {
    */
   const [focusLabelId, setFocusLabelId] = useState<string>();
   /**
-   * coordinates under the mouse while placing a label, shown next to the cursor (not part of captured frames)
+   * the name of the feature (see LabelPickUtil), or else the coordinates under the mouse while placing a label, shown next to the cursor (not part of captured frames)
    */
-  const [pickHover, setPickHover] = useState<{ x: number, y: number, text?: string }>();
+  const [pickHover, setPickHover] = useState<{ x: number, y: number, text?: string, named?: boolean }>();
+  /**
+   * the layers as rendered, for the label search while picking (the picking handlers are set up once per picking)
+   */
+  const geoJsonLayersRef = useRef<IGeoJsonLayer[]>(geoJsonLayers);
+  geoJsonLayersRef.current = geoJsonLayers;
   useEffect(() => {
     if (!picking) {
       return;
@@ -462,15 +471,63 @@ function UserInterfaceComponent() {
     const previousCursor = canvas.style.cursor;
     canvas.style.cursor = 'crosshair';
 
+    // positions are found on the terrain, where the layers' points and lines are drawn (at sea level until the elevation is loaded)
+    let rasterData: IRasterData | undefined;
+    RasterUtil.getRasterData(AssetUtil.url(GroundLabelUtil.ELEVATION_PATH)).then(data => {
+      rasterData = data;
+    }).catch(e => console.warn('elevation for labels not loaded', e));
+
+    /**
+     * screen positions of geographic positions on the surface at the labels' height, none on the far side of the globe (its surface facing away from the camera)
+     */
+    const toProjector = (): TLabelProjector => {
+      const baseGeo = GeoUtil.toSphereCapGeo(degSRef.current, 0);
+      const sphereCapGeo = { ...baseGeo };
+      const camera = new Vector3(...viewApi.getView().position);
+      const project = viewApi.getProjector();
+      const position = new Vector3();
+      const normal = new Vector3();
+      const toCamera = new Vector3();
+      return (lon, lat) => {
+        sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData)) / baseGeo.radius;
+        GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo, position);
+        GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo, normal);
+        if (normal.dot(toCamera.copy(camera).sub(position)) <= 0) {
+          return undefined;
+        }
+        return project(position.x, position.y, position.z);
+      };
+    };
+    /**
+     * the ground under the pointer, and the feature there with its name (searched top down through the layers with a label field)
+     */
     const pick = (clientX: number, clientY: number) => {
       const { origin, direction } = viewApi.getRay(clientX, clientY);
-      return GeoUtil.intersectSphereCap(new Vector3(...origin), new Vector3(...direction), degSRef.current, GroundLabelUtil.OFF_H);
+      const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData);
+      const named = LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
+      return { ground, named };
     };
+    // the search runs once per frame at most while the pointer moves
+    let hoverFrame: number | undefined;
+    let hoverEvent: PointerEvent | undefined;
     const handlePointerMove = (e: PointerEvent) => {
-      const hit = pick(e.clientX, e.clientY);
-      setPickHover({ x: e.clientX, y: e.clientY, text: hit ? GroundLabelUtil.formatCoordinates(hit.lon, hit.lat) : undefined });
+      hoverEvent = e;
+      if (hoverFrame === undefined) {
+        hoverFrame = requestAnimationFrame(() => {
+          hoverFrame = undefined;
+          if (!hoverEvent) {
+            return;
+          }
+          const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
+          const text = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
+          setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
+        });
+      }
     };
-    const handlePointerLeave = () => setPickHover(undefined);
+    const handlePointerLeave = () => {
+      hoverEvent = undefined;
+      setPickHover(undefined);
+    };
 
     // a click is a press and release at (almost) the same place, anything more is a drag of the view
     let down: { x: number, y: number } | undefined;
@@ -483,12 +540,13 @@ function UserInterfaceComponent() {
         return;
       }
       down = undefined;
-      const hit = pick(e.clientX, e.clientY);
-      if (!hit) {
+      const { ground, named } = pick(e.clientX, e.clientY);
+      if (!named && !ground) {
         NotificationUtil.info('click on the globe to place the label');
         return;
       }
-      const label = GroundLabelUtil.create(hit.lon, hit.lat);
+      // on a point the label goes onto the point, on a line onto its closest place, in a polygon or elsewhere where clicked
+      const label = named ? GroundLabelUtil.create(named.lon, named.lat, named.text) : GroundLabelUtil.create(ground!.lon, ground!.lat);
       console.log(`🏷 label placed at ${label.text}`);
       setGroundLabels(prev => [...prev, label]);
       setFocusLabelId(label.id);
@@ -510,6 +568,9 @@ function UserInterfaceComponent() {
       canvas.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('pointerleave', handlePointerLeave);
       window.removeEventListener('keydown', handleKeyDown);
+      if (hoverFrame !== undefined) {
+        cancelAnimationFrame(hoverFrame);
+      }
       canvas.style.cursor = previousCursor;
       setPickHover(undefined);
     };
@@ -644,6 +705,8 @@ function UserInterfaceComponent() {
           border: '1px solid rgba(255, 255, 255, 0.15)',
           borderRadius: '2px',
           color: pickHover.text ? '#e6c84a' : 'rgba(230, 230, 230, 0.6)',
+          // the name of a feature, which the label will take
+          fontWeight: pickHover.named ? 'bold' : 'normal',
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
           whiteSpace: 'nowrap',
