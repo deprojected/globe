@@ -34,7 +34,12 @@ export interface IGeoJsonLayerGeometry {
     /**
      * lines and polygon outlines, every two consecutive vertices form one segment
      */
-    lines: IGeoJsonVertexData;
+    lines: IGeoJsonVertexData & {
+        /**
+         * 1 for vertices of polygon outlines, 0 for those of lines, outlines are drawn in a lighter shade so they show on an opaque fill
+         */
+        outlines: Uint8Array;
+    };
     points: IGeoJsonVertexData;
 }
 
@@ -125,13 +130,15 @@ export class GeoJsonLayerGeometryUtil {
         const fill = new VertexBuilder(rasterData);
         const fillIndex: number[] = [];
         const lines = new VertexBuilder(rasterData);
+        const lineOutlines: number[] = [];
         const points = new VertexBuilder(rasterData);
 
-        const addLine = (uvs: number[], feature: number) => {
+        const addLine = (uvs: number[], feature: number, outline = false) => {
             const dense = TerrainUtil.densifyLineUV(uvs);
             for (let i = 2; i < dense.length; i += 2) {
                 lines.addUV(dense[i - 2], dense[i - 1], feature);
                 lines.addUV(dense[i], dense[i + 1], feature);
+                lineOutlines.push(outline ? 1 : 0, outline ? 1 : 0);
             }
         };
 
@@ -153,7 +160,7 @@ export class GeoJsonLayerGeometryUtil {
             // outlines, without the segments added to close a ring along the pole
             [outerRing, ...holeRings].forEach(({ ring, poleClosed }) => {
                 const uvs = ring.flatMap(([lon, lat]) => [TerrainUtil.toU(lon), TerrainUtil.toV(lat)]);
-                addLine(poleClosed ? uvs.slice(0, -4) : [...uvs, uvs[0], uvs[1]], feature);
+                addLine(poleClosed ? uvs.slice(0, -4) : [...uvs, uvs[0], uvs[1]], feature, true);
             });
 
             // triangulated in grid space, triangulateShape may reorder and trim the given arrays, the face indices refer to them afterwards
@@ -219,7 +226,7 @@ export class GeoJsonLayerGeometryUtil {
 
         return {
             fill: { ...fill.toData(), index: new Uint32Array(fillIndex) },
-            lines: lines.toData(),
+            lines: { ...lines.toData(), outlines: new Uint8Array(lineOutlines) },
             points: points.toData(),
         };
 

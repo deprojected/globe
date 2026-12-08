@@ -210,7 +210,7 @@ function HelpComponent(props: IHelpProps) {
                         ]} />
                         <P>
                             Layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
-                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined; in the sea they lie on the seafloor and are dimmed by the depth of the water, like the borders.
+                            Points, lines and polygons are drawn on the terrain, polygons filled and outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water, like the borders.
                             Layers are remembered in this browser, ✕ removes a layer.
                         </P>
                         <Terms rows={[

@@ -136,8 +136,9 @@ describe('GeoJsonLayerGeometryUtil', () => {
         }], raster);
         // (10° x 8° - 2° x 2°) in cells of 0.5° x 0.25°
         expect(fillArea(geometry)).toBeCloseTo((80 - 4) / (TerrainUtil.DEG_U * TerrainUtil.DEG_V), 6);
-        // the outlines: two closed rings
+        // the outlines: two closed rings, marked as outlines
         expect(geometry.lines.lons.length).toBeGreaterThan(0);
+        expect(Array.from(geometry.lines.outlines).every(o => o === 1)).toBe(true);
         expect(geometry.points.lons.length).toBe(0);
     });
 
@@ -168,6 +169,7 @@ describe('GeoJsonLayerGeometryUtil', () => {
         expect(geometry.lines.lons.length % 2).toBe(0);
         expect(geometry.lines.lons.length).toBeGreaterThan(2 * 6);
         expect(Array.from(geometry.lines.features).every(f => f === 1)).toBe(true);
+        expect(Array.from(geometry.lines.outlines).every(o => o === 0)).toBe(true);
     });
 
 });

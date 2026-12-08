@@ -37,6 +37,21 @@ const POINT_OFF_H = -0.0177;
 const NIGHT_FACTOR = 0.25;
 
 /**
+ * polygon outlines are their fill color mixed towards white by this share, as displayed (sRGB)
+ * an outline in the fill's own color would vanish on an opaque fill, whatever the line opacity
+ */
+const OUTLINE_LIGHTEN = 0.5;
+const WHITE = new Color(0xffffff);
+
+/**
+ * the outline color for a fill color (both linear, as vertex colors are)
+ */
+const toOutlineColor = (color: Color): Color => {
+    const srgb = color.clone().convertLinearToSRGB().lerp(WHITE, OUTLINE_LIGHTEN);
+    return srgb.convertSRGBToLinear();
+};
+
+/**
  * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like borders and routes (3), before clouds (4) and graticule (5)
  */
 const RENDER_ORDER_FILL = 3;
@@ -51,7 +66,11 @@ interface IVertexBuffers<T extends IGeoJsonVertexData> {
     /**
      * brightness factor per vertex by the depth of the water above it (see TerrainUtil.toWaterDimWeight), 1 on land
      */
-    waterWeights: Float32Array;
+    weights: Float32Array;
+    /**
+     * 1 for vertices of polygon outlines, which take the lighter outline color of their feature (see OUTLINE_LIGHTEN)
+     */
+    outlines?: Uint8Array;
     geoVectors: Float32Array;
     baseColors: Float32Array;
     colors: Float32Array;
@@ -66,11 +85,12 @@ const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T): IVertexBuffers<
         geoVectors[i * 3 + 1] = v.y;
         geoVectors[i * 3 + 2] = v.z;
     }
-    const waterWeights = new Float32Array(count);
+    const outlines = 'outlines' in data ? data.outlines as Uint8Array : undefined;
+    const weights = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-        waterWeights[i] = TerrainUtil.toWaterDimWeight(data.values[i]);
+        weights[i] = TerrainUtil.toWaterDimWeight(data.values[i]);
     }
-    return { data, waterWeights, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
+    return { data, weights, outlines, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
 };
 
 /**
@@ -212,15 +232,16 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [features, field, scheme, reversed, period, overrides, color]
     );
+    const outlineColors = useMemo(() => featureColors.map(toOutlineColor), [featureColors]);
 
     const writeBaseColors = () => {
         if (!buffers) {
             return;
         }
-        [buffers.fill, buffers.lines, buffers.points].forEach(({ data, waterWeights, baseColors }) => {
+        [buffers.fill, buffers.lines, buffers.points].forEach(({ data, weights, outlines, baseColors }) => {
             for (let i = 0; i < data.features.length; i++) {
-                const c = featureColors[data.features[i]];
-                const w = waterWeights[i];
+                const c = (outlines?.[i] ? outlineColors : featureColors)[data.features[i]];
+                const w = weights[i];
                 baseColors[i * 3] = c.r * w;
                 baseColors[i * 3 + 1] = c.g * w;
                 baseColors[i * 3 + 2] = c.b * w;
