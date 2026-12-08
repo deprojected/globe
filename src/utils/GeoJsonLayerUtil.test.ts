@@ -31,7 +31,7 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers.map(l => l.id)).toEqual(['countries', 'cities', 'graticule']);
         expect(layers[0]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
         // there was no toggle for the cities
-        expect(layers[1]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffffff, pointSize: 4, features: [] });
+        expect(layers[1]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffff00, pointSize: 4, features: [] });
         expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
     });
 
