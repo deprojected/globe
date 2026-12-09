@@ -229,8 +229,8 @@ function HelpComponent(props: IHelpProps) {
                             Great circles are remembered in this browser.
                         </P>
                         <P>
-                            Eclipses: choose a solar or a lunar eclipse in the list (total and annular solar eclipses, which have a path on the ground, and lunar eclipses from now to the end of 2035), then "add eclipse".
-                            A solar eclipse shows its path: the center line, the thinner limits of totality or annularity, and, while it is under way, the outline of the moon's full shadow on the ground.
+                            Eclipses: choose a solar or a lunar eclipse in the list (total and annular solar eclipses, which have a path on the ground, and lunar eclipses from 3 years ago to 7 years ahead), then "add eclipse".
+                            A solar eclipse shows its path: the center line, the thinner limits of totality or annularity, and, while it is under way, the outline of the moon's full shadow on the ground and, fainter, of its half shadow, inside which the eclipse is seen partial, with lines where the moon covers 0.2, 0.4, 0.6 and 0.8 of the sun's diameter (the eclipse's magnitude, as on NASA's maps), fainter towards the outer edge.
                             Its ☑ cycles through shown with label, shown without label (–) and hidden, "label" sets where the label attaches (in percent of the center line) and the length of its leader line like for flights.
                             A lunar eclipse shows the track of the place where the moon stands overhead from its start to its end; the eclipse is seen around it, on the night side. The earth's shadow on the moon shows in the moon graphic.
                             Solar eclipses are drawn in orange, lunar eclipses in grey. "go" next to the time of the greatest eclipse sets the instant to it, ✕ removes the eclipse and its keyframes. Eclipses are remembered in this browser.

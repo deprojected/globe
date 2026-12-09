@@ -122,9 +122,18 @@ const ECLIPSE_SHOWN_TITLES: Record<TShown, string> = {
 };
 
 /**
- * the list of eclipses to add runs from now to the end of this year
+ * the list of eclipses to add runs from this many years before today to this many years after
  */
-const ECLIPSE_LIST_LAST_YEAR = 2035;
+const ECLIPSE_LIST_YEARS_BACK = 3;
+const ECLIPSE_LIST_YEARS_AHEAD = 7;
+
+/**
+ * today (the wall clock, not the instant) shifted by whole years, in epoch milliseconds
+ */
+const toYearsFromToday = (years: number): number => {
+    const today = new Date();
+    return Date.UTC(today.getUTCFullYear() + years, today.getUTCMonth(), today.getUTCDate());
+};
 
 const toEclipseKey = (eclipse: Pick<IEclipse, 'body' | 'peak'>): string => `${eclipse.body}-${eclipse.peak}`;
 
@@ -477,8 +486,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         };
     }, []);
 
-    // eclipses to add, from now (the wall clock, not the instant) to the end of the last year, searched once (a few milliseconds per eclipse)
-    const eclipseOptions = useMemo(() => EclipseUtil.list(Date.now(), Date.UTC(ECLIPSE_LIST_LAST_YEAR + 1, 0, 1)), []);
+    // eclipses to add, around today, searched once (a few milliseconds per eclipse)
+    const eclipseOptions = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
     // nothing chosen at first, the dropdown then shows the section's title
     const [eclipseKey, setEclipseKey] = useState<string>('');
     const selectedEclipse = eclipseOptions.find(e => toEclipseKey(e) === eclipseKey);
@@ -864,7 +873,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 <select
                     style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
                     value={selectedEclipse ? eclipseKey : ''}
-                    title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from now to the end of ${ECLIPSE_LIST_LAST_YEAR}`}
+                    title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead`}
                     onChange={e => setEclipseKey(e.target.value)}
                 >
                     <option value="">eclipses</option>

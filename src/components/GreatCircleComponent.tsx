@@ -16,6 +16,10 @@ export interface IGreatCircleProps {
 }
 
 /**
+ * after the water's sun glint (2), like flight routes: lines write depth, the additive glint drawn after them would be missing under them and they would show dark on it
+ */
+const LINE_RENDER_ORDER = 3;
+/**
  * width of the part between the ends, in pixels, as flight routes
  */
 const ARC_WIDTH = 3;
@@ -62,10 +66,10 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         <group frustumCulled={false}>
             <group visible={visible}>
                 {arc.map((points, index) => (
-                    <Line key={`arc-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={ARC_WIDTH} />
+                    <Line key={`arc-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={ARC_WIDTH} renderOrder={LINE_RENDER_ORDER} />
                 ))}
                 {rest.map((points, index) => (
-                    <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} />
+                    <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} />
                 ))}
             </group>
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)}
