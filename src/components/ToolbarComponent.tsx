@@ -37,6 +37,8 @@ const buttonStyle: React.CSSProperties = {
     fontSize: '11px',
     padding: '1px 6px',
     cursor: 'pointer',
+    height: '20px', // as the inputs and buttons of the panels
+    boxSizing: 'border-box',
 };
 const pressedStyle: React.CSSProperties = {
     ...buttonStyle,

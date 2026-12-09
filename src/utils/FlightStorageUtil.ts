@@ -52,6 +52,7 @@ const sanitizeFlight = (value: any): IFlightTrack | undefined => {
         start: times[0],
         end: times[times.length - 1],
         color: isFiniteNumber(value.color) ? value.color : 0xffffff,
+        visible: typeof value.visible === 'boolean' ? value.visible : true,
         label: sanitizeLabel(value.label),
     };
 };

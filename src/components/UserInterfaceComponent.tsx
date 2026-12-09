@@ -8,7 +8,6 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
-import { SampleFlightUtil } from "../utils/SampleFlightUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HelpComponent from "./HelpComponent";
@@ -758,14 +757,8 @@ function UserInterfaceComponent() {
       <LoadingComponent />
       <WelcomeComponent
         open={welcomeOpen}
-        sampleAvailable={!SampleFlightUtil.isLoaded(flights)}
         onClose={() => setWelcomeOpen(false)}
         onOpenHelp={() => setHelpOpen(true)}
-        onLoadSample={() => {
-          setFlights(prev => SampleFlightUtil.addTo(prev));
-          // jump into the flight, so the plane is on the globe right away
-          applyState({ instant: SampleFlightUtil.START + SampleFlightUtil.PREVIEW_OFFSET_MS });
-        }}
       />
       <ToolbarComponent
         captureFrameVisible={captureFrameVisible}

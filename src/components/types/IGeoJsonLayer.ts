@@ -84,9 +84,13 @@ export interface IGeoJsonLayer {
      */
     fillOpacity: number;
     /**
-     * opacity of lines, polygon outlines and points 0..1
+     * opacity of lines and polygon outlines 0..1
      */
     lineOpacity: number;
+    /**
+     * opacity of points (markers) 0..1
+     */
+    pointOpacity: number;
     /**
      * line width in pixels
      */

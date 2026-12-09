@@ -89,6 +89,12 @@ const labelStyle: React.CSSProperties = {
     width: '60px',
     flexShrink: 0,
 };
+/**
+ * curvature, azimuth and polar share one width
+ * FIELD_HEIGHT is the height of every input, dropdown and button of the panel (as in the layers panel)
+ */
+const FIELD_WIDTH = '58px';
+const FIELD_HEIGHT = '20px';
 const inputStyle: React.CSSProperties = {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -98,6 +104,8 @@ const inputStyle: React.CSSProperties = {
     fontSize: '11px',
     padding: '1px 4px',
     colorScheme: 'dark',
+    height: FIELD_HEIGHT,
+    boxSizing: 'border-box',
 };
 const buttonStyle: React.CSSProperties = {
     ...inputStyle,
@@ -109,11 +117,6 @@ const sectionStyle: React.CSSProperties = {
     marginTop: '6px',
     paddingTop: '6px',
 };
-/**
- * curvature, azimuth and polar share one width
- */
-const FIELD_WIDTH = '58px';
-const FIELD_HEIGHT = '20px';
 const numberInputStyle: React.CSSProperties = {
     ...inputStyle,
     width: FIELD_WIDTH,

@@ -154,7 +154,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const { layer, instant, degS, stencilRef, orderOffset } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
-    const { features, field, scheme, reversed, period, overrides, color, lineOpacity, lineWidth, pointSize, nightDim } = layer;
+    const { features, field, scheme, reversed, period, overrides, color, lineOpacity, pointOpacity, lineWidth, pointSize, nightDim } = layer;
 
     const size = useThree(state => state.size);
 
@@ -321,16 +321,16 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         lineMaterial.stencilRef = stencilRef;
         lineMaterial.resolution.set(size.width, size.height);
         lineMaterial.needsUpdate = true;
-        pointMaterial.opacity = lineOpacity;
+        pointMaterial.opacity = pointOpacity;
         pointMaterial.size = pointSize;
         pointMaterial.needsUpdate = true;
 
         objects.lineSegments.visible = lineOpacity > 0 && !!buffers && buffers.lines.data.lons.length > 0;
-        objects.points.visible = lineOpacity > 0 && !!buffers && buffers.points.data.lons.length > 0;
+        objects.points.visible = pointOpacity > 0 && !!buffers && buffers.points.data.lons.length > 0;
 
         invalidate();
 
-    }, [lineOpacity, lineWidth, pointSize, stencilRef, size, buffers, objects, lineMaterial, pointMaterial]);
+    }, [lineOpacity, pointOpacity, lineWidth, pointSize, stencilRef, size, buffers, objects, lineMaterial, pointMaterial]);
 
     // dispose on unmount
     useEffect(() => {

@@ -199,42 +199,42 @@ function HelpComponent(props: IHelpProps) {
                         <P>
                             Flights: drop a KML flight track onto the panel, or click it to choose files.
                             KML track logs as downloaded from FlightAware are supported.
-                            Without a file at hand, "load sample flight" adds a generated flight from Vienna to Tokyo.
                             Each flight gets its own color and is shown with its departure and arrival time.
                             Flights are remembered in this browser, ✕ removes a flight and its keyframes.
                         </P>
                         <Terms rows={[
-                            ['label', 'show the flight number and departure date, connected to the route by a leader line'],
-                            ['at %', 'where the leader line attaches, in percent of the route length; flights with the same number are spread along the route until set'],
-                            ['len', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
+                            ['☑', 'before the flight number, cycles through shown with label, shown without label (–) and hidden'],
+                            ['label', 'the flight number and departure date, connected to the route by a leader line'],
+                            ['%', 'where the leader line attaches, in percent of the route length; flights with the same number are spread along the route until set'],
+                            ['px', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
+                            ['swatch', 'color of the route, the marker and the label'],
                         ]} />
                         <P>
-                            Layers: the countries, the cities and the graticule come with the app. Layers are listed by their kind of geometry, points first, then lines, then polygons; a layer higher in the list is drawn over those below it.
+                            Geodata: the countries, the cities and the graticule come with the app. Layers are listed by their kind of geometry, points first, then lines, then polygons; a layer higher in the list is drawn over those below it.
                             The countries are outlines at first (their fill starts at 0 %).
                             The graticule's lines have a "type", 15° or 5°, and are colored by it, so each type can get its own color; it stays at sea level, over the clouds.
                             Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
                             Points, lines and polygons are drawn on the terrain, polygons outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water. Polygon fills are painted onto the ground itself, so they are lit, shaded and shadowed like it and fade into the night with it.
-                            Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, "reset" sets a built-in layer back to its default style.
+                            Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, ↻ sets a built-in layer back to its default style.
                         </P>
                         <Terms rows={[
                             ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
                             ['scheme', 'categorical schemes give distinct colors in turn; continuous ramps (viridis, magma, ...) run from the lowest to the highest value, numbers by their value, text in order; "reverse" runs a ramp the other way'],
                             ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
                             ['label', 'the field "add label" takes the name of a feature from, "none" leaves the layer out'],
-                            ['fill %', 'opacity of polygon fills'],
-                            ['line %', 'opacity of lines, polygon outlines and points'],
-                            ['night', 'darken the layer on the night side'],
-                            ['width, point', 'line width and point diameter in pixels'],
+                            ['marker', 'opacity of points in %, their diameter in pixels'],
+                            ['line', 'opacity of lines and polygon outlines in %, their width in pixels'],
+                            ['fill', 'opacity of polygon fills in %'],
                         ]} />
                         <P>
                             Labels: "add label", then click on the globe to place a label there (dragging still turns the view, esc cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first.
                             Without a name the text starts as the coordinates; type to replace it.
-                            ☑ shows the label, len sets its leader line like for flights, ✕ removes it.
+                            ☑ shows the label, "leader" sets the length of its leader line in pixels like for flights, ✕ removes it.
                             Labels are remembered in this browser.
                         </P>
                         <P>
                             Great circles: "add great circle", then click its start and its end on the globe, both found like labels (esc cancels). The short way between them is drawn like a flight route, the rest of the circle as a thin line in the same color, both on the ground, and each end gets a label.
-                            The texts of the labels can be changed, ☑ shows the circle, the swatch sets its color, "labels" shows the labels at the ends, len sets their leader lines, ✕ removes it.
+                            ☑ cycles through visible with labels, visible without labels (–) and invisible, "from" and "to" change the texts of the labels, "leader" sets the length of their leader lines in pixels, the swatch sets the color, ✕ removes it.
                             Great circles are remembered in this browser.
                         </P>
                     </Section>

@@ -27,13 +27,8 @@ export const storeWelcomeDismissed = (): void => {
 
 export interface IWelcomeProps {
     open: boolean;
-    /**
-     * true while no sample flight is loaded, offers to load it
-     */
-    sampleAvailable: boolean;
     onClose: () => void;
     onOpenHelp: () => void;
-    onLoadSample: () => void;
 }
 
 const cardStyle: React.CSSProperties = {
@@ -79,7 +74,7 @@ const Tip = (props: { children: ReactNode }) => (
 
 /**
  * short introduction for first time visitors, shown once the globe has loaded
- * points to the help and to the sample flight, dismissed for good with any of its buttons, ✕ or "esc"
+ * points to the help, dismissed for good with any of its buttons, ✕ or "esc"
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -87,7 +82,7 @@ const Tip = (props: { children: ReactNode }) => (
  */
 function WelcomeComponent(props: IWelcomeProps) {
 
-    const { open, sampleAvailable, onClose, onOpenHelp, onLoadSample } = props;
+    const { open, onClose, onOpenHelp } = props;
 
     // the loading indicator takes the same place, the welcome waits until loading is complete
     const [loaded, setLoaded] = useState<boolean>(false);
@@ -137,9 +132,6 @@ function WelcomeComponent(props: IWelcomeProps) {
             </ul>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '8px' }}>
-                {sampleAvailable ? (
-                    <button style={buttonStyle} onClick={() => dismiss(onLoadSample)} title="a generated flight from Vienna to Tokyo">load sample flight</button>
-                ) : null}
                 <button style={buttonStyle} onClick={() => dismiss(onOpenHelp)}>open help</button>
                 <button ref={primaryRef} style={{ ...buttonStyle, borderColor: ACCENT, color: ACCENT }} onClick={() => dismiss()}>start</button>
             </div>

@@ -50,6 +50,10 @@ export interface IFlightTrack {
      */
     color: number;
     /**
+     * route, marker and label shown, true where not set (flights stored before it could be hidden)
+     */
+    visible?: boolean;
+    /**
      * label settings, defaults (FlightUtil.DEFAULT_LABEL) where not set
      */
     label?: Partial<IFlightLabel>;

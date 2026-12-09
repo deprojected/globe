@@ -185,6 +185,12 @@ const labelStyle: React.CSSProperties = {
     width: '60px',
     flexShrink: 0,
 };
+/**
+ * number inputs and the buttons next to them share one size
+ * FIELD_HEIGHT is the height of every input, dropdown and button of the panel (as in the layers panel)
+ */
+const FIELD_WIDTH = '58px';
+const FIELD_HEIGHT = '20px';
 const inputStyle: React.CSSProperties = {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     border: '1px solid rgba(255, 255, 255, 0.2)',
@@ -194,22 +200,33 @@ const inputStyle: React.CSSProperties = {
     fontSize: '11px',
     padding: '1px 4px',
     colorScheme: 'dark',
+    height: FIELD_HEIGHT,
+    boxSizing: 'border-box',
 };
 const buttonStyle: React.CSSProperties = {
     ...inputStyle,
     cursor: 'pointer',
     padding: '1px 6px',
 };
+/**
+ * the ✕ buttons, the same fixed size as those of the layers panel
+ */
+const iconButtonStyle: React.CSSProperties = {
+    ...buttonStyle,
+    width: '22px',
+    height: FIELD_HEIGHT,
+    padding: 0,
+    flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxSizing: 'border-box',
+};
 const sectionStyle: React.CSSProperties = {
     borderTop: '1px solid rgba(255, 255, 255, 0.15)',
     marginTop: '6px',
     paddingTop: '6px',
 };
-/**
- * number inputs and the buttons next to them share one size
- */
-const FIELD_WIDTH = '58px';
-const FIELD_HEIGHT = '20px';
 const numberInputStyle: React.CSSProperties = {
     ...inputStyle,
     width: FIELD_WIDTH,
@@ -675,14 +692,14 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     <option value="stop">stop</option>
                                 </select>
                                 <button style={buttonStyle} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
-                                <button style={buttonStyle} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
+                                <button style={iconButtonStyle} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
                             </div>
                             {index < keys.length - 1 ? (
                                 <div style={{ ...rowStyle, paddingLeft: '24px', opacity: 0.85 }}>
                                     <span style={{ opacity: 0.6 }}>↓ frames</span>
                                     <input
                                         type="number"
-                                        style={{ ...inputStyle, width: '56px' }}
+                                        style={numberInputStyle}
                                         min={1}
                                         value={k.framesToNext}
                                         disabled={renderActive}
