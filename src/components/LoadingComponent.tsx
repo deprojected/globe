@@ -2,9 +2,8 @@ import { LinearProgress } from "@mui/material";
 import { useEffect, useState } from "react";
 import { ILoadProgress, LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
 
-const ACCENT = '#e6c84a';
-const ERROR = '#e6744a';
 
 /**
  * time to fade out once everything is loaded
@@ -36,16 +35,6 @@ const rowStyle: React.CSSProperties = {
     justifyContent: 'space-between',
     gap: '6px',
     minHeight: '22px',
-};
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 6px',
-    cursor: 'pointer',
 };
 
 const formatMegabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
@@ -107,7 +96,7 @@ function LoadingComponent() {
             style={{ ...cardStyle, opacity: fading ? 0 : 1, pointerEvents: failed ? 'auto' : 'none' }}
         >
             <div style={rowStyle}>
-                <span style={{ color: failed ? ERROR : undefined }}>{status}{failed ? '' : ' …'}</span>
+                <span style={{ color: failed ? WARNING_COLOR : undefined }}>{status}{failed ? '' : ' …'}</span>
                 <span style={{ opacity: 0.6 }}>
                     {progress.total > 0 ? `${formatMegabytes(progress.loaded)} / ${formatMegabytes(progress.total)} MB` : ''}
                 </span>
@@ -121,17 +110,17 @@ function LoadingComponent() {
                     borderRadius: '2px',
                     backgroundColor: 'rgba(255, 255, 255, 0.15)',
                     '& .MuiLinearProgress-bar': {
-                        backgroundColor: failed ? ERROR : ACCENT,
+                        backgroundColor: failed ? WARNING_COLOR : ACCENT,
                     },
                 }}
             />
             {failed ? (
                 <>
                     {progress.errors.map(error => (
-                        <div key={error} style={{ color: ERROR, wordBreak: 'break-word' }}>{error}</div>
+                        <div key={error} style={{ color: WARNING_COLOR, wordBreak: 'break-word' }}>{error}</div>
                     ))}
                     <div style={{ ...rowStyle, justifyContent: 'flex-end', marginTop: '4px' }}>
-                        <button style={buttonStyle} onClick={() => window.location.reload()}>reload</button>
+                        <button style={BUTTON_STYLE} onClick={() => window.location.reload()}>reload</button>
                     </div>
                 </>
             ) : null}

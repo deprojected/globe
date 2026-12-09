@@ -1,24 +1,14 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { StorageUtil } from "../utils/StorageUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, BUTTON_STYLE, ICON_BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
 
 export interface IHelpProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
 
-const ACCENT = '#e6c84a';
 
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 6px',
-    cursor: 'pointer',
-};
 const backdropStyle: React.CSSProperties = {
     position: 'absolute',
     inset: 0,
@@ -149,7 +139,7 @@ function HelpComponent(props: IHelpProps) {
 
                 <div style={headerStyle}>
                     <span id="help-title">help</span>
-                    <button ref={closeRef} style={buttonStyle} onClick={() => onOpenChange(false)} title="close [esc]">✕</button>
+                    <button ref={closeRef} style={ICON_BUTTON_STYLE} onClick={() => onOpenChange(false)} title="close [esc]">✕</button>
                 </div>
 
                 <div style={bodyStyle}>
@@ -285,12 +275,12 @@ function HelpComponent(props: IHelpProps) {
                             <div style={{ margin: '6px 0', padding: '6px 8px', border: '1px solid rgba(230, 116, 74, 0.6)', borderRadius: '2px' }}>
                                 <P>Remove all flights, keyframes and settings? Export the keyframes first to keep them. This can not be undone.</P>
                                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '4px' }}>
-                                    <button style={buttonStyle} onClick={() => setResetConfirm(false)}>cancel</button>
-                                    <button style={{ ...buttonStyle, borderColor: '#e6744a', color: '#e6744a' }} onClick={reset}>reset and reload</button>
+                                    <button style={BUTTON_STYLE} onClick={() => setResetConfirm(false)}>cancel</button>
+                                    <button style={{ ...BUTTON_STYLE, borderColor: WARNING_COLOR, color: WARNING_COLOR }} onClick={reset}>reset and reload</button>
                                 </div>
                             </div>
                         ) : (
-                            <button style={{ ...buttonStyle, marginTop: '4px' }} onClick={() => setResetConfirm(true)}>reset app …</button>
+                            <button style={{ ...BUTTON_STYLE, marginTop: '4px' }} onClick={() => setResetConfirm(true)}>reset app …</button>
                         )}
                     </Section>
 

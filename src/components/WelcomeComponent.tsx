@@ -1,10 +1,10 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, BUTTON_STYLE, ICON_BUTTON_STYLE } from "./panelStyles";
 
 const STORAGE_KEY = 'globe.welcome.v1';
 
-const ACCENT = '#e6c84a';
 
 /**
  * true if the welcome was dismissed before (in this browser)
@@ -47,16 +47,6 @@ const cardStyle: React.CSSProperties = {
     lineHeight: '18px',
     boxSizing: 'border-box',
     zIndex: 15,
-};
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '2px 8px',
-    cursor: 'pointer',
 };
 const keyStyle: React.CSSProperties = {
     display: 'inline-block',
@@ -117,7 +107,7 @@ function WelcomeComponent(props: IWelcomeProps) {
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span id="welcome-title" style={{ color: ACCENT }}>welcome</span>
-                <button style={{ ...buttonStyle, padding: '1px 6px' }} onClick={() => dismiss()} title="close [esc]">✕</button>
+                <button style={ICON_BUTTON_STYLE} onClick={() => dismiss()} title="close [esc]">✕</button>
             </div>
 
             <p style={{ margin: '6px 0', opacity: 0.85 }}>
@@ -132,8 +122,8 @@ function WelcomeComponent(props: IWelcomeProps) {
             </ul>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '8px' }}>
-                <button style={buttonStyle} onClick={() => dismiss(onOpenHelp)}>open help</button>
-                <button ref={primaryRef} style={{ ...buttonStyle, borderColor: ACCENT, color: ACCENT }} onClick={() => dismiss()}>start</button>
+                <button style={BUTTON_STYLE} onClick={() => dismiss(onOpenHelp)}>open help</button>
+                <button ref={primaryRef} style={{ ...BUTTON_STYLE, borderColor: ACCENT, color: ACCENT }} onClick={() => dismiss()}>start</button>
             </div>
 
         </div>

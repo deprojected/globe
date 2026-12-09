@@ -1,7 +1,7 @@
 import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
- * styles shared by the view, keyframes and layers panels and the toolbar, so they look alike and change together
+ * styles shared by the view, keyframes and layers panels, the toolbar and the dialogs (help, welcome, loading, notifications, scene error), so they look alike and change together
  * a panel spreads these and adds only what is its own (i.e. its position or the width of its row titles)
  *
  * @author deprojected

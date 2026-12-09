@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { INotification, NotificationUtil, TNotificationLevel } from "../utils/NotificationUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, ICON_BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
 
 const LEVEL_COLORS: Record<TNotificationLevel, string> = {
     info: '#e6e6e6',
-    warning: '#e6c84a',
-    error: '#e6744a',
+    warning: ACCENT,
+    error: WARNING_COLOR,
 };
 
 const stackStyle: React.CSSProperties = {
@@ -34,17 +35,6 @@ const itemStyle: React.CSSProperties = {
     lineHeight: '17px',
     boxSizing: 'border-box',
     pointerEvents: 'auto',
-};
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '0 6px',
-    cursor: 'pointer',
-    flexShrink: 0,
 };
 
 /**
@@ -76,7 +66,7 @@ function NotificationComponent() {
                         {' '}{notification.message}
                         {notification.count > 1 ? <span style={{ opacity: 0.6 }}> (×{notification.count})</span> : null}
                     </span>
-                    <button style={buttonStyle} onClick={() => NotificationUtil.dismiss(notification.id)} title="close">✕</button>
+                    <button style={ICON_BUTTON_STYLE} onClick={() => NotificationUtil.dismiss(notification.id)} title="close">✕</button>
                 </div>
             ))}
         </div>
