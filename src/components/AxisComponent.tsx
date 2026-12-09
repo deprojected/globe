@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import { Quaternion, Vector3 } from 'three';
 import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
 import { GeoUtil } from '../utils/GeoUtil';
+import { LineShapeUtil } from '../utils/LineShapeUtil';
 
 export interface IAxisProps {
     instant: number;
@@ -27,28 +28,7 @@ const EXTENSION = 0.3;
  */
 const FLAT_MAX_SUN_DISTANCE = 50;
 const SEGMENTS = 128;
-/**
- * length of the open segment in the sun's path, just ahead of the arrowhead
- */
-const PATH_GAP = 0.1;
 const UP = new Vector3(0, 1, 0);
-
-/**
- * an open arrowhead as two lines meeting at the tip, lying in the plane of direction and side
- * @param tip where the arrow points to
- * @param direction the way the arrow points, unit length
- * @param side perpendicular to direction, unit length
- * @param length how far the two lines reach back from the tip
- * @param width how far apart the two line ends are
- */
-const toChevron = (tip: Vector3, direction: Vector3, side: Vector3, length: number, width: number): Vector3[] => {
-    const back = tip.clone().addScaledVector(direction, -length);
-    return [
-        back.clone().addScaledVector(side, width / 2),
-        tip.clone(),
-        back.clone().addScaledVector(side, -width / 2),
-    ];
-};
 
 /**
  * a circle around an axis through a center
@@ -125,7 +105,7 @@ function AxisComponent(props: IAxisProps) {
             side.set(1, 0, 0);
         }
         const tipSize = sphereCapGeo.radius * 0.06;
-        const tip = toChevron(top, UP, side.normalize(), tipSize, tipSize);
+        const tip = LineShapeUtil.toChevron(top, UP, side.normalize(), tipSize, tipSize);
 
         return { axis: [bottom, top], tip, ring, stub, arc, leanLine, sunRay, sunArc };
     }, [instant, degS, globeShare > 0]);
@@ -148,13 +128,13 @@ function AxisComponent(props: IAxisProps) {
         const arrowPos = new Vector3(-sun.x, sun.y, -sun.z);
         const tangent = new Vector3().crossVectors(UP, arrowPos).normalize().multiplyScalar(sense);
         const radial = new Vector3(arrowPos.x, 0, arrowPos.z).normalize();
-        const arrow = toChevron(arrowPos, tangent, radial, 0.06, 0.06);
+        const arrow = LineShapeUtil.toChevron(arrowPos, tangent, radial, 0.06, 0.06);
 
         // the path ends at the arrowhead and starts a short gap ahead of it, like a circular arrow
         // the angle grows against the direction of UP x position, so the sun moves towards smaller angles when sense is positive
         const step = -sense;
         const arrowAngle = Math.atan2(arrowPos.z, arrowPos.x);
-        const gapAngle = Math.min(Math.PI / 4, PATH_GAP / pathRadius);
+        const gapAngle = Math.min(Math.PI / 4, LineShapeUtil.PATH_GAP / pathRadius);
         // from the start of the path, a gap ahead of the arrowhead, once around in the sun's direction to the arrowhead
         const path: Vector3[] = [];
         for (let i = 0; i <= SEGMENTS; i++) {

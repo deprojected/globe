@@ -1,15 +1,23 @@
 import { invalidate, useThree } from '@react-three/fiber';
 import { JSX, useEffect, useMemo, useRef, useState } from 'react';
-import { BackSide, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, MeshPhysicalMaterial, Object3D, PlaneHelper, PointLight, PointLightHelper, SpotLight, SpotLightHelper, Sprite, SRGBColorSpace, Texture, TextureLoader, Vector3 } from 'three';
+import { BufferGeometry, Color, DirectionalLight, DoubleSide, MeshPhysicalMaterial, Object3D, PointLight, PointLightHelper, Sprite, Vector3 } from 'three';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { ObjectUtil } from '../utils/ObjectUtil';
-import { AssetUtil } from '../utils/AssetUtil';
+import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
 
 
 /**
  * intensity of the sun light (point light with decay 0 and directional light give the same irradiance at the same intensity)
  */
+/**
+ * the sun's sprite, the sun yellow of its daily path (see AxisComponent)
+ */
+const SUN_COLOR = '#ffd36b';
+/**
+ * opacity of the fill inside the sun's outline
+ */
+const SUN_FILL_ALPHA = 0.25;
 const SUN_INTENSITY = 5.0;
 
 /**
@@ -61,7 +69,22 @@ const SunCompoment = (props: ISunProps) => {
   const dirTargetRef = useRef<Object3D>(new Object3D());
   const helperRef = useRef<PointLightHelper>(undefined);
   const spriteRefS = useRef<Sprite>(null);
-  const [colorMapS, setColorMapS] = useState<Texture>();
+  // a yellow outline with a light fill, as large as the moon (see MoonComponent)
+  const colorMapS = useMemo(() => {
+    const texture = MoonPhaseUtil.createSpriteTexture();
+    MoonPhaseUtil.drawSpriteTexture(texture, context => {
+      context.fillStyle = SUN_COLOR;
+      context.strokeStyle = SUN_COLOR;
+      context.beginPath();
+      context.arc(0, 0, MoonPhaseUtil.SPRITE_RADIUS, 0, Math.PI * 2);
+      context.globalAlpha = SUN_FILL_ALPHA;
+      context.fill();
+      context.globalAlpha = 1;
+      context.stroke();
+    });
+    return texture;
+  }, []);
+  useEffect(() => () => colorMapS.dispose(), [colorMapS]);
 
   const { gl, scene } = useThree();
 
@@ -188,14 +211,6 @@ const SunCompoment = (props: ISunProps) => {
     // arrowRef.current = new ArrowHelper(new Vector3(0, 0, 0), new Vector3(0, 1, 0), 0.25, 0xffff00, 0.25);
     // scene.add(arrowRef.current);
 
-    new TextureLoader().load(
-      AssetUtil.url('images/sun.png'),
-      (t) => {
-        t.colorSpace = SRGBColorSpace;
-        setColorMapS(t)
-      }
-    );
-
     recalculateFaces();
     invalidate();
 
@@ -271,10 +286,10 @@ const SunCompoment = (props: ISunProps) => {
     <pointLight ref={lightRef} />
     <directionalLight ref={dirLightRef} />
     {
-      colorMapS ? <sprite
+      <sprite
         renderOrder={5}
         ref={spriteRefS}
-        scale={[0.15, 0.15, 0.15]}
+        scale={[MoonPhaseUtil.SPRITE_SCALE, MoonPhaseUtil.SPRITE_SCALE, MoonPhaseUtil.SPRITE_SCALE]}
       >
         <spriteMaterial
           visible={true}
@@ -282,7 +297,7 @@ const SunCompoment = (props: ISunProps) => {
           opacity={1}
           map={colorMapS}
         />
-      </sprite > : null
+      </sprite >
     }
     <mesh position={[0, 0, 0]} renderOrder={2} castShadow={true} receiveShadow={true} frustumCulled={false}>
       <bufferGeometry ref={geomRefA} >

@@ -1,4 +1,5 @@
 import SunCalc from 'suncalc';
+import { CanvasTexture, SRGBColorSpace } from 'three';
 import { FONT_FAMILY } from "./FontUtil";
 import { FRAME_INFO_COLOR, SIGNATURE_ALPHA } from "./FrameInfoUtil";
 
@@ -128,6 +129,87 @@ export class MoonPhaseUtil {
     }
 
     /**
+     * draw the disc around the origin of the context (y down), lit on the right while waxing and on the left while waning, in the context's stroke and fill style and line width
+     * the lit part is filled lightly and outlined, its terminator then shows as a line across the disc, the limb on the dark side is fainter
+     * the overlay (see draw) and the moon in the scene (see MoonComponent) draw the same disc
+     * @param darkFill fill of the unlit part, none if not given
+     */
+    static drawDisc(context: CanvasRenderingContext2D, phase: number, radius: number, darkFill?: string): void {
+
+        const alpha = context.globalAlpha;
+
+        // canvas angles grow clockwise (y down): from the top (-PI / 2) to the bottom (PI / 2) through the right side (0) is clockwise
+        const { side, terminator } = MoonPhaseUtil.toLitShape(phase);
+
+        // the unlit part: the dark limb from the top to the bottom, back up along the terminator
+        if (darkFill) {
+            context.beginPath();
+            context.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2, side > 0);
+            context.ellipse(0, 0, Math.abs(terminator) * radius, radius, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
+            context.closePath();
+            const fillStyle = context.fillStyle;
+            context.fillStyle = darkFill;
+            context.fill();
+            context.fillStyle = fillStyle;
+        }
+
+        context.beginPath();
+        context.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2, side < 0);
+        // back up from the bottom to the top, through the terminator's middle, on the right side (anticlockwise) where it is positive
+        context.ellipse(0, 0, Math.abs(terminator) * radius, radius, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
+        context.closePath();
+        context.globalAlpha = alpha * DISC_FILL_ALPHA;
+        context.fill();
+        context.globalAlpha = alpha * DISC_LINE_ALPHA;
+        context.stroke();
+
+        // the limb on the dark side, fainter, so the unlit part of the disc only just shows
+        context.beginPath();
+        context.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2, side > 0);
+        context.globalAlpha = alpha * DARK_LINE_ALPHA;
+        context.stroke();
+
+        context.globalAlpha = alpha;
+
+    }
+
+    /**
+     * the sprites of the sun and the moon in the scene: the same size, a disc drawn into a canvas texture
+     */
+    static readonly SPRITE_SCALE = 0.05;
+    static readonly SPRITE_TEXTURE_SIZE = 128;
+    /**
+     * the disc fills the texture but for room for its lines
+     */
+    static readonly SPRITE_RADIUS = 56;
+    static readonly SPRITE_LINE_WIDTH = 6;
+
+    static createSpriteTexture(): CanvasTexture {
+        const canvas = document.createElement('canvas');
+        canvas.width = MoonPhaseUtil.SPRITE_TEXTURE_SIZE;
+        canvas.height = MoonPhaseUtil.SPRITE_TEXTURE_SIZE;
+        const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
+        return texture;
+    }
+
+    /**
+     * clear a sprite texture (see createSpriteTexture) and draw into it, with the origin in its center
+     */
+    static drawSpriteTexture(texture: CanvasTexture, draw: (context: CanvasRenderingContext2D) => void): void {
+        const canvas = texture.image as HTMLCanvasElement;
+        const context = canvas.getContext('2d')!;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.save();
+        context.translate(canvas.width / 2, canvas.height / 2);
+        context.lineWidth = MoonPhaseUtil.SPRITE_LINE_WIDTH;
+        context.lineJoin = 'round';
+        draw(context);
+        context.restore();
+        texture.needsUpdate = true;
+    }
+
+    /**
      * draw the graphic along the right border of an output of the given size (in output pixels, scale the context for other sizes)
      * @param polar polar angle of the view in radians (see toPolar)
      */
@@ -149,25 +231,7 @@ export class MoonPhaseUtil {
         context.save();
         context.translate(cx, cy);
         context.rotate(polar);
-
-        // the lit part, filled lightly and outlined, its terminator then shows as a line across the disc
-        // canvas angles grow clockwise (y down): from the top (-PI / 2) to the bottom (PI / 2) through the right side (0) is clockwise
-        const { side, terminator } = MoonPhaseUtil.toLitShape(phase);
-        context.beginPath();
-        context.arc(0, 0, RADIUS, -Math.PI / 2, Math.PI / 2, side < 0);
-        // back up from the bottom to the top, through the terminator's middle, on the right side (anticlockwise) where it is positive
-        context.ellipse(0, 0, Math.abs(terminator) * RADIUS, RADIUS, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
-        context.closePath();
-        context.globalAlpha = DISC_FILL_ALPHA;
-        context.fill();
-        context.globalAlpha = DISC_LINE_ALPHA;
-        context.stroke();
-
-        // the limb on the dark side, fainter, so the unlit part of the disc only just shows
-        context.beginPath();
-        context.arc(0, 0, RADIUS, -Math.PI / 2, Math.PI / 2, side > 0);
-        context.globalAlpha = DARK_LINE_ALPHA;
-        context.stroke();
+        MoonPhaseUtil.drawDisc(context, phase, RADIUS);
         context.restore();
 
         // the label stays in the top right corner, in the gray of the signature
