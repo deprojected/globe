@@ -12,12 +12,20 @@ export interface IFrameInfo {
      * flight number, set when the current key was generated from a flight
      */
     flight?: string;
+    /**
+     * draw the moon's phase in the top right corner (see MoonPhaseUtil)
+     */
+    moon?: boolean;
 }
 
 /**
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y)
  */
 const FONT_SIZE = 22;
+/**
+ * color of the frame info texts
+ */
+export const FRAME_INFO_COLOR = 'rgb(230, 230, 230)';
 const MARGIN_X = 28;
 const MARGIN_Y = 28;
 
@@ -25,7 +33,7 @@ const MARGIN_Y = 28;
  * signature in the bottom right corner
  */
 const SIGNATURE = '@deprojected';
-const SIGNATURE_ALPHA = 0.5;
+export const SIGNATURE_ALPHA = 0.5;
 
 /**
  * drawing of frame information
@@ -55,7 +63,7 @@ export class FrameInfoUtil {
         context.save();
         context.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
         context.textBaseline = 'alphabetic';
-        context.fillStyle = 'rgb(230, 230, 230)';
+        context.fillStyle = FRAME_INFO_COLOR;
         // a soft shadow keeps the text readable on bright (day side) and dark (night side) backgrounds
         context.shadowColor = 'rgba(0, 0, 0, 0.8)';
         context.shadowBlur = 4;

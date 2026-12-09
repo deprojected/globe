@@ -22,6 +22,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
     { key: 'rotation', label: 'rotation' },
+    { key: 'moon', label: 'moon' },
 ];
 
 interface IOrbitAngles {

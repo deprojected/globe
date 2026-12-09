@@ -16,6 +16,10 @@ export interface ILayerSettings {
      * show the earth rotating under a resting sun instead of the sun circling a resting earth (see EclipticTiltUtil.toQuaternion)
      */
     rotation: boolean;
+    /**
+     * the moon's phase in the top right corner, on screen and in captured frames (see MoonPhaseUtil)
+     */
+    moon: boolean;
 }
 
 export type TLayerKey = keyof ILayerSettings;
@@ -25,4 +29,5 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     atmosphere: true,
     axis: false,
     rotation: false,
+    moon: true,
 };

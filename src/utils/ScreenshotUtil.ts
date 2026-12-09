@@ -7,6 +7,7 @@ import { Scene, Vector3, WebGLRenderer } from 'three';
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
 import { FONT_FAMILY } from "./FontUtil";
+import { MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
  * output of a rendered sequence, one mp4 file (encoded in the browser) or numbered png files
@@ -459,6 +460,10 @@ export class ScreenshotUtil {
 
         if (this.frameInfo) {
             FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
+            if (this.frameInfo.moon) {
+                const polar = MoonPhaseUtil.toPolar(camera.getWorldDirection(new Vector3()));
+                MoonPhaseUtil.draw(outputContext, instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, polar);
+            }
         }
 
         outputContext.fillStyle = 'yellow';

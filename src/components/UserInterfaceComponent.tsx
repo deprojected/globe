@@ -1,5 +1,5 @@
 import { ThemeProvider } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
@@ -10,6 +10,7 @@ import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
+import MoonPhaseComponent from "./MoonPhaseComponent";
 import HelpComponent from "./HelpComponent";
 import ToolbarComponent from "./ToolbarComponent";
 import LoadingComponent from "./LoadingComponent";
@@ -129,6 +130,10 @@ function UserInterfaceComponent() {
    * camera access, filled by the controls component
    */
   const viewApiRef = useRef<IViewApi>(undefined);
+  /**
+   * the same function on every render, so subscriptions made with it are kept
+   */
+  const getViewApi = useCallback(() => viewApiRef.current, []);
 
   /**
    * keyframe render state
@@ -639,7 +644,8 @@ function UserInterfaceComponent() {
   const frameInfo = useMemo<IFrameInfo>(() => ({
     instant: sceneProps.instant,
     flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
-  }), [sceneProps.instant, frameFlight, keyFlights]);
+    moon: layers.moon,
+  }), [sceneProps.instant, frameFlight, keyFlights, layers.moon]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -694,6 +700,7 @@ function UserInterfaceComponent() {
       <SceneErrorBoundary>
         <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
+      <MoonPhaseComponent visible={layers.moon} instant={sceneProps.instant} getViewApi={getViewApi} />
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <ViewPanelComponent
         instant={sceneProps.instant}
