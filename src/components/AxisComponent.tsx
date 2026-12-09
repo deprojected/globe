@@ -15,7 +15,7 @@ export interface IAxisProps {
  */
 const GLOBE_COLOR = 0xcfe3ff;
 /**
- * the flat disc shows no axis, only the sun's daily path around the disc center: dashed, sun yellow, with an arrow in the direction the sun moves
+ * the flat disc shows no axis, only the sun's daily path around the disc center: dashed, sun yellow, with an open arrowhead in the direction the sun moves
  */
 const FLAT_COLOR = 0xffd36b;
 /**
@@ -27,7 +27,28 @@ const EXTENSION = 0.3;
  */
 const FLAT_MAX_SUN_DISTANCE = 50;
 const SEGMENTS = 128;
+/**
+ * length of the open segment in the sun's path, just ahead of the arrowhead
+ */
+const PATH_GAP = 0.1;
 const UP = new Vector3(0, 1, 0);
+
+/**
+ * an open arrowhead as two lines meeting at the tip, lying in the plane of direction and side
+ * @param tip where the arrow points to
+ * @param direction the way the arrow points, unit length
+ * @param side perpendicular to direction, unit length
+ * @param length how far the two lines reach back from the tip
+ * @param width how far apart the two line ends are
+ */
+const toChevron = (tip: Vector3, direction: Vector3, side: Vector3, length: number, width: number): Vector3[] => {
+    const back = tip.clone().addScaledVector(direction, -length);
+    return [
+        back.clone().addScaledVector(side, width / 2),
+        tip.clone(),
+        back.clone().addScaledVector(side, -width / 2),
+    ];
+};
 
 /**
  * a circle around an axis through a center
@@ -98,7 +119,15 @@ function AxisComponent(props: IAxisProps) {
             sunArc.push(center.clone().addScaledVector(from.clone().applyQuaternion(step), ringRadius));
         }
 
-        return { axis: [bottom, top], tip: top, ring, stub, arc, tipSize: sphereCapGeo.radius * 0.04, leanLine, sunRay, sunArc };
+        // the arrowhead at the north end, in the vertical plane through the axis (spanned by the axis and the lean line)
+        const side = lean.clone().addScaledVector(UP, -lean.dot(UP));
+        if (side.lengthSq() < 1e-8) {
+            side.set(1, 0, 0);
+        }
+        const tipSize = sphereCapGeo.radius * 0.06;
+        const tip = toChevron(top, UP, side.normalize(), tipSize, tipSize);
+
+        return { axis: [bottom, top], tip, ring, stub, arc, leanLine, sunRay, sunArc };
     }, [instant, degS, globeShare > 0]);
 
     const flat = useMemo(() => {
@@ -112,15 +141,27 @@ function AxisComponent(props: IAxisProps) {
 
         // the sun circles the axis once a day at its current height (the construction of the sun position is symmetric around the axis)
         const pathRadius = Math.hypot(sun.x, sun.z);
-        const path = toCircle(new Vector3(0, sun.y, 0), UP, pathRadius);
 
-        // an arrow opposite the sun, pointing the way the sun moves
+        // an arrowhead opposite the sun, pointing the way the sun moves, lying in the plane of the path
         const later = GeoUtil.toSunFePosition(instant + 600000, degS);
         const sense = Math.sign(new Vector3().crossVectors(sun, later).y) || 1;
         const arrowPos = new Vector3(-sun.x, sun.y, -sun.z);
         const tangent = new Vector3().crossVectors(UP, arrowPos).normalize().multiplyScalar(sense);
-        const arrowRotation = new Quaternion().setFromUnitVectors(UP, tangent);
-        return { path, arrowPos, arrowRotation, pathRadius };
+        const radial = new Vector3(arrowPos.x, 0, arrowPos.z).normalize();
+        const arrow = toChevron(arrowPos, tangent, radial, 0.06, 0.06);
+
+        // the path ends at the arrowhead and starts a short gap ahead of it, like a circular arrow
+        // the angle grows against the direction of UP x position, so the sun moves towards smaller angles when sense is positive
+        const step = -sense;
+        const arrowAngle = Math.atan2(arrowPos.z, arrowPos.x);
+        const gapAngle = Math.min(Math.PI / 4, PATH_GAP / pathRadius);
+        // from the start of the path, a gap ahead of the arrowhead, once around in the sun's direction to the arrowhead
+        const path: Vector3[] = [];
+        for (let i = 0; i <= SEGMENTS; i++) {
+            const a = arrowAngle + step * (gapAngle + i / SEGMENTS * (Math.PI * 2 - gapAngle));
+            path.push(new Vector3(Math.cos(a) * pathRadius, sun.y, Math.sin(a) * pathRadius));
+        }
+        return { path, arrow, pathRadius };
     }, [instant, degS, flatShare > 0]);
 
     // the canvas renders on demand
@@ -133,10 +174,7 @@ function AxisComponent(props: IAxisProps) {
             {
                 globe ? <group>
                     <Line points={globe.axis} color={GLOBE_COLOR} lineWidth={2} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
-                    <mesh position={globe.tip} renderOrder={3}>
-                        <coneGeometry args={[globe.tipSize * 0.4, globe.tipSize, 16]} />
-                        <meshBasicMaterial color={GLOBE_COLOR} transparent={true} opacity={0.9 * globeShare} />
-                    </mesh>
+                    <Line points={globe.tip} color={GLOBE_COLOR} lineWidth={2} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
                     <Line points={globe.ring} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.35 * globeShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
                     <Line points={globe.stub} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
                     <Line points={globe.arc} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.6 * globeShare} renderOrder={3} />
@@ -148,10 +186,7 @@ function AxisComponent(props: IAxisProps) {
             {
                 flat ? <group>
                     <Line points={flat.path} color={FLAT_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
-                    <mesh position={flat.arrowPos} quaternion={flat.arrowRotation} renderOrder={3}>
-                        <coneGeometry args={[0.015, 0.05, 16]} />
-                        <meshBasicMaterial color={FLAT_COLOR} transparent={true} opacity={0.8 * flatShare} />
-                    </mesh>
+                    <Line points={flat.arrow} color={FLAT_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} renderOrder={3} />
                 </group> : null
             }
         </group>
