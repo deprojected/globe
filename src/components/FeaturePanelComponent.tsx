@@ -11,6 +11,7 @@ import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { NotificationUtil } from "../utils/NotificationUtil";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -531,7 +532,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
-    const [errors, setErrors] = useState<string[]>([]);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -584,7 +584,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             }
         }
 
-        setErrors(failed);
+        // shown in the notifications (bottom center), which hide by themselves
+        failed.forEach(message => NotificationUtil.warning(message));
         if (added.length > 0) {
             onChange([...flights, ...added].sort((a, b) => a.start - b.start));
         }
@@ -693,10 +694,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 drop FlightAware .kml or .geojson (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)}) here or click to choose
                 <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </div>
-
-            {errors.map(error => (
-                <div key={error} style={{ color: '#e6744a', wordBreak: 'break-word' }}>{error}</div>
-            ))}
 
             <div style={{ ...rowStyle, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>flights</span>
