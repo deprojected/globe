@@ -1,4 +1,5 @@
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, BUTTON_STYLE } from "./panelStyles";
 
 export interface IToolbarProps {
     captureFrameVisible: boolean;
@@ -11,7 +12,6 @@ export interface IToolbarProps {
     onOpenHelp: () => void;
 }
 
-const ACCENT = '#e6c84a';
 
 const barStyle: React.CSSProperties = {
     position: 'absolute',
@@ -28,20 +28,8 @@ const barStyle: React.CSSProperties = {
     userSelect: 'none',
     zIndex: 10,
 };
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 6px',
-    cursor: 'pointer',
-    height: '20px', // as the inputs and buttons of the panels
-    boxSizing: 'border-box',
-};
 const pressedStyle: React.CSSProperties = {
-    ...buttonStyle,
+    ...BUTTON_STYLE,
     borderColor: ACCENT,
     color: ACCENT,
 };
@@ -61,19 +49,19 @@ function ToolbarComponent(props: IToolbarProps) {
     return (
         <div style={barStyle} role="toolbar" aria-label="tools">
             <button
-                style={buttonStyle}
+                style={BUTTON_STYLE}
                 disabled={renderActive}
                 onClick={onScreenshot}
                 title="save the current view as a PNG [p]"
             >screenshot</button>
             <button
-                style={captureFrameVisible ? pressedStyle : buttonStyle}
+                style={captureFrameVisible ? pressedStyle : BUTTON_STYLE}
                 disabled={renderActive}
                 aria-pressed={captureFrameVisible}
                 onClick={onToggleCaptureFrame}
                 title="show / hide the area that ends up in exported images [b]"
             >frame</button>
-            <button style={buttonStyle} onClick={onOpenHelp} title="help [h]">? help</button>
+            <button style={BUTTON_STYLE} onClick={onOpenHelp} title="help [h]">? help</button>
         </div>
     );
 

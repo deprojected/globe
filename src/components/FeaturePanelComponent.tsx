@@ -9,8 +9,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 
 export interface IFeaturePanelProps {
@@ -64,94 +63,18 @@ export interface IFeaturePanelProps {
 }
 
 const panelStyle: React.CSSProperties = {
-    position: 'absolute',
+    ...PANEL_STYLE,
     bottom: '12px',
     left: '12px',
-    width: '360px',
     maxHeight: 'calc(50% - 24px)',
-    overflowY: 'auto',
-    padding: '8px 10px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    lineHeight: '17px',
     userSelect: 'none',
-    boxSizing: 'border-box',
-};
-const rowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    minHeight: '22px',
 };
 /**
- * one height for every input, dropdown, color swatch and button
+ * the sections of this panel hold separated items, so their own separator is brighter
  */
-const CONTROL_HEIGHT = '20px'; // as the number fields of the view and keyframes panels
-const buttonStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 6px',
-    cursor: 'pointer',
-    height: CONTROL_HEIGHT,
-    boxSizing: 'border-box',
-};
-/**
- * the ↻ and ✕ buttons, one fixed size whatever the glyph
- */
-const iconButtonStyle: React.CSSProperties = {
-    ...buttonStyle,
-    width: '22px',
-    height: CONTROL_HEIGHT,
-    padding: 0,
-    flexShrink: 0,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxSizing: 'border-box',
-};
-/**
- * "add label" and "add great circle", the size of "add key from view" in the keyframes panel
- */
-const addButtonStyle: React.CSSProperties = {
-    ...buttonStyle,
-    width: '152px',
-    height: CONTROL_HEIGHT,
-    padding: '0 4px',
-    boxSizing: 'border-box',
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
-};
-const numberInputStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 4px',
-    colorScheme: 'dark',
-    width: '58px', // as the number fields of the view and keyframes panels
-    height: CONTROL_HEIGHT,
-    boxSizing: 'border-box',
-};
 const sectionTitleStyle: React.CSSProperties = {
+    ...SECTION_STYLE,
     borderTop: '1px solid rgba(255, 255, 255, 0.3)',
-    marginTop: '6px', // as the sections of the view and keyframes panels
-    paddingTop: '6px',
-};
-const textInputStyle: React.CSSProperties = {
-    ...numberInputStyle,
-    width: 'auto',
-    flexGrow: 1,
-    minWidth: 0,
 };
 
 const formatInstant = (instant: number): string => {
@@ -205,7 +128,7 @@ function ShownToggle(props: IShownToggleProps) {
         <input
             ref={inputRef}
             type="checkbox"
-            style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer', flexShrink: 0 }}
+            style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
             checked={shown === 'withLabels'}
             title={titles[shown]}
             onChange={() => onChange(shown === 'withLabels' ? 'withoutLabels' : shown === 'withoutLabels' ? 'off' : 'withLabels')}
@@ -243,7 +166,7 @@ function NumberField(props: INumberFieldProps) {
     return (
         <input
             type="number"
-            style={numberInputStyle}
+            style={NUMBER_INPUT_STYLE}
             min={min}
             max={max}
             step={step}
@@ -272,31 +195,10 @@ function NumberField(props: INumberFieldProps) {
 
 }
 
-const colorInputStyle: React.CSSProperties = {
-    width: '22px', // as wide as the ↻ and ✕ buttons
-    height: CONTROL_HEIGHT,
-    padding: 0,
-    boxSizing: 'border-box',
-    border: '1px solid rgba(255, 255, 255, 0.3)',
-    borderRadius: '2px',
-    backgroundColor: 'transparent',
-    cursor: 'pointer',
-    flexShrink: 0,
-};
 /**
- * the titles of the style rows: color, label, marker, line, fill
+ * the titles of the lines of an item: label, color, marker, line, fill, dep, arr, text, leader, from, to
  */
-const styleLabelStyle: React.CSSProperties = {
-    opacity: 0.6,
-    width: '42px',
-    flexShrink: 0,
-};
-const selectStyle: React.CSSProperties = {
-    ...numberInputStyle,
-    width: 'auto',
-    flexGrow: 1,
-    minWidth: 0,
-};
+const styleLabelStyle = toRowTitleStyle('42px');
 
 const fromCssColor = (color: string): number => parseInt(color.substring(1), 16);
 
@@ -355,12 +257,12 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
     const hasPoints = counts.points > 0;
 
     return (
-        <div style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
+        <div style={ITEM_STYLE}>
 
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <input
                     type="checkbox"
-                    style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                    style={CHECKBOX_STYLE}
                     checked={layer.visible}
                     title="show the layer"
                     onChange={e => onChange({ visible: e.target.checked })}
@@ -370,16 +272,16 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 0', minWidth: 0 }} title={summary}>{summary}</span>
                 {layer.builtIn ? (
                     // built-in layers can not be removed, only hidden and set back to their default style
-                    <button style={{ ...iconButtonStyle, marginLeft: 'auto' }} title={`the default style of ${layer.fileName} again`} onClick={() => onChange(GeoJsonLayerUtil.builtInStyle(layer.builtIn!))}>↻</button>
+                    <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={`the default style of ${layer.fileName} again`} onClick={() => onChange(GeoJsonLayerUtil.builtInStyle(layer.builtIn!))}>↻</button>
                 ) : (
-                    <button style={{ ...iconButtonStyle, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
+                    <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
                 )}
             </div>
 
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={styleLabelStyle}>label</span>
                 <select
-                    style={selectStyle}
+                    style={GROW_INPUT_STYLE}
                     value={layer.labelField ?? ''}
                     title={'the field that names a feature when "add label" is clicked on it, none to leave the layer out (layers are searched top down, the first feature within a few pixels gives the label)'}
                     onChange={e => onChange({ labelField: e.target.value || undefined })}
@@ -390,10 +292,10 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 </select>
             </div>
 
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={styleLabelStyle}>color</span>
                 <select
-                    style={selectStyle}
+                    style={GROW_INPUT_STYLE}
                     value={layer.field ?? ''}
                     title="one color for all features, or a color for every distinct value of a field"
                     // overrides and period belong to the values of the previous field
@@ -404,7 +306,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 </select>
                 {layer.field ? (
                     <select
-                        style={{ ...selectStyle, flexGrow: 0 }}
+                        style={{ ...GROW_INPUT_STYLE, flexGrow: 0 }}
                         value={layer.scheme}
                         title="color scheme: categorical schemes give distinct colors (repeating when there are more values), continuous ramps run from the lowest to the highest value (numbers by value, text in order)"
                         onChange={e => onChange({ scheme: e.target.value as TColorScheme })}
@@ -420,7 +322,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                         </optgroup>
                     </select>
                 ) : (
-                    <input type="color" style={colorInputStyle} value={toCssColor(layer.color)} title="color" onChange={e => onChange({ color: fromCssColor(e.target.value) })} />
+                    <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(layer.color)} title="color" onChange={e => onChange({ color: fromCssColor(e.target.value) })} />
                 )}
             </div>
 
@@ -429,25 +331,25 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 <div style={{ marginLeft: '48px' }}>
                     {GeoJsonLayerUtil.isContinuous(layer.scheme) ? (
                         <>
-                            <div style={rowStyle}>
+                            <div style={ROW_STYLE}>
                                 <div style={{ flexGrow: 1, height: '10px', borderRadius: '2px', border: '1px solid rgba(255, 255, 255, 0.3)', background: GeoJsonLayerUtil.toCssGradient(layer.scheme, layer.reversed) }} />
-                                <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title="run the ramp the other way">
+                                <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title="run the ramp the other way">
                                     <input
                                         type="checkbox"
-                                        style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                        style={CHECKBOX_STYLE}
                                         checked={layer.reversed}
                                         onChange={e => onChange({ reversed: e.target.checked })}
                                     />
                                     <span style={{ opacity: 0.6 }}>reverse</span>
                                 </label>
                             </div>
-                            <div style={{ ...rowStyle, opacity: 0.6 }}>
+                            <div style={{ ...ROW_STYLE, opacity: 0.6 }}>
                                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rampEnds[0]}</span>
                                 <span style={{ marginLeft: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rampEnds[1]}</span>
                                 <span style={{ width: '62px', flexShrink: 0 }} />
                             </div>
                             {cyclic && range ? (
-                                <div style={rowStyle}>
+                                <div style={ROW_STYLE}>
                                     <span style={{ opacity: 0.6 }} title="the values one full turn of the ramp covers, values this far apart get the same color (i.e. 24 for time zones in hours, 360 for directions in degrees); empty for the field's range">period</span>
                                     <NumberField
                                         min={0}
@@ -456,17 +358,17 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                                         onChange={value => onChange({ period: value > 0 ? value : undefined })}
                                     />
                                     {layer.period !== undefined ? (
-                                        <button style={buttonStyle} title="one turn over the field's range again" onClick={() => onChange({ period: undefined })}>range</button>
+                                        <button style={BUTTON_STYLE} title="one turn over the field's range again" onClick={() => onChange({ period: undefined })}>range</button>
                                     ) : <span style={{ opacity: 0.6 }}>(range)</span>}
                                 </div>
                             ) : null}
                         </>
                     ) : null}
                     {shownValues.map(value => (
-                        <div key={value.key} style={rowStyle}>
+                        <div key={value.key} style={ROW_STYLE}>
                             <input
                                 type="color"
-                                style={colorInputStyle}
+                                style={COLOR_INPUT_STYLE}
                                 value={toCssColor(value.color)}
                                 title={`color of ${value.label}`}
                                 onChange={e => onChange({ overrides: { ...layer.overrides, [value.key]: fromCssColor(e.target.value) } })}
@@ -475,8 +377,8 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                         </div>
                     ))}
                     {values.length > LEGEND_ROWS_COLLAPSED ? (
-                        <div style={rowStyle}>
-                            <button style={buttonStyle} onClick={() => setLegendExpanded(expanded => !expanded)}>
+                        <div style={ROW_STYLE}>
+                            <button style={BUTTON_STYLE} onClick={() => setLegendExpanded(expanded => !expanded)}>
                                 {legendExpanded ? 'show less' : `show all ${values.length} values`}
                             </button>
                             {legendExpanded && values.length > LEGEND_ROWS_MAX ? <span style={{ opacity: 0.6 }}>first {LEGEND_ROWS_MAX} shown</span> : null}
@@ -486,7 +388,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
             ) : null}
 
             {hasPoints ? (
-                <div style={rowStyle}>
+                <div style={ROW_STYLE}>
                     <span style={styleLabelStyle}>marker</span>
                     <NumberField min={0} max={100} step={5} value={Math.round(layer.pointOpacity * 100)} title="opacity of points" onChange={value => onChange({ pointOpacity: value / 100 })} />
                     <span style={{ opacity: 0.6 }}>%</span>
@@ -495,7 +397,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 </div>
             ) : null}
             {hasLines ? (
-                <div style={rowStyle}>
+                <div style={ROW_STYLE}>
                     <span style={styleLabelStyle}>line</span>
                     <NumberField min={0} max={100} step={5} value={Math.round(layer.lineOpacity * 100)} title="opacity of lines and polygon outlines" onChange={value => onChange({ lineOpacity: value / 100 })} />
                     <span style={{ opacity: 0.6 }}>%</span>
@@ -504,7 +406,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 </div>
             ) : null}
             {hasPolygons ? (
-                <div style={rowStyle}>
+                <div style={ROW_STYLE}>
                     <span style={styleLabelStyle}>fill</span>
                     <NumberField min={0} max={100} step={5} value={Math.round(layer.fillOpacity * 100)} title="opacity of polygon fills" onChange={value => onChange({ fillOpacity: value / 100 })} />
                     <span style={{ opacity: 0.6 }}>%</span>
@@ -656,7 +558,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>layers ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>layers ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
             </div>
         );
     }
@@ -664,9 +566,9 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     return (
         <div style={{ ...panelStyle, zIndex }}>
 
-            <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
                 <span>layers</span>
-                <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▾</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(true)} title="collapse">▾</button>
             </div>
 
             <div
@@ -684,10 +586,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     margin: '4px 0',
                     padding: '10px 6px',
                     textAlign: 'center',
-                    border: `1px dashed ${dragOver ? '#e6c84a' : 'rgba(255, 255, 255, 0.3)'}`,
+                    border: `1px dashed ${dragOver ? ACCENT : 'rgba(255, 255, 255, 0.3)'}`,
                     borderRadius: '2px',
                     backgroundColor: dragOver ? 'rgba(230, 200, 74, 0.12)' : 'transparent',
-                    color: dragOver ? '#e6c84a' : 'rgba(230, 230, 230, 0.6)',
+                    color: dragOver ? ACCENT : 'rgba(230, 230, 230, 0.6)',
                     cursor: 'pointer',
                 }}
             >
@@ -695,33 +597,33 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </div>
 
-            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>flights</span>
                 {flights.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a FlightAware .kml above</span> : null}
             </div>
 
             {!stored ? (
-                <div style={{ color: '#e6744a' }}>browser storage full, flights will be lost on reload</div>
+                <div style={{ color: WARNING_COLOR }}>browser storage full, flights will be lost on reload</div>
             ) : null}
 
             {flights.map(flight => (
-                <div key={flight.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
-                    <div style={rowStyle}>
+                <div key={flight.id} style={ITEM_STYLE}>
+                    <div style={ROW_STYLE}>
                         <ShownToggle shown={flightShownOf(flight)} titles={FLIGHT_SHOWN_TITLES} onChange={shown => changeFlightShown(flight, shown)} />
                         <span style={{ fontWeight: 'bold' }}>{flight.name}</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flight.route}</span>
                         <button
-                            style={{ ...iconButtonStyle, marginLeft: 'auto' }}
+                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
                             title={`remove ${flight.fileName} and its keyframes`}
                             onClick={() => onChange(flights.filter(f => f.id !== flight.id))}
                         >✕</button>
                     </div>
-                    <div style={rowStyle}><span style={styleLabelStyle}>dep</span><span>{formatInstant(flight.start)}</span></div>
-                    <div style={rowStyle}><span style={styleLabelStyle}>arr</span><span>{formatInstant(flight.end)}</span><span style={{ opacity: 0.6, marginLeft: 'auto' }}>{formatDuration(flight.end - flight.start)}</span></div>
+                    <div style={ROW_STYLE}><span style={styleLabelStyle}>dep</span><span>{formatInstant(flight.start)}</span></div>
+                    <div style={ROW_STYLE}><span style={styleLabelStyle}>arr</span><span>{formatInstant(flight.end)}</span><span style={{ opacity: 0.6, marginLeft: 'auto' }}>{formatDuration(flight.end - flight.start)}</span></div>
                     {(() => {
                         const label = FlightUtil.labelOf(flight, flights);
                         return (
-                            <div style={rowStyle}>
+                            <div style={ROW_STYLE}>
                                 <span style={styleLabelStyle}>label</span>
                                 <NumberField
                                     min={0}
@@ -743,7 +645,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 />
                                 <span style={{ opacity: 0.6 }}>px</span>
                                 <span style={{ opacity: 0.6, marginLeft: 'auto' }}>color</span>
-                                <input type="color" style={colorInputStyle} value={toCssColor(flight.color)} title="color of the route, marker and label" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
+                                <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(flight.color)} title="color of the route, marker and label" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
                             </div>
                         );
                     })()}
@@ -751,13 +653,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* geojson layers */}
-            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>geodata</span>
                 {geoJsonLayers.every(l => l.builtIn) ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a .geojson above</span> : null}
             </div>
 
             {!geoJsonLayersStored ? (
-                <div style={{ color: '#e6744a' }}>browser storage full, layers will be lost on reload</div>
+                <div style={{ color: WARNING_COLOR }}>browser storage full, layers will be lost on reload</div>
             ) : null}
 
             {geoJsonLayers.map(layer => (
@@ -770,45 +672,45 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* labels on the ground */}
-            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>labels</span>
                 {picking === 'label' ? (
                     <>
-                        <span style={{ color: '#e6c84a', marginLeft: 'auto' }}>click on the globe</span>
-                        <button style={buttonStyle} title="stop placing a label [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
+                        <span style={{ color: ACCENT, marginLeft: 'auto' }}>click on the globe</span>
+                        <button style={BUTTON_STYLE} title="stop placing a label [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
                     </>
                 ) : (
-                    <button style={{ ...addButtonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange('label')}>add label</button>
+                    <button style={{ ...ADD_BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange('label')}>add label</button>
                 )}
             </div>
 
             {!labelsStored ? (
-                <div style={{ color: '#e6744a' }}>browser storage full, labels will be lost on reload</div>
+                <div style={{ color: WARNING_COLOR }}>browser storage full, labels will be lost on reload</div>
             ) : null}
 
             {labels.map(label => (
-                <div key={label.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
-                    <div style={rowStyle}>
-                        <label style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }} title="show the label">
+                <div key={label.id} style={ITEM_STYLE}>
+                    <div style={ROW_STYLE}>
+                        <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title="show the label">
                             <input
                                 type="checkbox"
-                                style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                style={CHECKBOX_STYLE}
                                 checked={label.visible}
                                 onChange={e => changeGroundLabel(label.id, { visible: e.target.checked })}
                             />
                         </label>
                         <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{GroundLabelUtil.formatCoordinates(label.lon, label.lat)}</span>
                         <button
-                            style={{ ...iconButtonStyle, marginLeft: 'auto' }}
+                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
                             title="remove this label"
                             onClick={() => onLabelsChange(labels.filter(l => l.id !== label.id))}
                         >✕</button>
                     </div>
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={styleLabelStyle}>text</span>
                         <input
                             type="text"
-                            style={textInputStyle}
+                            style={GROW_INPUT_STYLE}
                             value={label.text}
                             placeholder="label text"
                             ref={element => {
@@ -827,7 +729,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             }}
                         />
                     </div>
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={styleLabelStyle}>leader</span>
                         <NumberField
                             min={0}
@@ -843,40 +745,40 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* great circles */}
-            <div style={{ ...rowStyle, ...sectionTitleStyle }}>
+            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>great circles</span>
                 {picking === 'circleFrom' || picking === 'circleTo' ? (
                     <>
-                        <span style={{ color: '#e6c84a', marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
-                        <button style={buttonStyle} title="stop placing a great circle [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
+                        <span style={{ color: ACCENT, marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
+                        <button style={BUTTON_STYLE} title="stop placing a great circle [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
                     </>
                 ) : (
-                    <button style={{ ...addButtonStyle, marginLeft: 'auto' }} disabled={renderActive} title="place a great circle: click this, then click its start and its end on the globe" onClick={() => onPickingChange('circleFrom')}>add great circle</button>
+                    <button style={{ ...ADD_BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="place a great circle: click this, then click its start and its end on the globe" onClick={() => onPickingChange('circleFrom')}>add great circle</button>
                 )}
             </div>
 
             {!greatCirclesStored ? (
-                <div style={{ color: '#e6744a' }}>browser storage full, great circles will be lost on reload</div>
+                <div style={{ color: WARNING_COLOR }}>browser storage full, great circles will be lost on reload</div>
             ) : null}
 
             {greatCircles.map(circle => (
-                <div key={circle.id} style={{ borderTop: '1px solid rgba(255, 255, 255, 0.15)', marginTop: '4px', paddingTop: '4px' }}>
-                    <div style={rowStyle}>
+                <div key={circle.id} style={ITEM_STYLE}>
+                    <div style={ROW_STYLE}>
                         <ShownToggle shown={circleShownOf(circle)} titles={CIRCLE_SHOWN_TITLES} onChange={shown => changeGreatCircle(circle.id, shown === 'off' ? { visible: false } : { visible: true, labelsVisible: shown === 'withLabels' })} />
                         <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{circle.from.text} – {circle.to.text}</span>
                         <button
-                            style={{ ...iconButtonStyle, marginLeft: 'auto' }}
+                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
                             title="remove this great circle"
                             onClick={() => onGreatCirclesChange(greatCircles.filter(c => c.id !== circle.id))}
                         >✕</button>
                     </div>
                     {(['from', 'to'] as const).map(end => (
-                        <div key={end} style={rowStyle}>
+                        <div key={end} style={ROW_STYLE}>
                             <span style={styleLabelStyle}>{end}</span>
                             <input
                                 type="text"
-                                style={textInputStyle}
+                                style={GROW_INPUT_STYLE}
                                 value={circle[end].text}
                                 placeholder={`label text, ${GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}`}
                                 title={GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}
@@ -889,7 +791,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             />
                         </div>
                     ))}
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={styleLabelStyle}>leader</span>
                         <NumberField
                             min={0}
@@ -901,7 +803,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         />
                         <span style={{ opacity: 0.6 }}>px</span>
                         <span style={{ opacity: 0.6, marginLeft: 'auto' }}>color</span>
-                        <input type="color" style={colorInputStyle} value={toCssColor(circle.color)} title="color of the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
+                        <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(circle.color)} title="color of the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
                     </div>
                 </div>
             ))}

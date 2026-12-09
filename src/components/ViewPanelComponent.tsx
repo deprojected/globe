@@ -7,8 +7,7 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, FIELD_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
@@ -62,87 +61,18 @@ const fromInputValue = (value: string): number | undefined => {
 };
 
 const panelStyle: React.CSSProperties = {
-    position: 'absolute',
+    ...PANEL_STYLE,
     top: '12px',
     left: '12px',
-    width: '360px',
     maxHeight: 'calc(50% - 24px)', // the layers panel takes the lower half
-    overflowY: 'auto',
-    padding: '8px 10px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    lineHeight: '17px',
-    boxSizing: 'border-box',
 };
-const rowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    minHeight: '22px',
-};
-const labelStyle: React.CSSProperties = {
-    opacity: 0.6,
-    width: '60px',
-    flexShrink: 0,
-};
-/**
- * curvature, azimuth and polar share one width
- * FIELD_HEIGHT is the height of every input, dropdown and button of the panel (as in the layers panel)
- */
-const FIELD_WIDTH = '58px';
-const FIELD_HEIGHT = '20px';
-const inputStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 4px',
-    colorScheme: 'dark',
-    height: FIELD_HEIGHT,
-    boxSizing: 'border-box',
-};
-const buttonStyle: React.CSSProperties = {
-    ...inputStyle,
-    cursor: 'pointer',
-    padding: '1px 6px',
-};
-const sectionStyle: React.CSSProperties = {
-    borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-    marginTop: '6px',
-    paddingTop: '6px',
-};
-const numberInputStyle: React.CSSProperties = {
-    ...inputStyle,
-    width: FIELD_WIDTH,
-    height: FIELD_HEIGHT,
-    boxSizing: 'border-box',
-};
-const fieldButtonStyle: React.CSSProperties = {
-    ...buttonStyle,
-    width: FIELD_WIDTH,
-    height: FIELD_HEIGHT,
-    padding: '0 4px',
-    boxSizing: 'border-box',
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
-};
+const labelStyle = toRowTitleStyle('60px');
 /**
  * curvature, azimuth and polar are shown and applied with one decimal
  */
 const DECIMALS = 1;
 const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMALS) / 10 ** DECIMALS;
 
-const sliderSx = {
-    color: '#e6c84a',
-    padding: '8px 0',
-    '& .MuiSlider-thumb': { width: 10, height: 10 },
-};
 
 /**
  * ui for the current view: instant, curvature, camera angles and layer visibility
@@ -292,7 +222,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>view ▾</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>view ▾</button>
             </div>
         );
     }
@@ -300,16 +230,16 @@ function ViewPanelComponent(props: IViewPanelProps) {
     return (
         <div style={{ ...panelStyle, zIndex }}>
 
-            <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
                 <span>view</span>
-                <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▴</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
 
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle}>instant</span>
                 <input
                     type="datetime-local"
-                    style={{ ...inputStyle, flexGrow: 1 }}
+                    style={{ ...INPUT_STYLE, flexGrow: 1 }}
                     value={toInputValue(instant)}
                     disabled={renderActive}
                     onChange={e => {
@@ -320,13 +250,13 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     }}
                 />
                 <span style={{ opacity: 0.6 }}>UTC</span>
-                <button style={buttonStyle} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
+                <button style={BUTTON_STYLE} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
             </div>
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
                 <Slider
                     size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
                     min={KeyframeUtil.DEG_S_MIN}
                     max={KeyframeUtil.DEG_S_MAX}
                     step={0.1}
@@ -340,7 +270,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 />
                 <input
                     type="number"
-                    style={numberInputStyle}
+                    style={NUMBER_INPUT_STYLE}
                     min={KeyframeUtil.DEG_S_MIN}
                     max={KeyframeUtil.DEG_S_MAX}
                     step={0.1}
@@ -351,11 +281,11 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     onKeyDown={blurOnEnter}
                 />
             </div>
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle}>azimuth</span>
                 <Slider
                     size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
                     min={-180}
                     max={180}
                     step={0.1}
@@ -365,7 +295,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 />
                 <input
                     type="number"
-                    style={numberInputStyle}
+                    style={NUMBER_INPUT_STYLE}
                     min={-180}
                     max={180}
                     step={0.1}
@@ -387,11 +317,11 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     onKeyDown={blurOnEnter}
                 />
             </div>
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle}>polar</span>
                 <Slider
                     size="small"
-                    sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
                     min={POLAR_MIN_DEG}
                     max={POLAR_MAX_DEG}
                     step={0.1}
@@ -401,7 +331,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 />
                 <input
                     type="number"
-                    style={numberInputStyle}
+                    style={NUMBER_INPUT_STYLE}
                     min={POLAR_MIN_DEG}
                     max={POLAR_MAX_DEG}
                     step={0.1}
@@ -423,10 +353,10 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     onKeyDown={blurOnEnter}
                 />
             </div>
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle}>target</span>
                 <button
-                    style={fieldButtonStyle}
+                    style={FIELD_BUTTON_STYLE}
                     disabled={renderActive}
                     title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen"
                     onClick={centerView}
@@ -434,16 +364,16 @@ function ViewPanelComponent(props: IViewPanelProps) {
             </div>
 
             {/* display settings are not part of keys, they apply to every frame */}
-            <div style={{ ...sectionStyle, userSelect: 'none' }}>
-                <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
+            <div style={{ ...SECTION_STYLE, userSelect: 'none' }}>
+                <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
                     <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0 }}>
                         {LAYER_LABELS.map(({ key, label }) => (
-                            <label key={key} style={{ ...rowStyle, gap: '4px', cursor: 'pointer' }}>
+                            <label key={key} style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }}>
                                 <input
                                     type="checkbox"
-                                    style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
+                                    style={CHECKBOX_STYLE}
                                     checked={layers[key]}
                                     onChange={e => changeLayer(key, e.target.checked)}
                                 />

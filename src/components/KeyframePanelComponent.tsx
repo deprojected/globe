@@ -9,8 +9,7 @@ import { IFlightTrack } from "./types/IFlightTrack";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { COLLAPSED_PANEL_STYLE } from "./collapsedPanelStyle";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, COLLAPSED_PANEL_STYLE, FIELD_BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 const STORAGE_KEY = 'globe.keyframes.v1';
 /**
@@ -158,106 +157,12 @@ export const loadKeys = (): IKeyframe[] => {
 };
 
 const panelStyle: React.CSSProperties = {
-    position: 'absolute',
+    ...PANEL_STYLE,
     top: '12px',
     right: '12px',
-    width: '360px',
     maxHeight: 'calc(100% - 60px)', // leaves room for the help button below
-    overflowY: 'auto',
-    padding: '8px 10px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    lineHeight: '17px',
-    boxSizing: 'border-box',
 };
-const rowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    minHeight: '22px',
-};
-const labelStyle: React.CSSProperties = {
-    opacity: 0.6,
-    width: '60px',
-    flexShrink: 0,
-};
-/**
- * number inputs and the buttons next to them share one size
- * FIELD_HEIGHT is the height of every input, dropdown and button of the panel (as in the layers panel)
- */
-const FIELD_WIDTH = '58px';
-const FIELD_HEIGHT = '20px';
-const inputStyle: React.CSSProperties = {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    borderRadius: '2px',
-    color: '#e6e6e6',
-    fontFamily: 'inherit',
-    fontSize: '11px',
-    padding: '1px 4px',
-    colorScheme: 'dark',
-    height: FIELD_HEIGHT,
-    boxSizing: 'border-box',
-};
-const buttonStyle: React.CSSProperties = {
-    ...inputStyle,
-    cursor: 'pointer',
-    padding: '1px 6px',
-};
-/**
- * the ✕ buttons, the same fixed size as those of the layers panel
- */
-const iconButtonStyle: React.CSSProperties = {
-    ...buttonStyle,
-    width: '22px',
-    height: FIELD_HEIGHT,
-    padding: 0,
-    flexShrink: 0,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxSizing: 'border-box',
-};
-const sectionStyle: React.CSSProperties = {
-    borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-    marginTop: '6px',
-    paddingTop: '6px',
-};
-const numberInputStyle: React.CSSProperties = {
-    ...inputStyle,
-    width: FIELD_WIDTH,
-    height: FIELD_HEIGHT,
-    boxSizing: 'border-box',
-};
-/**
- * export and import, the same size as the number inputs
- */
-const fieldButtonStyle: React.CSSProperties = {
-    ...buttonStyle,
-    width: FIELD_WIDTH,
-    height: FIELD_HEIGHT,
-    padding: '0 4px',
-    boxSizing: 'border-box',
-    flexShrink: 0,
-    whiteSpace: 'nowrap',
-};
-/**
- * "add key from view", "add keys from flight" and "remove all keys", one width so they line up
- */
-const addButtonStyle: React.CSSProperties = {
-    ...fieldButtonStyle,
-    width: '152px',
-};
-
-const sliderSx = {
-    color: '#e6c84a',
-    padding: '8px 0',
-    '& .MuiSlider-thumb': { width: 10, height: 10 },
-};
+const labelStyle = toRowTitleStyle('60px');
 
 /**
  * ui for defining keys (instant, degS, camera) and rendering an interpolated frame sequence between them
@@ -494,17 +399,17 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         borderRadius: '2px',
                         backgroundColor: 'rgba(255, 255, 255, 0.15)',
                         '& .MuiLinearProgress-bar': {
-                            backgroundColor: renderActive ? '#e6c84a' : 'rgba(255, 255, 255, 0.5)',
+                            backgroundColor: renderActive ? ACCENT : 'rgba(255, 255, 255, 0.5)',
                             transition: 'none',
                         },
                     }}
                 />
-                <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+                <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
                     <span>{frame} / {totalFrames} ({Math.floor(percent)}%)</span>
                     <span style={{ opacity: 0.6 }}>{status}</span>
                 </div>
                 {fileNamePrefix ? (
-                    <div style={{ ...rowStyle, opacity: 0.85 }}>
+                    <div style={{ ...ROW_STYLE, opacity: 0.85 }}>
                         <span style={{ opacity: 0.6 }}>{video ? 'file' : 'files'}</span>
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {video ? `${fileNamePrefix}.mp4${!renderActive && stopReason !== 'complete' ? ' (discarded)' : ''}` : `${fileNamePrefix}_0000.png …`}
@@ -512,16 +417,16 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     </div>
                 ) : null}
                 {video && encoder ? (
-                    <div style={{ ...rowStyle, opacity: 0.85 }}>
+                    <div style={{ ...ROW_STYLE, opacity: 0.85 }}>
                         <span style={{ opacity: 0.6 }}>encoder</span>
                         <span title="constant quality: like ffmpeg's crf, lower is better; Mbit/s: the encoder does not support constant quality and uses this bitrate">{encoder}</span>
                     </div>
                 ) : null}
                 {!renderActive && ffmpegCommand && frame > 0 ? (
-                    <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
+                    <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
                         <code style={{ flexGrow: 1, minWidth: 0, padding: '2px 4px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', wordBreak: 'break-all' }}>{ffmpegCommand}</code>
                         <button
-                            style={buttonStyle}
+                            style={BUTTON_STYLE}
                             title="copy the ffmpeg command, run it in the download folder"
                             onClick={() => navigator.clipboard.writeText(ffmpegCommand).then(
                                 () => NotificationUtil.info('ffmpeg command copied'),
@@ -537,7 +442,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     if (collapsed && !renderActive) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
             </div>
         );
     }
@@ -546,9 +451,9 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, zIndex }}>
-                <div style={rowStyle}>
-                    <button style={buttonStyle} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
-                    {renderActive ? <button style={{ ...buttonStyle, marginLeft: 'auto' }} onClick={onStop}>stop rendering</button> : null}
+                <div style={ROW_STYLE}>
+                    <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>keyframes ({keys.length}) ▾</button>
+                    {renderActive ? <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} onClick={onStop}>stop rendering</button> : null}
                 </div>
                 {renderActive ? renderProgressView : null}
             </div>
@@ -558,16 +463,16 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     return (
         <div style={{ ...panelStyle, zIndex }}>
 
-            <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
+            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
                 <span>keyframes</span>
-                <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▴</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
 
-            <div style={rowStyle}>
+            <div style={ROW_STYLE}>
                 <span style={labelStyle}>frames</span>
                 <input
                     type="number"
-                    style={numberInputStyle}
+                    style={NUMBER_INPUT_STYLE}
                     min={1}
                     step={1}
                     value={defaultFrames}
@@ -575,16 +480,16 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     onChange={e => setDefaultFrames(Math.max(1, Math.round(Number(e.target.value)) || 1))}
                 />
                 <span style={{ flexGrow: 1 }} />
-                <button style={addButtonStyle} disabled={renderActive} title="store the time, curvature and camera of the view panel as a key" onClick={addKey}>add key from view</button>
+                <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="store the time, curvature and camera of the view panel as a key" onClick={addKey}>add key from view</button>
             </div>
 
             {/* keys along a flight route */}
             {flights.length > 0 && selectedFlight ? (
-                <div style={sectionStyle}>
-                    <div style={rowStyle}>
+                <div style={SECTION_STYLE}>
+                    <div style={ROW_STYLE}>
                         <span style={labelStyle}>flight</span>
                         <select
-                            style={{ ...inputStyle, flexGrow: 1, minWidth: 0 }}
+                            style={GROW_INPUT_STYLE}
                             value={selectedFlight.id}
                             disabled={renderActive}
                             onChange={e => setFlightId(e.target.value)}
@@ -592,11 +497,11 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             {flights.map(f => <option key={f.id} value={f.id}>{f.name} {f.route ?? ''} ({formatInstant(f.start)})</option>)}
                         </select>
                     </div>
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={labelStyle}>frames</span>
                         <input
                             type="number"
-                            style={numberInputStyle}
+                            style={NUMBER_INPUT_STYLE}
                             min={2}
                             step={1}
                             value={flightFrames}
@@ -607,7 +512,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         <span style={{ opacity: 0.6, marginLeft: 'auto' }}>key every (min)</span>
                         <input
                             type="number"
-                            style={numberInputStyle}
+                            style={NUMBER_INPUT_STYLE}
                             min={1}
                             step={1}
                             value={flightInterval}
@@ -616,10 +521,10 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
                         />
                     </div>
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={labelStyle}>camera</span>
                         <select
-                            style={{ ...inputStyle, flexGrow: 1, minWidth: 0 }}
+                            style={GROW_INPUT_STYLE}
                             value={flightCamera}
                             title="behind: follow the plane from behind, north up: follow it with north up, current: keep the current view"
                             disabled={renderActive}
@@ -634,7 +539,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                 <span style={{ opacity: 0.6 }} title="camera distance from the marker">dist</span>
                                 <input
                                     type="number"
-                                    style={numberInputStyle}
+                                    style={NUMBER_INPUT_STYLE}
                                     min={0.01}
                                     step={0.1}
                                     value={flightDistance}
@@ -644,7 +549,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                 <span style={{ opacity: 0.6 }} title="0° looks straight down">tilt</span>
                                 <input
                                     type="number"
-                                    style={numberInputStyle}
+                                    style={NUMBER_INPUT_STYLE}
                                     min={0}
                                     max={85}
                                     step={5}
@@ -655,34 +560,34 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             </>
                         ) : null}
                     </div>
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>
                             {Math.max(1, Math.round((selectedFlight.end - selectedFlight.start) / (flightInterval * 60000))) + 1} keys, curvature {degS.toFixed(1)}°
                         </span>
-                        <button style={addButtonStyle} disabled={renderActive} title="append keys along the flight to the existing keys" onClick={addFlightKeys}>add keys from flight</button>
+                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="append keys along the flight to the existing keys" onClick={addFlightKeys}>add keys from flight</button>
                     </div>
                 </div>
             ) : null}
 
             {/* key list */}
-            <div style={sectionStyle}>
+            <div style={SECTION_STYLE}>
                 {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (
-                    <div style={rowStyle}>
+                    <div style={ROW_STYLE}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>
-                        <button style={addButtonStyle} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all keys</button>
+                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all keys</button>
                     </div>
                 )}
                 {keys.map((k, index) => {
                     const isEnd = index === 0 || index === keys.length - 1;
                     return (
                         <div key={k.id}>
-                            <div style={rowStyle}>
+                            <div style={ROW_STYLE}>
                                 <span style={{ opacity: 0.6, width: '18px' }}>#{index + 1}</span>
                                 <span style={{ flexGrow: 1 }} title={`camera ${k.position.map(v => v.toFixed(2)).join(', ')} → ${k.target.map(v => v.toFixed(2)).join(', ')}`}>
                                     {formatInstant(k.instant)} · {k.degS.toFixed(1)}°{k.flight ? ` · ${k.flight}` : ''}
                                 </span>
                                 <select
-                                    style={{ ...inputStyle, paddingRight: '29px' }} // 25px wider than its content
+                                    style={{ ...INPUT_STYLE, paddingRight: '29px' }} // 25px wider than its content
                                     value={isEnd ? 'stop' : k.mode}
                                     disabled={isEnd || renderActive}
                                     title={isEnd ? 'first and last key always stop' : 'smooth: pass through, stop: ease in and out'}
@@ -691,15 +596,15 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     <option value="smooth">smooth</option>
                                     <option value="stop">stop</option>
                                 </select>
-                                <button style={buttonStyle} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
-                                <button style={iconButtonStyle} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
+                                <button style={BUTTON_STYLE} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
+                                <button style={ICON_BUTTON_STYLE} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
                             </div>
                             {index < keys.length - 1 ? (
-                                <div style={{ ...rowStyle, paddingLeft: '24px', opacity: 0.85 }}>
+                                <div style={{ ...ROW_STYLE, paddingLeft: '24px', opacity: 0.85 }}>
                                     <span style={{ opacity: 0.6 }}>↓ frames</span>
                                     <input
                                         type="number"
-                                        style={numberInputStyle}
+                                        style={NUMBER_INPUT_STYLE}
                                         min={1}
                                         value={k.framesToNext}
                                         disabled={renderActive}
@@ -716,12 +621,12 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             </div>
 
             {/* preview and render */}
-            <div style={sectionStyle}>
-                <div style={rowStyle}>
+            <div style={SECTION_STYLE}>
+                <div style={ROW_STYLE}>
                     <span style={labelStyle}>preview</span>
                     <Slider
                         size="small"
-                        sx={{ ...sliderSx, flexGrow: 1, margin: '0 6px' }}
+                        sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
                         min={0}
                         max={Math.max(0, track.totalFrames - 1)}
                         step={1}
@@ -733,17 +638,17 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                     />
                     <span style={{ width: '76px', textAlign: 'right' }}>{previewFrame} / {Math.max(0, track.totalFrames - 1)}</span>
                 </div>
-                <div style={rowStyle}>
-                    <button style={buttonStyle} disabled={!canRender || previewFrame <= 0} onClick={() => preview(previewFrame - 1)}>◂</button>
-                    <button style={buttonStyle} disabled={!canRender || previewFrame >= track.totalFrames - 1} onClick={() => preview(previewFrame + 1)}>▸</button>
+                <div style={ROW_STYLE}>
+                    <button style={BUTTON_STYLE} disabled={!canRender || previewFrame <= 0} onClick={() => preview(previewFrame - 1)}>◂</button>
+                    <button style={BUTTON_STYLE} disabled={!canRender || previewFrame >= track.totalFrames - 1} onClick={() => preview(previewFrame + 1)}>▸</button>
                     <span style={{ flexGrow: 1, opacity: 0.6, textAlign: 'right' }}>
                         {track.totalFrames} frames ≈ {durationSeconds.toFixed(1)} s @ {PREVIEW_FPS} fps
                     </span>
                 </div>
-                <div style={rowStyle}>
+                <div style={ROW_STYLE}>
                     <span style={labelStyle}>output</span>
                     <select
-                        style={{ ...inputStyle, flexGrow: 1, minWidth: 0 }}
+                        style={GROW_INPUT_STYLE}
                         value={renderOutput}
                         disabled={renderActive}
                         title="mp4: one video file, encoded in the browser, png: one image per frame, to be joined with ffmpeg"
@@ -755,7 +660,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                 </div>
                 {renderNoticeOpen ? (
                     <div style={{ marginTop: '4px', padding: '6px 8px', border: '1px solid rgba(230, 200, 74, 0.5)', borderRadius: '2px' }}>
-                        <div style={{ color: '#e6c84a' }}>
+                        <div style={{ color: ACCENT }}>
                             render {track.totalFrames} frames
                             {lastExportBytes ? ` (about ${formatMegabytes(lastExportBytes * track.totalFrames)})` : ''}
                         </div>
@@ -765,23 +670,23 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             <li>if the browser asks where to save each file, turn that off in its download settings first</li>
                             <li>keep this tab visible while rendering, the browser slows down hidden tabs</li>
                         </ul>
-                        <label style={{ ...rowStyle, cursor: 'pointer', opacity: 0.85 }}>
+                        <label style={{ ...ROW_STYLE, cursor: 'pointer', opacity: 0.85 }}>
                             <input type="checkbox" checked={renderNoticeSkip} onChange={e => setRenderNoticeSkip(e.target.checked)} />
                             <span>do not show again</span>
                         </label>
-                        <div style={{ ...rowStyle, justifyContent: 'flex-end' }}>
-                            <button style={buttonStyle} onClick={() => setRenderNoticeOpen(false)}>cancel</button>
-                            <button style={{ ...buttonStyle, borderColor: '#e6c84a', color: '#e6c84a' }} onClick={confirmRender}>start rendering</button>
+                        <div style={{ ...ROW_STYLE, justifyContent: 'flex-end' }}>
+                            <button style={BUTTON_STYLE} onClick={() => setRenderNoticeOpen(false)}>cancel</button>
+                            <button style={{ ...BUTTON_STYLE, borderColor: ACCENT, color: ACCENT }} onClick={confirmRender}>start rendering</button>
                         </div>
                     </div>
                 ) : null}
-                <div style={{ ...rowStyle, marginTop: '4px' }}>
+                <div style={{ ...ROW_STYLE, marginTop: '4px' }}>
                     {renderActive
-                        ? <button style={{ ...buttonStyle, flexGrow: 1 }} onClick={onStop}>stop rendering</button>
-                        : <button style={{ ...buttonStyle, flexGrow: 1 }} disabled={!canRender || renderNoticeOpen} onClick={requestRender}>render {track.totalFrames} frames</button>
+                        ? <button style={{ ...BUTTON_STYLE, flexGrow: 1 }} onClick={onStop}>stop rendering</button>
+                        : <button style={{ ...BUTTON_STYLE, flexGrow: 1 }} disabled={!canRender || renderNoticeOpen} onClick={requestRender}>render {track.totalFrames} frames</button>
                     }
-                    <button style={fieldButtonStyle} disabled={renderActive || keys.length === 0} onClick={exportKeys}>export</button>
-                    <button style={fieldButtonStyle} disabled={renderActive} onClick={() => importRef.current?.click()}>import</button>
+                    <button style={FIELD_BUTTON_STYLE} disabled={renderActive || keys.length === 0} onClick={exportKeys}>export</button>
+                    <button style={FIELD_BUTTON_STYLE} disabled={renderActive} onClick={() => importRef.current?.click()}>import</button>
                     <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importKeys} />
                 </div>
                 {renderProgressView}
