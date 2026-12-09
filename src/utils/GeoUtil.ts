@@ -5,6 +5,38 @@ import { ISunVirtualPositions } from "./ISunVirtualPositions";
 import { ITerminatorPoints } from "./ITerminatorPoints";
 
 /**
+ * position of a sky body (sun, moon) seen by an observer, as SunCalc gives it: angles in radians, azimuth from south towards west
+ */
+export type TSkyPosition = (date: Date, lat: number, lng: number) => { altitude: number, azimuth: number };
+
+/**
+ * the sun's position, without refraction (SunCalc applies none to the sun)
+ */
+const SUN_POSITION: TSkyPosition = (date, lat, lng) => SunCalc.getPosition(date, lat, lng);
+
+/**
+ * refraction SunCalc adds to the moon's altitude (its astroRefraction, formula 16.4 of Meeus), in radians, for the true altitude in radians
+ * below the horizon SunCalc evaluates it at 0, so about 0.5 degrees are added there too
+ */
+const toMoonRefraction = (h: number): number => {
+    const hc = Math.max(0, h);
+    return 0.0002967 / Math.tan(hc + 0.00312536 / (hc + 0.08901179));
+};
+
+/**
+ * the moon's position with SunCalc's refraction removed, so it is a geometric direction like the sun's
+ * SunCalc returns h + refraction(h), the true h is found by a few fixed point steps (the refraction changes slowly with h)
+ */
+const MOON_POSITION: TSkyPosition = (date, lat, lng) => {
+    const { altitude, azimuth } = SunCalc.getMoonPosition(date, lat, lng);
+    let h = altitude;
+    for (let i = 0; i < 8; i++) {
+        h = altitude - toMoonRefraction(h);
+    }
+    return { altitude: h, azimuth };
+};
+
+/**
  * utility class for geographic functions
  *
  * @author deprojected
@@ -55,6 +87,20 @@ export class GeoUtil {
     /**
      * degS clamped to the range where the sphere cap geometry is defined, sign preserved (0 counts as positive)
      */
+    /**
+     * curvature range in which drawings meant for the globe fade in (and those meant for the flat disc out), there is no physical breakpoint in between
+     */
+    static readonly GLOBE_FADE_DEG_S_A = 60;
+    static readonly GLOBE_FADE_DEG_S_B = 120;
+
+    /**
+     * share of a drawing meant for the globe at a curvature, 0 up to GLOBE_FADE_DEG_S_A, 1 from GLOBE_FADE_DEG_S_B, eased at both ends
+     */
+    static toGlobeShare(degS: number): number {
+        const t = Math.min(1, Math.max(0, (Math.abs(degS) - GeoUtil.GLOBE_FADE_DEG_S_A) / (GeoUtil.GLOBE_FADE_DEG_S_B - GeoUtil.GLOBE_FADE_DEG_S_A)));
+        return t * t * (3 - 2 * t);
+    }
+
     static toGeoDegS(degS: number): number {
         return Math.abs(degS) < GeoUtil.DEG_S_GEO_MIN ? (degS < 0 ? -1 : 1) * GeoUtil.DEG_S_GEO_MIN : degS;
     }
@@ -132,14 +178,44 @@ export class GeoUtil {
     }
 
     static toSunFePosition(instant: number, degS: number): Vector3 {
+        return GeoUtil.toSkyFePosition(instant, degS, SUN_POSITION);
+    }
 
-        const position = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+    /**
+     * the moon on the bent surface, constructed like the sun (see toSkyFePosition), it ends at the same height above the sublunar point as the sun above the subsolar point
+     * far away towards degS 180 (like the sun), see toMoonScenePosition for a position that stays in view
+     */
+    static toMoonFePosition(instant: number, degS: number): Vector3 {
+        return GeoUtil.toSkyFePosition(instant, degS, MOON_POSITION);
+    }
 
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS)); // finite sun position near degS 180
-        // const capCenter = new Vector3(0, sphereCapGeo.center, 0);
+    /**
+     * largest length of the moon's direction line, towards the full globe the constructed position moves out to infinity
+     */
+    static readonly MOON_MAX_DISTANCE = 3;
 
-        const sunVirtualPositionP30 = GeoUtil.toSunVirtualPositions(instant, 30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
-        const sunVirtualPositionM30 = GeoUtil.toSunVirtualPositions(instant, -30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo);
+    /**
+     * end of the moon's direction line: the constructed position (see toMoonFePosition), pulled in along its direction to at most MOON_MAX_DISTANCE
+     * on the flat disc the limit has no effect, on the globe the line then points in the moon's real direction at a fixed length
+     */
+    static toMoonScenePosition(instant: number, degS: number): Vector3 {
+        const position = GeoUtil.toMoonFePosition(instant, degS);
+        const distance = position.length();
+        return distance > GeoUtil.MOON_MAX_DISTANCE ? position.multiplyScalar(GeoUtil.MOON_MAX_DISTANCE / distance) : position;
+    }
+
+    /**
+     * position of a sky body on the bent surface: where the lines of sight of two observers meet,
+     * standing 30 degrees of latitude north and south of the point under the body, on its meridian (where the body culminates), with the angles they see on the real earth
+     */
+    static toSkyFePosition(instant: number, degS: number, skyPosition: TSkyPosition): Vector3 {
+
+        const position = skyPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(GeoUtil.toSunDegS(degS)); // finite position near degS 180
+
+        const sunVirtualPositionP30 = GeoUtil.toSkyVirtualPositions(instant, 30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo, skyPosition);
+        const sunVirtualPositionM30 = GeoUtil.toSkyVirtualPositions(instant, -30 + position.altitude * GeoUtil.RAD_TO_GRAD, 0, sphereCapGeo, skyPosition);
 
         const planeP30 = new Plane().setFromCoplanarPoints(sunVirtualPositionP30.surface, sunVirtualPositionP30.virtual, sunVirtualPositionP30.surface.clone().add(sunVirtualPositionP30.normalLat));
         const planeM30 = new Plane().setFromCoplanarPoints(sunVirtualPositionM30.surface, sunVirtualPositionM30.virtual, sunVirtualPositionM30.surface.clone().add(sunVirtualPositionM30.normalLat));
@@ -154,16 +230,22 @@ export class GeoUtil {
     }
 
     static toSunVirtualPositions(instant: number, latGrad: number, lonGrad: number, sphereCapGeo: ISphereCapGeo): ISunVirtualPositions {
+        return GeoUtil.toSkyVirtualPositions(instant, latGrad, lonGrad, sphereCapGeo, SUN_POSITION);
+    }
 
-        // const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
-        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+    /**
+     * an observer on the bent surface, lonGrad relative to the meridian of the sky body, and the direction they see it in
+     */
+    static toSkyVirtualPositions(instant: number, latGrad: number, lonGrad: number, sphereCapGeo: ISphereCapGeo, skyPosition: TSkyPosition): ISunVirtualPositions {
+
+        const position00 = skyPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
         const radLon00 = position00.azimuth;
 
         // local azimuth and altitude
         const lonGradOff = lonGrad - radLon00 * GeoUtil.RAD_TO_GRAD;
-        let positionLL = SunCalc.getPosition(new Date(instant), latGrad, lonGradOff);
+        let positionLL = skyPosition(new Date(instant), latGrad, lonGradOff);
         if (isNaN(positionLL.altitude)) {
-            positionLL = SunCalc.getPosition(new Date(instant + 1000), latGrad, lonGradOff);
+            positionLL = skyPosition(new Date(instant + 1000), latGrad, lonGradOff);
         }
         const radLonLL = positionLL.azimuth;
         const radLatLL = positionLL.altitude;
@@ -205,8 +287,22 @@ export class GeoUtil {
      * independent of degS: it describes the real earth, the sphere cap only changes where a geographic position is drawn
      */
     static getSunDirection(instant: number): Vector3 {
+        return GeoUtil.getSkyDirection(instant, SUN_POSITION);
+    }
 
-        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+    /**
+     * unit vector from the globe center toward the moon, in the frame of getSunDirection (geocentric, SunCalc applies no parallax)
+     */
+    static getMoonDirection(instant: number): Vector3 {
+        return GeoUtil.getSkyDirection(instant, MOON_POSITION);
+    }
+
+    /**
+     * unit vector from the globe center toward a sky body, from its position seen at the north pole (altitude there is the declination)
+     */
+    static getSkyDirection(instant: number, skyPosition: TSkyPosition): Vector3 {
+
+        const position00 = skyPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
         const radLon00 = position00.azimuth;
         const radLat00 = position00.altitude;
 
@@ -261,13 +357,27 @@ export class GeoUtil {
      * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
      */
     static getSubsolarPoint(instant: number): [number, number] {
+        return GeoUtil.toSubPoint(GeoUtil.getSunDirection(instant));
+    }
 
-        const sunDir = GeoUtil.getSunDirection(instant);
+    /**
+     * the point where the moon is in zenith at the given instant, see getSubsolarPoint
+     * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
+     */
+    static getSublunarPoint(instant: number): [number, number] {
+        return GeoUtil.toSubPoint(GeoUtil.getMoonDirection(instant));
+    }
+
+    /**
+     * the point under a direction from the globe center
+     * @returns [longitude, latitude] in degrees, longitude -180..180 (east positive)
+     */
+    static toSubPoint(direction: Vector3): [number, number] {
 
         // longitude in mesh space (see getTerminatorPoints), converted to real longitude
-        const degLonM = GeoUtil.toMeshLon(sunDir);
+        const degLonM = GeoUtil.toMeshLon(direction);
         const degLon = ((degLonM - 180) % 360 + 540) % 360 - 180;
-        const degLat = Math.asin(sunDir.y) * GeoUtil.RAD_TO_GRAD;
+        const degLat = Math.asin(direction.y) * GeoUtil.RAD_TO_GRAD;
 
         return [degLon, degLat];
 

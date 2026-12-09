@@ -35,7 +35,7 @@ export type TBuiltInLayer = 'countries' | 'cities' | 'graticule';
 export type TGeoJsonLayerKind = 'point' | 'line' | 'polygon';
 
 /**
- * a geojson file uploaded through the features panel (or a built-in layer), drawn on the terrain
+ * a geojson file uploaded through the layers panel (or a built-in layer), drawn on the terrain
  * symbology: a single color, or a unique value renderer (every distinct value of a field gets its own color from a scheme, single colors can be overridden)
  *
  * @author deprojected

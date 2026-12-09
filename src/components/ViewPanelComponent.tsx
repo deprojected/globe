@@ -22,6 +22,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
+    { key: 'rotation', label: 'rotation' },
 ];
 
 interface IOrbitAngles {
@@ -65,7 +66,7 @@ const panelStyle: React.CSSProperties = {
     top: '12px',
     left: '12px',
     width: '360px',
-    maxHeight: 'calc(50% - 24px)', // the features panel takes the lower half
+    maxHeight: 'calc(50% - 24px)', // the layers panel takes the lower half
     overflowY: 'auto',
     padding: '8px 10px',
     backgroundColor: 'rgba(30, 30, 28, 0.85)',
@@ -220,7 +221,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
         if (!viewApi || !view) {
             return;
         }
-        const tilt = EclipticTiltUtil.toQuaternion(instant, degS);
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation);
         const local = EclipticTiltUtil.toLocalView(view, tilt);
         viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(local.position, local.target, degS), tilt));
     };
@@ -241,7 +242,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
         const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, polarDeg)) * DEG_TO_RAD;
         // a centered view stays centered: the angles turn around the globe's center, then the outline is centered again
         // (after "center" the target of a tilted flat disk is off the globe's center, turning around it would swing the disk)
-        const tilt = EclipticTiltUtil.toQuaternion(instant, degS);
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation);
         const local = EclipticTiltUtil.toLocalView(view, tilt);
         if (CenterViewUtil.isCentered(local.position, local.target, degS)) {
             const orbited = EclipticTiltUtil.toLocalView({ position: KeyframeUtil.fromOrbit([0, 0, 0], orbit[0], polar, azimuth), target: [0, 0, 0] }, tilt);
@@ -252,6 +253,21 @@ function ViewPanelComponent(props: IViewPanelProps) {
             position: KeyframeUtil.fromOrbit(view.target, orbit[0], polar, azimuth),
             target: view.target,
         });
+    };
+
+    /**
+     * switch a display setting
+     * switching the rotation turns the globe around the vertical (see EclipticTiltUtil.toQuaternion), the camera is turned along, so the view looks the same
+     * the camera moves before the scene updates, both are drawn in the same next frame
+     */
+    const changeLayer = (key: TLayerKey, value: boolean) => {
+        const viewApi = getViewApi();
+        const view = viewApi?.getView();
+        if (key === 'rotation' && viewApi && view && value !== layers.rotation) {
+            const local = EclipticTiltUtil.toLocalView(view, EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation));
+            viewApi.setView(EclipticTiltUtil.toSceneView(local, EclipticTiltUtil.toQuaternion(instant, degS, value)));
+        }
+        onLayersChange({ ...layers, [key]: value });
     };
 
     const applyDegS = (value: number) => {
@@ -414,10 +430,10 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 >center</button>
             </div>
 
-            {/* layers are not part of keys, they apply to every frame */}
+            {/* display settings are not part of keys, they apply to every frame */}
             <div style={{ ...sectionStyle, userSelect: 'none' }}>
                 <div style={{ ...rowStyle, alignItems: 'flex-start' }}>
-                    <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">layers</span>
+                    <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0 }}>
                         {LAYER_LABELS.map(({ key, label }) => (
@@ -426,7 +442,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                                     type="checkbox"
                                     style={{ accentColor: '#e6c84a', margin: 0, cursor: 'pointer' }}
                                     checked={layers[key]}
-                                    onChange={e => onLayersChange({ ...layers, [key]: e.target.checked })}
+                                    onChange={e => changeLayer(key, e.target.checked)}
                                 />
                                 <span style={{ opacity: layers[key] ? 1 : 0.6 }}>{label}</span>
                             </label>

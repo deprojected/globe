@@ -13,6 +13,7 @@ import GlobeComponent from "./GlobeComponent";
 import GreatCircleComponent from './GreatCircleComponent';
 import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
+import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
@@ -32,7 +33,7 @@ function SceneComponent(props: ISceneProps) {
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
-    const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS), [instant, degS]);
+    const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
 
     function onCreated(state: RootState): void {
         // state.gl.autoClearColor = false;
@@ -77,7 +78,12 @@ function SceneComponent(props: ISceneProps) {
                 <group name={EclipticTiltUtil.GEO_FRAME_NAME} quaternion={tilt}>
 
                     {
-                        globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} /> : null
+                        globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} rotating={layers.rotation} /> : null
+                    }
+
+                    {/* the moon gives no light, it shows where the moon is (see GeoUtil.toMoonScenePosition) */}
+                    {
+                        globeComplete ? <MoonComponent instant={instant} degS={degS} lineVisible={layers.axis} /> : null
                     }
 
                     <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
@@ -92,7 +98,7 @@ function SceneComponent(props: ISceneProps) {
                     {/* data from "npm run fetch:starlink" */}
                     {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                    {/* geojson layers of the features panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                    {/* geojson layers of the layers panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
                     {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
                     {
                         geoJsonLayers?.map((layer, index) => (
@@ -102,7 +108,7 @@ function SceneComponent(props: ISceneProps) {
                         ))
                     }
 
-                    {/* flights uploaded through the features panel */}
+                    {/* flights uploaded through the layers panel */}
                     {
                         flights?.map(flight => (
                             <group key={flight.id}>
@@ -113,12 +119,12 @@ function SceneComponent(props: ISceneProps) {
                         ))
                     }
 
-                    {/* labels placed on the ground through the features panel */}
+                    {/* labels placed on the ground through the layers panel */}
                     {
                         groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
                     }
 
-                    {/* great circles placed through the features panel */}
+                    {/* great circles placed through the layers panel */}
                     {
                         greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
                     }

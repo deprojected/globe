@@ -33,11 +33,27 @@ export class EclipticTiltUtil {
     }
 
     /**
-     * rotation from the geographic frame (the group holding globe, sun and layers) to the scene
+     * direction of the sun around the vertical while the earth is shown rotating (see toQuaternion), as atan2(x, z) in radians
+     * -90 degrees puts the sun towards -x, about 35 degrees to the side of the initial camera (see ControlsComponent), so the globe is mostly lit with the terminator in view
      */
-    static toQuaternion(instant: number, degS: number, target: Quaternion = new Quaternion()): Quaternion {
+    static readonly SUN_AZIMUTH = -Math.PI / 2;
+
+    /**
+     * rotation from the geographic frame (the group holding globe, sun and layers) to the scene
+     * the earth is fixed in the geographic frame, so with the tilt alone the sun circles the globe once a day and the tilted axis swings with it
+     * rotating additionally turns the content around the vertical so the sun stays at SUN_AZIMUTH: the earth then spins under a resting sun, its axis only moves with the seasons
+     * the turn around the vertical keeps the ecliptic horizontal, on the flat disc it turns the disc under the sun's daily circle
+     */
+    static toQuaternion(instant: number, degS: number, rotating: boolean = false, target: Quaternion = new Quaternion()): Quaternion {
         const full = new Quaternion().setFromUnitVectors(GeoUtil.getEclipticPole(instant), UP);
-        return target.copy(IDENTITY).slerp(full, EclipticTiltUtil.toWeight(degS));
+        target.copy(IDENTITY).slerp(full, EclipticTiltUtil.toWeight(degS));
+        if (rotating) {
+            // the sun is at most about 47 degrees above or below the horizontal here (declination and partial tilt), so its azimuth is always defined
+            const sun = GeoUtil.getSunDirection(instant).applyQuaternion(target);
+            const spin = new Quaternion().setFromAxisAngle(UP, EclipticTiltUtil.SUN_AZIMUTH - Math.atan2(sun.x, sun.z));
+            target.premultiply(spin);
+        }
+        return target;
     }
 
     /**

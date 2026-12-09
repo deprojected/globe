@@ -97,6 +97,10 @@ export interface IKeyframePanelProps {
      * called with the current keys whenever they change (also once after loading them)
      */
     onKeysChange?: (keys: IKeyframe[]) => void;
+    /**
+     * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), keys following a flight turn their camera with it
+     */
+    rotatingEarth?: boolean;
 }
 
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
@@ -247,7 +251,7 @@ const sliderSx = {
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, onKeysChange } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, onKeysChange, rotatingEarth } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
@@ -366,6 +370,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             distance: flightDistance,
             tilt: flightTilt,
             currentView: view,
+            rotatingEarth,
         });
         console.log(`🔑 created ${flightKeys.length} keys along ${selectedFlight.name}`);
         setKeys(prev => [...prev, ...flightKeys]);

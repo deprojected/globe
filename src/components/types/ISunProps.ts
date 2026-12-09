@@ -6,4 +6,8 @@ export interface ISunProps {
    * the shadow maps are otherwise only rendered when the sun moves
    */
   shadowCasters?: unknown;
+  /**
+   * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), switching it turns the lights with the globe, so the shadow maps are rendered again
+   */
+  rotating?: boolean;
 }

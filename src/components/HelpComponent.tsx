@@ -187,14 +187,15 @@ function HelpComponent(props: IHelpProps) {
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
-                            ['terminator', 'layer: the line between day and night'],
-                            ['atmosphere', 'layer: the glow of the air, a blue rim on the day side, a faint line at night'],
-                            ['axis', "layer: on the globe the earth's axis (solid, blue-white, with the ecliptic ring and the 23.4° angle, a line across the ecliptic in the direction the axis leans, and an arc from it to the sun: closed at the solstices, a right angle at the equinoxes), fading out towards the flat map, which shows the sun's daily path instead (dashed, yellow, with an arrow in the direction the sun moves)"],
+                            ['terminator', 'display: the line between day and night'],
+                            ['atmosphere', 'display: the glow of the air, a blue rim on the day side, a faint line at night'],
+                            ['rotation', 'display: the earth turns under a resting sun, so on the globe its tilted axis only moves with the seasons; off: the earth rests and the sun (and with it the tilted globe) moves around it'],
+                            ['axis', "display: on the globe the earth's axis (solid, blue-white, with the ecliptic ring and the 23.4° angle, a line across the ecliptic in the direction the axis leans, and an arc from it to the sun: closed at the solstices, a right angle at the equinoxes, and a dashed grey line towards the moon), fading out towards the flat map, which shows the sun's daily path instead (dashed, yellow, with an arrow in the direction the sun moves)"],
                         ]} />
-                        <P>Keys store the instant, curvature and camera. Layers are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
+                        <P>Keys store the instant, curvature and camera. Display settings are not part of keys, they apply to every rendered frame and are remembered in this browser.</P>
                     </Section>
 
-                    <Section title="features (bottom left)">
+                    <Section title="layers (bottom left)">
                         <P>
                             Flights: drop a KML flight track onto the panel, or click it to choose files.
                             KML track logs as downloaded from FlightAware are supported.
@@ -277,7 +278,7 @@ function HelpComponent(props: IHelpProps) {
 
                     <Section title="reset">
                         <P>
-                            Layers, keyframes and flights are kept in this browser only.
+                            Layers, display settings, keyframes and flights are kept in this browser only.
                             A reset removes all of them and starts over like a first visit.
                         </P>
                         {resetConfirm ? (

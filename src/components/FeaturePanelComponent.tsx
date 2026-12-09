@@ -565,7 +565,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={buttonStyle} onClick={() => setCollapsed(false)}>features ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
+                <button style={buttonStyle} onClick={() => setCollapsed(false)}>layers ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
             </div>
         );
     }
@@ -574,7 +574,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         <div style={{ ...panelStyle, zIndex }}>
 
             <div style={{ ...rowStyle, justifyContent: 'space-between' }}>
-                <span>features</span>
+                <span>layers</span>
                 <button style={buttonStyle} onClick={() => setCollapsed(true)} title="collapse">▾</button>
             </div>
 

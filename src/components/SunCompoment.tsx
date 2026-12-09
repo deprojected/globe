@@ -46,7 +46,7 @@ const toGlobeBoundRadius = (degS: number): number => {
 
 const SunCompoment = (props: ISunProps) => {
 
-  const { instant, degS, shadowCasters } = { ...props };
+  const { instant, degS, shadowCasters, rotating } = { ...props };
 
   const geomRefA = useRef<BufferGeometry>(new BufferGeometry());
   const materialRefA = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial());
@@ -61,9 +61,7 @@ const SunCompoment = (props: ISunProps) => {
   const dirTargetRef = useRef<Object3D>(new Object3D());
   const helperRef = useRef<PointLightHelper>(undefined);
   const spriteRefS = useRef<Sprite>(null);
-  const spriteRefM = useRef<Sprite>(null);
   const [colorMapS, setColorMapS] = useState<Texture>();
-  const [colorMapM, setColorMapM] = useState<Texture>();
 
   const { gl, scene } = useThree();
 
@@ -197,13 +195,6 @@ const SunCompoment = (props: ISunProps) => {
         setColorMapS(t)
       }
     );
-    new TextureLoader().load(
-      AssetUtil.url('images/moon.png'),
-      (t) => {
-        t.colorSpace = SRGBColorSpace;
-        setColorMapM(t)
-      }
-    );
 
     recalculateFaces();
     invalidate();
@@ -219,7 +210,6 @@ const SunCompoment = (props: ISunProps) => {
     const sunPosL = GeoUtil.toSunFePosition(instant, degS);
 
     spriteRefS.current?.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
-    spriteRefM.current?.position.set(-sunPosL.x, sunPosL.y, -sunPosL.z);
 
     lightRef.current.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
 
@@ -265,17 +255,17 @@ const SunCompoment = (props: ISunProps) => {
     invalidate();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instant, degS, colorMapS, colorMapM]);
+  }, [instant, degS, colorMapS]);
 
   /**
-   * objects casting shadows were added or removed, render the shadow maps once without moving the sun
+   * objects casting shadows were added or removed, or the rotation was switched, render the shadow maps once without moving the sun
    * effects run after the commit, so removed objects are already detached from the scene
    */
   useEffect(() => {
     lightRef.current.shadow.needsUpdate = true;
     dirLightRef.current.shadow.needsUpdate = true;
     invalidate();
-  }, [shadowCasters]);
+  }, [shadowCasters, rotating]);
 
   return <>
     <pointLight ref={lightRef} />
@@ -291,20 +281,6 @@ const SunCompoment = (props: ISunProps) => {
           transparent={true}
           opacity={1}
           map={colorMapS}
-        />
-      </sprite > : null
-    }
-    {
-      colorMapM ? <sprite
-        renderOrder={5}
-        ref={spriteRefM}
-        scale={[0.05, 0.05, 0.05]}
-      >
-        <spriteMaterial
-          visible={true}
-          transparent={true}
-          opacity={1}
-          map={colorMapM}
         />
       </sprite > : null
     }

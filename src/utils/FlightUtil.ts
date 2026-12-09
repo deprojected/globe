@@ -75,6 +75,10 @@ export interface IFlightKeyframeOptions {
      * camera for cameraMode current
      */
     currentView: { position: TVec3, target: TVec3 };
+    /**
+     * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), the camera following the marker is turned with the globe at each key
+     */
+    rotatingEarth?: boolean;
 }
 
 /**
@@ -275,7 +279,7 @@ export class FlightUtil {
      */
     static createKeyframes(flight: IFlightTrack, options: IFlightKeyframeOptions): IKeyframe[] {
 
-        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView } = options;
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView, rotatingEarth = false } = options;
         const duration = flight.end - flight.start;
         const segmentCount = Math.max(1, Math.round(duration / (Math.max(1, intervalMinutes) * 60000)));
         const instants = Array.from({ length: segmentCount + 1 }, (_v, i) => flight.start + duration * i / segmentCount);
@@ -316,7 +320,7 @@ export class FlightUtil {
                     .add(frame.up.clone().multiplyScalar(distance * Math.cos(radTilt)))
                     .add(forward.clone().multiplyScalar(-distance * Math.sin(radTilt)));
                 // the route is placed in the geographic frame, which is tilted in the scene (see EclipticTiltUtil), the camera is in the scene
-                const geoFrame = EclipticTiltUtil.toQuaternion(instant, degS);
+                const geoFrame = EclipticTiltUtil.toQuaternion(instant, degS, rotatingEarth);
                 position = camera.applyQuaternion(geoFrame).toArray() as TVec3;
                 target = frame.position.clone().applyQuaternion(geoFrame).toArray() as TVec3;
             }

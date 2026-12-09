@@ -19,11 +19,6 @@ const GLOBE_COLOR = 0xcfe3ff;
  */
 const FLAT_COLOR = 0xffd36b;
 /**
- * curvature range in which the globe style fades in (and the flat style out), there is no physical breakpoint in between
- */
-const FADE_DEG_S_A = 60;
-const FADE_DEG_S_B = 120;
-/**
  * length of the axis beyond the poles, relative to the cap radius
  */
 const EXTENSION = 0.3;
@@ -33,14 +28,6 @@ const EXTENSION = 0.3;
 const FLAT_MAX_SUN_DISTANCE = 50;
 const SEGMENTS = 128;
 const UP = new Vector3(0, 1, 0);
-
-/**
- * share of the globe style at a curvature, 0 up to FADE_DEG_S_A, 1 from FADE_DEG_S_B
- */
-const toGlobeShare = (degS: number): number => {
-    const t = Math.min(1, Math.max(0, (Math.abs(degS) - FADE_DEG_S_A) / (FADE_DEG_S_B - FADE_DEG_S_A)));
-    return t * t * (3 - 2 * t);
-};
 
 /**
  * a circle around an axis through a center
@@ -67,7 +54,7 @@ function AxisComponent(props: IAxisProps) {
 
     const { instant, degS } = props;
 
-    const globeShare = toGlobeShare(degS);
+    const globeShare = GeoUtil.toGlobeShare(degS);
     const flatShare = 1 - globeShare;
 
     const globe = useMemo(() => {

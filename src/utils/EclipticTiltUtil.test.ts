@@ -79,4 +79,52 @@ describe('EclipticTiltUtil', () => {
         expect(local[2]).toBeCloseTo(2.5, 9);
     });
 
+    describe('rotating earth', () => {
+
+        const DAY = Array.from({ length: 9 }, (_v, i) => Date.UTC(2026, 5, 21, 0) + i * 3 * 3600000);
+        const azimuth = (v: Vector3) => Math.atan2(v.x, v.z);
+
+        it.each([0, 90, 180])('keeps the sun at a fixed azimuth over a day at degS %d', degS => {
+            for (const instant of DAY) {
+                const sun = GeoUtil.getSunDirection(instant).applyQuaternion(EclipticTiltUtil.toQuaternion(instant, degS, true));
+                expect(azimuth(sun)).toBeCloseTo(EclipticTiltUtil.SUN_AZIMUTH, 9);
+            }
+        });
+
+        it.each([0, 60, 120, 180])('differs from the resting earth only by a turn around the vertical at degS %d', degS => {
+            // the view panel turns the camera by this difference when the rotation is switched, so the view keeps its up direction
+            for (const instant of DAY) {
+                const change = EclipticTiltUtil.toQuaternion(instant, degS, true).multiply(EclipticTiltUtil.toQuaternion(instant, degS, false).invert());
+                expect(UP.clone().applyQuaternion(change).angleTo(UP)).toBeLessThan(1e-9);
+            }
+        });
+
+        it('keeps the ecliptic horizontal on the full globe', () => {
+            for (const instant of DAY) {
+                const q = EclipticTiltUtil.toQuaternion(instant, 180, true);
+                expect(GeoUtil.getEclipticPole(instant).applyQuaternion(q).angleTo(UP) * GeoUtil.RAD_TO_GRAD).toBeLessThan(1e-6);
+            }
+        });
+
+        it('holds the axis still over a day on the full globe, unlike the resting earth', () => {
+            const axes = (rotating: boolean) => DAY.map(instant => UP.clone().applyQuaternion(EclipticTiltUtil.toQuaternion(instant, 180, rotating)));
+            const spread = (vs: Vector3[]) => Math.max(...vs.map(v => v.angleTo(vs[0]))) * GeoUtil.RAD_TO_GRAD;
+            // only the sun's motion along the ecliptic (about 1 degree a day) turns it
+            expect(spread(axes(true))).toBeLessThan(1.5);
+            // the resting earth swings its axis around the vertical once a day
+            expect(spread(axes(false))).toBeGreaterThan(40);
+        });
+
+        it('leans the north end of the axis towards the sun in june and away from it in december', () => {
+            const lean = (instant: number) => {
+                const axis = UP.clone().applyQuaternion(EclipticTiltUtil.toQuaternion(instant, 180, true));
+                const sun = GeoUtil.getSunDirection(instant).applyQuaternion(EclipticTiltUtil.toQuaternion(instant, 180, true));
+                return new Vector3(axis.x, 0, axis.z).normalize().dot(new Vector3(sun.x, 0, sun.z).normalize());
+            };
+            expect(lean(Date.UTC(2026, 5, 21, 8))).toBeGreaterThan(0.99);
+            expect(lean(Date.UTC(2026, 11, 21, 20))).toBeLessThan(-0.99);
+        });
+
+    });
+
 });

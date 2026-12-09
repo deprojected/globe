@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import SunCalc from 'suncalc';
 import { GeoUtil } from './GeoUtil';
 
 const isFiniteVec = (v: Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -143,6 +144,73 @@ describe('GeoUtil.intersectSphereCap', () => {
     it('misses when the ray points away', () => {
         const { origin, direction } = rayTo(10, 10, 180, 0);
         expect(GeoUtil.intersectSphereCap(origin, direction.negate(), 180, 0)).toBeUndefined();
+    });
+
+});
+
+describe('GeoUtil moon position', () => {
+
+    const MONTH = Array.from({ length: 30 }, (_v, i) => Date.UTC(2026, 11, 1) + i * 86400000 + i * 3600000);
+
+    it('removes the refraction SunCalc adds to the moon', () => {
+        // SunCalc's altitude at the pole is the true altitude (the declination) plus its refraction term
+        const refraction = (h: number) => {
+            const hc = Math.max(0, h);
+            return 0.0002967 / Math.tan(hc + 0.00312536 / (hc + 0.08901179));
+        };
+        for (const instant of MONTH) {
+            const h = Math.asin(GeoUtil.getMoonDirection(instant).y);
+            const apparent = SunCalc.getMoonPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE).altitude;
+            expect(h + refraction(h)).toBeCloseTo(apparent, 9);
+        }
+    });
+
+    it('keeps the sublunar point within the moon\'s declination range', () => {
+        const lats = MONTH.map(instant => GeoUtil.getSublunarPoint(instant)[1]);
+        expect(Math.max(...lats.map(Math.abs))).toBeLessThan(28.8);
+        // over a month it reaches both far north and far south
+        expect(Math.max(...lats)).toBeGreaterThan(15);
+        expect(Math.min(...lats)).toBeLessThan(-15);
+    });
+
+    it.each(MONTH.slice(0, 30).filter((_v, i) => i % 6 === 0))('stands above the sublunar point on the flat disc at %d', instant => {
+        const moon = GeoUtil.toMoonFePosition(instant, 0);
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(0);
+        const [lon, lat] = GeoUtil.getSublunarPoint(instant);
+        const ground = GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
+        expect(Math.hypot(moon.x - ground.x, moon.z - ground.z)).toBeLessThan(1e-3);
+        // the same height as the sun, both come from the 60 degree lines of sight 30 degrees either side
+        expect(moon.y).toBeCloseTo(GeoUtil.toSunFePosition(instant, 0).y, 3);
+    });
+
+    it.each(MONTH.filter((_v, i) => i % 6 === 0))('points at the moon on the full globe at %d', instant => {
+        const moon = GeoUtil.toMoonFePosition(instant, 180).normalize();
+        expect(moon.angleTo(GeoUtil.getMoonDirection(instant)) * GeoUtil.RAD_TO_GRAD).toBeLessThan(0.5);
+    });
+
+    it.each([30, 90, 150])('lies on the line from the cap center through the sublunar point at degS %d', degS => {
+        for (const instant of MONTH.filter((_v, i) => i % 7 === 0)) {
+            const sphereCapGeo = GeoUtil.toSphereCapGeo(degS);
+            const center = new Vector3(0, sphereCapGeo.center, 0);
+            const [lon, lat] = GeoUtil.getSublunarPoint(instant);
+            const ground = GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo).sub(center);
+            const moon = GeoUtil.toMoonFePosition(instant, degS).sub(center);
+            expect(moon.angleTo(ground) * GeoUtil.RAD_TO_GRAD).toBeLessThan(0.01);
+            expect(moon.length()).toBeGreaterThan(ground.length());
+        }
+    });
+
+    it('keeps the drawn moon within its largest distance', () => {
+        const instant = MONTH[3];
+        for (let degS = 0; degS <= 180; degS += 15) {
+            const constructed = GeoUtil.toMoonFePosition(instant, degS);
+            const drawn = GeoUtil.toMoonScenePosition(instant, degS);
+            expect(drawn.length()).toBeLessThanOrEqual(GeoUtil.MOON_MAX_DISTANCE + 1e-9);
+            expect(drawn.clone().normalize().angleTo(constructed.clone().normalize())).toBeLessThan(1e-9);
+            if (constructed.length() <= GeoUtil.MOON_MAX_DISTANCE) {
+                expect(drawn.distanceTo(constructed)).toBeLessThan(1e-12);
+            }
+        }
     });
 
 });

@@ -88,4 +88,16 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
         expect(Math.abs(keys[0].target[1] - first.y)).toBeGreaterThan(0.01);
     });
 
+    it('turns the camera with the rotating earth', () => {
+        const keys = FlightUtil.createKeyframes(flight, { ...options, rotatingEarth: true });
+        keys.forEach(key => {
+            const q = EclipticTiltUtil.toQuaternion(key.instant, key.degS, true);
+            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H).position;
+            const target = EclipticTiltUtil.toScene(marker.toArray() as [number, number, number], q);
+            for (let c = 0; c < 3; c++) {
+                expect(key.target[c]).toBeCloseTo(target[c], 9);
+            }
+        });
+    });
+
 });

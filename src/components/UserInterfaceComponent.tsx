@@ -405,7 +405,7 @@ function UserInterfaceComponent() {
   }
 
   /**
-   * flights uploaded as kml through the features panel
+   * flights uploaded as kml through the layers panel
    */
   const [flights, setFlights] = useState<IFlightTrack[]>(FlightStorageUtil.load);
   const [flightsStored, setFlightsStored] = useState<boolean>(true);
@@ -414,7 +414,7 @@ function UserInterfaceComponent() {
   }, [flights]);
 
   /**
-   * geojson files uploaded through the features panel
+   * geojson files uploaded through the layers panel
    */
   const [geoJsonLayers, setGeoJsonLayers] = useState<IGeoJsonLayer[]>(GeoJsonLayerUtil.load);
   const [geoJsonLayersStored, setGeoJsonLayersStored] = useState<boolean>(true);
@@ -435,7 +435,7 @@ function UserInterfaceComponent() {
   }, []);
 
   /**
-   * labels placed on the ground through the features panel
+   * labels placed on the ground through the layers panel
    */
   const [groundLabels, setGroundLabels] = useState<IGroundLabel[]>(GroundLabelUtil.load);
   const [groundLabelsStored, setGroundLabelsStored] = useState<boolean>(true);
@@ -734,6 +734,7 @@ function UserInterfaceComponent() {
         onStop={() => stopRender('stopped')}
         flights={flights}
         onKeysChange={handleKeysChange}
+        rotatingEarth={layers.rotation}
       />
       {picking && pickHover ? (
         <div style={{

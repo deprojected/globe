@@ -30,7 +30,7 @@ export interface ISceneProps {
     flights?: IFlightTrack[];
 
     /**
-     * geojson files uploaded through the features panel
+     * geojson files uploaded through the layers panel
      */
     geoJsonLayers?: IGeoJsonLayer[];
 
