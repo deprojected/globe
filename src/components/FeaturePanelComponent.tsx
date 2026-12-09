@@ -11,6 +11,9 @@ import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
+import { IEclipseItem } from "./types/IEclipseItem";
+import { IKeyframeSample } from "../utils/IKeyframe";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -57,6 +60,19 @@ export interface IFeaturePanelProps {
      */
     greatCirclesStored?: boolean;
     /**
+     * solar and lunar eclipses added from the list
+     */
+    eclipses: IEclipseItem[];
+    onEclipsesChange: (eclipses: IEclipseItem[]) => void;
+    /**
+     * false if the eclipses could not be stored (they are lost on reload)
+     */
+    eclipsesStored?: boolean;
+    /**
+     * set the scene's instant ("go" to an eclipse's peak)
+     */
+    onApply: (state: Partial<IKeyframeSample>) => void;
+    /**
      * true while a keyframe sequence renders, no labels or great circles can be placed then
      */
     renderActive: boolean;
@@ -98,6 +114,19 @@ const FLIGHT_SHOWN_TITLES: Record<TShown, string> = {
     withoutLabels: 'shown without its label (click: hide)',
     off: 'hidden (click: show with its label)',
 };
+
+const ECLIPSE_SHOWN_TITLES: Record<TShown, string> = {
+    withLabels: 'shown with its label (click: without label)',
+    withoutLabels: 'shown without its label (click: hide)',
+    off: 'hidden (click: show with its label)',
+};
+
+/**
+ * the list of eclipses to add runs from now to the end of this year
+ */
+const ECLIPSE_LIST_LAST_YEAR = 2035;
+
+const toEclipseKey = (eclipse: Pick<IEclipse, 'body' | 'peak'>): string => `${eclipse.body}-${eclipse.peak}`;
 
 const CIRCLE_SHOWN_TITLES: Record<TShown, string> = {
     withLabels: 'visible with labels (click: without labels)',
@@ -431,7 +460,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -447,6 +476,28 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             window.removeEventListener('drop', preventDefault);
         };
     }, []);
+
+    // eclipses to add, from now (the wall clock, not the instant) to the end of the last year, searched once (a few milliseconds per eclipse)
+    const eclipseOptions = useMemo(() => EclipseUtil.list(Date.now(), Date.UTC(ECLIPSE_LIST_LAST_YEAR + 1, 0, 1)), []);
+    // nothing chosen at first, the dropdown then shows the section's title
+    const [eclipseKey, setEclipseKey] = useState<string>('');
+    const selectedEclipse = eclipseOptions.find(e => toEclipseKey(e) === eclipseKey);
+    const isEclipseAdded = (eclipse: IEclipse) => eclipses.some(item => item.body === eclipse.body && item.peak === eclipse.peak);
+    const addEclipse = () => {
+        if (selectedEclipse && !isEclipseAdded(selectedEclipse)) {
+            onEclipsesChange([...eclipses, EclipseUtil.createItem(selectedEclipse)].sort((a, b) => a.peak - b.peak));
+            setEclipseKey('');
+        }
+    };
+    const changeEclipse = (id: string, change: Partial<IEclipseItem>) => {
+        onEclipsesChange(eclipses.map(e => e.id === id ? { ...e, ...change } : e));
+    };
+    const eclipseShownOf = (eclipse: IEclipseItem): TShown => {
+        if (!eclipse.visible) {
+            return 'off';
+        }
+        return eclipse.label.visible ? 'withLabels' : 'withoutLabels';
+    };
 
     const addFiles = async (files: File[]) => {
 
@@ -558,7 +609,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     if (collapsed) {
         return (
             <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>layers ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
+                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>layers ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length + eclipses.length}) ▴</button>
             </div>
         );
     }
@@ -805,6 +856,95 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <span style={{ opacity: 0.6, marginLeft: 'auto' }}>color</span>
                         <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(circle.color)} title="color of the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
                     </div>
+                </div>
+            ))}
+
+            {/* solar and lunar eclipses, the dropdown is the section's title until an eclipse is chosen */}
+            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
+                <select
+                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
+                    value={selectedEclipse ? eclipseKey : ''}
+                    title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from now to the end of ${ECLIPSE_LIST_LAST_YEAR}`}
+                    onChange={e => setEclipseKey(e.target.value)}
+                >
+                    <option value="">eclipses</option>
+                    {eclipseOptions.map(eclipse => (
+                        <option key={toEclipseKey(eclipse)} value={toEclipseKey(eclipse)}>
+                            {formatInstant(eclipse.peak).substring(0, 10)} {EclipseUtil.toLabel(eclipse)}{isEclipseAdded(eclipse) ? ' (added)' : ''}
+                        </option>
+                    ))}
+                </select>
+                <button
+                    style={ADD_BUTTON_STYLE}
+                    disabled={!selectedEclipse || isEclipseAdded(selectedEclipse)}
+                    title={!selectedEclipse ? 'choose an eclipse in the list first' : isEclipseAdded(selectedEclipse) ? 'this eclipse is already added' : 'add the chosen eclipse'}
+                    onClick={addEclipse}
+                >add eclipse</button>
+            </div>
+
+            {!eclipsesStored ? (
+                <div style={{ color: WARNING_COLOR }}>browser storage full, eclipses will be lost on reload</div>
+            ) : null}
+
+            {eclipses.map(eclipse => (
+                <div key={eclipse.id} style={ITEM_STYLE}>
+                    <div style={ROW_STYLE}>
+                        {eclipse.body === 'solar' ? (
+                            <ShownToggle
+                                shown={eclipseShownOf(eclipse)}
+                                titles={ECLIPSE_SHOWN_TITLES}
+                                onChange={shown => changeEclipse(eclipse.id, shown === 'off' ? { visible: false } : { visible: true, label: { ...eclipse.label, visible: shown === 'withLabels' } })}
+                            />
+                        ) : (
+                            <input
+                                type="checkbox"
+                                style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
+                                checked={eclipse.visible}
+                                title="show the track of the place where the moon stands overhead during the eclipse"
+                                onChange={e => changeEclipse(eclipse.id, { visible: e.target.checked })}
+                            />
+                        )}
+                        <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>{EclipseUtil.toLabel(eclipse)}</span>
+                        <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title="the greatest eclipse">{formatInstant(eclipse.peak)}</span>
+                        <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipse.peak })}>go</button>
+                        <button
+                            style={ICON_BUTTON_STYLE}
+                            title="remove this eclipse and its keyframes"
+                            onClick={() => onEclipsesChange(eclipses.filter(e => e.id !== eclipse.id))}
+                        >✕</button>
+                    </div>
+                    {eclipse.body === 'solar' ? (
+                        <div style={ROW_STYLE}>
+                            <span style={styleLabelStyle}>label</span>
+                            <NumberField
+                                min={0}
+                                max={100}
+                                step={1}
+                                value={eclipse.label.position}
+                                disabled={eclipseShownOf(eclipse) !== 'withLabels'}
+                                title="where the leader line attaches, in percent of the center line's length"
+                                onChange={value => changeEclipse(eclipse.id, { label: { ...eclipse.label, position: value } })}
+                            />
+                            <span style={{ opacity: 0.6 }}>%</span>
+                            <NumberField
+                                min={0}
+                                step={10}
+                                value={eclipse.label.length}
+                                disabled={eclipseShownOf(eclipse) !== 'withLabels'}
+                                title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)"
+                                onChange={value => changeEclipse(eclipse.id, { label: { ...eclipse.label, length: value } })}
+                            />
+                            <span style={{ opacity: 0.6 }}>px</span>
+                        </div>
+                    ) : (
+                        <div style={ROW_STYLE}>
+                            <span style={styleLabelStyle}>track</span>
+                            <span style={{ opacity: 0.6 }} title="from entering to leaving the earth's half shadow">{(() => {
+                                const { start, end } = EclipseUtil.toLunarSpan(eclipse.peak);
+                                return formatDuration(end - start);
+                            })()}</span>
+                        </div>
+                    )}
                 </div>
             ))}
 

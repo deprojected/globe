@@ -1,8 +1,7 @@
 import { useThree } from '@react-three/fiber';
 import { JSX, useEffect, useRef, useState } from 'react';
-import SunCalc from 'suncalc';
 import { ArrowHelper, BufferGeometry, PlaneHelper, Vector3, Plane } from 'three';
-import { GeoUtil } from '../utils/GeoUtil';
+import { GeoUtil, SUN_POSITION } from '../utils/GeoUtil';
 import { ObjectUtil } from '../utils/ObjectUtil';
 import { ISunVirtualProps } from './types/ISunVirtualProps';
 
@@ -24,7 +23,7 @@ function SunVirtualComponent(props: ISunVirtualProps) {
 
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0.007);
 
-        const position00 = SunCalc.getPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
+        const position00 = SUN_POSITION(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE);
         const radLon00 = position00.azimuth;
 
         const sunVirtualPosition = GeoUtil.toSunVirtualPositions(instant, latGrad, lonGrad + radLon00 * GeoUtil.RAD_TO_GRAD, sphereCapGeo);

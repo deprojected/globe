@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
+import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
@@ -43,6 +44,10 @@ export interface ISceneProps {
      * great circles through two places picked on the globe
      */
     greatCircles?: IGreatCircle[];
+    /**
+     * eclipses added through the layers panel
+     */
+    eclipses?: IEclipseItem[];
 
     style?: React.CSSProperties;
 

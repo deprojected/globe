@@ -15,23 +15,15 @@ export interface IFlightLabel {
 }
 
 /**
- * a flight parsed from a (FlightAware style) kml file
- * coordinates and times are parallel arrays, coordinates[i] was recorded at times[i]
- *
- * @author deprojected
- * @since 05.12.2026
+ * positions over time, a flight's route or another path keys can follow (see PathUtil)
+ * coordinates and times are parallel arrays, coordinates[i] is reached at times[i]
  */
-export interface IFlightTrack {
+export interface ITrack {
     id: string;
-    fileName: string;
     /**
-     * flight identifier, i.e. "DAL40"
+     * i.e. the flight number "DAL40", shown on rendered frames of keys along the track
      */
     name: string;
-    /**
-     * route description, i.e. "YSSY - KLAX"
-     */
-    route?: string;
     /**
      * [lon, lat, alt (meters)] per track point
      */
@@ -41,10 +33,25 @@ export interface IFlightTrack {
      */
     times: number[];
     /**
-     * first and last track time in epoch milliseconds (takeoff / landing)
+     * first and last track time in epoch milliseconds (i.e. takeoff / landing)
      */
     start: number;
     end: number;
+}
+
+/**
+ * a flight parsed from a (FlightAware style) kml file
+ * coordinates were recorded at times
+ *
+ * @author deprojected
+ * @since 05.12.2026
+ */
+export interface IFlightTrack extends ITrack {
+    fileName: string;
+    /**
+     * route description, i.e. "YSSY - KLAX"
+     */
+    route?: string;
     /**
      * display color of the route
      */

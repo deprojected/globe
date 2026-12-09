@@ -6,6 +6,9 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
+import { IGreatCircle } from "./types/IGreatCircle";
+import { IEclipseItem } from "./types/IEclipseItem";
+import { IKeyPath, PathUtil } from "../utils/PathUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
@@ -93,6 +96,11 @@ export interface IKeyframePanelProps {
      */
     flights?: IFlightTrack[];
     /**
+     * great circles and eclipses of the layers panel, keys can be generated along them like along flights (see PathUtil)
+     */
+    greatCircles?: IGreatCircle[];
+    eclipses?: IEclipseItem[];
+    /**
      * called with the current keys whenever they change (also once after loading them)
      */
     onKeysChange?: (keys: IKeyframe[]) => void;
@@ -128,21 +136,30 @@ const sanitizeKeys = (value: unknown): IKeyframe[] => {
         framesToNext: Math.max(1, Math.round(Number(k.framesToNext) || DEFAULT_FRAMES)),
         mode: k.mode === 'stop' ? 'stop' : 'smooth',
         flight: typeof k.flight === 'string' ? k.flight : undefined,
-        flightId: typeof k.flightId === 'string' ? k.flightId : undefined,
+        // keys stored before great circles and eclipses could be followed name it flightId
+        pathId: typeof k.pathId === 'string' ? k.pathId : typeof k.flightId === 'string' ? k.flightId : undefined,
     }));
 };
 
 const NO_FLIGHTS: IFlightTrack[] = [];
+const NO_CIRCLES: IGreatCircle[] = [];
+const NO_ECLIPSES: IEclipseItem[] = [];
 
 /**
- * whether a key was generated from the given flight
- * keys generated before flight ids were stored only carry the flight number, they match when no remaining flight has the same number
+ * keys along a path without times of its own (a great circle), at first
  */
-const isKeyOfFlight = (key: IKeyframe, flight: IFlightTrack, remaining: IFlightTrack[]): boolean => {
-    if (key.flightId) {
-        return key.flightId === flight.id;
+const DEFAULT_PATH_KEYS = 10;
+
+/**
+ * whether a key was generated from the given path
+ * keys generated before flight ids were stored only carry the flight number, they match a flight when no remaining flight has the same number
+ */
+const isKeyOfPath = (key: IKeyframe, path: IKeyPath, remainingFlights: IFlightTrack[], removedFlights: IFlightTrack[]): boolean => {
+    if (key.pathId) {
+        return key.pathId === path.id;
     }
-    return key.flight === flight.name && !remaining.some(f => f.name === flight.name);
+    const flight = removedFlights.find(f => f.id === path.id);
+    return !!flight && key.flight === flight.name && !remainingFlights.some(f => f.name === flight.name);
 };
 
 /**
@@ -173,7 +190,7 @@ const labelStyle = toRowTitleStyle('60px');
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, onKeysChange, rotatingEarth } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
@@ -213,30 +230,40 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
     const importRef = useRef<HTMLInputElement>(null);
 
-    // generation of keys along a flight route
-    const [flightId, setFlightId] = useState<string>('');
+    // generation of keys along a path: a flight's route, a great circle or an eclipse
+    const keyPaths = useMemo(() => PathUtil.toKeyPaths(flights, greatCircles, eclipses), [flights, greatCircles, eclipses]);
+    const [pathId, setPathId] = useState<string>('');
     const [flightInterval, setFlightInterval] = useState<number>(30);
+    const [pathKeys, setPathKeys] = useState<number>(DEFAULT_PATH_KEYS);
     const [flightFrames, setFlightFrames] = useState<number>(600);
     const [flightCamera, setFlightCamera] = useState<TFlightCameraMode>('behind');
     const [flightDistance, setFlightDistance] = useState<number>(0.6);
     const [flightTilt, setFlightTilt] = useState<number>(45);
-    const selectedFlight = flights.find(f => f.id === flightId) ?? flights[0];
+    const selectedPath = keyPaths.find(p => p.id === pathId) ?? keyPaths[0];
+    // an eclipse's track takes a while the first time, it is computed for the chosen path only
+    const selectedTrack = useMemo(() => selectedPath?.toTrack(), [selectedPath]);
+    const pathCamera: TFlightCameraMode = selectedPath?.fixedCamera ? 'current' : flightCamera;
+    const pathSegments = selectedTrack && selectedPath
+        ? selectedPath.timed ? Math.max(1, Math.round((selectedTrack.end - selectedTrack.start) / (flightInterval * 60000))) : Math.max(1, pathKeys - 1)
+        : 0;
 
-    // when flights are removed, their keys are removed as well
-    const previousFlightsRef = useRef<IFlightTrack[]>(flights);
+    // when paths are removed, their keys are removed as well
+    const previousPathsRef = useRef<{ paths: IKeyPath[], flights: IFlightTrack[] }>({ paths: keyPaths, flights });
     useEffect(() => {
-        const removed = previousFlightsRef.current.filter(f => !flights.some(g => g.id === f.id));
-        previousFlightsRef.current = flights;
+        const previous = previousPathsRef.current;
+        const removed = previous.paths.filter(p => !keyPaths.some(q => q.id === p.id));
+        const removedFlights = previous.flights.filter(f => !flights.some(g => g.id === f.id));
+        previousPathsRef.current = { paths: keyPaths, flights };
         if (removed.length > 0) {
             setKeys(prev => {
-                const next = prev.filter(k => !removed.some(f => isKeyOfFlight(k, f, flights)));
+                const next = prev.filter(k => !removed.some(p => isKeyOfPath(k, p, flights, removedFlights)));
                 if (next.length < prev.length) {
-                    console.log(`🗑 removed ${prev.length - next.length} keys of ${removed.map(f => f.name).join(', ')}`);
+                    console.log(`🗑 removed ${prev.length - next.length} keys of ${removed.map(p => p.label).join(', ')}`);
                 }
                 return next.length < prev.length ? next : prev;
             });
         }
-    }, [flights]);
+    }, [keyPaths, flights]);
 
     useEffect(() => {
         try {
@@ -277,25 +304,28 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     };
 
     /**
-     * append keys from takeoff to landing of the selected flight, the camera follows the marker (or stays at the current view)
+     * append keys from the start to the end of the selected path, the camera follows it (or stays at the current view)
+     * a path without times of its own keeps the current instant, so only the camera moves
      */
-    const addFlightKeys = () => {
+    const addPathKeys = () => {
         const view = getViewApi()?.getView();
-        if (!selectedFlight || !view) {
+        if (!selectedPath || !selectedTrack || !view) {
             return;
         }
-        const flightKeys = FlightUtil.createKeyframes(selectedFlight, {
+        const pathKeyframes = FlightUtil.createKeyframes(selectedTrack, {
             intervalMinutes: flightInterval,
+            segmentCount: pathSegments,
             totalFrames: flightFrames,
             degS,
-            cameraMode: flightCamera,
+            cameraMode: pathCamera,
             distance: flightDistance,
             tilt: flightTilt,
             currentView: view,
             rotatingEarth,
+            fixedInstant: selectedPath.timed ? undefined : instant,
         });
-        console.log(`🔑 created ${flightKeys.length} keys along ${selectedFlight.name}`);
-        setKeys(prev => [...prev, ...flightKeys]);
+        console.log(`🔑 created ${pathKeyframes.length} keys along ${selectedTrack.name}`);
+        setKeys(prev => [...prev, ...pathKeyframes]);
     };
 
     const removeKey = (index: number) => {
@@ -483,18 +513,26 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                 <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="store the time, curvature and camera of the view panel as a key" onClick={addKey}>add key from view</button>
             </div>
 
-            {/* keys along a flight route */}
-            {flights.length > 0 && selectedFlight ? (
+            {/* keys along a path: a flight, a great circle or an eclipse (see PathUtil) */}
+            {selectedPath && selectedTrack ? (
                 <div style={SECTION_STYLE}>
                     <div style={ROW_STYLE}>
-                        <span style={labelStyle}>flight</span>
+                        <span style={labelStyle}>follow</span>
                         <select
                             style={GROW_INPUT_STYLE}
-                            value={selectedFlight.id}
+                            value={selectedPath.id}
                             disabled={renderActive}
-                            onChange={e => setFlightId(e.target.value)}
+                            title="the flight, great circle or eclipse of the layers panel the keys follow"
+                            onChange={e => setPathId(e.target.value)}
                         >
-                            {flights.map(f => <option key={f.id} value={f.id}>{f.name} {f.route ?? ''} ({formatInstant(f.start)})</option>)}
+                            {(['flights', 'great circles', 'eclipses'] as const).map(group => {
+                                const paths = keyPaths.filter(p => p.group === group);
+                                return paths.length > 0 ? (
+                                    <optgroup key={group} label={group}>
+                                        {paths.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+                                    </optgroup>
+                                ) : null;
+                            })}
                         </select>
                     </div>
                     <div style={ROW_STYLE}>
@@ -506,65 +544,89 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             step={1}
                             value={flightFrames}
                             disabled={renderActive}
-                            title="frames of the whole flight sequence"
+                            title="frames of the whole sequence"
                             onChange={e => setFlightFrames(Math.max(2, Math.round(Number(e.target.value)) || 2))}
                         />
-                        <span style={{ opacity: 0.6, marginLeft: 'auto' }}>key every (min)</span>
-                        <input
-                            type="number"
-                            style={NUMBER_INPUT_STYLE}
-                            min={1}
-                            step={1}
-                            value={flightInterval}
-                            disabled={renderActive}
-                            title="simulated minutes between keys, shorter intervals follow the route more closely"
-                            onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
-                        />
+                        {selectedPath.timed ? (
+                            <>
+                                <span style={{ opacity: 0.6, marginLeft: 'auto' }}>key every (min)</span>
+                                <input
+                                    type="number"
+                                    style={NUMBER_INPUT_STYLE}
+                                    min={1}
+                                    step={1}
+                                    value={flightInterval}
+                                    disabled={renderActive}
+                                    title="simulated minutes between keys, shorter intervals follow more closely"
+                                    onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <span style={{ opacity: 0.6, marginLeft: 'auto' }}>keys</span>
+                                <input
+                                    type="number"
+                                    style={NUMBER_INPUT_STYLE}
+                                    min={2}
+                                    step={1}
+                                    value={pathKeys}
+                                    disabled={renderActive}
+                                    title="keys spread evenly from the start to the end, more keys follow more closely"
+                                    onChange={e => setPathKeys(Math.max(2, Math.round(Number(e.target.value)) || 2))}
+                                />
+                            </>
+                        )}
                     </div>
                     <div style={ROW_STYLE}>
                         <span style={labelStyle}>camera</span>
-                        <select
-                            style={GROW_INPUT_STYLE}
-                            value={flightCamera}
-                            title="behind: follow the plane from behind, north up: follow it with north up, current: keep the current view"
-                            disabled={renderActive}
-                            onChange={e => setFlightCamera(e.target.value as TFlightCameraMode)}
-                        >
-                            <option value="behind">behind</option>
-                            <option value="north">north up</option>
-                            <option value="current">current</option>
-                        </select>
-                        {flightCamera !== 'current' ? (
+                        {selectedPath.fixedCamera ? (
+                            <span style={{ opacity: 0.6 }} title="a lunar eclipse has nothing on the ground to follow, its keys only move the time">current view, time only</span>
+                        ) : (
                             <>
-                                <span style={{ opacity: 0.6 }} title="camera distance from the marker">dist</span>
-                                <input
-                                    type="number"
-                                    style={NUMBER_INPUT_STYLE}
-                                    min={0.01}
-                                    step={0.1}
-                                    value={flightDistance}
+                                <select
+                                    style={GROW_INPUT_STYLE}
+                                    value={flightCamera}
+                                    title="behind: follow from behind, north up: follow with north up, current: keep the current view"
                                     disabled={renderActive}
-                                    onChange={e => setFlightDistance(Math.max(0.01, Number(e.target.value) || 0.01))}
-                                />
-                                <span style={{ opacity: 0.6 }} title="0° looks straight down">tilt</span>
-                                <input
-                                    type="number"
-                                    style={NUMBER_INPUT_STYLE}
-                                    min={0}
-                                    max={85}
-                                    step={5}
-                                    value={flightTilt}
-                                    disabled={renderActive}
-                                    onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
-                                />
+                                    onChange={e => setFlightCamera(e.target.value as TFlightCameraMode)}
+                                >
+                                    <option value="behind">behind</option>
+                                    <option value="north">north up</option>
+                                    <option value="current">current</option>
+                                </select>
+                                {flightCamera !== 'current' ? (
+                                    <>
+                                        <span style={{ opacity: 0.6 }} title="camera distance from what is followed">dist</span>
+                                        <input
+                                            type="number"
+                                            style={NUMBER_INPUT_STYLE}
+                                            min={0.01}
+                                            step={0.1}
+                                            value={flightDistance}
+                                            disabled={renderActive}
+                                            onChange={e => setFlightDistance(Math.max(0.01, Number(e.target.value) || 0.01))}
+                                        />
+                                        <span style={{ opacity: 0.6 }} title="0° looks straight down">tilt</span>
+                                        <input
+                                            type="number"
+                                            style={NUMBER_INPUT_STYLE}
+                                            min={0}
+                                            max={85}
+                                            step={5}
+                                            value={flightTilt}
+                                            disabled={renderActive}
+                                            onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
+                                        />
+                                    </>
+                                ) : null}
                             </>
-                        ) : null}
+                        )}
                     </div>
                     <div style={ROW_STYLE}>
-                        <span style={{ flexGrow: 1, opacity: 0.6 }}>
-                            {Math.max(1, Math.round((selectedFlight.end - selectedFlight.start) / (flightInterval * 60000))) + 1} keys, curvature {degS.toFixed(1)}°
+                        <span style={{ flexGrow: 1, opacity: 0.6 }} title={selectedPath.timed ? undefined : 'a great circle has no times of its own, its keys keep the current instant'}>
+                            {pathSegments + 1} keys{selectedPath.timed ? '' : ' at the current time'}, curvature {degS.toFixed(1)}°
                         </span>
-                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="append keys along the flight to the existing keys" onClick={addFlightKeys}>add keys from flight</button>
+                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="append keys that follow the chosen flight, great circle or eclipse to the existing keys" onClick={addPathKeys}>add keys</button>
                     </div>
                 </div>
             ) : null}

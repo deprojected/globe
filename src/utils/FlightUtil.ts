@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
+import { IFlightLabel, IFlightTrack, ITrack } from "../components/types/IFlightTrack";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { GeoUtil } from "./GeoUtil";
 import { IKeyframe, TVec3 } from "./IKeyframe";
@@ -76,6 +76,14 @@ export interface IFlightKeyframeOptions {
      */
     currentView: { position: TVec3, target: TVec3 };
     /**
+     * keys spaced evenly in time into this many segments, instead of one every intervalMinutes
+     */
+    segmentCount?: number;
+    /**
+     * every key at this instant instead of the track's times, for a path without times of its own (a great circle), the camera moves while the time stands
+     */
+    fixedInstant?: number;
+    /**
      * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), the camera following the marker is turned with the globe at each key
      */
     rotatingEarth?: boolean;
@@ -150,7 +158,7 @@ export class FlightUtil {
      * the instant the flight has covered the given fraction (0..1) of its route's length, measured along the great circle segments
      * sample() at this instant gives the position at that fraction of the distance
      */
-    static instantAtDistance(flight: IFlightTrack, fraction: number): number {
+    static instantAtDistance(flight: ITrack, fraction: number): number {
         const { coordinates, times } = flight;
         const vectors = coordinates.map(([lon, lat]) => toUnitVector(lon, lat));
         const cumulative = [0];
@@ -182,7 +190,7 @@ export class FlightUtil {
      * before takeoff the start position is returned, after landing the end position
      * between track points the position follows the great circle (matches the dashed gaps drawn for sparse data, handles the antimeridian)
      */
-    static sample(flight: IFlightTrack, instant: number): IFlightSample {
+    static sample(flight: ITrack, instant: number): IFlightSample {
 
         const { times, coordinates, start, end } = flight;
         const last = times.length - 1;
@@ -247,7 +255,7 @@ export class FlightUtil {
      * the heading is derived from the positions headingSpanMs before and after the instant (larger spans give a smoother heading)
      * forward is the zero vector when the heading can not be derived (a track standing still)
      */
-    static toSceneFrame(flight: IFlightTrack, instant: number, degS: number, offH: number, headingSpanMs: number = FlightUtil.HEADING_SPAN_MS): IFlightSceneFrame {
+    static toSceneFrame(flight: ITrack, instant: number, degS: number, offH: number, headingSpanMs: number = FlightUtil.HEADING_SPAN_MS): IFlightSceneFrame {
 
         const sample = FlightUtil.sample(flight, instant);
         const position = FlightUtil.toScenePosition(sample, degS, offH);
@@ -273,15 +281,17 @@ export class FlightUtil {
     }
 
     /**
-     * keys from takeoff to landing, so that a rendered sequence moves the marker along the route
+     * keys from the start to the end of a track (takeoff to landing of a flight, or along another path, see PathUtil), so that a rendered sequence moves along it
      * the instant advances linearly within each segment, so the marker moves at the speed recorded in the track
-     * the camera targets the marker at each key, the keyframe interpolation smooths the camera between keys
+     * the camera targets the track's position at each key, the keyframe interpolation smooths the camera between keys
      */
-    static createKeyframes(flight: IFlightTrack, options: IFlightKeyframeOptions): IKeyframe[] {
+    static createKeyframes(flight: ITrack, options: IFlightKeyframeOptions): IKeyframe[] {
 
-        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView, rotatingEarth = false } = options;
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView, rotatingEarth = false, fixedInstant } = options;
         const duration = flight.end - flight.start;
-        const segmentCount = Math.max(1, Math.round(duration / (Math.max(1, intervalMinutes) * 60000)));
+        const segmentCount = options.segmentCount !== undefined
+            ? Math.max(1, Math.round(options.segmentCount))
+            : Math.max(1, Math.round(duration / (Math.max(1, intervalMinutes) * 60000)));
         const instants = Array.from({ length: segmentCount + 1 }, (_v, i) => flight.start + duration * i / segmentCount);
 
         // frames per segment, rounded so they add up to the total (at least one frame per segment)
@@ -293,13 +303,16 @@ export class FlightUtil {
         const cameraHeadingSpanMs = Math.max(10 * 60000, intervalMinutes * 60000 / 2);
         let lastForward = new Vector3();
 
-        return instants.map((instant, i) => {
+        return instants.map((trackInstant, i) => {
+
+            // the place along the track comes from its own time, the key's instant may stand still
+            const instant = fixedInstant ?? trackInstant;
 
             let position: TVec3 = currentView.position;
             let target: TVec3 = currentView.target;
 
             if (cameraMode !== 'current') {
-                const frame = FlightUtil.toSceneFrame(flight, instant, degS, FlightUtil.ROUTE_OFF_H, cameraHeadingSpanMs);
+                const frame = FlightUtil.toSceneFrame(flight, trackInstant, degS, FlightUtil.ROUTE_OFF_H, cameraHeadingSpanMs);
                 let forward: Vector3;
                 if (cameraMode === 'north') {
                     // towards a slightly higher latitude, valid for any curvature (on a flat disc north points to the center)
@@ -334,7 +347,7 @@ export class FlightUtil {
                 framesToNext: i < segmentCount ? Math.max(1, boundaries[i + 1] - boundaries[i]) : 1,
                 mode: 'smooth',
                 flight: flight.name,
-                flightId: flight.id,
+                pathId: flight.id,
             };
 
         });

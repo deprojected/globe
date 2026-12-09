@@ -28,6 +28,8 @@ import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { EclipseUtil } from "../utils/EclipseUtil";
+import { IEclipseItem } from "./types/IEclipseItem";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
 import { GeoUtil } from "../utils/GeoUtil";
@@ -457,6 +459,15 @@ function UserInterfaceComponent() {
   }, [greatCircles]);
 
   /**
+   * solar and lunar eclipses added through the layers panel
+   */
+  const [eclipses, setEclipses] = useState<IEclipseItem[]>(EclipseUtil.load);
+  const [eclipsesStored, setEclipsesStored] = useState<boolean>(true);
+  useEffect(() => {
+    setEclipsesStored(EclipseUtil.save(eclipses));
+  }, [eclipses]);
+
+  /**
    * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
    */
   const [picking, setPicking] = useState<TPickMode>();
@@ -698,7 +709,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <MoonPhaseComponent visible={layers.moon} instant={sceneProps.instant} getViewApi={getViewApi} />
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
@@ -728,6 +739,10 @@ function UserInterfaceComponent() {
         greatCircles={greatCircles}
         onGreatCirclesChange={setGreatCircles}
         greatCirclesStored={greatCirclesStored}
+        eclipses={eclipses}
+        onEclipsesChange={setEclipses}
+        eclipsesStored={eclipsesStored}
+        onApply={applyState}
         renderActive={!!renderProgress?.active}
       />
       <KeyframePanelComponent
@@ -739,6 +754,8 @@ function UserInterfaceComponent() {
         onRender={renderKeyframes}
         onStop={() => stopRender('stopped')}
         flights={flights}
+        greatCircles={greatCircles}
+        eclipses={eclipses}
         onKeysChange={handleKeysChange}
         rotatingEarth={layers.rotation}
       />

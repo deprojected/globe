@@ -10,6 +10,7 @@ import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
 import GlobeComponent from "./GlobeComponent";
+import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
 import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
@@ -28,7 +29,7 @@ export const ID_CANVAS = 'dashcanvas';
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -127,6 +128,11 @@ function SceneComponent(props: ISceneProps) {
                     {/* great circles placed through the layers panel */}
                     {
                         greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
+                    }
+
+                    {/* eclipses added through the layers panel */}
+                    {
+                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} instant={instant} degS={degS} />)
                     }
 
                     <group visible={layers.axis}>

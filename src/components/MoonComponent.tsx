@@ -90,15 +90,16 @@ function MoonComponent(props: IMoonProps) {
     const texture = useMemo(() => MoonPhaseUtil.createSpriteTexture(), []);
     useEffect(() => () => texture.dispose(), [texture]);
 
-    const { phase } = MoonPhaseUtil.toPhase(instant);
+    const moon = useMemo(() => MoonPhaseUtil.toPhase(instant), [instant]);
+    const { phase } = moon;
     useEffect(() => {
         MoonPhaseUtil.drawSpriteTexture(texture, context => {
             context.strokeStyle = FRAME_INFO_COLOR;
             context.fillStyle = FRAME_INFO_COLOR;
-            MoonPhaseUtil.drawDisc(context, phase, MoonPhaseUtil.SPRITE_RADIUS, DARK_FILL);
+            MoonPhaseUtil.drawDisc(context, moon, MoonPhaseUtil.SPRITE_RADIUS, DARK_FILL);
         });
         invalidate();
-    }, [texture, phase]);
+    }, [texture, moon]);
 
     // the direction from the moon to the sun in the frame of the globe, the sun's constructed position where it is finite, its real direction otherwise (towards the full globe)
     const sunDirection = useMemo(() => {

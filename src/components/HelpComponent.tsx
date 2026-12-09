@@ -179,7 +179,7 @@ function HelpComponent(props: IHelpProps) {
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
                             ['terminator', 'display: the line between day and night'],
                             ['atmosphere', 'display: the glow of the air, a blue rim on the day side, a faint line at night'],
-                            ['moon', "display: the moon's phase on the right border of the captured area, also in screenshots and rendered frames; it follows the polar angle of the view: at the top as seen from the north (waxing lit on the right) when looking down, turning on the way to the bottom, where it is seen from the south (lit on the left)"],
+                            ['moon', "display: the moon's phase on the right border of the captured area, also in screenshots and rendered frames; it follows the polar angle of the view: at the top as seen from the north (waxing lit on the right) when looking down, turning on the way to the bottom, where it is seen from the south (lit on the left); in a lunar eclipse the earth's shadow moves across it, the half shadow faint, the full shadow dark"],
                             ['rotation', 'display: the earth turns under a resting sun, so on the globe its tilted axis only moves with the seasons; off: the earth rests and the sun (and with it the tilted globe) moves around it'],
                             ['axis', "display: on the globe the earth's axis (solid, blue-white, with the ecliptic ring and the 23.4° angle, a line across the ecliptic in the direction the axis leans, and an arc from it to the sun: closed at the solstices, a right angle at the equinoxes, and a dashed grey line towards the moon), fading out towards the flat map, which shows the sun's daily path instead (dashed, yellow, with an arrow in the direction the sun moves) and the moon's track over a lunar day (dashed, grey, the past half day behind the moon and the next half day ahead, ending in an arrow opposite the moon)"],
                         ]} />
@@ -228,6 +228,13 @@ function HelpComponent(props: IHelpProps) {
                             ☑ cycles through visible with labels, visible without labels (–) and invisible, "from" and "to" change the texts of the labels, "leader" sets the length of their leader lines in pixels, the swatch sets the color, ✕ removes it.
                             Great circles are remembered in this browser.
                         </P>
+                        <P>
+                            Eclipses: choose a solar or a lunar eclipse in the list (total and annular solar eclipses, which have a path on the ground, and lunar eclipses from now to the end of 2035), then "add eclipse".
+                            A solar eclipse shows its path: the center line, the thinner limits of totality or annularity, and, while it is under way, the outline of the moon's full shadow on the ground.
+                            Its ☑ cycles through shown with label, shown without label (–) and hidden, "label" sets where the label attaches (in percent of the center line) and the length of its leader line like for flights.
+                            A lunar eclipse shows the track of the place where the moon stands overhead from its start to its end; the eclipse is seen around it, on the night side. The earth's shadow on the moon shows in the moon graphic.
+                            Solar eclipses are drawn in orange, lunar eclipses in grey. "go" next to the time of the greatest eclipse sets the instant to it, ✕ removes the eclipse and its keyframes. Eclipses are remembered in this browser.
+                        </P>
                     </Section>
 
                     <Section title="keyframes (top right)">
@@ -239,8 +246,10 @@ function HelpComponent(props: IHelpProps) {
                             ['go', 'jump to a key'],
                         ]} />
                         <P>
-                            With a flight loaded, "add keys from flight" appends keys along its route ("remove all keys" first to start over).
-                            "key every" sets the simulated minutes between keys, the camera can follow the plane from behind, follow it with north up, or keep the current view.
+                            With a flight, a great circle or an eclipse in the layers panel, choose it under "follow", then "add keys" appends keys that follow it ("remove all keys" first to start over).
+                            For flights and eclipses "key every" sets the simulated minutes between keys; the camera can follow from behind, follow it with north up, or keep the current view.
+                            A great circle has no times of its own: its keys stay at the current instant and only the camera moves along it, "keys" sets how many.
+                            A lunar eclipse has nothing on the ground to follow: its keys keep the current view and only move the time from the start to the end of the eclipse.
                         </P>
                         <P>
                             The preview slider steps through the animation.
@@ -251,7 +260,7 @@ function HelpComponent(props: IHelpProps) {
                             ['png frames', 'every frame downloads as its own image (globe_<date-time>_0000.png, ...), for the highest quality or further editing; the browser may ask once whether to allow multiple downloads'],
                         ]} />
                         <P>
-                            Exported images and videos always show the time, and the flight of the current key.
+                            Exported images and videos always show the time, and what the current key follows (i.e. the flight).
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
                         <P>PNG frames can be joined into a video with ffmpeg. After a render, the keyframes panel shows the command for its files with a copy button, for example:</P>

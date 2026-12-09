@@ -1,40 +1,41 @@
 import { Matrix3, Plane, Vector3 } from "three";
 import { ISphereCapGeo } from "./ISphereCapGeo";
-import SunCalc from 'suncalc';
+import { Body, EquatorFromVector, GeoVector, RotateVector, Rotation_EQJ_EQD, SiderealTime } from 'astronomy-engine';
 import { ISunVirtualPositions } from "./ISunVirtualPositions";
 import { ITerminatorPoints } from "./ITerminatorPoints";
 
 /**
- * position of a sky body (sun, moon) seen by an observer, as SunCalc gives it: angles in radians, azimuth from south towards west
+ * position of a sky body (sun, moon) seen by an observer: angles in radians, azimuth from south towards west (the convention of SunCalc, which the app used before)
  */
 export type TSkyPosition = (date: Date, lat: number, lng: number) => { altitude: number, azimuth: number };
 
-/**
- * the sun's position, without refraction (SunCalc applies none to the sun)
- */
-const SUN_POSITION: TSkyPosition = (date, lat, lng) => SunCalc.getPosition(date, lat, lng);
+const RAD = Math.PI / 180;
 
 /**
- * refraction SunCalc adds to the moon's altitude (its astroRefraction, formula 16.4 of Meeus), in radians, for the true altitude in radians
- * below the horizon SunCalc evaluates it at 0, so about 0.5 degrees are added there too
+ * the geometric position of a body seen from the earth's center (no refraction, no parallax), from astronomy-engine
+ * right ascension and declination of date, turned into altitude and azimuth for the observer with the greenwich apparent sidereal time
  */
-const toMoonRefraction = (h: number): number => {
-    const hc = Math.max(0, h);
-    return 0.0002967 / Math.tan(hc + 0.00312536 / (hc + 0.08901179));
+const toSkyPosition = (body: Body): TSkyPosition => (date, lat, lng) => {
+    const equator = EquatorFromVector(RotateVector(Rotation_EQJ_EQD(date), GeoVector(body, date, true)));
+    // the local hour angle, west of the meridian positive
+    const hourAngle = (SiderealTime(date) * 15 + lng - equator.ra * 15) * RAD;
+    const phi = lat * RAD;
+    const dec = equator.dec * RAD;
+    return {
+        altitude: Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(hourAngle)),
+        azimuth: Math.atan2(Math.sin(hourAngle), Math.cos(hourAngle) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi)),
+    };
 };
 
 /**
- * the moon's position with SunCalc's refraction removed, so it is a geometric direction like the sun's
- * SunCalc returns h + refraction(h), the true h is found by a few fixed point steps (the refraction changes slowly with h)
+ * the sun's position, see toSkyPosition
  */
-const MOON_POSITION: TSkyPosition = (date, lat, lng) => {
-    const { altitude, azimuth } = SunCalc.getMoonPosition(date, lat, lng);
-    let h = altitude;
-    for (let i = 0; i < 8; i++) {
-        h = altitude - toMoonRefraction(h);
-    }
-    return { altitude: h, azimuth };
-};
+export const SUN_POSITION: TSkyPosition = toSkyPosition(Body.Sun);
+
+/**
+ * the moon's position, see toSkyPosition
+ */
+const MOON_POSITION: TSkyPosition = toSkyPosition(Body.Moon);
 
 /**
  * utility class for geographic functions
@@ -48,7 +49,7 @@ export class GeoUtil {
     static readonly RAD_TO_GRAD = 180 / Math.PI;
 
     /**
-     * observer location (north pole) used for SunCalc position calculations
+     * observer location (north pole) used for sky position calculations (see TSkyPosition)
      */
     public static readonly LATITUDE = 90.00;
     public static readonly LONGITUDE = 0.00;
@@ -291,7 +292,7 @@ export class GeoUtil {
     }
 
     /**
-     * unit vector from the globe center toward the moon, in the frame of getSunDirection (geocentric, SunCalc applies no parallax)
+     * unit vector from the globe center toward the moon, in the frame of getSunDirection (geocentric, without parallax)
      */
     static getMoonDirection(instant: number): Vector3 {
         return GeoUtil.getSkyDirection(instant, MOON_POSITION);
@@ -314,7 +315,7 @@ export class GeoUtil {
     }
 
     /**
-     * length of a sidereal day in milliseconds, as SunCalc's sidereal time advances (360.9856235 degrees per solar day)
+     * length of a sidereal day in milliseconds, as the sidereal time advances (360.9856235 degrees per solar day)
      * after a whole number of sidereal days the earth is turned the same way again, so only the sun's yearly motion is left
      */
     static readonly SIDEREAL_DAY_MS = 86400000 * 360 / 360.9856235;

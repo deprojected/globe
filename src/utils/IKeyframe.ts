@@ -29,7 +29,7 @@ export interface IKeyframeSample {
      */
     target: TVec3;
     /**
-     * flight number, when the key was generated from a flight (shown on rendered frames)
+     * name of the path the key was generated from, i.e. a flight number (shown on rendered frames)
      */
     flight?: string;
 }
@@ -45,9 +45,9 @@ export interface IKeyframe extends IKeyframeSample {
     framesToNext: number;
     mode: TKeyframeMode;
     /**
-     * id of the uploaded flight the key was generated from, its keys are removed together with the flight
+     * id of the path (flight, great circle or eclipse, see PathUtil) the key was generated from, its keys are removed together with it
      */
-    flightId?: string;
+    pathId?: string;
 }
 
 /**

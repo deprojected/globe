@@ -1,4 +1,4 @@
-import SunCalc from 'suncalc';
+import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-engine';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { FONT_FAMILY } from "./FontUtil";
 import { FRAME_INFO_COLOR, SIGNATURE_ALPHA } from "./FrameInfoUtil";
@@ -19,7 +19,51 @@ export interface IMoonPhase {
      * i.e. "waxing gibbous"
      */
     name: string;
+    /**
+     * the earth's shadow on the disc during a lunar eclipse (see toShadow), undefined while it does not touch the disc
+     */
+    shadow?: IEarthShadow;
 }
+
+/**
+ * the earth's shadow seen on the moon's disc, in units of the moon's radius, in the disc's frame: north up, west to the right (as the phase is drawn, y down)
+ */
+export interface IEarthShadow {
+    /**
+     * center of the shadow relative to the center of the disc
+     */
+    x: number;
+    y: number;
+    /**
+     * radius of the full shadow and of the half shadow around it
+     */
+    umbra: number;
+    penumbra: number;
+}
+
+const EARTH_RADIUS_KM = 6378.14;
+const MOON_RADIUS_KM = 1737.4;
+const SUN_RADIUS_KM = 695700;
+/**
+ * the atmosphere enlarges the earth's shadow by about 2 percent (the factor of the usual eclipse predictions)
+ */
+const SHADOW_ENLARGEMENT = 1.02;
+/**
+ * how dark the half and the full shadow make the disc, the full shadow faintly red like the moon in a total eclipse
+ */
+const PENUMBRA_FILL = 'rgba(0, 0, 0, 0.3)';
+const UMBRA_FILL = 'rgba(40, 8, 0, 0.7)';
+/**
+ * the dashed edges of the half and the full shadow: opacity, and dash and gap lengths relative to the disc's radius
+ */
+const PENUMBRA_LINE_ALPHA = 0.35;
+const UMBRA_LINE_ALPHA = 0.6;
+const SHADOW_DASH = 0.12;
+const SHADOW_GAP = 0.1;
+/**
+ * the dashed edges are drawn within this many disc radii around the disc's center
+ */
+const SHADOW_LINE_REACH = 2;
 
 /**
  * length of a lunation in days
@@ -66,8 +110,53 @@ const SIGNATURE_SPACE = 22 + 12;
 export class MoonPhaseUtil {
 
     static toPhase(instant: number): IMoonPhase {
-        const { phase, fraction } = SunCalc.getMoonIllumination(new Date(instant));
-        return { phase, fraction, name: MoonPhaseUtil.toName(phase) };
+        const date = new Date(instant);
+        // the difference of the ecliptic longitudes of the moon and the sun, 0 new moon, 180 full moon
+        const phase = MoonPhase(date) / 360;
+        const fraction = Illumination(Body.Moon, date).phase_fraction;
+        return { phase, fraction, name: MoonPhaseUtil.toName(phase), shadow: MoonPhaseUtil.toShadow(instant) };
+    }
+
+    /**
+     * the earth's shadow on the moon's disc, as seen from the earth's center, undefined while it does not touch the disc (all but lunar eclipses)
+     * the shadow's center lies opposite the sun, its radii at the moon's distance follow from the parallaxes of the moon and the sun and the sun's apparent radius
+     */
+    static toShadow(instant: number): IEarthShadow | undefined {
+
+        const date = new Date(instant);
+        const moon = GeoVector(Body.Moon, date, true);
+        const sun = GeoVector(Body.Sun, date, true);
+        const moonKm = Math.hypot(moon.x, moon.y, moon.z) * KM_PER_AU;
+        const sunKm = Math.hypot(sun.x, sun.y, sun.z) * KM_PER_AU;
+
+        const moonRadius = Math.asin(MOON_RADIUS_KM / moonKm);
+        const moonParallax = Math.asin(EARTH_RADIUS_KM / moonKm);
+        const sunParallax = Math.asin(EARTH_RADIUS_KM / sunKm);
+        const sunRadius = Math.asin(SUN_RADIUS_KM / sunKm);
+        const umbra = SHADOW_ENLARGEMENT * (moonParallax + sunParallax - sunRadius);
+        const penumbra = SHADOW_ENLARGEMENT * (moonParallax + sunParallax + sunRadius);
+
+        // the shadow's center (opposite the sun) seen from the moon's direction, in the plane of the sky around the moon (east and north)
+        const m = [moon.x, moon.y, moon.z].map(v => v / (moonKm / KM_PER_AU));
+        const c = [-sun.x, -sun.y, -sun.z].map(v => v / (sunKm / KM_PER_AU));
+        const separation = Math.acos(Math.max(-1, Math.min(1, m[0] * c[0] + m[1] * c[1] + m[2] * c[2])));
+        if (separation > penumbra + moonRadius) {
+            return undefined;
+        }
+        // east is perpendicular to the celestial pole (z) and the moon's direction, north completes the frame
+        const eastLength = Math.hypot(m[1], m[0]) || 1;
+        const east = [-m[1] / eastLength, m[0] / eastLength, 0];
+        const north = [m[1] * east[2] - m[2] * east[1], m[2] * east[0] - m[0] * east[2], m[0] * east[1] - m[1] * east[0]];
+        const angle = Math.atan2(c[0] * east[0] + c[1] * east[1] + c[2] * east[2], c[0] * north[0] + c[1] * north[1] + c[2] * north[2]);
+
+        // west to the right, north up (y down)
+        return {
+            x: -separation * Math.sin(angle) / moonRadius,
+            y: -separation * Math.cos(angle) / moonRadius,
+            umbra: umbra / moonRadius,
+            penumbra: penumbra / moonRadius,
+        };
+
     }
 
     static toName(phase: number): string {
@@ -99,13 +188,13 @@ export class MoonPhaseUtil {
 
     /**
      * the shape of the lit part of the disc (y down): the limb on the lit side, closed by the terminator
-     * the terminator is half an ellipse as high as the disc, its signed half width relative to the radius is 1 - 2 * fraction (cos(2 * PI * phase) with SunCalc's phase),
+     * the terminator is half an ellipse as high as the disc, its signed half width relative to the radius is 1 - 2 * fraction, so the lit area is the lit fraction,
      * on the lit limb at new moon (nothing lit), a straight line at the quarters and on the opposite limb at full moon
      * @returns side 1 for the right (waxing) or -1 for the left (waning), terminator the x of the terminator's middle relative to the radius, the same sign as side where less than half is lit
      */
-    static toLitShape(phase: number): { side: number, terminator: number } {
+    static toLitShape(phase: number, fraction: number): { side: number, terminator: number } {
         const side = phase < 0.5 ? 1 : -1;
-        return { side, terminator: side * Math.cos(phase * Math.PI * 2) };
+        return { side, terminator: side * (1 - 2 * fraction) };
     }
 
     /**
@@ -134,12 +223,13 @@ export class MoonPhaseUtil {
      * the overlay (see draw) and the moon in the scene (see MoonComponent) draw the same disc
      * @param darkFill fill of the unlit part, none if not given
      */
-    static drawDisc(context: CanvasRenderingContext2D, phase: number, radius: number, darkFill?: string): void {
+    static drawDisc(context: CanvasRenderingContext2D, moon: IMoonPhase, radius: number, darkFill?: string): void {
 
+        const { phase, fraction, shadow } = moon;
         const alpha = context.globalAlpha;
 
         // canvas angles grow clockwise (y down): from the top (-PI / 2) to the bottom (PI / 2) through the right side (0) is clockwise
-        const { side, terminator } = MoonPhaseUtil.toLitShape(phase);
+        const { side, terminator } = MoonPhaseUtil.toLitShape(phase, fraction);
 
         // the unlit part: the dark limb from the top to the bottom, back up along the terminator
         if (darkFill) {
@@ -160,6 +250,46 @@ export class MoonPhaseUtil {
         context.closePath();
         context.globalAlpha = alpha * DISC_FILL_ALPHA;
         context.fill();
+
+        // the earth's shadow in a lunar eclipse, the half shadow faint, the full shadow dark, both within the disc
+        if (shadow) {
+            context.save();
+            context.beginPath();
+            context.arc(0, 0, radius, 0, Math.PI * 2);
+            context.clip();
+            context.globalAlpha = alpha;
+            context.fillStyle = PENUMBRA_FILL;
+            context.beginPath();
+            context.arc(shadow.x * radius, shadow.y * radius, shadow.penumbra * radius, 0, Math.PI * 2);
+            context.fill();
+            context.fillStyle = UMBRA_FILL;
+            context.beginPath();
+            context.arc(shadow.x * radius, shadow.y * radius, shadow.umbra * radius, 0, Math.PI * 2);
+            context.fill();
+            context.restore();
+            // light dashed edges, so the shadow reads on the small disc, the full shadow's edge clearer than the half shadow's
+            // they reach a little beyond the disc on both sides, so the curve of the shadow's edge shows
+            context.save();
+            context.beginPath();
+            context.arc(0, 0, radius * SHADOW_LINE_REACH, 0, Math.PI * 2);
+            context.clip();
+            context.setLineDash([radius * SHADOW_DASH, radius * SHADOW_GAP]);
+            context.beginPath();
+            context.arc(shadow.x * radius, shadow.y * radius, shadow.penumbra * radius, 0, Math.PI * 2);
+            context.globalAlpha = alpha * PENUMBRA_LINE_ALPHA;
+            context.stroke();
+            context.beginPath();
+            context.arc(shadow.x * radius, shadow.y * radius, shadow.umbra * radius, 0, Math.PI * 2);
+            context.globalAlpha = alpha * UMBRA_LINE_ALPHA;
+            context.stroke();
+            context.restore();
+        }
+
+        // the lit part's outline, drawn again after the shadow, so the shadow does not cover it
+        context.beginPath();
+        context.arc(0, 0, radius, -Math.PI / 2, Math.PI / 2, side < 0);
+        context.ellipse(0, 0, Math.abs(terminator) * radius, radius, 0, Math.PI / 2, -Math.PI / 2, terminator > 0);
+        context.closePath();
         context.globalAlpha = alpha * DISC_LINE_ALPHA;
         context.stroke();
 
@@ -176,10 +306,10 @@ export class MoonPhaseUtil {
     /**
      * the sprites of the sun and the moon in the scene: the same size, a disc drawn into a canvas texture
      */
-    static readonly SPRITE_SCALE = 0.05;
-    static readonly SPRITE_TEXTURE_SIZE = 128;
+    static readonly SPRITE_SCALE = 0.1;
+    static readonly SPRITE_TEXTURE_SIZE = 256;
     /**
-     * the disc fills the texture but for room for its lines
+     * the disc fills the middle of the texture, around it is room for the edges of the earth's shadow, which reach beyond the disc (see SHADOW_LINE_REACH)
      */
     static readonly SPRITE_RADIUS = 56;
     static readonly SPRITE_LINE_WIDTH = 6;
@@ -215,7 +345,8 @@ export class MoonPhaseUtil {
      */
     static draw(context: CanvasRenderingContext2D, instant: number, width: number, height: number, polar: number): void {
 
-        const { phase, fraction, name } = MoonPhaseUtil.toPhase(instant);
+        const moon = MoonPhaseUtil.toPhase(instant);
+        const { fraction, name } = moon;
         const { x: cx, y: cy } = MoonPhaseUtil.toCenter(polar, width, height);
 
         context.save();
@@ -231,7 +362,7 @@ export class MoonPhaseUtil {
         context.save();
         context.translate(cx, cy);
         context.rotate(polar);
-        MoonPhaseUtil.drawDisc(context, phase, RADIUS);
+        MoonPhaseUtil.drawDisc(context, moon, RADIUS);
         context.restore();
 
         // the label stays in the top right corner, in the gray of the signature

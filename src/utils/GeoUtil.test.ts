@@ -1,5 +1,4 @@
 import { Vector3 } from 'three';
-import SunCalc from 'suncalc';
 import { GeoUtil } from './GeoUtil';
 
 const isFiniteVec = (v: Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -148,22 +147,26 @@ describe('GeoUtil.intersectSphereCap', () => {
 
 });
 
+describe('GeoUtil sun position', () => {
+
+    it('puts the subsolar point on the equator at the march equinox 2026 (14:46 UTC)', () => {
+        expect(GeoUtil.getSubsolarPoint(Date.UTC(2026, 2, 20, 14, 46))[1]).toBeCloseTo(0, 1);
+    });
+
+    it('puts the subsolar point on the tropic at the june solstice 2026 (08:24 UTC)', () => {
+        expect(GeoUtil.getSubsolarPoint(Date.UTC(2026, 5, 21, 8, 24))[1]).toBeCloseTo(23.44, 1);
+    });
+
+    it('puts the subsolar point east of greenwich by the equation of time at noon', () => {
+        // on 2026-03-20 the sun crosses the greenwich meridian at about 12:07:30 UTC (equation of time -7.5 minutes), so at 12:00 it is about 1.9 degrees east
+        expect(GeoUtil.getSubsolarPoint(Date.UTC(2026, 2, 20, 12))[0]).toBeCloseTo(1.9, 0);
+    });
+
+});
+
 describe('GeoUtil moon position', () => {
 
     const MONTH = Array.from({ length: 30 }, (_v, i) => Date.UTC(2026, 11, 1) + i * 86400000 + i * 3600000);
-
-    it('removes the refraction SunCalc adds to the moon', () => {
-        // SunCalc's altitude at the pole is the true altitude (the declination) plus its refraction term
-        const refraction = (h: number) => {
-            const hc = Math.max(0, h);
-            return 0.0002967 / Math.tan(hc + 0.00312536 / (hc + 0.08901179));
-        };
-        for (const instant of MONTH) {
-            const h = Math.asin(GeoUtil.getMoonDirection(instant).y);
-            const apparent = SunCalc.getMoonPosition(new Date(instant), GeoUtil.LATITUDE, GeoUtil.LONGITUDE).altitude;
-            expect(h + refraction(h)).toBeCloseTo(apparent, 9);
-        }
-    });
 
     it('keeps the sublunar point within the moon\'s declination range', () => {
         const lats = MONTH.map(instant => GeoUtil.getSublunarPoint(instant)[1]);
