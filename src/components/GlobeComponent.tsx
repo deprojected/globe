@@ -101,7 +101,7 @@ function GlobeComponent(props: IGlobeProps) {
      * day / night shading is computed in the shaders from the sun direction, a change of instant only updates this uniform
      */
     const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(GeoUtil.getSunDirection(instant)), []);
-    const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights'], twilightUniforms), [twilightUniforms]);
+    const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights', 'glow'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);

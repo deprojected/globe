@@ -11,6 +11,21 @@ import { ITerminatorProps } from "./types/ITerminatorProps";
 const RENDER_ORDER = 3;
 
 /**
+ * the twilight dashes along parallels on the night side, off for now: they interfere with other thin lines (i.e. a solar eclipse's lines), the code is kept to turn them on again
+ */
+const TWILIGHT_DASHES_VISIBLE = false;
+
+/**
+ * the ends of the twilights on the night side, where the sun stands this far below the horizon: civil (6°), nautical (12°) and astronomical twilight (18°), beyond which it is fully night
+ * drawn dashed like the terminator, fainter the deeper they lie
+ */
+const TWILIGHT_LINES = [
+    { depthDeg: 6, opacity: 0.35 },
+    { depthDeg: 12, opacity: 0.25 },
+    { depthDeg: 18, opacity: 0.15 },
+];
+
+/**
  * latitude spacing of the twilight dashes
  */
 const OFF_LAT = 2.5;
@@ -30,7 +45,7 @@ const INCR_LON = 1;
 const STENCIL_REF = 1;
 
 /**
- * functional react component rendering the terminator line and twilight dashes along parallels
+ * functional react component rendering the terminator line, the ends of civil, nautical and astronomical twilight, and twilight dashes along parallels (off, see TWILIGHT_DASHES_VISIBLE)
  * all dashes are merged into one line object, the terminator is a second (dashed) line object
  */
 function TerminatorComponent(props: ITerminatorProps) {
@@ -39,17 +54,24 @@ function TerminatorComponent(props: ITerminatorProps) {
 
     const [pointsS, setPointsS] = useState<Vector3[]>([]);
     const [pointsT, setPointsT] = useState<Vector3[]>([]);
+    const [pointsTwilight, setPointsTwilight] = useState<Vector3[][]>([]);
 
     const recalculateLineSegments = () => {
 
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
 
         // terminator line, getTerminatorPoints returns segment pairs, every first point of a pair makes a polyline
-        const pointsTPairs: Vector3[] = GeoUtil.getTerminatorPoints(instant, degS, 0, offH).points;
-        const _pointsT: Vector3[] = [];
-        for (let i = 0; i < pointsTPairs.length; i += 2) {
-            _pointsT.push(pointsTPairs[i]);
-        }
+        // a negative offset turns the circle into the night, so the sun stands that far below the horizon on it
+        const toPolyline = (offT: number): Vector3[] => {
+            const pairs: Vector3[] = GeoUtil.getTerminatorPoints(instant, degS, offT, offH).points;
+            const polyline: Vector3[] = [];
+            for (let i = 0; i < pairs.length; i += 2) {
+                polyline.push(pairs[i]);
+            }
+            return polyline;
+        };
+        const _pointsT = toPolyline(0);
+        setPointsTwilight(TWILIGHT_LINES.map(({ depthDeg }) => toPolyline(-depthDeg)));
 
         const { x: sunX, y: sunY, z: sunZ } = GeoUtil.getSunDirection(instant);
 
@@ -131,7 +153,7 @@ function TerminatorComponent(props: ITerminatorProps) {
     return (
         <group frustumCulled={false}>
             {
-                pointsS.length > 1 ? <Line
+                TWILIGHT_DASHES_VISIBLE && pointsS.length > 1 ? <Line
                     renderOrder={RENDER_ORDER}
                     segments={true}
                     points={pointsS}
@@ -145,6 +167,21 @@ function TerminatorComponent(props: ITerminatorProps) {
                     stencilFunc={NotEqualStencilFunc}
                     stencilZPass={ReplaceStencilOp}
                 /> : null
+            }
+            {
+                pointsTwilight.map((points, index) => points.length > 1 ? <Line
+                    key={TWILIGHT_LINES[index].depthDeg}
+                    renderOrder={RENDER_ORDER}
+                    points={points}
+                    color={0xffff00}
+                    transparent={true}
+                    opacity={TWILIGHT_LINES[index].opacity}
+                    lineWidth={1}
+                    dashed={true}
+                    dashScale={100}
+                    dashSize={2}
+                    frustumCulled={false}
+                /> : null)
             }
             {
                 pointsT.length > 1 ? <Line

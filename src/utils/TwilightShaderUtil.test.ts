@@ -39,3 +39,19 @@ describe('TwilightShaderUtil.toTwilightLayers', () => {
     });
 
 });
+
+describe('TwilightShaderUtil.toGlow', () => {
+
+    it('glows from sunset through twilight, fainter the deeper the sun, and not at night', () => {
+        expect(TwilightShaderUtil.toGlow(10)).toBe(TwilightShaderUtil.GLOW);
+        expect(TwilightShaderUtil.toGlow(0)).toBe(TwilightShaderUtil.GLOW);
+        const glows = [-3, -6, -9, -12].map(TwilightShaderUtil.toGlow);
+        glows.reduce((previous, glow) => {
+            expect(glow).toBeLessThan(previous);
+            return glow;
+        }, TwilightShaderUtil.GLOW);
+        expect(TwilightShaderUtil.toGlow(-12)).toBe(0);
+        expect(TwilightShaderUtil.toGlow(-30)).toBe(0);
+    });
+
+});

@@ -177,7 +177,7 @@ function HelpComponent(props: IHelpProps) {
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
                             ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
-                            ['terminator', 'display: the line between day and night'],
+                            ['terminator', 'display: the line between day and night, and fainter lines where civil, nautical and astronomical twilight end (the sun 6°, 12° and 18° below the horizon)'],
                             ['atmosphere', 'display: the glow of the air, a blue rim on the day side, a faint line at night'],
                             ['moon', "display: the moon's phase on the right border of the captured area, also in screenshots and rendered frames; it follows the polar angle of the view: at the top as seen from the north (waxing lit on the right) when looking down, turning on the way to the bottom, where it is seen from the south (lit on the left); in a lunar eclipse the earth's shadow moves across it, the half shadow faint, the full shadow dark"],
                             ['rotation', 'display: the earth turns under a resting sun, so on the globe its tilted axis only moves with the seasons; off: the earth rests and the sun (and with it the tilted globe) moves around it'],

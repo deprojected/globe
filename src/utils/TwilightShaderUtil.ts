@@ -3,11 +3,13 @@ import { IUniform, Vector3, WebGLProgramParametersWithUniforms } from "three";
 /**
  * what the twilight term does to a material
  * - color: darkens the diffuse color (land)
+ * - glow: lights the land faintly by itself through twilight, as the sky does (requires color, which keeps the undarkened color for it)
+ *   on the globe the sun lights the land like a distant lamp, nothing beyond the terminator, so without it twilight is black there
  * - specular: removes the specular reflection (water)
  * - lights: fades in the emissive map (night lights), off in daylight
  *   the lights cover the surface like the separate transparent layer they used to be: by the same amount the lights fade in, the surface below fades out
  */
-export type TTwilightMode = 'color' | 'specular' | 'lights';
+export type TTwilightMode = 'color' | 'glow' | 'specular' | 'lights';
 
 /**
  * uniforms shared by all twilight materials, the sun direction is updated in place when the instant changes
@@ -55,6 +57,13 @@ export class TwilightShaderUtil {
     static readonly NIGHT_KEEP = 0.90;
 
     /**
+     * the twilight glow: share of the day color at sunset (about what direct sun gives 2 to 3 degrees above the horizon, so the terminator stays continuous),
+     * kept per twilight layer, shifted to reach exactly 0 at TWILIGHT_DEPTH, the same share in daylight (skylight, hardly visible next to the sun)
+     */
+    static readonly GLOW = 0.16;
+    static readonly GLOW_KEEP = 0.95;
+
+    /**
      * red channel range (linear) over which the night lights fade in, below it is the dark blue base of the night image
      * sRGB 16 / 255 and 64 / 255
      */
@@ -93,6 +102,15 @@ vec3 geoDirection(vec2 uv) {
     static toTwilightLayers(degElevation: number): number {
         const depth = Math.min(TwilightShaderUtil.TWILIGHT_DEPTH, Math.max(0, -degElevation));
         return depth / TwilightShaderUtil.TWILIGHT_DEPTH * TwilightShaderUtil.TWILIGHT_LAYERS;
+    }
+
+    /**
+     * share of the day color the twilight glow gives at the given sun elevation (degrees), before the night lights cover it, mirrors the glow in the shader
+     */
+    static toGlow(degElevation: number): number {
+        const night = Math.pow(TwilightShaderUtil.GLOW_KEEP, TwilightShaderUtil.TWILIGHT_LAYERS);
+        const kept = Math.pow(TwilightShaderUtil.GLOW_KEEP, TwilightShaderUtil.toTwilightLayers(degElevation));
+        return TwilightShaderUtil.GLOW * Math.max(0, kept - night) / (1 - night);
     }
 
     static createUniforms(sunDir: Vector3): ITwilightUniforms {
@@ -142,6 +160,8 @@ varying vec2 vTwilightUv;
 const FRAGMENT_PARS = /* glsl */`
 uniform vec3 uSunDir;
 varying vec2 vTwilightUv;
+// the diffuse color before the twilight darkens it, for the glow
+vec3 twilightAlbedo;
 ${TwilightShaderUtil.GLSL_GEO_DIRECTION}
 float twilightLayers() {
     float degElevation = degrees(asin(clamp(dot(geoDirection(vTwilightUv), uSunDir), -1.0, 1.0)));
@@ -154,7 +174,14 @@ float twilightLayers() {
  */
 const FRAGMENT_MAIN: Record<TTwilightMode, [string, string]> = {
     color: ['#include <map_fragment>', /* glsl */`
+    twilightAlbedo = diffuseColor.rgb;
     diffuseColor.rgb *= pow(${TwilightShaderUtil.COLOR_KEEP.toFixed(2)}, twilightLayers() * ${TwilightShaderUtil.SRGB_GAMMA.toFixed(1)});
+    `],
+    // after the lighting, so neither the emissive map nor the lights term scales it, under the night lights it fades out like the land (see lights)
+    glow: ['#include <aomap_fragment>', /* glsl */`
+    float twilightGlowNight = pow(${TwilightShaderUtil.GLOW_KEEP.toFixed(2)}, ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)});
+    float twilightGlow = ${TwilightShaderUtil.GLOW.toFixed(3)} * max(0.0, pow(${TwilightShaderUtil.GLOW_KEEP.toFixed(2)}, twilightLayers()) - twilightGlowNight) / (1.0 - twilightGlowNight);
+    totalEmissiveRadiance += twilightAlbedo * twilightGlow * pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers());
     `],
     // with metalness 0, the specular colors and specularF90 are proportional to the specular intensity, scaling them scales the intensity
     // specularColorBlended is derived from specularColor inside the chunk and is what direct lighting uses, so it must be scaled as well
