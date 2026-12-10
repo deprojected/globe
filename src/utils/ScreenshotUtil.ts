@@ -460,10 +460,8 @@ export class ScreenshotUtil {
 
         if (this.frameInfo) {
             FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
-            if (this.frameInfo.moon) {
-                const polar = MoonPhaseUtil.toPolar(camera.getWorldDirection(new Vector3()));
-                MoonPhaseUtil.draw(outputContext, instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, polar);
-            }
+            const polar = MoonPhaseUtil.toPolar(camera.getWorldDirection(new Vector3()));
+            MoonPhaseUtil.draw(outputContext, instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, polar);
         }
 
         outputContext.fillStyle = 'yellow';

@@ -12,9 +12,9 @@ import { IViewApi } from "./types/IControlsProps";
  * @author deprojected
  * @since 09.12.2026
  */
-function MoonPhaseComponent(props: { visible: boolean, instant: number, getViewApi: () => IViewApi | undefined }) {
+function MoonPhaseComponent(props: { instant: number, getViewApi: () => IViewApi | undefined }) {
 
-    const { visible, instant, getViewApi } = props;
+    const { instant, getViewApi } = props;
 
     // the polar angle of the view, followed while the camera moves (mouse, keyframes, view panel)
     const [polar, setPolar] = useState<number>(0);
@@ -66,7 +66,7 @@ function MoonPhaseComponent(props: { visible: boolean, instant: number, getViewA
     // drawn in output pixels, scaled to the output area on screen (sharp on high dpi screens)
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas || !visible || outputRect.w <= 0 || outputRect.h <= 0) {
+        if (!canvas || outputRect.w <= 0 || outputRect.h <= 0) {
             return;
         }
         const dpr = window.devicePixelRatio || 1;
@@ -85,7 +85,7 @@ function MoonPhaseComponent(props: { visible: boolean, instant: number, getViewA
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.setTransform(canvas.width / ScreenshotUtil.OUTPUT_DIM_X, 0, 0, canvas.height / ScreenshotUtil.OUTPUT_DIM_Y, 0, 0);
         MoonPhaseUtil.draw(context, instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, polar);
-    }, [instant, polar, visible, outputRect.w, outputRect.h]);
+    }, [instant, polar, outputRect.w, outputRect.h]);
 
     return (
         <div
@@ -103,18 +103,16 @@ function MoonPhaseComponent(props: { visible: boolean, instant: number, getViewA
                 zIndex: 4,
             }}
         >
-            {visible ? (
-                <canvas
-                    ref={canvasRef}
-                    style={{
-                        position: 'absolute',
-                        left: `${outputRect.x}px`,
-                        top: `${outputRect.y}px`,
-                        width: `${outputRect.w}px`,
-                        height: `${outputRect.h}px`,
-                    }}
-                />
-            ) : null}
+            <canvas
+                ref={canvasRef}
+                style={{
+                    position: 'absolute',
+                    left: `${outputRect.x}px`,
+                    top: `${outputRect.y}px`,
+                    width: `${outputRect.w}px`,
+                    height: `${outputRect.h}px`,
+                }}
+            />
         </div>
     );
 

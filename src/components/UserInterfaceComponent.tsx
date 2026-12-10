@@ -655,8 +655,7 @@ function UserInterfaceComponent() {
   const frameInfo = useMemo<IFrameInfo>(() => ({
     instant: sceneProps.instant,
     flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
-    moon: layers.moon,
-  }), [sceneProps.instant, frameFlight, keyFlights, layers.moon]);
+  }), [sceneProps.instant, frameFlight, keyFlights]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -711,7 +710,7 @@ function UserInterfaceComponent() {
       <SceneErrorBoundary>
         <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
-      <MoonPhaseComponent visible={layers.moon} instant={sceneProps.instant} getViewApi={getViewApi} />
+      <MoonPhaseComponent instant={sceneProps.instant} getViewApi={getViewApi} />
       <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
       <ViewPanelComponent
         instant={sceneProps.instant}

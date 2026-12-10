@@ -12,10 +12,6 @@ export interface IFrameInfo {
      * flight number, set when the current key was generated from a flight
      */
     flight?: string;
-    /**
-     * draw the moon's phase in the top right corner (see MoonPhaseUtil)
-     */
-    moon?: boolean;
 }
 
 /**
