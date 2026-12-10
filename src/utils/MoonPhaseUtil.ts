@@ -1,7 +1,7 @@
 import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-engine';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { HUD_FONT_FAMILY } from "./FontUtil";
-import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE_FONT_SIZE, applyHudShadow, setLetterSpacing } from "./HudStyle";
+import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE_SPACE, applyHudShadow } from "./HudStyle";
 
 /**
  * the moon's phase at an instant
@@ -80,8 +80,15 @@ const PRINCIPAL_PHASE_DAYS = 1;
 const RADIUS = 26;
 const MARGIN_X = HUD_MARGIN_X;
 const MARGIN_Y = HUD_MARGIN_Y;
-const FONT_SIZE = 15;
-const TEXT_GAP = 8;
+/**
+ * the lit fraction in the middle of the disc
+ */
+const FONT_SIZE = 12;
+/**
+ * the faint black halo around the lit fraction's letters, its color and its width (half of it reaches beyond the letters)
+ */
+const TEXT_HALO = 'rgba(0, 0, 0, 0.45)';
+const TEXT_HALO_WIDTH = 2;
 const LINE_WIDTH = 1.5;
 /**
  * opacity of the disc's lines and of its lit part
@@ -92,13 +99,9 @@ const DISC_FILL_ALPHA = 0.25;
  * opacity of the outline of the unlit part of the disc
  */
 const DARK_LINE_ALPHA = 0.3;
-/**
- * room kept free at the bottom right for the signature of the frame info (its font size and a gap)
- */
-const SIGNATURE_SPACE = SIGNATURE_FONT_SIZE + 16;
 
 /**
- * a linear graphic of the moon's phase: the disc's outline and its lit part, with the phase name in the top right corner
+ * a linear graphic of the moon's phase: the disc's outline and its lit part, with the lit fraction in its middle
  * the disc follows the polar angle of the view: looking from above (polar 0°, the northern sky) it sits at the top, below the name, as seen from the north (waxing lit on the right),
  * towards a view from below (polar 180°, the southern sky) it slides down the right border and the disc turns clockwise with the polar angle,
  * so it is lit from below in between (the moon near the equator) and on the left at the bottom (as seen from the south)
@@ -217,13 +220,13 @@ export class MoonPhaseUtil {
 
     /**
      * the line the disc's center moves along, from polar 0° (top) to 180° (bottom), and the disc's radius, in output pixels
-     * below the label, which stays in the top right corner, and clear of the signature in the bottom right corner
+     * from the height of the compass tape's line (see HUD_SCALE_LINE_Y), clear of the signature in the bottom right corner
      * the polar scale of the frame info runs alongside (see FrameInfoUtil)
      */
     static toTrack(width: number, height: number): { x: number, top: number, bottom: number, radius: number } {
         return {
             x: width - MARGIN_X - RADIUS,
-            top: MARGIN_Y + FONT_SIZE + TEXT_GAP + RADIUS,
+            top: HUD_SCALE_LINE_Y,
             bottom: height - MARGIN_Y - SIGNATURE_SPACE - RADIUS,
             radius: RADIUS,
         };
@@ -358,7 +361,7 @@ export class MoonPhaseUtil {
     static draw(context: CanvasRenderingContext2D, instant: number, width: number, height: number, polar: number): void {
 
         const moon = MoonPhaseUtil.toPhase(instant);
-        const { fraction, name } = moon;
+        const { fraction } = moon;
         const { x: cx, y: cy } = MoonPhaseUtil.toCenter(polar, width, height);
 
         context.save();
@@ -376,17 +379,22 @@ export class MoonPhaseUtil {
         MoonPhaseUtil.drawDisc(context, moon, RADIUS);
         context.restore();
 
-        // the label stays in the top right corner: the name as a caption, the lit fraction as a value
+        // the lit fraction in the middle of the disc, upright (the disc turns, the text does not)
         context.font = `${FONT_SIZE}px ${HUD_FONT_FAMILY}`;
-        context.textAlign = 'right';
-        context.textBaseline = 'top';
-        const value = `${Math.round(fraction * 100).toString().padStart(3, ' ')}%`;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        const percent = `${Math.round(fraction * 100)}%`;
+        // a faint black halo around the letters, so they stand out from the disc's lines and lit part
+        context.save();
+        context.shadowColor = 'transparent';
+        context.globalAlpha = 1;
+        context.strokeStyle = TEXT_HALO;
+        context.lineWidth = TEXT_HALO_WIDTH;
+        context.lineJoin = 'round';
+        context.strokeText(percent, cx, cy + 1);
+        context.restore();
         context.globalAlpha = HUD_ALPHA;
-        context.fillText(value, width - MARGIN_X, MARGIN_Y);
-        const valueWidth = context.measureText(value).width;
-        setLetterSpacing(context, 1);
-        context.globalAlpha = HUD_DIM_ALPHA;
-        context.fillText(`${name.toUpperCase()} `, width - MARGIN_X - valueWidth, MARGIN_Y);
+        context.fillText(percent, cx, cy + 1);
 
         context.restore();
 

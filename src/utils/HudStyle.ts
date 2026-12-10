@@ -16,17 +16,24 @@ export const HUD_COLOR = 'rgb(230, 230, 230)';
  */
 export const HUD_ALPHA = 0.9;
 export const HUD_DIM_ALPHA = 0.6;
-export const SIGNATURE_ALPHA = 0.5;
 /**
  * distance of everything from the borders of the output
  */
 export const HUD_MARGIN_X = 28;
 export const HUD_MARGIN_Y = 28;
 /**
- * the signature in the bottom right corner, the moon keeps clear of it
+ * height of the compass tape's line at the top (below its labels), the polar scale starts there too, so the two scales meet in the top right corner
+ */
+export const HUD_SCALE_LINE_Y = HUD_MARGIN_Y + 18;
+
+/**
+ * the signature in the bottom right corner, set like the captions (POL, AZM, FOLLOW), the moon keeps clear of it
  */
 export const SIGNATURE = '@deprojected';
-export const SIGNATURE_FONT_SIZE = 18;
+/**
+ * room at the bottom right for the signature and, above it, the caption of the polar scale, the moon's track ends above
+ */
+export const SIGNATURE_SPACE = 34;
 
 /**
  * a soft shadow behind lines and text

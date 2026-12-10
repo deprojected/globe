@@ -1,5 +1,5 @@
 import { HUD_FONT_FAMILY } from "./FontUtil";
-import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, SIGNATURE_ALPHA, SIGNATURE_FONT_SIZE, applyHudShadow, setLetterSpacing } from "./HudStyle";
+import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
 import { MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
@@ -59,11 +59,15 @@ const TICK_WIDTH = 1;
 const PROGRESS_MIN_WIDTH = 160;
 
 /**
- * the compass tape at the top: degrees shown to either side of the current azimuth, pixels per degree, minor and labelled ticks
+ * the compass tape in the top right: degrees shown to either side of the current azimuth, pixels per degree, minor and labelled ticks
  */
 const TAPE_HALF_RANGE = 45;
 const TAPE_PX_PER_DEG = 4;
 const TAPE_MINOR = 5;
+/**
+ * the tape sits in the top right, its right end this far left of the polar scale, the two scales meet in the corner
+ */
+const TAPE_GAP = 30;
 const TAPE_MAJOR = 15;
 
 /**
@@ -161,17 +165,20 @@ export class FrameInfoUtil {
         context.strokeStyle = HUD_COLOR;
         context.lineJoin = 'round';
 
-        FrameInfoUtil.drawTitle(context, info, width);
-        FrameInfoUtil.drawCompass(context, view.azimuth * RAD_TO_DEG, width);
+        FrameInfoUtil.drawTitle(context, info, width, height);
+        FrameInfoUtil.drawCompass(context, view.azimuth * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawPolarScale(context, view.polar * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawCurvature(context, info.degS, height);
         FrameInfoUtil.drawTime(context, info.instant, height);
 
-        context.globalAlpha = SIGNATURE_ALPHA;
-        context.font = `${SIGNATURE_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
+        // the signature like a caption, on the baseline of the time
+        context.globalAlpha = HUD_DIM_ALPHA;
+        context.font = `${CAPTION_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
+        setLetterSpacing(context, 2);
         context.textAlign = 'right';
         context.textBaseline = 'alphabetic';
         context.fillText(SIGNATURE, width - MARGIN_X, height - MARGIN_Y);
+        setLetterSpacing(context, 0);
 
         context.restore();
 
@@ -232,10 +239,10 @@ export class FrameInfoUtil {
      * no bar outside an animation, the caption keeps its place
      * long titles are narrowed to keep clear of the compass tape
      */
-    private static drawTitle(context: CanvasRenderingContext2D, info: IFrameInfo, width: number): void {
+    private static drawTitle(context: CanvasRenderingContext2D, info: IFrameInfo, width: number, height: number): void {
 
         const { title, caption, default: isDefault } = FrameInfoUtil.toTitle(info);
-        const maxWidth = width / 2 - TAPE_HALF_RANGE * TAPE_PX_PER_DEG - MARGIN_X - 24;
+        const maxWidth = FrameInfoUtil.toTapeCenter(width, height) - TAPE_HALF_RANGE * TAPE_PX_PER_DEG - MARGIN_X - 24;
 
         context.font = `bold ${TITLE_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         setLetterSpacing(context, 4);
@@ -282,14 +289,29 @@ export class FrameInfoUtil {
     }
 
     /**
-     * a compass tape at the top center for the azimuth, fading out to both sides, with the value below its center mark
+     * x of the compass tape's center
      */
-    private static drawCompass(context: CanvasRenderingContext2D, azimuth: number, width: number): void {
+    private static toTapeCenter(width: number, height: number): number {
+        return FrameInfoUtil.toPolarScaleX(width, height) - TAPE_GAP - TAPE_HALF_RANGE * TAPE_PX_PER_DEG;
+    }
 
-        const cx = width / 2;
+    /**
+     * x of the polar scale's line, left of the moon's track
+     */
+    private static toPolarScaleX(width: number, height: number): number {
+        const { x, radius } = MoonPhaseUtil.toTrack(width, height);
+        return Math.round(x - radius - POLAR_GAP) + 0.5;
+    }
+
+    /**
+     * a compass tape in the top right for the azimuth, fading out to both sides, with the value below its center mark
+     */
+    private static drawCompass(context: CanvasRenderingContext2D, azimuth: number, width: number, height: number): void {
+
+        const cx = FrameInfoUtil.toTapeCenter(width, height);
         const halfWidth = TAPE_HALF_RANGE * TAPE_PX_PER_DEG;
         const labelY = MARGIN_Y;
-        const baseY = Math.round(MARGIN_Y + SCALE_FONT_SIZE + 6) + 0.5;
+        const baseY = Math.round(HUD_SCALE_LINE_Y) + 0.5;
 
         // the base line, fading out at its ends
         const gradient = context.createLinearGradient(cx - halfWidth, 0, cx + halfWidth, 0);
@@ -345,8 +367,8 @@ export class FrameInfoUtil {
      */
     private static drawPolarScale(context: CanvasRenderingContext2D, polar: number, width: number, height: number): void {
 
-        const { x: moonX, top, bottom, radius } = MoonPhaseUtil.toTrack(width, height);
-        const x = Math.round(moonX - radius - POLAR_GAP) + 0.5;
+        const { top, bottom } = MoonPhaseUtil.toTrack(width, height);
+        const x = FrameInfoUtil.toPolarScaleX(width, height);
         const toY = (value: number) => top + (bottom - top) * Math.max(0, Math.min(180, value)) / 180;
         const currentY = toY(polar);
 
@@ -375,9 +397,10 @@ export class FrameInfoUtil {
 
         context.font = `${CAPTION_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         context.textAlign = 'center';
-        context.textBaseline = 'bottom';
+        // below the scale, the compass tape takes the place above it
+        context.textBaseline = 'top';
         setLetterSpacing(context, 1);
-        context.fillText('POL', x, top - 8);
+        context.fillText('POL', x, bottom + 16);
         setLetterSpacing(context, 0);
 
         // the pointer, its tip on the scale
