@@ -1,4 +1,5 @@
 import { IUniform, Vector3, WebGLProgramParametersWithUniforms } from "three";
+import { GeoUtil } from "./GeoUtil";
 
 /**
  * what the twilight term does to a material
@@ -12,11 +13,19 @@ import { IUniform, Vector3, WebGLProgramParametersWithUniforms } from "three";
 export type TTwilightMode = 'color' | 'glow' | 'specular' | 'lights';
 
 /**
- * uniforms shared by all twilight materials, the sun direction is updated in place when the instant changes
+ * uniforms shared by all twilight materials, updated in place when the instant changes (see updateUniforms)
  */
 export interface ITwilightUniforms {
     [name: string]: IUniform;
     uSunDir: IUniform<Vector3>;
+    /**
+     * for the darkening of solar eclipses, in earth radii: the moon's position and radius, the sun's distance (along uSunDir) and radius
+     * seen from the place, not from the globe center: the moon's parallax is about a degree, the sun's 8.8 arc seconds, which still moves the edge of the full shadow by up to 0.005 of magnitude
+     */
+    uMoonPos: IUniform<Vector3>;
+    uMoonRadius: IUniform<number>;
+    uSunDistance: IUniform<number>;
+    uSunRadius: IUniform<number>;
 }
 
 /**
@@ -33,6 +42,8 @@ export interface ITwilightMaterialProps {
  * replaces terminator polygons drawn into canvases: the depth of the sun below the horizon at each pixel
  * gives the number of twilight layers, 0 in daylight, up to TWILIGHT_LAYERS at TWILIGHT_DEPTH degrees below the horizon and beyond
  * the canvas version drew TWILIGHT_LAYERS polygons, 1 degree apart, the shader gives the same amount of shading without the steps
+ *
+ * a solar eclipse adds layers where the moon covers part of the sun (see toEclipseLayers), always, whether or not the eclipse is in the layers panel
  *
  * @author deprojected
  * @since 06.12.2026
@@ -87,6 +98,77 @@ vec3 geoDirection(vec2 uv) {
 }
 `;
 
+    /**
+     * twilight layers a solar eclipse adds per factor of 10 less sunlight
+     * the eye adapts: 90% of the sun covered hardly shows, so the darkening follows the logarithm of the light that is left, not the light itself
+     * together with ECLIPSE_LIGHT_MIN it sets how soft the edge of the full shadow is: the darkness falls to about 5 layers within 20 km of the edge and to 3 within 100 km
+     */
+    static readonly ECLIPSE_LAYERS_PER_DECADE = 2.0;
+    /**
+     * the light that counts as left in totality, so the full shadow ends at 8 layers, about the darkness of civil twilight
+     * higher than the real light left (the corona, about 1e-6), so the layers are spread over fewer decades and the shadow fades out more softly
+     */
+    static readonly ECLIPSE_LIGHT_MIN = 1e-4;
+
+    /**
+     * the share of the sun's disc the moon covers (obscuration, 0..1), mirrors eclipseObscuration() in the shader
+     * radii and the distance between the centers as seen from the place, in radians, small enough to treat the discs as flat
+     */
+    static toObscuration(sunRadius: number, moonRadius: number, separation: number): number {
+        // in units of the sun's radius
+        const rm = moonRadius / sunRadius;
+        const d = separation / sunRadius;
+        if (d >= 1 + rm) {
+            return 0;
+        }
+        if (d <= Math.abs(rm - 1)) {
+            return Math.min(rm, 1) ** 2;
+        }
+        // the area of the lens where the discs overlap
+        const a1 = Math.acos(Math.max(-1, Math.min(1, (d * d + 1 - rm * rm) / (2 * d))));
+        const a2 = Math.acos(Math.max(-1, Math.min(1, (d * d + rm * rm - 1) / (2 * d * rm))));
+        const k = Math.sqrt(Math.max(0, (-d + 1 + rm) * (d + 1 - rm) * (d - 1 + rm) * (d + 1 + rm)));
+        return Math.max(0, Math.min(1, (a1 + rm * rm * a2 - 0.5 * k) / Math.PI));
+    }
+
+    /**
+     * the flattening of the WGS84 ellipsoid, the eclipse is computed on it, like the eclipse paths (see EclipsePathUtil)
+     * on a sphere the ground at high latitudes lies up to 21 km too high, under a low sun that moves the full shadow tens of kilometers towards the sun
+     */
+    static readonly EARTH_E2 = (1 / 298.257223563) * (2 - 1 / 298.257223563);
+
+    /**
+     * the point on the ellipsoid at a mesh longitude and a geodetic latitude, in equatorial radii, in the frame of GeoUtil.toGeoDirection, mirrors geoPlace() in the shader
+     * the direction to it differs from toGeoDirection (which is the ellipsoid's normal there, right for the sun's elevation) by up to 0.19 degrees
+     */
+    static toGeoPlace(degLon: number, degLat: number): Vector3 {
+        const radLon = degLon * Math.PI / 180;
+        const radLat = degLat * Math.PI / 180;
+        const n = 1 / Math.sqrt(1 - TwilightShaderUtil.EARTH_E2 * Math.sin(radLat) ** 2);
+        return new Vector3(-Math.cos(radLon) * Math.cos(radLat) * n, (1 - TwilightShaderUtil.EARTH_E2) * n * Math.sin(radLat), Math.sin(radLon) * Math.cos(radLat) * n);
+    }
+
+    /**
+     * the obscuration at a place (in equatorial radii, see toGeoPlace), mirrors the shader
+     */
+    static toObscurationAt(place: Vector3, uniforms: ITwilightUniforms): number {
+        const toMoon = uniforms.uMoonPos.value.clone().sub(place);
+        const moonDistance = toMoon.length();
+        toMoon.divideScalar(moonDistance);
+        const toSun = uniforms.uSunDir.value.clone().multiplyScalar(uniforms.uSunDistance.value).sub(place);
+        const sunDistance = toSun.length();
+        toSun.divideScalar(sunDistance);
+        const separation = Math.atan2(toMoon.clone().cross(toSun).length(), toMoon.dot(toSun));
+        return TwilightShaderUtil.toObscuration(Math.asin(uniforms.uSunRadius.value / sunDistance), Math.asin(uniforms.uMoonRadius.value / moonDistance), separation);
+    }
+
+    /**
+     * twilight layers a solar eclipse adds at the given obscuration, mirrors eclipseLayers() in the shader
+     */
+    static toEclipseLayers(obscuration: number): number {
+        return -Math.log10(Math.max(1 - obscuration, TwilightShaderUtil.ECLIPSE_LIGHT_MIN)) * TwilightShaderUtil.ECLIPSE_LAYERS_PER_DECADE;
+    }
+
     static srgbToLinear(value: number): number {
         return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
     }
@@ -113,10 +195,25 @@ vec3 geoDirection(vec2 uv) {
         return TwilightShaderUtil.GLOW * Math.max(0, kept - night) / (1 - night);
     }
 
-    static createUniforms(sunDir: Vector3): ITwilightUniforms {
-        return {
-            uSunDir: { value: sunDir.clone() }
+    static createUniforms(instant: number): ITwilightUniforms {
+        const uniforms: ITwilightUniforms = {
+            uSunDir: { value: new Vector3() },
+            uMoonPos: { value: new Vector3() },
+            uMoonRadius: { value: GeoUtil.MOON_RADIUS_KM / GeoUtil.EARTH_RADIUS_KM },
+            uSunDistance: { value: 0 },
+            uSunRadius: { value: GeoUtil.SUN_RADIUS_KM / GeoUtil.EARTH_RADIUS_KM },
         };
+        TwilightShaderUtil.updateUniforms(uniforms, instant);
+        return uniforms;
+    }
+
+    /**
+     * set the sun and the moon of an instant, in place, so the shaders see them without recompiling
+     */
+    static updateUniforms(uniforms: ITwilightUniforms, instant: number): void {
+        uniforms.uSunDir.value.copy(GeoUtil.getSunDirection(instant));
+        uniforms.uMoonPos.value.copy(GeoUtil.getMoonPosition(instant));
+        uniforms.uSunDistance.value = GeoUtil.getSunDistance(instant);
     }
 
     /**
@@ -127,7 +224,12 @@ vec3 geoDirection(vec2 uv) {
         const _modes = Array.isArray(modes) ? modes : [modes];
         return {
             onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => {
-                shader.uniforms.uSunDir = uniforms.uSunDir; // shared object, updates reach the shader without recompiling
+                // shared objects, updates reach the shader without recompiling
+                shader.uniforms.uSunDir = uniforms.uSunDir;
+                shader.uniforms.uMoonPos = uniforms.uMoonPos;
+                shader.uniforms.uMoonRadius = uniforms.uMoonRadius;
+                shader.uniforms.uSunDistance = uniforms.uSunDistance;
+                shader.uniforms.uSunRadius = uniforms.uSunRadius;
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>\n\tvTwilightUv = uv;`);
                 shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <common>', `#include <common>\n${FRAGMENT_PARS}`);
@@ -159,13 +261,57 @@ varying vec2 vTwilightUv;
 
 const FRAGMENT_PARS = /* glsl */`
 uniform vec3 uSunDir;
+uniform vec3 uMoonPos;
+uniform float uMoonRadius;
+uniform float uSunDistance;
+uniform float uSunRadius;
 varying vec2 vTwilightUv;
 // the diffuse color before the twilight darkens it, for the glow
 vec3 twilightAlbedo;
 ${TwilightShaderUtil.GLSL_GEO_DIRECTION}
+// the point on the ellipsoid, in equatorial radii, see TwilightShaderUtil.toGeoPlace
+vec3 geoPlace(vec2 uv) {
+    float radLon = uv.x * 2.0 * PI;
+    float radLat = (uv.y - 0.5) * PI;
+    float sinLat = sin(radLat);
+    float n = inversesqrt(1.0 - ${TwilightShaderUtil.EARTH_E2.toFixed(10)} * sinLat * sinLat);
+    return vec3(-cos(radLon) * cos(radLat) * n, ${(1 - TwilightShaderUtil.EARTH_E2).toFixed(10)} * n * sinLat, sin(radLon) * cos(radLat) * n);
+}
+// the share of the sun's disc the moon covers, seen from a place, see TwilightShaderUtil.toObscuration
+float eclipseObscuration(vec3 place) {
+    vec3 toMoon = uMoonPos - place;
+    float moonDistance = length(toMoon);
+    toMoon /= moonDistance;
+    // single precision keeps the direction to the sun, 23500 earth radii away, to about 1e-7 radians
+    vec3 toSun = uSunDir * uSunDistance - place;
+    float sunDistance = length(toSun);
+    toSun /= sunDistance;
+    float sunRadius = asin(uSunRadius / sunDistance);
+    // atan of the cross and the dot product, acos of the dot product alone is too coarse in single precision for angles this small
+    float d = atan(length(cross(toMoon, toSun)), dot(toMoon, toSun)) / sunRadius;
+    float rm = asin(uMoonRadius / moonDistance) / sunRadius;
+    if (d >= 1.0 + rm) {
+        return 0.0;
+    }
+    if (d <= abs(rm - 1.0)) {
+        float r = min(rm, 1.0);
+        return r * r;
+    }
+    float a1 = acos(clamp((d * d + 1.0 - rm * rm) / (2.0 * d), -1.0, 1.0));
+    float a2 = acos(clamp((d * d + rm * rm - 1.0) / (2.0 * d * rm), -1.0, 1.0));
+    float k = sqrt(max(0.0, (-d + 1.0 + rm) * (d + 1.0 - rm) * (d - 1.0 + rm) * (d + 1.0 + rm)));
+    return clamp((a1 + rm * rm * a2 - 0.5 * k) / PI, 0.0, 1.0);
+}
+float eclipseLayers(vec3 place) {
+    float light = max(1.0 - eclipseObscuration(place), ${TwilightShaderUtil.ECLIPSE_LIGHT_MIN.toExponential()});
+    return -log(light) / log(10.0) * ${TwilightShaderUtil.ECLIPSE_LAYERS_PER_DECADE.toFixed(2)};
+}
 float twilightLayers() {
+    // the normal of the ellipsoid gives the sun's elevation, the point on it the eclipse
     float degElevation = degrees(asin(clamp(dot(geoDirection(vTwilightUv), uSunDir), -1.0, 1.0)));
-    return clamp(-degElevation, 0.0, ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)}) / ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)} * ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)};
+    float layers = clamp(-degElevation, 0.0, ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)}) / ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)} * ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)};
+    // the eclipse takes away light like the twilight, the layers add up (the light multiplies)
+    return min(layers + eclipseLayers(geoPlace(vTwilightUv)), ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)});
 }
 `;
 

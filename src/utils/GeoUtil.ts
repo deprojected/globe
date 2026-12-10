@@ -1,6 +1,6 @@
 import { Matrix3, Plane, Vector3 } from "three";
 import { ISphereCapGeo } from "./ISphereCapGeo";
-import { Body, EquatorFromVector, GeoVector, RotateVector, Rotation_EQJ_EQD, SiderealTime } from 'astronomy-engine';
+import { Body, EquatorFromVector, GeoVector, KM_PER_AU, RotateVector, Rotation_EQJ_EQD, SiderealTime } from 'astronomy-engine';
 import { ISunVirtualPositions } from "./ISunVirtualPositions";
 import { ITerminatorPoints } from "./ITerminatorPoints";
 
@@ -306,6 +306,29 @@ export class GeoUtil {
      */
     static getMoonDirection(instant: number): Vector3 {
         return GeoUtil.getSkyDirection(instant, MOON_POSITION);
+    }
+
+    /**
+     * the earth's equatorial radius, the unit of getMoonPosition
+     */
+    static readonly EARTH_RADIUS_KM = 6378.137;
+    static readonly MOON_RADIUS_KM = 1737.4;
+    static readonly SUN_RADIUS_KM = 695700;
+
+    /**
+     * the moon's position from the globe center, in the frame of getSunDirection, in earth radii (about 60 away)
+     */
+    static getMoonPosition(instant: number): Vector3 {
+        const v = GeoVector(Body.Moon, new Date(instant), true);
+        return GeoUtil.getMoonDirection(instant).multiplyScalar(Math.hypot(v.x, v.y, v.z) * KM_PER_AU / GeoUtil.EARTH_RADIUS_KM);
+    }
+
+    /**
+     * the sun's distance from the globe center, in earth radii (about 23500)
+     */
+    static getSunDistance(instant: number): number {
+        const v = GeoVector(Body.Sun, new Date(instant), true);
+        return Math.hypot(v.x, v.y, v.z) * KM_PER_AU / GeoUtil.EARTH_RADIUS_KM;
     }
 
     /**

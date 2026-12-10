@@ -98,9 +98,9 @@ function GlobeComponent(props: IGlobeProps) {
     const [sourceMaps, setSourceMaps] = useState<ISourceMaps>();
 
     /**
-     * day / night shading is computed in the shaders from the sun direction, a change of instant only updates this uniform
+     * day / night shading and the darkening of solar eclipses are computed in the shaders from the sun and the moon, a change of instant only updates these uniforms
      */
-    const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(GeoUtil.getSunDirection(instant)), []);
+    const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(instant), []);
     const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights', 'glow'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
@@ -282,7 +282,7 @@ function GlobeComponent(props: IGlobeProps) {
     useEffect(() => {
 
         console.debug('⚙ updating globe component (instant)', instant);
-        twilightUniforms.uSunDir.value.copy(GeoUtil.getSunDirection(instant));
+        TwilightShaderUtil.updateUniforms(twilightUniforms, instant);
         invalidate();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
