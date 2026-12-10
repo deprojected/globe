@@ -208,9 +208,9 @@ describe('GeoUtil moon position', () => {
         for (let degS = 0; degS <= 180; degS += 15) {
             const constructed = GeoUtil.toMoonFePosition(instant, degS);
             const drawn = GeoUtil.toMoonScenePosition(instant, degS);
-            expect(drawn.length()).toBeLessThanOrEqual(GeoUtil.MOON_MAX_DISTANCE + 1e-9);
+            expect(drawn.length()).toBeLessThanOrEqual(GeoUtil.DIRECTION_LINE_MAX_DISTANCE + 1e-9);
             expect(drawn.clone().normalize().angleTo(constructed.clone().normalize())).toBeLessThan(1e-9);
-            if (constructed.length() <= GeoUtil.MOON_MAX_DISTANCE) {
+            if (constructed.length() <= GeoUtil.DIRECTION_LINE_MAX_DISTANCE) {
                 expect(drawn.distanceTo(constructed)).toBeLessThan(1e-12);
             }
         }

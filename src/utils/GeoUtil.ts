@@ -191,18 +191,28 @@ export class GeoUtil {
     }
 
     /**
-     * largest length of the moon's direction line, towards the full globe the constructed position moves out to infinity
+     * largest length of the direction lines of the sun and the moon, towards the full globe the constructed positions move out to infinity
      */
-    static readonly MOON_MAX_DISTANCE = 3;
+    static readonly DIRECTION_LINE_MAX_DISTANCE = 3;
 
     /**
-     * end of the moon's direction line: the constructed position (see toMoonFePosition), pulled in along its direction to at most MOON_MAX_DISTANCE
+     * end of the moon's direction line: the constructed position (see toMoonFePosition), pulled in along its direction to at most DIRECTION_LINE_MAX_DISTANCE
      * on the flat disc the limit has no effect, on the globe the line then points in the moon's real direction at a fixed length
      */
     static toMoonScenePosition(instant: number, degS: number): Vector3 {
-        const position = GeoUtil.toMoonFePosition(instant, degS);
+        return GeoUtil.toDirectionLineEnd(GeoUtil.toMoonFePosition(instant, degS));
+    }
+
+    /**
+     * end of the sun's direction line, like the moon's (see toMoonScenePosition)
+     */
+    static toSunScenePosition(instant: number, degS: number): Vector3 {
+        return GeoUtil.toDirectionLineEnd(GeoUtil.toSunFePosition(instant, degS));
+    }
+
+    private static toDirectionLineEnd(position: Vector3): Vector3 {
         const distance = position.length();
-        return distance > GeoUtil.MOON_MAX_DISTANCE ? position.multiplyScalar(GeoUtil.MOON_MAX_DISTANCE / distance) : position;
+        return distance > GeoUtil.DIRECTION_LINE_MAX_DISTANCE ? position.multiplyScalar(GeoUtil.DIRECTION_LINE_MAX_DISTANCE / distance) : position;
     }
 
     /**

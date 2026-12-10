@@ -1,8 +1,8 @@
 import { Line } from '@react-three/drei';
-import { invalidate } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
-import { Quaternion, Vector3 } from 'three';
-import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
+import { invalidate, useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { CanvasTexture, LinearFilter, Mesh, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
+import { FONT_FAMILY } from '../utils/FontUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { LineShapeUtil } from '../utils/LineShapeUtil';
 
@@ -12,13 +12,22 @@ export interface IAxisProps {
 }
 
 /**
- * the earth's axis on the globe: solid, cool white, through both poles, with the ecliptic ring and the angle between the axis and the ecliptic pole
+ * the earth's axis on the globe: solid, cool white, through both poles, labeled N and S at its ends, with the ecliptic ring and the ecliptic pole
  */
 const GLOBE_COLOR = 0xcfe3ff;
 /**
- * the flat disc shows no axis, only the sun's daily path around the disc center: dashed, sun yellow, with an open arrowhead in the direction the sun moves
+ * the letters at the ends of the axis keep this size on screen, a share of the view's height
  */
-const FLAT_COLOR = 0xffd36b;
+const LABEL_SCALE = 0.03;
+/**
+ * the letters sit this far beyond the ends of the axis, relative to the cap radius
+ */
+const LABEL_OFFSET = 0.05;
+/**
+ * sun yellow: the sun's direction line on the globe (dashed like the moon's, see MoonComponent)
+ * and the sun's daily path around the disc center on the flat disc, which shows no axis (dashed, with an open arrowhead in the direction the sun moves)
+ */
+const SUN_COLOR = 0xffd36b;
 /**
  * length of the axis beyond the poles, relative to the cap radius
  */
@@ -29,6 +38,29 @@ const EXTENSION = 0.3;
 const FLAT_MAX_SUN_DISTANCE = 50;
 const SEGMENTS = 128;
 const UP = new Vector3(0, 1, 0);
+
+/**
+ * a letter drawn onto a square canvas, in the color of the axis with a soft shadow, readable on the day and the night side
+ */
+const createLetterTexture = (letter: string): CanvasTexture => {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d')!;
+    context.font = `${size * 0.7}px ${FONT_FAMILY}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = `#${GLOBE_COLOR.toString(16).padStart(6, '0')}`;
+    context.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    context.shadowBlur = 6;
+    context.fillText(letter, size / 2, size / 2);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.minFilter = LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
+};
 
 /**
  * a circle around an axis through a center
@@ -74,41 +106,53 @@ function AxisComponent(props: IAxisProps) {
         const pole = GeoUtil.getEclipticPole(instant);
         const ringRadius = sphereCapGeo.radius * (1 + EXTENSION * 0.5);
         const ring = toCircle(center, pole, ringRadius);
-        // the ecliptic pole, as a short stub beyond the ring's height, and the angle between it and the axis
-        const arcRadius = sphereCapGeo.radius * (1 + EXTENSION * 0.7);
+        // the ecliptic pole, as a short stub beyond the ring's height
         const stub = [center.clone().addScaledVector(pole, sphereCapGeo.radius), center.clone().addScaledVector(pole, sphereCapGeo.radius + extension)];
-        const arc: Vector3[] = [];
-        const turn = new Quaternion().setFromUnitVectors(UP, pole);
-        for (let i = 0; i <= 16; i++) {
-            const step = new Quaternion().slerp(turn, i / 16);
-            arc.push(center.clone().addScaledVector(UP.clone().applyQuaternion(step), arcRadius));
-        }
 
-        // the vertical plane through the axis, as its line in the ecliptic, and the angle from it to the sun (see EclipticTiltUtil.toAxisPlane)
-        const { lean, sun } = EclipticTiltUtil.toAxisPlane(instant);
-        // the half of the line nearer the sun, the angle is measured from there to the sun
-        const from = sun.dot(lean) >= 0 ? lean.clone() : lean.clone().negate();
-        // the line and the sun ray both run from the surface to just beyond the ring
-        const toRay = (direction: Vector3) => [center.clone().addScaledVector(direction, sphereCapGeo.radius), center.clone().addScaledVector(direction, ringRadius * 1.08)];
-        const leanLine = toRay(from);
-        const sunRay = toRay(sun);
-        const sunArc: Vector3[] = [];
-        const sweep = new Quaternion().setFromUnitVectors(from, sun);
-        for (let i = 0; i <= 32; i++) {
-            const step = new Quaternion().slerp(sweep, i / 32);
-            sunArc.push(center.clone().addScaledVector(from.clone().applyQuaternion(step), ringRadius));
-        }
+        // the sun's direction, like the moon's (see MoonComponent): from the point where the sun is in zenith to its constructed position, at most GeoUtil.DIRECTION_LINE_MAX_DISTANCE long
+        const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
+        const sunLine = [GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo), GeoUtil.toSunScenePosition(instant, degS)];
 
-        // the arrowhead at the north end, in the vertical plane through the axis (spanned by the axis and the lean line)
-        const side = lean.clone().addScaledVector(UP, -lean.dot(UP));
-        if (side.lengthSq() < 1e-8) {
-            side.set(1, 0, 0);
-        }
-        const tipSize = sphereCapGeo.radius * 0.06;
-        const tip = LineShapeUtil.toChevron(top, UP, side.normalize(), tipSize, tipSize);
+        // the letters just beyond the ends of the axis
+        const labelOffset = sphereCapGeo.radius * LABEL_OFFSET;
+        const north = top.clone().addScaledVector(UP, labelOffset);
+        const south = bottom.clone().addScaledVector(UP, -labelOffset);
 
-        return { axis: [bottom, top], tip, ring, stub, arc, leanLine, sunRay, sunArc };
+        return { axis: [bottom, top], north, south, ring, stub, sunLine };
     }, [instant, degS, globeShare > 0]);
+
+    const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), []);
+    useEffect(() => () => {
+        letters.north.dispose();
+        letters.south.dispose();
+    }, [letters]);
+
+    const northRef = useRef<Mesh>(null);
+    const southRef = useRef<Mesh>(null);
+    const cameraPosition = useMemo(() => new Vector3(), []);
+    const viewDirection = useMemo(() => new Vector3(), []);
+
+    // every frame: keep the letters' size on screen, and turn them around the axis towards the camera, upright along the axis
+    useFrame(({ camera }) => {
+        if (!globe) {
+            return;
+        }
+        camera.getWorldDirection(viewDirection);
+        const perspective = camera as PerspectiveCamera;
+        [northRef.current, southRef.current].forEach(letter => {
+            if (!letter?.parent) {
+                return;
+            }
+            // the camera in the frame of the globe (the tilted group of the scene)
+            letter.parent.updateWorldMatrix(true, false);
+            letter.parent.worldToLocal(cameraPosition.copy(camera.position));
+            letter.rotation.set(0, Math.atan2(cameraPosition.x - letter.position.x, cameraPosition.z - letter.position.z), 0);
+            // the depth along the view direction, measured in world space
+            letter.getWorldPosition(cameraPosition).sub(camera.position);
+            const depth = Math.max(cameraPosition.dot(viewDirection), 1e-6);
+            letter.scale.setScalar(2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1) * LABEL_SCALE);
+        });
+    });
 
     const flat = useMemo(() => {
         if (flatShare <= 0) {
@@ -153,20 +197,24 @@ function AxisComponent(props: IAxisProps) {
         <group frustumCulled={false}>
             {
                 globe ? <group>
-                    <Line points={globe.axis} color={GLOBE_COLOR} lineWidth={2} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
-                    <Line points={globe.tip} color={GLOBE_COLOR} lineWidth={2} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
+                    <Line points={globe.axis} color={GLOBE_COLOR} lineWidth={1.25} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
+                    <mesh ref={northRef} position={globe.north} renderOrder={3} frustumCulled={false}>
+                        <planeGeometry args={[1, 1]} />
+                        <meshBasicMaterial map={letters.north} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
+                    </mesh>
+                    <mesh ref={southRef} position={globe.south} renderOrder={3} frustumCulled={false}>
+                        <planeGeometry args={[1, 1]} />
+                        <meshBasicMaterial map={letters.south} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
+                    </mesh>
                     <Line points={globe.ring} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.35 * globeShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
                     <Line points={globe.stub} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
-                    <Line points={globe.arc} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.6 * globeShare} renderOrder={3} />
-                    <Line points={globe.leanLine} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
-                    <Line points={globe.sunRay} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
-                    <Line points={globe.sunArc} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.6 * globeShare} renderOrder={3} />
+                    <Line points={globe.sunLine} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
                 </group> : null
             }
             {
                 flat ? <group>
-                    <Line points={flat.path} color={FLAT_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
-                    <Line points={flat.arrow} color={FLAT_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} renderOrder={3} />
+                    <Line points={flat.path} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
+                    <Line points={flat.arrow} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.35 * flatShare} renderOrder={3} />
                 </group> : null
             }
         </group>

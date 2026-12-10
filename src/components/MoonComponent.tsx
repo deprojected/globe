@@ -73,7 +73,7 @@ const sunScreen = new Vector3();
  * the moon, constructed on the bent surface like the sun (see GeoUtil.toMoonFePosition), it does not light the scene
  * shown as a small version of the moon phase graphic (see MoonPhaseUtil.drawDisc), turned on screen so its lit side faces the sun
  * the sprite moves out with the constructed position, as far as the sun towards the full globe, where it is then out of view
- * on the globe a dashed line shows the moon's direction (with the axis layer), from the point where the moon is in zenith, at most GeoUtil.MOON_MAX_DISTANCE long, faded out towards the flat disc like the earth's axis
+ * on the globe a dashed line shows the moon's direction (with the axis layer), from the point where the moon is in zenith, at most GeoUtil.DIRECTION_LINE_MAX_DISTANCE long, faded out towards the flat disc like the earth's axis
  * on the flat disc the moon's track over one lunar day around the instant shows instead (with the axis layer), like the sun's daily path
  * placed inside the tilted group of the scene, like the sun
  *
