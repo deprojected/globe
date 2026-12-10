@@ -3,7 +3,7 @@ import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
- * overlay marking the part of the view that ends up in frames captured by the ScreenshotUtil
+ * overlay marking the part of the view that ends up in frames captured by the ScreenshotUtil, always shown
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  * covers the same area as the scene canvas (both fill their parent) and follows its size
  * the frame info is previewed by the HudComponent
@@ -11,9 +11,7 @@ import { FONT_FAMILY } from "../utils/FontUtil";
  * @author deprojected
  * @since 05.12.2026
  */
-function CaptureFrameComponent(props: { visible: boolean }) {
-
-    const { visible } = props;
+function CaptureFrameComponent() {
 
     const containerRef = useRef<HTMLDivElement>(null);
     const [viewSize, setViewSize] = useState<{ w: number, h: number }>({ w: 0, h: 0 });
@@ -55,7 +53,6 @@ function CaptureFrameComponent(props: { visible: boolean }) {
                 pointerEvents: 'none',
                 userSelect: 'none',
                 zIndex: 5,
-                display: visible ? 'block' : 'none',
             }}
         >
             <div
@@ -72,7 +69,7 @@ function CaptureFrameComponent(props: { visible: boolean }) {
                 }}
             >
                 <span style={labelStyle}>
-                    capture {ScreenshotUtil.OUTPUT_DIM_X} × {ScreenshotUtil.OUTPUT_DIM_Y}{cropped ? '' : ' (full view, side bars)'} [b]
+                    capture {ScreenshotUtil.OUTPUT_DIM_X} × {ScreenshotUtil.OUTPUT_DIM_Y}{cropped ? '' : ' (full view, side bars)'}
                 </span>
             </div>
         </div>

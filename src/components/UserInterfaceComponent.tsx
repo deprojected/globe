@@ -154,11 +154,6 @@ function UserInterfaceComponent() {
   const captureResolveRef = useRef<() => void>(undefined);
 
   /**
-   * visibility of the capture area overlay ("b")
-   */
-  const [captureFrameVisible, setCaptureFrameVisible] = useState<boolean>(true);
-
-  /**
    * visibility of the help popup ("h", "esc")
    */
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
@@ -673,7 +668,6 @@ function UserInterfaceComponent() {
     console.log('✨ building user interface component (no-props)');
 
     // p: export a single png of the current view, a / d: rotate
-    // b: show / hide the capture area overlay
     // h: show / hide the help popup, esc: close it
     const handleKeyUp = (e: KeyboardEvent) => {
       // typing into the keyframe panel must not trigger shortcuts
@@ -696,9 +690,7 @@ function UserInterfaceComponent() {
       if (renderActiveRef.current) {
         return;
       }
-      if (e.key === 'b') {
-        setCaptureFrameVisible(visible => !visible);
-      } else if (e.key === 'a' || e.key === 'd' || e.key === 'p') {
+      if (e.key === 'a' || e.key === 'd' || e.key === 'p') {
         handleActionRequested(e.key);
       }
     };
@@ -718,8 +710,8 @@ function UserInterfaceComponent() {
       <SceneErrorBoundary>
         <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
-      <HudComponent frameInfo={frameInfo} full={captureFrameVisible} getViewApi={getViewApi} />
-      <CaptureFrameComponent visible={captureFrameVisible} />
+      <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
+      <CaptureFrameComponent />
       <ViewPanelComponent
         instant={sceneProps.instant}
         degS={sceneProps.degS}
@@ -759,6 +751,7 @@ function UserInterfaceComponent() {
         getViewApi={() => viewApiRef.current}
         onApply={applyState}
         onRender={renderKeyframes}
+        onScreenshot={() => handleActionRequested('p')}
         onStop={() => stopRender('stopped')}
         flights={flights}
         greatCircles={greatCircles}
@@ -791,13 +784,7 @@ function UserInterfaceComponent() {
         onClose={() => setWelcomeOpen(false)}
         onOpenHelp={() => setHelpOpen(true)}
       />
-      <ToolbarComponent
-        captureFrameVisible={captureFrameVisible}
-        renderActive={!!renderProgress?.active}
-        onScreenshot={() => handleActionRequested('p')}
-        onToggleCaptureFrame={() => setCaptureFrameVisible(visible => !visible)}
-        onOpenHelp={() => setHelpOpen(true)}
-      />
+      <ToolbarComponent onOpenHelp={() => setHelpOpen(true)} />
       <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
       <NotificationComponent />
 

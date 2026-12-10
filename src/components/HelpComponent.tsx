@@ -165,8 +165,7 @@ function HelpComponent(props: IHelpProps) {
                             [<Key>h</Key>, 'show / hide this help'],
                             [<Key>esc</Key>, 'close this help'],
                             [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
-                            [<Key>p</Key>, 'save the current view as a single PNG ("screenshot" button, bottom right)'],
-                            [<Key>b</Key>, 'show / hide the capture frame, the area that ends up in exported images ("frame" button)'],
+                            [<Key>p</Key>, 'save the current view as a single PNG (camera button of the capture panel, top right)'],
                         ]} />
                         <P>Shortcuts are ignored while typing into a field and while a sequence is rendering.</P>
                     </Section>
@@ -237,8 +236,9 @@ function HelpComponent(props: IHelpProps) {
                         </P>
                     </Section>
 
-                    <Section title="keyframes (top right)">
+                    <Section title="capture (top right)">
                         <Terms rows={[
+                            ['camera', 'save the current view as a single PNG [p], also shown while the panel is closed'],
                             ['frames', 'frames from a newly added key to the next one'],
                             ['add key from view', 'store the instant, curvature and camera of the view panel as a key'],
                             ['↓ frames', 'number of frames from a key to the next one'],
@@ -262,10 +262,10 @@ function HelpComponent(props: IHelpProps) {
                         <P>
                             Exported images and videos always show a title (what the current key follows, i.e. the flight, otherwise EARTH), the time, a progress bar under the title while the keys are rendered or previewed,
                             and instruments for the view: the azimuth on a compass tape at the top right, the polar angle on a scale along the moon's track, and the curvature as a profile of the surface (a straight line when flat, a circle as a globe), named FLAT or GLOBE below its value.
-                            The capture area overlay [b] previews them.
+                            The dashed capture frame marks the area that ends up in exported images, the overlay inside it previews them.
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
-                        <P>PNG frames can be joined into a video with ffmpeg. After a render, the keyframes panel shows the command for its files with a copy button, for example:</P>
+                        <P>PNG frames can be joined into a video with ffmpeg. After a render, the capture panel shows the command for its files with a copy button, for example:</P>
                         <pre style={{ margin: '4px 0', padding: '6px 8px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
                             ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv420p globe_20261205-153000.mp4
                         </pre>

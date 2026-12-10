@@ -1,23 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { FrameInfoUtil, IFrameInfo, IFrameView } from "../utils/FrameInfoUtil";
-import { MoonPhaseUtil } from "../utils/MoonPhaseUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { useHudFont } from "../utils/FontUtil";
 import { IViewApi } from "./types/IControlsProps";
 
 /**
- * the frame info over the scene, in the area captured into frames: always the moon's phase, along the right border, following the polar angle of the view (see MoonPhaseUtil)
- * with full set also title, instruments (azimuth, polar angle, curvature), time and signature, as they appear in captured frames (see FrameInfoUtil)
+ * the frame info over the scene, in the area captured into frames: title, instruments (azimuth, polar angle, curvature), time, signature and the moon's phase, as they appear in captured frames (see FrameInfoUtil)
  * drawn with the same functions as the captured frames (see ScreenshotUtil), so position, size and lines match the output
  * covers the same area as the scene canvas (both fill their parent) and follows its size, clicks go through to the scene
  *
  * @author deprojected
  * @since 09.12.2026
  */
-function HudComponent(props: { frameInfo: IFrameInfo, full: boolean, getViewApi: () => IViewApi | undefined }) {
+function HudComponent(props: { frameInfo: IFrameInfo, getViewApi: () => IViewApi | undefined }) {
 
-    const { frameInfo, full, getViewApi } = props;
+    const { frameInfo, getViewApi } = props;
 
     // the camera's angles, followed while the camera moves (mouse, keyframes, view panel)
     const [view, setView] = useState<IFrameView>({ polar: 0, azimuth: 0 });
@@ -91,12 +89,8 @@ function HudComponent(props: { frameInfo: IFrameInfo, full: boolean, getViewApi:
         context.setTransform(1, 0, 0, 1, 0, 0);
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.setTransform(canvas.width / ScreenshotUtil.OUTPUT_DIM_X, 0, 0, canvas.height / ScreenshotUtil.OUTPUT_DIM_Y, 0, 0);
-        if (full) {
-            FrameInfoUtil.draw(context, frameInfo, view, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
-        } else {
-            MoonPhaseUtil.draw(context, frameInfo.instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, view.polar);
-        }
-    }, [frameInfo, full, view, fontLoaded, outputRect.w, outputRect.h]);
+        FrameInfoUtil.draw(context, frameInfo, view, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
+    }, [frameInfo, view, fontLoaded, outputRect.w, outputRect.h]);
 
     return (
         <div

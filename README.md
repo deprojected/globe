@@ -15,7 +15,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Toggleable layers: terminator, atmosphere (visibility is kept in local storage)
 - KML overlays, e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
-- Keyframe panel to animate camera and time, also along flights, great circles and eclipses
+- Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences
 
 ## Getting started
@@ -45,7 +45,7 @@ The build uses the base path `/globe/` (see [vite.config.mts](vite.config.mts));
 
 ## Turning a PNG sequence into a video
 
-MP4 export needs no extra software. For PNG sequences, the keyframes panel shows the matching ffmpeg command after a render, for example:
+MP4 export needs no extra software. For PNG sequences, the capture panel shows the matching ffmpeg command after a render, for example:
 
 ```bash
 ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv420p globe_20261205-153000.mp4

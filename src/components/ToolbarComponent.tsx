@@ -1,42 +1,35 @@
 import { FONT_FAMILY } from "../utils/FontUtil";
-import { ACCENT, BUTTON_STYLE } from "./panelStyles";
+import { BUTTON_STYLE } from "./panelStyles";
 
 export interface IToolbarProps {
-    captureFrameVisible: boolean;
-    /**
-     * true while a keyframe sequence renders, screenshot and capture frame are not available then
-     */
-    renderActive: boolean;
-    onScreenshot: () => void;
-    onToggleCaptureFrame: () => void;
     onOpenHelp: () => void;
 }
 
 
+/**
+ * no frame around the button (a frame marks a panel), the button sits where it was inside the former frame (12px margin, 4px padding and 1px border),
+ * in line with the open buttons of the collapsed panels
+ */
 const barStyle: React.CSSProperties = {
     position: 'absolute',
-    bottom: '12px',
-    right: '12px',
+    bottom: '17px',
+    right: '17px',
     display: 'flex',
-    gap: '4px',
-    padding: '4px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
     fontFamily: FONT_FAMILY,
     fontSize: '11px',
     userSelect: 'none',
     zIndex: 10,
 };
-const pressedStyle: React.CSSProperties = {
-    ...BUTTON_STYLE,
-    borderColor: ACCENT,
-    color: ACCENT,
-};
-
 /**
- * buttons for the actions that otherwise only have a keyboard shortcut (screenshot, capture frame) and for the help
- * keeps them usable on touch devices and makes them discoverable
+ * the button's light tint over the panels' dark background, it has no panel behind it, so it brings its own (readable over the globe on small screens)
+ */
+const helpButtonStyle: React.CSSProperties = {
+    ...BUTTON_STYLE,
+    backgroundColor: 'rgba(48, 48, 46, 0.9)',
+};
+/**
+ * the help button in the bottom right corner (the screenshot button is in the capture panel)
+ * keeps the help usable on touch devices and makes it discoverable
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -44,24 +37,11 @@ const pressedStyle: React.CSSProperties = {
  */
 function ToolbarComponent(props: IToolbarProps) {
 
-    const { captureFrameVisible, renderActive, onScreenshot, onToggleCaptureFrame, onOpenHelp } = props;
+    const { onOpenHelp } = props;
 
     return (
         <div style={barStyle} role="toolbar" aria-label="tools">
-            <button
-                style={BUTTON_STYLE}
-                disabled={renderActive}
-                onClick={onScreenshot}
-                title="save the current view as a PNG [p]"
-            >screenshot</button>
-            <button
-                style={captureFrameVisible ? pressedStyle : BUTTON_STYLE}
-                disabled={renderActive}
-                aria-pressed={captureFrameVisible}
-                onClick={onToggleCaptureFrame}
-                title="show / hide the area that ends up in exported images [b]"
-            >frame</button>
-            <button style={BUTTON_STYLE} onClick={onOpenHelp} title="help [h]">? help</button>
+            <button style={helpButtonStyle} onClick={onOpenHelp} title="help [h]">? help</button>
         </div>
     );
 
