@@ -20,9 +20,9 @@ const GLOBE_COLOR = 0xcfe3ff;
  */
 const LABEL_SCALE = 0.03;
 /**
- * the letters sit this far beyond the ends of the axis, relative to the cap radius
+ * the gap between the ends of the axis and the letters' centers, in letter heights, so it keeps its size on screen like the letters
  */
-const LABEL_OFFSET = 0.05;
+const LABEL_OFFSET = 0.5;
 /**
  * sun yellow: the sun's direction line on the globe (dashed like the moon's, see MoonComponent)
  * and the sun's daily path around the disc center on the flat disc, which shows no axis (dashed, with an open arrowhead in the direction the sun moves)
@@ -111,12 +111,8 @@ function AxisComponent(props: IAxisProps) {
         const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
         const sunLine = [GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo), GeoUtil.toSunScenePosition(instant, degS)];
 
-        // the letters just beyond the ends of the axis
-        const labelOffset = sphereCapGeo.radius * LABEL_OFFSET;
-        const north = top.clone().addScaledVector(UP, labelOffset);
-        const south = bottom.clone().addScaledVector(UP, -labelOffset);
-
-        return { axis: [bottom, top], north, south, ring, sunLine };
+        // the letters are placed beyond the ends of the axis every frame (see below)
+        return { axis: [bottom, top], north: top, south: bottom, ring, sunLine };
     }, [instant, degS, globeShare > 0]);
 
     const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), []);
@@ -129,26 +125,29 @@ function AxisComponent(props: IAxisProps) {
     const southRef = useRef<Mesh>(null);
     const cameraPosition = useMemo(() => new Vector3(), []);
     const viewDirection = useMemo(() => new Vector3(), []);
+    const endWorld = useMemo(() => new Vector3(), []);
 
-    // every frame: keep the letters' size on screen, and turn them around the axis towards the camera, upright along the axis
+    // every frame: keep the letters' size and their gap to the ends of the axis on screen, and turn them around the axis towards the camera, upright along the axis
     useFrame(({ camera }) => {
         if (!globe) {
             return;
         }
         camera.getWorldDirection(viewDirection);
         const perspective = camera as PerspectiveCamera;
-        [northRef.current, southRef.current].forEach(letter => {
+        ([[northRef.current, globe.north, 1], [southRef.current, globe.south, -1]] as const).forEach(([letter, end, sign]) => {
             if (!letter?.parent) {
                 return;
             }
-            // the camera in the frame of the globe (the tilted group of the scene)
             letter.parent.updateWorldMatrix(true, false);
+            // the size of the letters in the frame of the globe, from the depth of the end of the axis along the view direction (measured in world space)
+            letter.parent.localToWorld(endWorld.copy(end)).sub(camera.position);
+            const depth = Math.max(endWorld.dot(viewDirection), 1e-6);
+            const size = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1) * LABEL_SCALE;
+            letter.scale.setScalar(size);
+            letter.position.copy(end).addScaledVector(UP, sign * size * LABEL_OFFSET);
+            // the camera in the frame of the globe (the tilted group of the scene)
             letter.parent.worldToLocal(cameraPosition.copy(camera.position));
             letter.rotation.set(0, Math.atan2(cameraPosition.x - letter.position.x, cameraPosition.z - letter.position.z), 0);
-            // the depth along the view direction, measured in world space
-            letter.getWorldPosition(cameraPosition).sub(camera.position);
-            const depth = Math.max(cameraPosition.dot(viewDirection), 1e-6);
-            letter.scale.setScalar(2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1) * LABEL_SCALE);
         });
     });
 
@@ -196,11 +195,11 @@ function AxisComponent(props: IAxisProps) {
             {
                 globe ? <group>
                     <Line points={globe.axis} color={GLOBE_COLOR} lineWidth={1.25} transparent={true} opacity={0.9 * globeShare} renderOrder={3} />
-                    <mesh ref={northRef} position={globe.north} renderOrder={3} frustumCulled={false}>
+                    <mesh ref={northRef} renderOrder={3} frustumCulled={false}>
                         <planeGeometry args={[1, 1]} />
                         <meshBasicMaterial map={letters.north} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
                     </mesh>
-                    <mesh ref={southRef} position={globe.south} renderOrder={3} frustumCulled={false}>
+                    <mesh ref={southRef} renderOrder={3} frustumCulled={false}>
                         <planeGeometry args={[1, 1]} />
                         <meshBasicMaterial map={letters.south} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
                     </mesh>
