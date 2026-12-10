@@ -10,7 +10,16 @@ describe('FrameInfoUtil', () => {
     });
 
     it('titles the frame by the path being followed', () => {
-        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'qf66' })).toEqual({ title: 'QF66', caption: 'FOLLOW', default: false });
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'qf66' })).toEqual({ title: 'QF66', date: undefined, caption: 'FOLLOW', default: false });
+    });
+
+    it('dates the title by the path being followed (utc)', () => {
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'QF66', pathDate: Date.UTC(2026, 9, 11, 23, 30) }).date).toBe('2026-10-11');
+        // a date at the end of the name is drawn as the date, the stored date takes precedence
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'total solar eclipse 2026-08-12' })).toMatchObject({ title: 'TOTAL SOLAR ECLIPSE', date: '2026-08-12' });
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'total solar eclipse 2026-08-12', pathDate: Date.UTC(2026, 7, 12, 17, 46) })).toMatchObject({ title: 'TOTAL SOLAR ECLIPSE', date: '2026-08-12' });
+        // no date without a followed path
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, pathDate: Date.UTC(2026, 9, 11) }).date).toBeUndefined();
     });
 
     it('names the shape of the surface by the curvature', () => {

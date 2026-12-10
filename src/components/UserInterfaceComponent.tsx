@@ -89,6 +89,7 @@ interface IInitialState {
   instant: number;
   degS: number;
   flight?: string;
+  pathDate?: number;
   view?: IViewState;
 }
 
@@ -102,6 +103,7 @@ const loadInitialState = (): IInitialState => {
       instant: firstKey.instant,
       degS: firstKey.degS,
       flight: firstKey.flight,
+      pathDate: firstKey.pathDate,
       view: { position: firstKey.position, target: firstKey.target },
     };
   }
@@ -180,6 +182,10 @@ function UserInterfaceComponent() {
    * flight number of the current key, shown in the frame info
    */
   const [frameFlight, setFrameFlight] = useState<string | undefined>(initialStateRef.current.flight);
+  /**
+   * date of the path the current key follows, shown after its name in the frame info
+   */
+  const [framePathDate, setFramePathDate] = useState<number | undefined>(initialStateRef.current.pathDate);
 
   /**
    * share of the animation at the current frame (0 .. 1) while rendering or previewing keys, shown as a progress bar under the title of the frame info
@@ -190,10 +196,26 @@ function UserInterfaceComponent() {
    * flight numbers of the current keys, the frame flight is only shown while a key of that flight exists (i.e. not after all keys were removed)
    */
   const [keyFlights, setKeyFlights] = useState<string[]>([]);
+  /**
+   * the time span of the keys of each followed path, by name, the progress bar shows where the current instant lies in it while nothing is rendered or previewed
+   */
+  const [keySpans, setKeySpans] = useState<Record<string, { start: number, end: number }>>({});
   const handleKeysChange = (keys: IKeyframe[]) => {
     const flights = Array.from(new Set(keys.map(k => k.flight).filter((f): f is string => !!f)));
     // keep the previous array while the set of flights is unchanged, so the frame info is not rebuilt on every key edit
     setKeyFlights(prev => prev.length === flights.length && prev.every(f => flights.includes(f)) ? prev : flights);
+    const spans: Record<string, { start: number, end: number }> = {};
+    keys.forEach(k => {
+      if (k.flight) {
+        const span = spans[k.flight];
+        spans[k.flight] = span ? { start: Math.min(span.start, k.instant), end: Math.max(span.end, k.instant) } : { start: k.instant, end: k.instant };
+      }
+    });
+    setKeySpans(prev => {
+      const names = Object.keys(spans);
+      const same = names.length === Object.keys(prev).length && names.every(n => prev[n] && prev[n].start === spans[n].start && prev[n].end === spans[n].end);
+      return same ? prev : spans;
+    });
   };
 
   /**
@@ -294,6 +316,7 @@ function UserInterfaceComponent() {
       instantRef.current = state.instant;
       // a new instant comes either with the flight of its key or from a manual change (no flight), the same for the progress of an animation
       setFrameFlight(state.flight);
+      setFramePathDate(state.pathDate);
       setFrameProgress(progress);
     }
     if (state.degS !== undefined) {
@@ -653,12 +676,19 @@ function UserInterfaceComponent() {
   /**
    * information drawn onto captured frames (and onto the capture preview), always on
    */
-  const frameInfo = useMemo<IFrameInfo>(() => ({
-    instant: sceneProps.instant,
-    degS: sceneProps.degS,
-    flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
-    progress: frameProgress,
-  }), [sceneProps.instant, sceneProps.degS, frameFlight, keyFlights, frameProgress]);
+  const frameInfo = useMemo<IFrameInfo>(() => {
+    const flight = frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined;
+    // rendering and the preview know the frame, otherwise the instant's place in the time span of the followed path's keys (none for a great circle, its keys share one instant)
+    const span = flight ? keySpans[flight] : undefined;
+    const spanProgress = span && span.end > span.start ? Math.max(0, Math.min(1, (sceneProps.instant - span.start) / (span.end - span.start))) : undefined;
+    return {
+      instant: sceneProps.instant,
+      degS: sceneProps.degS,
+      flight,
+      pathDate: framePathDate,
+      progress: frameProgress ?? spanProgress,
+    };
+  }, [sceneProps.instant, sceneProps.degS, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);

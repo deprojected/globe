@@ -32,6 +32,10 @@ export interface IKeyframeSample {
      * name of the path the key was generated from, i.e. a flight number (shown on rendered frames)
      */
     flight?: string;
+    /**
+     * date of the path the key was generated from (a flight's departure, an eclipse's greatest moment) in milliseconds (utc), shown after its name, none for a great circle
+     */
+    pathDate?: number;
 }
 
 /**

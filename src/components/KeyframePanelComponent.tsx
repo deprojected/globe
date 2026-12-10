@@ -153,6 +153,7 @@ const sanitizeKeys = (value: unknown): IKeyframe[] => {
         framesToNext: Math.max(1, Math.round(Number(k.framesToNext) || DEFAULT_FRAMES)),
         mode: k.mode === 'stop' ? 'stop' : 'smooth',
         flight: typeof k.flight === 'string' ? k.flight : undefined,
+        pathDate: Number.isFinite(k.pathDate) ? k.pathDate : undefined,
         // keys stored before great circles and eclipses could be followed name it flightId
         pathId: typeof k.pathId === 'string' ? k.pathId : typeof k.flightId === 'string' ? k.flightId : undefined,
     }));
@@ -342,7 +343,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             fixedInstant: selectedPath.timed ? undefined : instant,
         });
         console.log(`🔑 created ${pathKeyframes.length} keys along ${selectedTrack.name}`);
-        setKeys(prev => [...prev, ...pathKeyframes]);
+        const date = selectedPath.date;
+        setKeys(prev => [...prev, ...(date === undefined ? pathKeyframes : pathKeyframes.map(k => ({ ...k, pathDate: date })))]);
     };
 
     const removeKey = (index: number) => {

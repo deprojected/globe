@@ -20,6 +20,10 @@ export interface IKeyPath {
      */
     timed: boolean;
     /**
+     * the path's date (a flight's departure, an eclipse's greatest moment), stored in its keys and shown in the title of the frame info, none for a great circle
+     */
+    date?: number;
+    /**
      * true where there is nothing on the ground for the camera to follow (a lunar eclipse): its keys keep the current view, only the time moves
      */
     fixedCamera: boolean;
@@ -51,6 +55,7 @@ export class PathUtil {
                 group: 'flights',
                 label: `${flight.name} ${flight.route ?? ''} (${formatDate(flight.start)})`,
                 timed: true,
+                date: flight.start,
                 fixedCamera: false,
                 toTrack: () => flight,
             })),
@@ -67,6 +72,7 @@ export class PathUtil {
                 group: 'eclipses',
                 label: `${EclipseUtil.toLabel(eclipse)} (${formatDate(eclipse.peak)})`,
                 timed: true,
+                date: eclipse.peak,
                 fixedCamera: eclipse.body === 'lunar',
                 toTrack: () => PathUtil.toEclipseTrack(eclipse),
             })),

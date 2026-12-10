@@ -195,6 +195,7 @@ export class KeyframeUtil {
             position: [...key.position] as TVec3,
             target: [...key.target] as TVec3,
             flight: key.flight,
+            pathDate: key.pathDate,
         });
 
         if (count < 2) {
@@ -248,6 +249,7 @@ export class KeyframeUtil {
                 target,
                 position: KeyframeUtil.fromOrbit(target, values[4], values[5], values[6]),
                 flight: keys[k].flight, // the flight of the key the segment starts at
+                pathDate: keys[k].pathDate,
             };
 
         };
