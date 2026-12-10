@@ -204,7 +204,8 @@ function AxisComponent(props: IAxisProps) {
                         <meshBasicMaterial map={letters.south} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
                     </mesh>
                     <Line points={globe.ring} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.35 * globeShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
-                    <Line points={globe.sunLine} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
+                    {/* brighter than the moon's grey line (see MoonComponent), at the same opacity the yellow looked pale */}
+                    <Line points={globe.sunLine} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.8 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
                 </group> : null
             }
             {
