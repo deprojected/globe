@@ -17,11 +17,13 @@ const DEG_TO_RAD = Math.PI / 180;
 const POLAR_MIN_DEG = 0.1;
 const POLAR_MAX_DEG = 179.9;
 
+/**
+ * the display checkboxes, the rotation is not among them: it changes how the globe moves rather than what is drawn, its checkbox is next to "center"
+ */
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
-    { key: 'rotation', label: 'rotation' },
 ];
 
 interface IOrbitAngles {
@@ -361,6 +363,19 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen"
                     onClick={centerView}
                 >center</button>
+                {/* not stored in keys either, like the display settings */}
+                <label
+                    style={{ ...ROW_STYLE, gap: '4px', marginLeft: '8px', cursor: 'pointer', userSelect: 'none' }}
+                    title="on: the earth turns under a resting sun, off: the earth rests and the sun moves around it (not stored in keys, applies to every rendered frame)"
+                >
+                    <input
+                        type="checkbox"
+                        style={CHECKBOX_STYLE}
+                        checked={layers.rotation}
+                        onChange={e => changeLayer('rotation', e.target.checked)}
+                    />
+                    <span style={{ opacity: layers.rotation ? 1 : 0.6 }}>rotation</span>
+                </label>
             </div>
 
             {/* display settings are not part of keys, they apply to every frame */}
