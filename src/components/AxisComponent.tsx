@@ -12,7 +12,7 @@ export interface IAxisProps {
 }
 
 /**
- * the earth's axis on the globe: solid, cool white, through both poles, labeled N and S at its ends, with the ecliptic ring and the ecliptic pole
+ * the earth's axis on the globe: solid, cool white, through both poles, labeled N and S at its ends, with the ecliptic ring
  */
 const GLOBE_COLOR = 0xcfe3ff;
 /**
@@ -106,8 +106,6 @@ function AxisComponent(props: IAxisProps) {
         const pole = GeoUtil.getEclipticPole(instant);
         const ringRadius = sphereCapGeo.radius * (1 + EXTENSION * 0.5);
         const ring = toCircle(center, pole, ringRadius);
-        // the ecliptic pole, as a short stub beyond the ring's height
-        const stub = [center.clone().addScaledVector(pole, sphereCapGeo.radius), center.clone().addScaledVector(pole, sphereCapGeo.radius + extension)];
 
         // the sun's direction, like the moon's (see MoonComponent): from the point where the sun is in zenith to its constructed position, at most GeoUtil.DIRECTION_LINE_MAX_DISTANCE long
         const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
@@ -118,7 +116,7 @@ function AxisComponent(props: IAxisProps) {
         const north = top.clone().addScaledVector(UP, labelOffset);
         const south = bottom.clone().addScaledVector(UP, -labelOffset);
 
-        return { axis: [bottom, top], north, south, ring, stub, sunLine };
+        return { axis: [bottom, top], north, south, ring, sunLine };
     }, [instant, degS, globeShare > 0]);
 
     const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), []);
@@ -207,7 +205,6 @@ function AxisComponent(props: IAxisProps) {
                         <meshBasicMaterial map={letters.south} transparent={true} opacity={0.9 * globeShare} depthWrite={false} toneMapped={false} />
                     </mesh>
                     <Line points={globe.ring} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.35 * globeShare} dashed={true} dashSize={0.03} gapSize={0.03} renderOrder={3} />
-                    <Line points={globe.stub} color={GLOBE_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
                     <Line points={globe.sunLine} color={SUN_COLOR} lineWidth={1} transparent={true} opacity={0.5 * globeShare} dashed={true} dashSize={0.02} gapSize={0.02} renderOrder={3} />
                 </group> : null
             }
