@@ -106,7 +106,7 @@ function GlobeComponent(props: IGlobeProps) {
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
 
-    const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms.uSunDir), [twilightUniforms]);
+    const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms), [twilightUniforms]);
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
     // the terrain adds the haze of the air in front of it to itself, so mountains at the rim are not covered by the air behind them
     const atmosphereLand = useMemo(() => AtmosphereShaderUtil.toTerrainMaterialProps(twilightLand, atmosphereUniforms, TERRAIN_OFF_H), [twilightLand, atmosphereUniforms]);

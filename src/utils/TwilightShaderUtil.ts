@@ -163,6 +163,14 @@ vec3 geoDirection(vec2 uv) {
     }
 
     /**
+     * share of its light a lit surface keeps under the given eclipse layers, mirrors eclipseDim() in the shader
+     * what the land keeps in daylight: its color darkened (color) and covered by the night lights fading in (lights), the atmosphere's sunlit air is dimmed by it
+     */
+    static toEclipseDim(layers: number): number {
+        return Math.pow(TwilightShaderUtil.COLOR_KEEP, layers * TwilightShaderUtil.SRGB_GAMMA) * Math.pow(TwilightShaderUtil.NIGHT_KEEP, layers);
+    }
+
+    /**
      * twilight layers a solar eclipse adds at the given obscuration, mirrors eclipseLayers() in the shader
      */
     static toEclipseLayers(obscuration: number): number {
@@ -259,16 +267,14 @@ const VERTEX_PARS = /* glsl */`
 varying vec2 vTwilightUv;
 `;
 
-const FRAGMENT_PARS = /* glsl */`
-uniform vec3 uSunDir;
+/**
+ * the darkening of solar eclipses, shared with the atmosphere (see AtmosphereShaderUtil), expects uSunDir and PI to be declared before
+ */
+export const GLSL_ECLIPSE = /* glsl */`
 uniform vec3 uMoonPos;
 uniform float uMoonRadius;
 uniform float uSunDistance;
 uniform float uSunRadius;
-varying vec2 vTwilightUv;
-// the diffuse color before the twilight darkens it, for the glow
-vec3 twilightAlbedo;
-${TwilightShaderUtil.GLSL_GEO_DIRECTION}
 // the point on the ellipsoid, in equatorial radii, see TwilightShaderUtil.toGeoPlace
 vec3 geoPlace(vec2 uv) {
     float radLon = uv.x * 2.0 * PI;
@@ -306,6 +312,20 @@ float eclipseLayers(vec3 place) {
     float light = max(1.0 - eclipseObscuration(place), ${TwilightShaderUtil.ECLIPSE_LIGHT_MIN.toExponential()});
     return -log(light) / log(10.0) * ${TwilightShaderUtil.ECLIPSE_LAYERS_PER_DECADE.toFixed(2)};
 }
+// share of its light a lit surface keeps under the eclipse, as the land does through the twilight terms (color and lights), see TwilightShaderUtil.toEclipseDim
+float eclipseDim(vec2 uv) {
+    float layers = eclipseLayers(geoPlace(uv));
+    return pow(${TwilightShaderUtil.COLOR_KEEP.toFixed(2)}, layers * ${TwilightShaderUtil.SRGB_GAMMA.toFixed(1)}) * pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, layers);
+}
+`;
+
+const FRAGMENT_PARS = /* glsl */`
+uniform vec3 uSunDir;
+varying vec2 vTwilightUv;
+// the diffuse color before the twilight darkens it, for the glow
+vec3 twilightAlbedo;
+${TwilightShaderUtil.GLSL_GEO_DIRECTION}
+${GLSL_ECLIPSE}
 float twilightLayers() {
     // the normal of the ellipsoid gives the sun's elevation, the point on it the eclipse
     float degElevation = degrees(asin(clamp(dot(geoDirection(vTwilightUv), uSunDir), -1.0, 1.0)));

@@ -1,5 +1,5 @@
 import { AdditiveBlending, AlwaysStencilFunc, FrontSide, IUniform, NotEqualStencilFunc, ReplaceStencilOp, ShaderMaterialParameters, StencilFunc, StencilOp, Vector3, WebGLProgramParametersWithUniforms } from "three";
-import { ITwilightMaterialProps, TwilightShaderUtil } from "./TwilightShaderUtil";
+import { GLSL_ECLIPSE, ITwilightMaterialProps, ITwilightUniforms, TwilightShaderUtil } from "./TwilightShaderUtil";
 
 /**
  * uniforms of the atmosphere material, degS dependent values are updated in place
@@ -7,6 +7,13 @@ import { ITwilightMaterialProps, TwilightShaderUtil } from "./TwilightShaderUtil
 export interface IAtmosphereUniforms {
     [name: string]: IUniform;
     uSunDir: IUniform<Vector3>;
+    /**
+     * the sun and the moon for the darkening of solar eclipses, shared with the twilight materials (see ITwilightUniforms)
+     */
+    uMoonPos: IUniform<Vector3>;
+    uMoonRadius: IUniform<number>;
+    uSunDistance: IUniform<number>;
+    uSunRadius: IUniform<number>;
     /**
      * 1 / radius of the atmosphere's outer surface, near 0 on the flat version
      */
@@ -48,6 +55,7 @@ export interface ITerrainMaterialProps extends ITwilightMaterialProps {
  * the haze grows with that length: faint seen from above, strong at the globe's rim and, on the flat version, toward a low horizon
  * the length is computed for a sphere of any radius in a form that stays accurate when the radius gets very large (flat version)
  * the air is lit by the sun at each pixel: blue in daylight, a muted warm tone near the terminator (additive, it never darkens)
+ * under a solar eclipse the sunlit air dims like the land below it (see TwilightShaderUtil.toEclipseDim)
  * at night the air near the ground stays dark, only a thin glowing band at the top of the layer remains (like the airglow seen from orbit)
  * seen at the rim the band's path is longest just above its own lower boundary, so it shows as a faint thin line above a dark gap
  * where the cap has an edge (degS < 180) a line of sight heading outward leaves the layer through its cut side, so its path is limited by the distance to the edge
@@ -188,9 +196,14 @@ export class AtmosphereShaderUtil {
         return Math.min(1, Math.max(0, (180 - degS) / AtmosphereShaderUtil.EDGE_FADE_DEG_S));
     }
 
-    static createUniforms(sunDir: IUniform<Vector3>): IAtmosphereUniforms {
+    static createUniforms(twilight: ITwilightUniforms): IAtmosphereUniforms {
         return {
-            uSunDir: sunDir, // shared with the twilight materials
+            // shared with the twilight materials
+            uSunDir: twilight.uSunDir,
+            uMoonPos: twilight.uMoonPos,
+            uMoonRadius: twilight.uMoonRadius,
+            uSunDistance: twilight.uSunDistance,
+            uSunRadius: twilight.uSunRadius,
             uInvRadius: { value: 1 },
             uEdgeFade: { value: 0 },
             uArcToEdge: { value: Math.PI },
@@ -201,7 +214,7 @@ export class AtmosphereShaderUtil {
     /**
      * extends the terrain material (already patched with the twilight term) with the haze of the air in front of it
      * the terrain also marks its pixels in the stencil buffer, the shell is not drawn there
-     * @param twilight the twilight properties of the terrain material, applied first (the haze uses its uSunDir and geoDirection())
+     * @param twilight the twilight properties of the terrain material, applied first (the haze uses its uSunDir, geoDirection() and eclipseDim())
      * @param offH offset of the terrain surface before displacement, height above sea level is offH + displacement
      */
     static toTerrainMaterialProps(twilight: ITwilightMaterialProps, uniforms: IAtmosphereUniforms, offH: number): ITerrainMaterialProps {
@@ -264,7 +277,7 @@ const f = (value: number) => value.toFixed(5);
 const v = (value: Vector3) => `vec3(${f(value.x)}, ${f(value.y)}, ${f(value.z)})`;
 
 /**
- * declarations shared by the shell and the terrain, expects uSunDir and geoDirection() to be declared before
+ * declarations shared by the shell and the terrain, expects uSunDir, geoDirection() and eclipseDim() to be declared before
  */
 const GLSL_ATMOSPHERE_PARS = /* glsl */`
 uniform float uInvRadius;
@@ -297,7 +310,7 @@ vec3 atmosphereLight(float path, float pathGlow, vec2 uv) {
     float sinElevation = dot(geoDirection(uv), uSunDir);
     vec3 color = mix(${v(AtmosphereShaderUtil.COLOR_DUSK)}, ${v(AtmosphereShaderUtil.COLOR_DAY)}, smoothstep(-0.02, ${f(AtmosphereShaderUtil.DUSK_TO_DAY)}, sinElevation));
     float light = smoothstep(-0.15, 0.05, sinElevation);
-    vec3 sunlit = color * haze * ${f(AtmosphereShaderUtil.INTENSITY)};
+    vec3 sunlit = color * haze * ${f(AtmosphereShaderUtil.INTENSITY)} * eclipseDim(uv);
     vec3 night = ${v(AtmosphereShaderUtil.COLOR_NIGHT)} * glow;
 
     // fade out toward the edge of the cap, v is 0 at its south end
@@ -315,6 +328,7 @@ varying vec3 vWorldNrm;
 varying vec3 vWorldAxis;
 varying vec2 vUv;
 ${TwilightShaderUtil.GLSL_GEO_DIRECTION}
+${GLSL_ECLIPSE}
 ${GLSL_ATMOSPHERE_PARS}
 // path inside the glowing band at the top, see toGlowPathLength
 float glowPath(float mu) {

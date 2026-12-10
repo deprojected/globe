@@ -95,6 +95,20 @@ describe('TwilightShaderUtil.toEclipseLayers', () => {
 
 });
 
+describe('TwilightShaderUtil.toEclipseDim', () => {
+
+    it('keeps all light without an eclipse and dims like the land, about to a fifteenth, in totality', () => {
+        expect(TwilightShaderUtil.toEclipseDim(0)).toBe(1);
+        const totality = TwilightShaderUtil.toEclipseDim(TwilightShaderUtil.toEclipseLayers(1));
+        // the land keeps its color darkened by the color term and the share the night lights leave (1 - twilightLights)
+        const layers = TwilightShaderUtil.toEclipseLayers(1);
+        expect(totality).toBeCloseTo(Math.pow(TwilightShaderUtil.COLOR_KEEP, layers * TwilightShaderUtil.SRGB_GAMMA) * Math.pow(TwilightShaderUtil.NIGHT_KEEP, layers), 9);
+        expect(totality).toBeGreaterThan(0.05);
+        expect(totality).toBeLessThan(0.08);
+    });
+
+});
+
 describe('TwilightShaderUtil.toObscurationAt', () => {
 
     // the place on the ellipsoid of a real longitude / latitude, as the shader sees it, mesh longitude = lon - 180
