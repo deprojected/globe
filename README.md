@@ -1,7 +1,7 @@
 # globe-r3f
 
 An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/) and [three.js](https://threejs.org/).
-It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML) and Starlink satellites.
+It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML), labels, great circles and eclipses.
 Keyframe animations of the view can be exported as MP4 videos, encoded in the browser, or as PNG sequences.
 
 **Live:** https://deprojected.github.io/globe/
@@ -9,12 +9,13 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 ## Features
 
 - Textured globe with elevation, specular water and night-side city lights
-- Sun position and day/night terminator for any point in time (via `suncalc`)
+- Sun and moon positions for any point in time, day/night terminator with the ends of civil, nautical and astronomical twilight (via `astronomy-engine`)
+- Moon phase graphic, with the earth's shadow during lunar eclipses
+- Solar eclipses with their path, the moon's shadow and lines of equal magnitude, lunar eclipses with the track of the place below the moon
 - Toggleable layers: terminator, atmosphere (visibility is kept in local storage)
 - KML overlays, e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
-- Starlink satellite positions and trails from CelesTrak orbital elements (via `satellite.js`)
-- Keyframe panel to animate camera and time
+- Keyframe panel to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences
 
 ## Getting started
@@ -41,9 +42,6 @@ The build uses the base path `/globe/` (see [vite.config.mts](vite.config.mts));
 | `npm run typecheck`      | Run the TypeScript compiler without emitting                       |
 | `npm test`               | Run the unit tests once (Vitest)                                   |
 | `npm run test:watch`     | Run the unit tests in watch mode                                   |
-| `npm run fetch:starlink` | Download current Starlink orbital elements to `public/data/`       |
-
-`fetch:starlink` skips the download if the local file is younger than 2 hours, as CelesTrak requests. Add `-- --force` to download anyway.
 
 ## Turning a PNG sequence into a video
 
@@ -57,20 +55,17 @@ ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv
 
 ```
 public/
-  data/       Starlink orbital elements
   images/     Globe textures, country polygons (GeoJSON), background
   kml/        KML overlays, e.g. flight tracks (not included in the repo)
-scripts/      Data download scripts
 src/
   components/ Scene, globe, layers and UI components
   raster/     Raster (texture) loading and sampling
-  utils/      Geo, sun, satellite, keyframe and screenshot helpers
+  utils/      Geo, sun, moon, eclipse, keyframe and screenshot helpers
 ```
 
 ## Data sources
 
 - Earth imagery: [NASA Blue Marble](https://visibleearth.nasa.gov/collection/1484/blue-marble)
-- Satellite orbital elements: [CelesTrak](https://celestrak.org/)
 - Flight tracks (not included): [FlightAware](https://www.flightaware.com/)
 
 Please check the terms of each source before redistributing its data.
