@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
-import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
  * overlay marking the part of the view that ends up in frames captured by the ScreenshotUtil, always shown
@@ -31,14 +30,6 @@ function CaptureFrameComponent() {
     const rect = ScreenshotUtil.getCaptureRect(viewSize.w, viewSize.h);
 
     const cropped = rect.w < viewSize.w - 0.5;
-    const labelStyle: React.CSSProperties = {
-        position: 'absolute',
-        top: '6px',
-        left: '8px',
-        color: 'rgba(230, 200, 74, 0.8)',
-        fontFamily: FONT_FAMILY,
-        fontSize: '11px',
-    };
 
     return (
         <div
@@ -67,11 +58,7 @@ function CaptureFrameComponent() {
                     // dim everything outside the capture area
                     boxShadow: cropped ? '0 0 0 100vmax rgba(0, 0, 0, 0.35)' : 'none',
                 }}
-            >
-                <span style={labelStyle}>
-                    capture {ScreenshotUtil.OUTPUT_DIM_X} × {ScreenshotUtil.OUTPUT_DIM_Y}{cropped ? '' : ' (full view, side bars)'}
-                </span>
-            </div>
+            />
         </div>
     );
 
