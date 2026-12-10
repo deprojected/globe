@@ -1,7 +1,7 @@
 import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-engine';
 import { CanvasTexture, SRGBColorSpace } from 'three';
-import { FONT_FAMILY } from "./FontUtil";
-import { FRAME_INFO_COLOR, SIGNATURE_ALPHA } from "./FrameInfoUtil";
+import { HUD_FONT_FAMILY } from "./FontUtil";
+import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE_FONT_SIZE, applyHudShadow, setLetterSpacing } from "./HudStyle";
 
 /**
  * the moon's phase at an instant
@@ -78,9 +78,9 @@ const PRINCIPAL_PHASE_DAYS = 1;
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y), margins as the frame info
  */
 const RADIUS = 26;
-const MARGIN_X = 28;
-const MARGIN_Y = 28;
-const FONT_SIZE = 16;
+const MARGIN_X = HUD_MARGIN_X;
+const MARGIN_Y = HUD_MARGIN_Y;
+const FONT_SIZE = 15;
 const TEXT_GAP = 8;
 const LINE_WIDTH = 1.5;
 /**
@@ -95,7 +95,7 @@ const DARK_LINE_ALPHA = 0.3;
 /**
  * room kept free at the bottom right for the signature of the frame info (its font size and a gap)
  */
-const SIGNATURE_SPACE = 22 + 12;
+const SIGNATURE_SPACE = SIGNATURE_FONT_SIZE + 16;
 
 /**
  * a linear graphic of the moon's phase: the disc's outline and its lit part, with the phase name in the top right corner
@@ -210,11 +210,23 @@ export class MoonPhaseUtil {
      * center of the disc for the given polar angle (radians), along the right border of an output of the given size
      */
     static toCenter(polar: number, width: number, height: number): { x: number, y: number } {
-        // below the label, which stays in the top right corner, and clear of the signature in the bottom right corner
-        const top = MARGIN_Y + FONT_SIZE + TEXT_GAP + RADIUS;
-        const bottom = height - MARGIN_Y - SIGNATURE_SPACE - RADIUS;
+        const { x, top, bottom } = MoonPhaseUtil.toTrack(width, height);
         const share = Math.max(0, Math.min(1, polar / Math.PI));
-        return { x: width - MARGIN_X - RADIUS, y: top + (bottom - top) * share };
+        return { x, y: top + (bottom - top) * share };
+    }
+
+    /**
+     * the line the disc's center moves along, from polar 0° (top) to 180° (bottom), and the disc's radius, in output pixels
+     * below the label, which stays in the top right corner, and clear of the signature in the bottom right corner
+     * the polar scale of the frame info runs alongside (see FrameInfoUtil)
+     */
+    static toTrack(width: number, height: number): { x: number, top: number, bottom: number, radius: number } {
+        return {
+            x: width - MARGIN_X - RADIUS,
+            top: MARGIN_Y + FONT_SIZE + TEXT_GAP + RADIUS,
+            bottom: height - MARGIN_Y - SIGNATURE_SPACE - RADIUS,
+            radius: RADIUS,
+        };
     }
 
     /**
@@ -351,10 +363,9 @@ export class MoonPhaseUtil {
 
         context.save();
         // a soft shadow keeps the lines readable on bright (day side) and dark (night side) backgrounds, as the frame info
-        context.shadowColor = 'rgba(0, 0, 0, 0.8)';
-        context.shadowBlur = 4;
-        context.strokeStyle = FRAME_INFO_COLOR;
-        context.fillStyle = FRAME_INFO_COLOR;
+        applyHudShadow(context);
+        context.strokeStyle = HUD_COLOR;
+        context.fillStyle = HUD_COLOR;
         context.lineWidth = LINE_WIDTH;
         context.lineJoin = 'round';
 
@@ -365,12 +376,17 @@ export class MoonPhaseUtil {
         MoonPhaseUtil.drawDisc(context, moon, RADIUS);
         context.restore();
 
-        // the label stays in the top right corner, in the gray of the signature
-        context.globalAlpha = SIGNATURE_ALPHA;
-        context.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
+        // the label stays in the top right corner: the name as a caption, the lit fraction as a value
+        context.font = `${FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         context.textAlign = 'right';
         context.textBaseline = 'top';
-        context.fillText(`${name} ${Math.round(fraction * 100)}%`, width - MARGIN_X, MARGIN_Y);
+        const value = `${Math.round(fraction * 100).toString().padStart(3, ' ')}%`;
+        context.globalAlpha = HUD_ALPHA;
+        context.fillText(value, width - MARGIN_X, MARGIN_Y);
+        const valueWidth = context.measureText(value).width;
+        setLetterSpacing(context, 1);
+        context.globalAlpha = HUD_DIM_ALPHA;
+        context.fillText(`${name.toUpperCase()} `, width - MARGIN_X - valueWidth, MARGIN_Y);
 
         context.restore();
 

@@ -1,6 +1,13 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { NotificationUtil } from './utils/NotificationUtil'
+import { loadHudFont } from './utils/FontUtil'
+// the technical font of the frame info, the moon's phase and the labels on the map, bundled with the app (see HUD_FONT_FAMILY)
+import '@fontsource/b612-mono/400.css'
+import '@fontsource/b612-mono/700.css'
+
+// start loading the font right away, canvas text does not wait for it
+loadHudFont();
 
 /**
  * browser messages that are harmless and not worth showing

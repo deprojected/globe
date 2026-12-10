@@ -88,7 +88,10 @@ export interface IKeyframePanelProps {
     /**
      * apply (parts of) a state to the scene, without capturing
      */
-    onApply: (state: Partial<IKeyframeSample>) => void;
+    /**
+     * progress is given by the preview, the share of the animation at the sample (0 first frame .. 1 last frame), shown under the title of the frame info
+     */
+    onApply: (state: Partial<IKeyframeSample>, progress?: number) => void;
     onRender: (track: IKeyframeTrack, output: TSequenceOutput) => void;
     onStop: () => void;
     /**
@@ -340,7 +343,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const preview = (frame: number) => {
         setPreviewFrame(frame);
         if (track.totalFrames > 0) {
-            onApply(track.sample(frame));
+            onApply(track.sample(frame), track.totalFrames > 1 ? frame / (track.totalFrames - 1) : undefined);
         }
     };
 

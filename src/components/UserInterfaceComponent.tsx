@@ -10,7 +10,7 @@ import { FlightStorageUtil } from "../utils/FlightStorageUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
-import MoonPhaseComponent from "./MoonPhaseComponent";
+import HudComponent from "./HudComponent";
 import HelpComponent from "./HelpComponent";
 import ToolbarComponent from "./ToolbarComponent";
 import LoadingComponent from "./LoadingComponent";
@@ -187,6 +187,11 @@ function UserInterfaceComponent() {
   const [frameFlight, setFrameFlight] = useState<string | undefined>(initialStateRef.current.flight);
 
   /**
+   * share of the animation at the current frame (0 .. 1) while rendering or previewing keys, shown as a progress bar under the title of the frame info
+   */
+  const [frameProgress, setFrameProgress] = useState<number | undefined>();
+
+  /**
    * flight numbers of the current keys, the frame flight is only shown while a key of that flight exists (i.e. not after all keys were removed)
    */
   const [keyFlights, setKeyFlights] = useState<string[]>([]);
@@ -288,12 +293,13 @@ function UserInterfaceComponent() {
    * apply (parts of) a state to the scene without capturing
    * the camera is set synchronously, instant and degS go through the scene props
    */
-  const applyState = (state: Partial<IKeyframeSample>) => {
+  const applyState = (state: Partial<IKeyframeSample>, progress?: number) => {
 
     if (state.instant !== undefined) {
       instantRef.current = state.instant;
-      // a new instant comes either with the flight of its key or from a manual change (no flight)
+      // a new instant comes either with the flight of its key or from a manual change (no flight), the same for the progress of an animation
       setFrameFlight(state.flight);
+      setFrameProgress(progress);
     }
     if (state.degS !== undefined) {
       degSRef.current = state.degS;
@@ -356,7 +362,7 @@ function UserInterfaceComponent() {
     for (let frame = 0; frame < track.totalFrames; frame++) {
 
       const sample = track.sample(frame);
-      applyState(sample);
+      applyState(sample, frame / (track.totalFrames - 1));
       setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
 
       await waitForFrames(SETTLE_FRAMES);
@@ -654,8 +660,10 @@ function UserInterfaceComponent() {
    */
   const frameInfo = useMemo<IFrameInfo>(() => ({
     instant: sceneProps.instant,
+    degS: sceneProps.degS,
     flight: frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined,
-  }), [sceneProps.instant, frameFlight, keyFlights]);
+    progress: frameProgress,
+  }), [sceneProps.instant, sceneProps.degS, frameFlight, keyFlights, frameProgress]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -710,8 +718,8 @@ function UserInterfaceComponent() {
       <SceneErrorBoundary>
         <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
-      <MoonPhaseComponent instant={sceneProps.instant} getViewApi={getViewApi} />
-      <CaptureFrameComponent visible={captureFrameVisible} frameInfo={frameInfo} />
+      <HudComponent frameInfo={frameInfo} full={captureFrameVisible} getViewApi={getViewApi} />
+      <CaptureFrameComponent visible={captureFrameVisible} />
       <ViewPanelComponent
         instant={sceneProps.instant}
         degS={sceneProps.degS}

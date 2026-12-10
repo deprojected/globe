@@ -260,7 +260,9 @@ function HelpComponent(props: IHelpProps) {
                             ['png frames', 'every frame downloads as its own image (globe_<date-time>_0000.png, ...), for the highest quality or further editing; the browser may ask once whether to allow multiple downloads'],
                         ]} />
                         <P>
-                            Exported images and videos always show the time, and what the current key follows (i.e. the flight).
+                            Exported images and videos always show a title (what the current key follows, i.e. the flight, otherwise EARTH), the time, a progress bar under the title while the keys are rendered or previewed,
+                            and instruments for the view: the azimuth on a compass tape at the top, the polar angle on a scale along the moon's track, and the curvature as a profile of the surface (a straight line when flat, a circle as a globe), named FLAT or GLOBE below its value.
+                            The capture area overlay [b] previews them.
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
                         <P>PNG frames can be joined into a video with ffmpeg. After a render, the keyframes panel shows the command for its files with a copy button, for example:</P>

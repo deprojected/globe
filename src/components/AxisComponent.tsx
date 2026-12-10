@@ -2,7 +2,7 @@ import { Line } from '@react-three/drei';
 import { invalidate, useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { CanvasTexture, LinearFilter, Mesh, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
-import { FONT_FAMILY } from '../utils/FontUtil';
+import { HUD_FONT_FAMILY, useHudFont } from '../utils/FontUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { LineShapeUtil } from '../utils/LineShapeUtil';
 
@@ -48,7 +48,7 @@ const createLetterTexture = (letter: string): CanvasTexture => {
     canvas.width = size;
     canvas.height = size;
     const context = canvas.getContext('2d')!;
-    context.font = `${size * 0.7}px ${FONT_FAMILY}`;
+    context.font = `${size * 0.7}px ${HUD_FONT_FAMILY}`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = `#${GLOBE_COLOR.toString(16).padStart(6, '0')}`;
@@ -115,7 +115,9 @@ function AxisComponent(props: IAxisProps) {
         return { axis: [bottom, top], north: top, south: bottom, ring, sunLine };
     }, [instant, degS, globeShare > 0]);
 
-    const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), []);
+    // canvas text does not wait for the font, the letters are drawn again once it is there
+    const fontLoaded = useHudFont();
+    const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), [fontLoaded]);
     useEffect(() => () => {
         letters.north.dispose();
         letters.south.dispose();

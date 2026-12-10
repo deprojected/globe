@@ -10,6 +10,7 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource/b612-mono": "^5.3.1",
     "@mui/material": "^7.3.11",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

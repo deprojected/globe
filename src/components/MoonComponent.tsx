@@ -2,7 +2,7 @@ import { Line } from '@react-three/drei';
 import { invalidate, useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { Sprite, Vector3 } from 'three';
-import { FRAME_INFO_COLOR } from '../utils/FrameInfoUtil';
+import { HUD_COLOR } from '../utils/HudStyle';
 import { GeoUtil } from '../utils/GeoUtil';
 import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
 import { LineShapeUtil } from '../utils/LineShapeUtil';
@@ -94,8 +94,8 @@ function MoonComponent(props: IMoonProps) {
     const { phase } = moon;
     useEffect(() => {
         MoonPhaseUtil.drawSpriteTexture(texture, context => {
-            context.strokeStyle = FRAME_INFO_COLOR;
-            context.fillStyle = FRAME_INFO_COLOR;
+            context.strokeStyle = HUD_COLOR;
+            context.fillStyle = HUD_COLOR;
             MoonPhaseUtil.drawDisc(context, moon, MoonPhaseUtil.SPRITE_RADIUS, DARK_FILL);
         });
         invalidate();

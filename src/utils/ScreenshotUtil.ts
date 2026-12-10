@@ -6,8 +6,7 @@ const loadMediabunny = () => import('mediabunny');
 import { Scene, Vector3, WebGLRenderer } from 'three';
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
-import { FONT_FAMILY } from "./FontUtil";
-import { MoonPhaseUtil } from "./MoonPhaseUtil";
+import { FONT_FAMILY, loadHudFont } from "./FontUtil";
 
 /**
  * output of a rendered sequence, one mp4 file (encoded in the browser) or numbered png files
@@ -304,6 +303,8 @@ export class ScreenshotUtil {
     async startVideo(fps: number): Promise<void> {
 
         await this.cancelVideo();
+        // the frame info is drawn in the hud font, which is usually loaded long before, but must not fall back in the first frames
+        await loadHudFont();
 
         const codec = await ScreenshotUtil.getVideoCodec();
         if (!codec) {
@@ -459,9 +460,8 @@ export class ScreenshotUtil {
         outputContext.drawImage(gl.domElement, offX, offY, dimX, dimY);
 
         if (this.frameInfo) {
-            FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
-            const polar = MoonPhaseUtil.toPolar(camera.getWorldDirection(new Vector3()));
-            MoonPhaseUtil.draw(outputContext, instant, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y, polar);
+            const view = FrameInfoUtil.toView(camera.getWorldDirection(new Vector3()));
+            FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, view, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
         }
 
         outputContext.fillStyle = 'yellow';

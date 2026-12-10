@@ -2,7 +2,8 @@ import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, Group, LinearFilter, Mesh, PerspectiveCamera, Quaternion, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { HUD_FONT_FAMILY, useHudFont } from "../utils/FontUtil";
+import { HUD_ALPHA, HUD_COLOR, applyHudShadow } from "../utils/HudStyle";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 
 export interface ILeaderLabelProps {
@@ -30,7 +31,7 @@ export interface ILeaderLabelProps {
 /**
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), the same unit as the frame info
  */
-const FONT_SIZE = 18;
+const FONT_SIZE = 17;
 const LINE_WIDTH = 1.5;
 const DOT_RADIUS = 3;
 /**
@@ -53,12 +54,12 @@ const ALIGN_RANGE_X = 0.2;
 
 /**
  * the label text drawn onto a canvas, sized in output pixels
- * same look as the frame info: light text with a soft shadow, readable on the day and the night side
+ * same look and font as the frame info: light text with a soft shadow, readable on the day and the night side
  */
 const createTextTexture = (text: string): { texture: CanvasTexture, width: number, height: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
-    const font = `${FONT_SIZE * SUPERSAMPLE}px ${FONT_FAMILY}`;
+    const font = `${FONT_SIZE * SUPERSAMPLE}px ${HUD_FONT_FAMILY}`;
     context.font = font;
     const width = Math.ceil(context.measureText(text).width / SUPERSAMPLE) + PADDING * 2;
     const height = Math.ceil(FONT_SIZE * 1.3) + PADDING * 2;
@@ -67,10 +68,9 @@ const createTextTexture = (text: string): { texture: CanvasTexture, width: numbe
     // resizing the canvas resets the context
     context.font = font;
     context.textBaseline = 'middle';
-    context.fillStyle = 'rgb(230, 230, 230)';
-    context.shadowColor = 'rgba(0, 0, 0, 0.8)';
-    context.shadowBlur = 4 * SUPERSAMPLE;
-    context.globalAlpha = 0.9;
+    context.fillStyle = HUD_COLOR;
+    applyHudShadow(context, 4 * SUPERSAMPLE);
+    context.globalAlpha = HUD_ALPHA;
     context.fillText(text, PADDING * SUPERSAMPLE, canvas.height / 2);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
@@ -98,7 +98,9 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const lineRef = useRef<Mesh>(null);
     const boxRef = useRef<Mesh>(null);
 
-    const textImage = useMemo(() => createTextTexture(text), [text]);
+    // canvas text does not wait for the font, the texture is drawn again once it is there
+    const fontLoaded = useHudFont();
+    const textImage = useMemo(() => createTextTexture(text), [text, fontLoaded]);
     useEffect(() => () => textImage.texture.dispose(), [textImage]);
 
     const color = useMemo(() => new Color(props.color), [props.color]);
