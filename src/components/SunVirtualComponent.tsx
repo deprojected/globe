@@ -8,7 +8,7 @@ import { ISunVirtualProps } from './types/ISunVirtualProps';
 
 function SunVirtualComponent(props: ISunVirtualProps) {
 
-    const { gl, invalidate, scene } = useThree();
+    const { invalidate } = useThree();
 
     const { instant, degS, latGrad, lonGrad } = props;
     const [lineSegments, setLineSegments] = useState<JSX.Element>();
@@ -144,9 +144,7 @@ function SunVirtualComponent(props: ISunVirtualProps) {
 
         console.debug('✨ building geojson component (props)', props);
 
-        scene.add(arrowHelperARef.current);
-        // scene.add(arrowHelperBRef.current);
-
+        // the arrows are children of the returned group (in the geographic frame), not of the scene, which is not turned with the globe (see EclipticTiltUtil)
         recalculateLineSegments();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,6 +163,8 @@ function SunVirtualComponent(props: ISunVirtualProps) {
     return (
         <group frustumCulled={false}>
             {lineSegments}
+            <primitive object={arrowHelperARef.current} />
+            {/* <primitive object={arrowHelperBRef.current} /> */}
         </group>
     );
 

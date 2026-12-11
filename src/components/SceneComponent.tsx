@@ -18,6 +18,7 @@ import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
+import SunVirtualComponent from './SunVirtualComponent';
 
 export const ID_CANVAS = 'dashcanvas';
 
@@ -139,6 +140,9 @@ function SceneComponent(props: ISceneProps) {
                         <AxisComponent instant={instant} degS={degS} />
                     </group>
 
+                    {/* debug: the sun's direction seen by an observer, in the geographic frame like the sun */}
+                    <SunVirtualComponent key={'svc'} instant={instant} degS={degS} latGrad={48.2} lonGrad={16.3} />
+
                 </group>
 
                 {/* <KmlComponent url={'/kml/FlightAware_LAN810_YSSY_SCEL_20261004.kml'} degS={degS} opacity={0.25} offH={0.001} color={0xFFFFFF} /> */}
@@ -148,7 +152,6 @@ function SceneComponent(props: ISceneProps) {
                 {/* {
                     lons.map(lon => lats.map(lat => <SunVirtualComponent key={lat * 90 + lon} instant={instant} degS={degS} latGrad={lat} lonGrad={lon} />))
                 } */}
-                {/* <SunVirtualComponent key={'svc'} instant={instant} degS={degS} latGrad={48.2} lonGrad={16.3} /> */}
 
                 <ControlsComponent {...controlsProps} />
 
