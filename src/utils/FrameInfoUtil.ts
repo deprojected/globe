@@ -1,6 +1,6 @@
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
-import { MoonPhaseUtil } from "./MoonPhaseUtil";
+import { MOON_DISC_RADIUS, MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
  * information about a frame, drawn onto captured frames (and onto the capture preview)
@@ -93,8 +93,9 @@ const POLAR_MAJOR = 30;
 
 /**
  * the curvature gauge: a profile of the surface, a straight line when flat, a full circle when a globe, always this long
+ * the full circle is as large as the moon's disc (see MoonPhaseUtil)
  */
-const CURVE_LENGTH = 150;
+const CURVE_LENGTH = 2 * Math.PI * MOON_DISC_RADIUS;
 
 /**
  * the title shown while no path is followed, dimmer than the name of a followed path
@@ -453,7 +454,7 @@ export class FrameInfoUtil {
 
     /**
      * a profile of the surface above the time, as bent as the globe: a straight line when flat, closing into a circle towards the globe
-     * a dashed line through its top and a dashed circle below it show the flat and the globe surface for comparison, the value to the right
+     * a dashed line through its top and a dashed circle below it show the flat and the globe surface for comparison, the value above, the shape (FLAT or GLOBE) inside the circle
      */
     private static drawCurvature(context: CanvasRenderingContext2D, degS: number, height: number): void {
 
@@ -489,23 +490,16 @@ export class FrameInfoUtil {
             context.arc(cx, y + r, r, -Math.PI / 2 - half, -Math.PI / 2 + half);
         }
         context.stroke();
-        // a tick on top, where the profile touches the flat line
+        // the center mark across the flat line, where the profile touches it, as the compass tape's (mirrored, the readout is above)
         context.beginPath();
-        context.moveTo(cx, y - 5);
-        context.lineTo(cx, y);
+        context.moveTo(cx, y + 4);
+        context.lineTo(cx, y - 14);
         context.stroke();
 
-        const readoutX = left + CURVE_LENGTH + 18;
-        FrameInfoUtil.drawReadout(context, 'CRV', formatAngle(degS, false), readoutX, y, 'left');
+        FrameInfoUtil.drawReadout(context, 'CRV', formatAngle(degS, false), cx, y - 30, 'center');
 
-        // the shape of the surface as a subtitle below the readout
-        context.font = `${CAPTION_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
-        setLetterSpacing(context, 2);
-        context.textAlign = 'left';
-        context.textBaseline = 'top';
-        context.globalAlpha = HUD_DIM_ALPHA;
-        context.fillText(FrameInfoUtil.toShape(degS), readoutX, y + VALUE_FONT_SIZE / 2 + 12);
-        setLetterSpacing(context, 0);
+        // the shape of the surface in the middle of the full circle, as the moon's lit fraction
+        MoonPhaseUtil.drawDiscLabel(context, FrameInfoUtil.toShape(degS), cx, y + diameter / 2);
 
     }
 

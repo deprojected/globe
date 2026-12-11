@@ -80,7 +80,8 @@ const PRINCIPAL_PHASE_DAYS = 1;
 /**
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y), margins as the frame info
  */
-const RADIUS = 26;
+export const MOON_DISC_RADIUS = 26;
+const RADIUS = MOON_DISC_RADIUS;
 const MARGIN_X = HUD_MARGIN_X;
 const MARGIN_Y = HUD_MARGIN_Y;
 /**
@@ -404,10 +405,19 @@ export class MoonPhaseUtil {
         context.restore();
 
         // the lit fraction in the middle of the disc, upright (the disc turns, the text does not)
+        MoonPhaseUtil.drawDiscLabel(context, `${Math.round(fraction * 100)}%`, cx, cy);
+
+        context.restore();
+
+    }
+
+    /**
+     * a short text centered on x and y, as the lit fraction in the middle of the disc, the curvature gauge's circle shows its shape the same way (see FrameInfoUtil)
+     */
+    static drawDiscLabel(context: CanvasRenderingContext2D, text: string, x: number, y: number): void {
         context.font = `${FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         context.textAlign = 'center';
         context.textBaseline = 'middle';
-        const percent = `${Math.round(fraction * 100)}%`;
         // a faint black halo around the letters, so they stand out from the disc's lines and lit part
         context.save();
         context.shadowColor = 'transparent';
@@ -415,13 +425,10 @@ export class MoonPhaseUtil {
         context.strokeStyle = TEXT_HALO;
         context.lineWidth = TEXT_HALO_WIDTH;
         context.lineJoin = 'round';
-        context.strokeText(percent, cx, cy + 1);
+        context.strokeText(text, x, y + 1);
         context.restore();
         context.globalAlpha = HUD_ALPHA;
-        context.fillText(percent, cx, cy + 1);
-
-        context.restore();
-
+        context.fillText(text, x, y + 1);
     }
 
 }
