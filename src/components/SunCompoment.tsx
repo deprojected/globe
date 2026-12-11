@@ -1,4 +1,4 @@
-import { invalidate, useThree } from '@react-three/fiber';
+import { invalidate, useFrame, useThree } from '@react-three/fiber';
 import { JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { BufferGeometry, Color, DirectionalLight, DoubleSide, MeshPhysicalMaterial, Object3D, PointLight, PointLightHelper, Sprite, Vector3 } from 'three';
 import { GeoUtil } from '../utils/GeoUtil';
@@ -17,8 +17,10 @@ const SUN_COLOR = '#ffd36b';
 /**
  * opacity of the fill inside the sun's outline
  */
-const SUN_FILL_ALPHA = 0.25;
+const SUN_FILL_ALPHA = 0.5;
 const SUN_INTENSITY = 5.0;
+
+const spriteWorld = new Vector3();
 
 /**
  * sun distance (from the globe center) above which the directional light is used instead of the point light
@@ -85,6 +87,14 @@ const SunCompoment = (props: ISunProps) => {
     return texture;
   }, []);
   useEffect(() => () => colorMapS.dispose(), [colorMapS]);
+
+  // a minimum size on screen, so the sun stays readable when zoomed out, as the moon (see MoonPhaseUtil.toSpriteScale)
+  useFrame(({ camera }) => {
+    const sprite = spriteRefS.current;
+    if (sprite) {
+      sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(sprite.getWorldPosition(spriteWorld), camera));
+    }
+  });
 
   const { gl, scene } = useThree();
 

@@ -1,5 +1,5 @@
 import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-engine';
-import { CanvasTexture, SRGBColorSpace } from 'three';
+import { Camera, CanvasTexture, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE_SPACE, applyHudShadow } from "./HudStyle";
 
@@ -64,6 +64,9 @@ const SHADOW_GAP = 0.1;
  * the dashed edges are drawn within this many disc radii around the disc's center
  */
 const SHADOW_LINE_REACH = 2;
+
+const viewDirection = new Vector3();
+const offset = new Vector3();
 
 /**
  * length of a lunation in days
@@ -322,12 +325,33 @@ export class MoonPhaseUtil {
      * the sprites of the sun and the moon in the scene: the same size, a disc drawn into a canvas texture
      */
     static readonly SPRITE_SCALE = 0.1;
+    /**
+     * the sprites do not get smaller on screen than this share of the view's height, so they stay readable when zoomed out (see toSpriteScale)
+     */
+    static readonly SPRITE_MIN_VIEW_SHARE = 0.045;
     static readonly SPRITE_TEXTURE_SIZE = 256;
     /**
      * the disc fills the middle of the texture, around it is room for the edges of the earth's shadow, which reach beyond the disc (see SHADOW_LINE_REACH)
      */
     static readonly SPRITE_RADIUS = 56;
-    static readonly SPRITE_LINE_WIDTH = 6;
+    static readonly SPRITE_LINE_WIDTH = 9;
+
+    /**
+     * the scale of a sprite: SPRITE_SCALE in the scene, but at least SPRITE_MIN_VIEW_SHARE of the view's height on screen
+     * only the sprite's scale changes with the view, the texture is not redrawn
+     * @param worldPosition the sprite's position in world space
+     */
+    static toSpriteScale(worldPosition: Vector3, camera: Camera): number {
+        const perspective = camera as PerspectiveCamera;
+        if (!perspective.isPerspectiveCamera) {
+            return MoonPhaseUtil.SPRITE_SCALE;
+        }
+        camera.getWorldDirection(viewDirection);
+        const depth = Math.max(offset.copy(worldPosition).sub(camera.position).dot(viewDirection), 1e-6);
+        // the height of the view at the sprite's depth, in world units
+        const viewHeight = 2 * depth * Math.tan(perspective.fov * Math.PI / 360) / (perspective.zoom || 1);
+        return Math.max(MoonPhaseUtil.SPRITE_SCALE, viewHeight * MoonPhaseUtil.SPRITE_MIN_VIEW_SHARE);
+    }
 
     static createSpriteTexture(): CanvasTexture {
         const canvas = document.createElement('canvas');

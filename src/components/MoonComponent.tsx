@@ -109,13 +109,15 @@ function MoonComponent(props: IMoonProps) {
         return Number.isFinite(direction.lengthSq()) && direction.lengthSq() > 0 ? direction.normalize() : GeoUtil.getSunDirection(instant);
     }, [instant, degS]);
 
-    // turn the sprite on screen, so the lit side (right in the texture while waxing, left while waning) faces the sun
+    // size the sprite and turn it on screen, so the lit side (right in the texture while waxing, left while waning) faces the sun
     useFrame(({ camera, size }) => {
         const sprite = spriteRef.current;
         if (!sprite?.parent) {
             return;
         }
         sprite.getWorldPosition(moonScene);
+        // a minimum size on screen, so the disc stays readable when zoomed out
+        sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(moonScene, camera));
         sunScene.copy(sprite.position).addScaledVector(sunDirection, SPRITE_SCALE);
         sprite.parent.localToWorld(sunScene);
         moonScreen.copy(moonScene).project(camera);
