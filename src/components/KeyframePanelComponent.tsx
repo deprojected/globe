@@ -532,7 +532,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             <div style={ROW_STYLE}>
                 <span style={{ flexGrow: 1 }}>capture</span>
                 {screenshotButton}
-                <button style={BUTTON_STYLE} onClick={() => setCollapsed(true)} title="collapse">▴</button>
+                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
 
             <div style={ROW_STYLE}>

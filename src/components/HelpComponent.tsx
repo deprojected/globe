@@ -172,11 +172,11 @@ function HelpComponent(props: IHelpProps) {
 
                     <Section title="view (top left)">
                         <Terms rows={[
-                            ['instant', 'the moment shown, in UTC ("now" sets the current time)'],
+                            ['instant', 'the moment shown, in UTC (↻ sets the current time)'],
                             ['curvature', '0° shows a flat map, 180° the full globe'],
                             ['azimuth, polar', 'camera angles around the globe'],
-                            ['center', 'center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
-                            ['rotation', 'next to center: the earth turns under a resting sun, so on the globe its tilted axis only moves with the seasons; off: the earth rests and the sun (and with it the tilted globe) moves around it; like the display settings not stored in keys'],
+                            ['center', 'crosshair button next to "view": center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],
+                            ['rotation', 'motion: the earth turns under a resting sun, so on the globe its tilted axis only moves with the seasons; off: the earth rests and the sun (and with it the tilted globe) moves around it; like the display settings not stored in keys'],
                             ['terminator', 'display: the line between day and night, and fainter lines where civil, nautical and astronomical twilight end (the sun 6°, 12° and 18° below the horizon)'],
                             ['atmosphere', 'display: the glow of the air, a blue rim on the day side, a faint line at night'],
                             ['axis', "display: on the globe the earth's axis (solid, blue-white, N and S at its ends, with the ecliptic ring, and dashed lines towards the sun, yellow, and the moon, grey), fading out towards the flat map, which shows the sun's daily path instead (dashed, yellow, with an arrow in the direction the sun moves) and the moon's track over a lunar day (dashed, grey, the past half day behind the moon and the next half day ahead, ending in an arrow opposite the moon)"],

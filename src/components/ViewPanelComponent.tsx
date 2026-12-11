@@ -7,7 +7,18 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, FIELD_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+
+/**
+ * a crosshair drawn with lines in the color of the text, for the center button, the size of the capture panel's camera icon
+ */
+const CenterIcon = () => (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="4.5" />
+        <path d="M8 1 v3 M8 12 v3 M1 8 h3 M12 8 h3" />
+        <circle cx="8" cy="8" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+);
 
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
@@ -18,7 +29,7 @@ const POLAR_MIN_DEG = 0.1;
 const POLAR_MAX_DEG = 179.9;
 
 /**
- * the display checkboxes, the rotation is not among them: it changes how the globe moves rather than what is drawn, its checkbox is next to "center"
+ * the display checkboxes, the rotation is not among them: it changes how the globe moves rather than what is drawn, its checkbox has a row of its own
  */
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
@@ -221,9 +232,23 @@ function ViewPanelComponent(props: IViewPanelProps) {
         }
     };
 
+    // the center button, in the panel's header and next to the open button of the collapsed panel, as the capture panel's screenshot button
+    const centerButton = (
+        <button
+            style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }}
+            disabled={renderActive}
+            title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen"
+            aria-label="center"
+            onClick={centerView}
+        >
+            <CenterIcon />
+        </button>
+    );
+
     if (collapsed) {
         return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
+            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, gap: '4px', zIndex }}>
+                {centerButton}
                 <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>view ▾</button>
             </div>
         );
@@ -232,9 +257,10 @@ function ViewPanelComponent(props: IViewPanelProps) {
     return (
         <div style={{ ...panelStyle, zIndex }}>
 
-            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
-                <span>view</span>
-                <button style={BUTTON_STYLE} onClick={() => setCollapsed(true)} title="collapse">▴</button>
+            <div style={ROW_STYLE}>
+                <span style={{ flexGrow: 1 }}>view</span>
+                {centerButton}
+                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} onClick={() => setCollapsed(true)} title="collapse">▴</button>
             </div>
 
             <div style={ROW_STYLE}>
@@ -252,7 +278,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     }}
                 />
                 <span style={{ opacity: 0.6 }}>UTC</span>
-                <button style={BUTTON_STYLE} disabled={renderActive} title="set to the current time" onClick={() => onApply({ instant: Date.now() })}>now</button>
+                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} disabled={renderActive} title="now: set to the current time" aria-label="now" onClick={() => onApply({ instant: Date.now() })}>↻</button>
             </div>
             <div style={ROW_STYLE}>
                 <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
@@ -356,16 +382,10 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 />
             </div>
             <div style={ROW_STYLE}>
-                <span style={labelStyle}>target</span>
-                <button
-                    style={FIELD_BUTTON_STYLE}
-                    disabled={renderActive}
-                    title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen"
-                    onClick={centerView}
-                >center</button>
+                <span style={labelStyle}>motion</span>
                 {/* not stored in keys either, like the display settings */}
                 <label
-                    style={{ ...ROW_STYLE, gap: '4px', marginLeft: '8px', cursor: 'pointer', userSelect: 'none' }}
+                    style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', userSelect: 'none' }}
                     title="on: the earth turns under a resting sun, off: the earth rests and the sun moves around it (not stored in keys, applies to every rendered frame)"
                 >
                     <input

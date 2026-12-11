@@ -24,7 +24,7 @@ export const CONTROL_HEIGHT = '20px';
 /**
  * width of number fields and of the buttons that line up with them
  */
-export const FIELD_WIDTH = '58px';
+export const FIELD_WIDTH = '72px';
 /**
  * width of the ↻ and ✕ buttons and of the color swatches
  */
@@ -118,6 +118,8 @@ export const GROW_INPUT_STYLE: React.CSSProperties = {
 export const NUMBER_INPUT_STYLE: React.CSSProperties = {
     ...INPUT_STYLE,
     width: FIELD_WIDTH,
+    // next to a slider (which takes the row's full width) the field would otherwise shrink
+    flexShrink: 0,
 };
 
 export const BUTTON_STYLE: React.CSSProperties = {
