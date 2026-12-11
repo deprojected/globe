@@ -49,6 +49,15 @@ import { ISceneProps } from "./types/ISceneProps";
 const SETTLE_FRAMES = 3;
 
 const LAYERS_STORAGE_KEY = 'globe.layers.v1';
+const TITLE_STORAGE_KEY = 'globe.title.v1';
+
+const loadTitle = (): string => {
+  try {
+    return window.localStorage.getItem(TITLE_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
 
 /**
  * layer visibility from local storage, missing or invalid entries fall back to the defaults
@@ -186,6 +195,18 @@ function UserInterfaceComponent() {
    * date of the path the current key follows, shown after its name in the frame info
    */
   const [framePathDate, setFramePathDate] = useState<number | undefined>(initialStateRef.current.pathDate);
+
+  /**
+   * the title of the frame info, entered in the capture panel (set to a path's name when keys are added along it), persisted to local storage
+   */
+  const [title, setTitle] = useState<string>(loadTitle);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TITLE_STORAGE_KEY, title);
+    } catch {
+      // storage unavailable or full, the title is kept until reload
+    }
+  }, [title]);
 
   /**
    * share of the animation at the current frame (0 .. 1) while rendering or previewing keys, shown as a progress bar under the title of the frame info
@@ -684,11 +705,12 @@ function UserInterfaceComponent() {
     return {
       instant: sceneProps.instant,
       degS: sceneProps.degS,
+      title,
       flight,
       pathDate: framePathDate,
       progress: frameProgress ?? spanProgress,
     };
-  }, [sceneProps.instant, sceneProps.degS, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
+  }, [sceneProps.instant, sceneProps.degS, title, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -788,6 +810,8 @@ function UserInterfaceComponent() {
         eclipses={eclipses}
         onKeysChange={handleKeysChange}
         rotatingEarth={layers.rotation}
+        title={title}
+        onTitleChange={setTitle}
       />
       {picking && pickHover ? (
         <div style={{

@@ -15,6 +15,10 @@ export interface IFrameInfo {
      */
     degS: number;
     /**
+     * the title entered in the capture panel, nothing is shown in the top left corner while it is empty
+     */
+    title?: string;
+    /**
      * name of the path the current key follows (a flight number, a great circle or an eclipse), set when the current key was generated from one
      */
     flight?: string;
@@ -98,10 +102,6 @@ const POLAR_MAJOR = 30;
 const CURVE_LENGTH = 2 * Math.PI * MOON_DISC_RADIUS;
 
 /**
- * the title shown while no path is followed, dimmer than the name of a followed path
- */
-const DEFAULT_TITLE = 'EARTH';
-/**
  * background of the readouts' boxes, darkening the scene behind the values
  */
 const READOUT_FILL = 'rgba(0, 0, 0, 0.10)';
@@ -132,17 +132,20 @@ const formatAngle = (degrees: number, signed: boolean): string => {
 export class FrameInfoUtil {
 
     /**
-     * the title: the path being followed, with FOLLOW as caption, otherwise EARTH, drawn dimmer (default)
+     * the title entered in the capture panel, undefined while it is empty (nothing is drawn in the top left corner then)
+     * while a path is followed the caption is FOLLOW and its date follows the title
      */
-    static toTitle(info: IFrameInfo): { title: string, date?: string, caption?: string, default: boolean } {
-        if (!info.flight) {
-            return { title: DEFAULT_TITLE, default: true };
+    static toTitle(info: IFrameInfo): { title: string, date?: string, caption?: string } | undefined {
+        const source = info.title?.trim();
+        if (!source) {
+            return undefined;
         }
         // a date at the end of the name (an eclipse's, i.e. "total solar eclipse 2026-08-12") is drawn like the path's date, not as part of the name
-        const dated = TRAILING_DATE.exec(info.flight.trim());
-        const name = dated ? dated[1] : info.flight.trim();
-        const date = info.pathDate !== undefined && Number.isFinite(info.pathDate) ? FrameInfoUtil.toTime(info.pathDate).date : dated?.[2];
-        return { title: name.toUpperCase(), date, caption: 'FOLLOW', default: false };
+        const dated = TRAILING_DATE.exec(source);
+        const name = dated ? dated[1] : source;
+        const date = info.flight && info.pathDate !== undefined && Number.isFinite(info.pathDate) ? FrameInfoUtil.toTime(info.pathDate).date : dated?.[2];
+        // as entered, upper and lower case are the user's choice
+        return { title: name, date, caption: info.flight ? 'FOLLOW' : undefined };
     }
 
     /**
@@ -258,10 +261,15 @@ export class FrameInfoUtil {
      * title in the top left corner, the caption below, and in between the progress of an animation: a thin track, filled from the left up to the current frame, closed by a tick at the end
      * no bar outside an animation, the caption keeps its place
      * long titles are narrowed to keep clear of the compass tape
+     * nothing at all without a title
      */
     private static drawTitle(context: CanvasRenderingContext2D, info: IFrameInfo, width: number, height: number): void {
 
-        const { title, date, caption, default: isDefault } = FrameInfoUtil.toTitle(info);
+        const entered = FrameInfoUtil.toTitle(info);
+        if (!entered) {
+            return;
+        }
+        const { title, date, caption } = entered;
         const maxWidth = FrameInfoUtil.toTapeCenter(width, height) - TAPE_HALF_RANGE * TAPE_PX_PER_DEG - MARGIN_X - 24;
 
         // the date of a followed path after the name, as the date at the bottom, both on one baseline
@@ -274,7 +282,7 @@ export class FrameInfoUtil {
         setLetterSpacing(context, 4);
         context.textAlign = 'left';
         context.textBaseline = 'alphabetic';
-        context.globalAlpha = isDefault ? HUD_DIM_ALPHA : HUD_ALPHA;
+        context.globalAlpha = HUD_ALPHA;
         context.fillText(title, MARGIN_X, baseY, titleMaxW);
         const nameW = Math.min(titleMaxW, context.measureText(title).width);
         setLetterSpacing(context, 0);

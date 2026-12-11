@@ -125,6 +125,11 @@ export interface IKeyframePanelProps {
      * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), keys following a flight turn their camera with it
      */
     rotatingEarth?: boolean;
+    /**
+     * the title of the frame info, empty for none, set to the path's name when keys are added along it
+     */
+    title: string;
+    onTitleChange: (title: string) => void;
 }
 
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
@@ -208,7 +213,7 @@ const labelStyle = toRowTitleStyle('60px');
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
@@ -345,6 +350,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         console.log(`🔑 created ${pathKeyframes.length} keys along ${selectedTrack.name}`);
         const date = selectedPath.date;
         setKeys(prev => [...prev, ...(date === undefined ? pathKeyframes : pathKeyframes.map(k => ({ ...k, pathDate: date })))]);
+        // the path's name (without the date, which the frame info shows after the title)
+        onTitleChange(selectedTrack.name);
     };
 
     const removeKey = (index: number) => {
@@ -670,6 +677,18 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
             {/* key list */}
             <div style={SECTION_STYLE}>
+                <div style={ROW_STYLE}>
+                    <span style={labelStyle}>title</span>
+                    <input
+                        type="text"
+                        style={GROW_INPUT_STYLE}
+                        value={title}
+                        placeholder="none"
+                        disabled={renderActive}
+                        title="the title in the top left corner of the frames, empty: no title; adding keys from follow sets it to the path's name"
+                        onChange={e => onTitleChange(e.target.value)}
+                    />
+                </div>
                 {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (
                     <div style={ROW_STYLE}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>
