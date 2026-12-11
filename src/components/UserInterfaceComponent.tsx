@@ -50,12 +50,21 @@ const SETTLE_FRAMES = 3;
 
 const LAYERS_STORAGE_KEY = 'globe.layers.v1';
 const TITLE_STORAGE_KEY = 'globe.title.v1';
+const SUBTITLE_STORAGE_KEY = 'globe.subtitle.v1';
 
-const loadTitle = (): string => {
+const loadText = (key: string): string => {
   try {
-    return window.localStorage.getItem(TITLE_STORAGE_KEY) ?? '';
+    return window.localStorage.getItem(key) ?? '';
   } catch {
     return '';
+  }
+};
+
+const storeText = (key: string, text: string): void => {
+  try {
+    window.localStorage.setItem(key, text);
+  } catch {
+    // storage unavailable or full, the text is kept until reload
   }
 };
 
@@ -199,14 +208,13 @@ function UserInterfaceComponent() {
   /**
    * the title of the frame info, entered in the capture panel (set to a path's name when keys are added along it), persisted to local storage
    */
-  const [title, setTitle] = useState<string>(loadTitle);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(TITLE_STORAGE_KEY, title);
-    } catch {
-      // storage unavailable or full, the title is kept until reload
-    }
-  }, [title]);
+  const [title, setTitle] = useState<string>(() => loadText(TITLE_STORAGE_KEY));
+  useEffect(() => storeText(TITLE_STORAGE_KEY, title), [title]);
+  /**
+   * the subtitle below the title, entered in the capture panel (set to "follow" when keys are added along a path), persisted to local storage
+   */
+  const [subtitle, setSubtitle] = useState<string>(() => loadText(SUBTITLE_STORAGE_KEY));
+  useEffect(() => storeText(SUBTITLE_STORAGE_KEY, subtitle), [subtitle]);
 
   /**
    * share of the animation at the current frame (0 .. 1) while rendering or previewing keys, shown as a progress bar under the title of the frame info
@@ -706,11 +714,12 @@ function UserInterfaceComponent() {
       instant: sceneProps.instant,
       degS: sceneProps.degS,
       title,
+      subtitle,
       flight,
       pathDate: framePathDate,
       progress: frameProgress ?? spanProgress,
     };
-  }, [sceneProps.instant, sceneProps.degS, title, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
+  }, [sceneProps.instant, sceneProps.degS, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -812,6 +821,8 @@ function UserInterfaceComponent() {
         rotatingEarth={layers.rotation}
         title={title}
         onTitleChange={setTitle}
+        subtitle={subtitle}
+        onSubtitleChange={setSubtitle}
       />
       {picking && pickHover ? (
         <div style={{

@@ -10,10 +10,14 @@ describe('FrameInfoUtil', () => {
         expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, flight: 'QF66', pathDate: Date.UTC(2026, 9, 11) })).toBeUndefined();
     });
 
-    it('titles the frame by the entered title', () => {
+    it('titles the frame by the entered title and subtitle', () => {
         expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, title: 'blue marble' })).toEqual({ title: 'blue marble', date: undefined, caption: undefined });
-        // a followed path adds its date and the caption
-        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, title: 'to Dallas', flight: 'QF7', pathDate: Date.UTC(2026, 9, 11, 23, 30) })).toEqual({ title: 'to Dallas', date: '2026-10-11', caption: 'FOLLOW' });
+        // a followed path adds its date, the subtitle is the caption
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, title: 'to Dallas', subtitle: 'follow', flight: 'QF7', pathDate: Date.UTC(2026, 9, 11, 23, 30) })).toEqual({ title: 'to Dallas', date: '2026-10-11', caption: 'follow' });
+        // no caption without a subtitle, also while a path is followed
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, title: 'QF7', flight: 'QF7' })?.caption).toBeUndefined();
+        // a subtitle alone is shown, without the date of a followed path
+        expect(FrameInfoUtil.toTitle({ instant: 0, degS: 180, subtitle: 'sunrays', flight: 'QF7', pathDate: Date.UTC(2026, 9, 11) })).toEqual({ title: '', date: undefined, caption: 'sunrays' });
     });
 
     it('draws a date at the end of the title as the date', () => {

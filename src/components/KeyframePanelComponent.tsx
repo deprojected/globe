@@ -130,6 +130,11 @@ export interface IKeyframePanelProps {
      */
     title: string;
     onTitleChange: (title: string) => void;
+    /**
+     * the subtitle below the title, empty for none, set to "follow" when keys are added along a path
+     */
+    subtitle: string;
+    onSubtitleChange: (subtitle: string) => void;
 }
 
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
@@ -213,7 +218,7 @@ const labelStyle = toRowTitleStyle('60px');
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange, subtitle, onSubtitleChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
@@ -352,6 +357,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         setKeys(prev => [...prev, ...(date === undefined ? pathKeyframes : pathKeyframes.map(k => ({ ...k, pathDate: date })))]);
         // the path's name (without the date, which the frame info shows after the title)
         onTitleChange(selectedTrack.name);
+        onSubtitleChange('follow');
     };
 
     const removeKey = (index: number) => {
@@ -687,6 +693,18 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                         disabled={renderActive}
                         title="the title in the top left corner of the frames, empty: no title; adding keys from follow sets it to the path's name"
                         onChange={e => onTitleChange(e.target.value)}
+                    />
+                </div>
+                <div style={ROW_STYLE}>
+                    <span style={labelStyle}>subtitle</span>
+                    <input
+                        type="text"
+                        style={GROW_INPUT_STYLE}
+                        value={subtitle}
+                        placeholder="none"
+                        disabled={renderActive}
+                        title="the small line below the title, empty: none; adding keys from follow sets it to &quot;follow&quot;"
+                        onChange={e => onSubtitleChange(e.target.value)}
                     />
                 </div>
                 {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (

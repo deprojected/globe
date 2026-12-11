@@ -242,6 +242,7 @@ function HelpComponent(props: IHelpProps) {
                             ['frames', 'frames from a newly added key to the next one'],
                             ['add key from view', 'store the instant, curvature and camera of the view panel as a key'],
                             ['title', 'the title in the top left corner of exported images, above the keys; "add keys" under "follow" sets it to the path\'s name, empty shows no title at all'],
+                            ['subtitle', 'the small line below the title; "add keys" under "follow" sets it to "follow", empty shows none'],
                             ['↓ frames', 'number of frames from a key to the next one'],
                             ['smooth / stop', 'pass through a key, or slow down and stop at it'],
                             ['go', 'jump to a key'],
@@ -261,7 +262,7 @@ function HelpComponent(props: IHelpProps) {
                             ['png frames', 'every frame downloads as its own image (globe_<date-time>_0000.png, ...), for the highest quality or further editing; the browser may ask once whether to allow multiple downloads'],
                         ]} />
                         <P>
-                            Exported images and videos show the entered title, if any (while a key follows a path, i.e. a flight, with its date of departure), the time, a progress bar under the title (how far the current frame, or else the current time, is through its keys),
+                            Exported images and videos show the entered title and subtitle, if any (while a key follows a path, i.e. a flight, the title with its date of departure), the time, a progress bar under the title (how far the current frame, or else the current time, is through its keys),
                             and instruments for the view: the azimuth on a compass tape at the top right, the polar angle on a scale along the moon's track, and the curvature as a profile of the surface (a straight line when flat, a circle as a globe), its value above it and FLAT or GLOBE inside the circle.
                             The dashed capture frame marks the area that ends up in exported images, the overlay inside it previews them.
                             "export" and "import" save and load the keys as a JSON file.

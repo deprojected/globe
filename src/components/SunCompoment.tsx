@@ -23,11 +23,13 @@ const SUN_INTENSITY = 5.0;
 const spriteWorld = new Vector3();
 
 /**
- * sun distance (from the globe center) above which the directional light is used instead of the point light
- * the sun moves away as degS grows (about 4 at degS 140, about 1700 at degS 179.9), from far away the point light's cube shadow map covers the globe with only a few texels
+ * sun distances (from the globe center) between which the point light fades out and the directional light fades in
+ * the sun moves away as degS grows (about 4 at degS 137, about 1700 at degS 179.9), from far away the point light's cube shadow map covers the globe with only a few texels
  * a directional light with an orthographic shadow box fitted to the globe keeps full resolution and needs one shadow pass instead of six
+ * the rays of a near point light spread out, the directional light's are parallel, so the surface is lit at different angles: a hard switch shows as a jump in brightness, the crossfade hides it
  */
 const DIRECTIONAL_MIN_SUN_DISTANCE = 4;
+const DIRECTIONAL_FULL_SUN_DISTANCE = 16;
 
 /**
  * height above the sphere cap that the shadow cameras must still enclose (terrain and clouds)
@@ -238,23 +240,25 @@ const SunCompoment = (props: ISunProps) => {
 
     lightRef.current.position.set(sunPosL.x, sunPosL.y, sunPosL.z);
 
-    // pick the light by sun distance: point light while the sun is near (flat cap), directional light when it is far (near sphere)
-    // switching changes the number of shadow casting lights, which recompiles the materials once, that only happens when degS crosses the threshold
+    // the light by sun distance: point light while the sun is near (flat cap), directional light when it is far (near sphere), crossfaded in between
+    // each light casts shadows while it lights the globe, its shadow only takes away its own share of the light
+    // the number of shadow casting lights changes at both ends of the crossfade, which recompiles the materials once each time degS crosses one
     const sunDistance = sunPosL.length();
-    const useDirectional = sunDistance > DIRECTIONAL_MIN_SUN_DISTANCE;
+    const t = Math.max(0, Math.min(1, (sunDistance - DIRECTIONAL_MIN_SUN_DISTANCE) / (DIRECTIONAL_FULL_SUN_DISTANCE - DIRECTIONAL_MIN_SUN_DISTANCE)));
+    const directionalShare = t * t * (3 - 2 * t);
     const boundRadius = toGlobeBoundRadius(degS);
 
     const pointLight = lightRef.current;
-    pointLight.intensity = useDirectional ? 0 : SUN_INTENSITY;
-    pointLight.castShadow = !useDirectional;
+    pointLight.intensity = SUN_INTENSITY * (1 - directionalShare);
+    pointLight.castShadow = directionalShare < 1;
     // fit the shadow range to the globe, so no part of it falls outside the shadow camera (it previously ended at 3)
     pointLight.shadow.camera.near = Math.max(0.01, sunDistance - boundRadius);
     pointLight.shadow.camera.far = sunDistance + boundRadius;
     pointLight.shadow.camera.updateProjectionMatrix();
 
     const dirLight = dirLightRef.current;
-    dirLight.intensity = useDirectional ? SUN_INTENSITY : 0;
-    dirLight.castShadow = useDirectional;
+    dirLight.intensity = SUN_INTENSITY * directionalShare;
+    dirLight.castShadow = directionalShare > 0;
     // light placed just outside the globe in the sun's direction, the orthographic shadow box encloses the globe
     const dirLightDistance = boundRadius + 0.5;
     const dirLightPos = sunPosL.clone().normalize().multiplyScalar(dirLightDistance);
@@ -270,7 +274,7 @@ const SunCompoment = (props: ISunProps) => {
     dirShadowCamera.far = dirLightDistance + boundRadius + 0.1;
     dirShadowCamera.updateProjectionMatrix();
 
-    console.debug(`☀ sun light (${useDirectional ? 'directional' : 'point'}, distance ${sunDistance.toFixed(2)}, bound ${boundRadius.toFixed(3)})`);
+    console.debug(`☀ sun light (directional share ${directionalShare.toFixed(2)}, distance ${sunDistance.toFixed(2)}, bound ${boundRadius.toFixed(3)})`);
 
     // render the shadow map once with the new sun position (shadow.autoUpdate is off)
     pointLight.shadow.needsUpdate = true;

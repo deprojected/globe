@@ -23,6 +23,17 @@ import SunVirtualComponent from './SunVirtualComponent';
 export const ID_CANVAS = 'dashcanvas';
 
 /**
+ * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
+ * the latitudes are spaced evenly in their sine (equal areas between them), the longitudes turn by the golden angle from one observer to the next
+ */
+const SUN_VIRTUAL_OBSERVER_COUNT = 180;
+const GOLDEN_ANGLE_DEG = 180 * (3 - Math.sqrt(5));
+const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ length: SUN_VIRTUAL_OBSERVER_COUNT }, (_v, i) => ({
+    lat: Math.asin(1 - 2 * (i + 0.5) / SUN_VIRTUAL_OBSERVER_COUNT) * 180 / Math.PI,
+    lon: ((i * GOLDEN_ANGLE_DEG) % 360) - 180,
+}));
+
+/**
  * functional react component describing the entire scene
  *
  * @author deprojected
@@ -52,15 +63,6 @@ function SceneComponent(props: ISceneProps) {
         }
     };
 
-    const lons: number[] = [];
-    for (let lon = 180; lon > -180; lon -= 15) {
-        lons.push(lon);
-    }
-    const lats: number[] = [];
-    for (let lat = 90; lat > -90; lat -= 15) {
-        lats.push(lat);
-        break;
-    }
 
     return (
         <>
@@ -140,8 +142,12 @@ function SceneComponent(props: ISceneProps) {
                         <AxisComponent instant={instant} degS={degS} />
                     </group>
 
+                    {/* {
+                        SUN_VIRTUAL_OBSERVERS.map(({ lat, lon }, index) => <SunVirtualComponent key={index} instant={instant} degS={degS} latGrad={lat} lonGrad={lon} />)
+                    } */}
+
                     {/* debug: the sun's direction seen by an observer, in the geographic frame like the sun */}
-                    <SunVirtualComponent key={'svc'} instant={instant} degS={degS} latGrad={48.2} lonGrad={16.3} />
+                    {/* <SunVirtualComponent key={'svc'} instant={instant} degS={degS} latGrad={48.2} lonGrad={2.3} /> */}
 
                 </group>
 
@@ -149,9 +155,7 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* <Object3DComponent instant={instant} rotZ={0.1} degS={degS} offH={0.000} degLat={-40} degLon={54} url={'dragon.dae'} /> */}
 
-                {/* {
-                    lons.map(lon => lats.map(lat => <SunVirtualComponent key={lat * 90 + lon} instant={instant} degS={degS} latGrad={lat} lonGrad={lon} />))
-                } */}
+
 
                 <ControlsComponent {...controlsProps} />
 

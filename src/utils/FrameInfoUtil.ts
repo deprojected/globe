@@ -19,6 +19,10 @@ export interface IFrameInfo {
      */
     title?: string;
     /**
+     * the subtitle entered in the capture panel, drawn below the title (adding keys from follow sets it to "follow"), nothing while it is empty
+     */
+    subtitle?: string;
+    /**
      * name of the path the current key follows (a flight number, a great circle or an eclipse), set when the current key was generated from one
      */
     flight?: string;
@@ -132,20 +136,21 @@ const formatAngle = (degrees: number, signed: boolean): string => {
 export class FrameInfoUtil {
 
     /**
-     * the title entered in the capture panel, undefined while it is empty (nothing is drawn in the top left corner then)
-     * while a path is followed the caption is FOLLOW and its date follows the title
+     * the title and the subtitle (the caption below the title) entered in the capture panel, undefined while both are empty (nothing is drawn in the top left corner then)
+     * while a path is followed its date follows the title
      */
     static toTitle(info: IFrameInfo): { title: string, date?: string, caption?: string } | undefined {
-        const source = info.title?.trim();
-        if (!source) {
+        const source = info.title?.trim() ?? '';
+        const caption = info.subtitle?.trim() || undefined;
+        if (!source && !caption) {
             return undefined;
         }
         // a date at the end of the name (an eclipse's, i.e. "total solar eclipse 2026-08-12") is drawn like the path's date, not as part of the name
         const dated = TRAILING_DATE.exec(source);
         const name = dated ? dated[1] : source;
-        const date = info.flight && info.pathDate !== undefined && Number.isFinite(info.pathDate) ? FrameInfoUtil.toTime(info.pathDate).date : dated?.[2];
+        const date = source && info.flight && info.pathDate !== undefined && Number.isFinite(info.pathDate) ? FrameInfoUtil.toTime(info.pathDate).date : dated?.[2];
         // as entered, upper and lower case are the user's choice
-        return { title: name, date, caption: info.flight ? 'FOLLOW' : undefined };
+        return { title: name, date, caption };
     }
 
     /**
