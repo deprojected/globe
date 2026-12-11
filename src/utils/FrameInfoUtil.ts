@@ -453,7 +453,7 @@ export class FrameInfoUtil {
 
     /**
      * a profile of the surface above the time, as bent as the globe: a straight line when flat, closing into a circle towards the globe
-     * a dashed line through its top shows the flat surface for comparison, the value to the right
+     * a dashed line through its top and a dashed circle below it show the flat and the globe surface for comparison, the value to the right
      */
     private static drawCurvature(context: CanvasRenderingContext2D, degS: number, height: number): void {
 
@@ -469,6 +469,10 @@ export class FrameInfoUtil {
         context.beginPath();
         context.moveTo(left, y);
         context.lineTo(left + CURVE_LENGTH, y);
+        context.stroke();
+        // the full circle (the globe), touching the flat line at its top
+        context.beginPath();
+        context.arc(cx, y + diameter / 2, diameter / 2, 0, Math.PI * 2);
         context.stroke();
         context.setLineDash([]);
 
