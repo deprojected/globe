@@ -37,6 +37,27 @@ describe('GroundLabelUtil', () => {
         expect(GroundLabelUtil.toOffH(10, 10, uniformRaster(1))).toBeCloseTo(layerOffH(1), 9);
     });
 
+    it('scales the relief around sea level, flat at sea level without relief', () => {
+        const sea = GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
+        expect(GeoUtil.toTerrainHeight(0.8)).toBeCloseTo(0.8 * GeoUtil.TERRAIN_DISPLACEMENT_SCALE, 12);
+        expect(GeoUtil.toTerrainHeight(sea, 0.3)).toBeCloseTo(sea * GeoUtil.TERRAIN_DISPLACEMENT_SCALE, 12);
+        expect(GeoUtil.toTerrainHeight(0.8, 0.5)).toBeCloseTo((sea + (0.8 - sea) / 2) * GeoUtil.TERRAIN_DISPLACEMENT_SCALE, 12);
+        // as the globe's displacement: value * scale * share + bias
+        expect(GeoUtil.toTerrainHeight(0.8, 0.5)).toBeCloseTo(0.8 * GeoUtil.TERRAIN_DISPLACEMENT_SCALE * 0.5 + GeoUtil.toTerrainHeight(0, 0.5), 12);
+        expect(GroundLabelUtil.toOffH(10, 10, uniformRaster(0.8), 0)).toBeCloseTo(layerOffH(sea), 9);
+    });
+
+    it('finds the position on lowered terrain, and at sea level without relief', () => {
+        const rasterData = uniformRaster(0.8);
+        const [lon, lat] = [30, 20];
+        for (const reliefHeight of [0.5, 0]) {
+            const { origin, direction } = obliqueRayTo(lon, lat, 180, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
+            const hit = GroundLabelUtil.intersectSurface(origin, direction, 180, rasterData, reliefHeight)!;
+            expect(hit.lon).toBeCloseTo(lon, 2);
+            expect(hit.lat).toBeCloseTo(lat, 2);
+        }
+    });
+
     it.each([180, 60])('finds the position on a plateau where an oblique ray meets it at degS %d', degS => {
         const rasterData = uniformRaster(0.9);
         for (const [lon, lat] of [[2.65, 39.57], [86.9, 27.9], [-70, -33]]) {

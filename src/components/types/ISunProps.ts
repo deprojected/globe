@@ -10,4 +10,8 @@ export interface ISunProps {
    * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), switching it turns the lights with the globe, so the shadow maps are rendered again
    */
   rotating?: boolean;
+  /**
+   * false to switch the sun's light (and its shadows) off, for day and night switched off (see ILayerSettings.dayNight), the sun is still shown
+   */
+  lit?: boolean;
 }

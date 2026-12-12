@@ -84,6 +84,14 @@ export interface IGeoJsonLayer {
      */
     fillOpacity: number;
     /**
+     * opacity 0..1 at the border of a band along the inside of polygon borders, fading into the fill (as on a political globe), see GroundFillUtil.drawBands
+     */
+    bandOpacity: number;
+    /**
+     * width of that band in kilometers on the ground, 0 for none
+     */
+    bandWidth: number;
+    /**
      * opacity of lines and polygon outlines 0..1
      */
     lineOpacity: number;

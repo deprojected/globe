@@ -454,6 +454,15 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     <span style={{ opacity: 0.6 }}>%</span>
                 </div>
             ) : null}
+            {hasPolygons ? (
+                <div style={ROW_STYLE}>
+                    <span style={styleLabelStyle}>band</span>
+                    <NumberField min={0} max={100} step={5} value={Math.round(layer.bandOpacity * 100)} title="opacity of the band along the inside of polygon borders, at the border" onChange={value => onChange({ bandOpacity: value / 100 })} />
+                    <span style={{ opacity: 0.6 }}>%</span>
+                    <NumberField min={0} max={1000} step={25} value={layer.bandWidth} title="width of the band along the inside of polygon borders, fading into the fill, 0 for none" onChange={value => onChange({ bandWidth: value })} />
+                    <span style={{ opacity: 0.6 }}>km</span>
+                </div>
+            ) : null}
 
         </div>
     );

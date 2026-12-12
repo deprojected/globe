@@ -219,6 +219,41 @@ const toFeatures = (geojson: any): { features: IGeoJsonLayerFeature[], skipped: 
 };
 
 /**
+ * validate a stored style over the given defaults, invalid or missing values fall back to them
+ */
+const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerStyle => {
+    const toOpacity = (opacity: unknown, fallback: number) => isFiniteNumber(opacity) ? Math.max(0, Math.min(1, opacity)) : fallback;
+    const overrides: Record<string, number> = {};
+    if (value?.overrides && typeof value.overrides === 'object') {
+        Object.entries(value.overrides).forEach(([key, color]) => {
+            if (isFiniteNumber(color)) {
+                overrides[key] = color;
+            }
+        });
+    }
+    return {
+        color: isFiniteNumber(value?.color) ? value.color : defaults.color,
+        field: typeof value?.field === 'string' ? value.field : undefined,
+        // stored as null when none was chosen, missing in layers stored before there was a label field
+        labelField: typeof value?.labelField === 'string' ? value.labelField : value?.labelField === null ? undefined : defaults.labelField,
+        scheme: typeof value?.scheme === 'string' && GeoJsonLayerUtil.isScheme(value.scheme) ? value.scheme : defaults.scheme,
+        reversed: typeof value?.reversed === 'boolean' ? value.reversed : false,
+        period: isFiniteNumber(value?.period) && value.period > 0 ? value.period : undefined,
+        overrides,
+        fillOpacity: toOpacity(value?.fillOpacity, defaults.fillOpacity),
+        bandOpacity: toOpacity(value?.bandOpacity, defaults.bandOpacity),
+        bandWidth: isFiniteNumber(value?.bandWidth) ? Math.max(0, value.bandWidth) : defaults.bandWidth,
+        lineOpacity: toOpacity(value?.lineOpacity, defaults.lineOpacity),
+        // layers stored before points had an opacity of their own used the line opacity for them
+        pointOpacity: toOpacity(value?.pointOpacity, toOpacity(value?.lineOpacity, defaults.pointOpacity)),
+        lineWidth: isFiniteNumber(value?.lineWidth) ? Math.max(0.5, value.lineWidth) : defaults.lineWidth,
+        dashed: typeof value?.dashed === 'boolean' ? value.dashed : defaults.dashed,
+        pointSize: isFiniteNumber(value?.pointSize) ? Math.max(1, value.pointSize) : defaults.pointSize,
+        nightDim: typeof value?.nightDim === 'boolean' ? value.nightDim : defaults.nightDim,
+    };
+};
+
+/**
  * validate a stored layer, undefined if it is not usable
  */
 const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLayer | undefined => {
@@ -227,43 +262,14 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLa
     if (!value || typeof value.id !== 'string' || (features.length === 0 && !builtIn)) {
         return undefined;
     }
-    const defaults = GeoJsonLayerUtil.create('', [], 0xffffff);
-    const toOpacity = (opacity: unknown, fallback: number) => isFiniteNumber(opacity) ? Math.max(0, Math.min(1, opacity)) : fallback;
-    const overrides: Record<string, number> = {};
-    if (value.overrides && typeof value.overrides === 'object') {
-        Object.entries(value.overrides).forEach(([key, color]) => {
-            if (isFiniteNumber(color)) {
-                overrides[key] = color;
-            }
-        });
-    }
-    if (builtIn) {
-        // stored style over the built-in defaults, identity always from the definition
-        const builtInDefaults = GeoJsonLayerUtil.createBuiltIn(builtIn, true);
-        Object.assign(defaults, builtInDefaults);
-    }
     return {
         id: builtIn ?? value.id,
         fileName: builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].label : typeof value.fileName === 'string' ? value.fileName : value.id,
         builtIn,
         features,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
-        color: isFiniteNumber(value.color) ? value.color : defaults.color,
-        field: typeof value.field === 'string' ? value.field : undefined,
-        // stored as null when none was chosen, missing in layers stored before there was a label field
-        labelField: typeof value.labelField === 'string' ? value.labelField : value.labelField === null ? undefined : defaults.labelField,
-        scheme: typeof value.scheme === 'string' && GeoJsonLayerUtil.isScheme(value.scheme) ? value.scheme : defaults.scheme,
-        reversed: typeof value.reversed === 'boolean' ? value.reversed : false,
-        period: isFiniteNumber(value.period) && value.period > 0 ? value.period : undefined,
-        overrides,
-        fillOpacity: toOpacity(value.fillOpacity, defaults.fillOpacity),
-        lineOpacity: toOpacity(value.lineOpacity, defaults.lineOpacity),
-        // layers stored before points had an opacity of their own used the line opacity for them
-        pointOpacity: toOpacity(value.pointOpacity, toOpacity(value.lineOpacity, defaults.pointOpacity)),
-        lineWidth: isFiniteNumber(value.lineWidth) ? Math.max(0.5, value.lineWidth) : defaults.lineWidth,
-        dashed: typeof value.dashed === 'boolean' ? value.dashed : defaults.dashed,
-        pointSize: isFiniteNumber(value.pointSize) ? Math.max(1, value.pointSize) : defaults.pointSize,
-        nightDim: typeof value.nightDim === 'boolean' ? value.nightDim : defaults.nightDim,
+        // stored style over the defaults, for a built-in layer over its own defaults
+        ...sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn)),
     };
 };
 
@@ -452,6 +458,8 @@ export class GeoJsonLayerUtil {
             reversed: false,
             overrides: {},
             fillOpacity: 0.35,
+            bandOpacity: 0.8,
+            bandWidth: 0,
             lineOpacity: 0.85,
             pointOpacity: 0.85,
             lineWidth: 1.5,
@@ -478,6 +486,24 @@ export class GeoJsonLayerUtil {
     /**
      * the default style of a built-in layer, i.e. to reset it
      */
+    /**
+     * the default style of a built-in layer, or of an uploaded one (its color aside, which is picked per upload)
+     */
+    static defaultStyle(builtIn?: TBuiltInLayer): TGeoJsonLayerStyle {
+        if (builtIn) {
+            return GeoJsonLayerUtil.builtInStyle(builtIn);
+        }
+        const { id, fileName, builtIn: _builtIn, features, visible, ...style } = GeoJsonLayerUtil.create('', [], 0xffffff);
+        return style;
+    }
+
+    /**
+     * a stored style, validated over the defaults of the given built-in layer (or of an upload), see StyleUtil
+     */
+    static sanitizeStyle(value: unknown, builtIn?: TBuiltInLayer): TGeoJsonLayerStyle {
+        return sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn));
+    }
+
     static builtInStyle(builtIn: TBuiltInLayer): TGeoJsonLayerStyle {
         const { id, fileName, builtIn: _builtIn, features, visible, ...style } = GeoJsonLayerUtil.createBuiltIn(builtIn, true);
         return style;

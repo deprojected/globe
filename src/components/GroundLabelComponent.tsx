@@ -8,6 +8,10 @@ import { IGroundLabel } from "./types/IGroundLabel";
 export interface IGroundLabelProps {
     label: IGroundLabel;
     degS: number;
+    /**
+     * share of the terrain's relief, see GeoUtil.toTerrainHeight
+     */
+    reliefHeight: number;
 }
 
 /**
@@ -18,19 +22,19 @@ export interface IGroundLabelProps {
  */
 function GroundLabelComponent(props: IGroundLabelProps) {
 
-    const { label, degS } = props;
+    const { label, degS, reliefHeight } = props;
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
     const rasterData = useElevationRaster();
 
     const { anchor, up } = useMemo(() => {
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData));
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
         return {
             anchor: GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo),
             up: GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize(),
         };
-    }, [lon, lat, degS, rasterData]);
+    }, [lon, lat, degS, rasterData, reliefHeight]);
 
     return (
         <LeaderLabelComponent

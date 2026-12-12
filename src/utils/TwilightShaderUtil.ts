@@ -26,6 +26,10 @@ export interface ITwilightUniforms {
     uMoonRadius: IUniform<number>;
     uSunDistance: IUniform<number>;
     uSunRadius: IUniform<number>;
+    /**
+     * 1 with day and night, 0 for daylight everywhere (no twilight, night lights or eclipse darkening, see ILayerSettings.dayNight)
+     */
+    uDayNight: IUniform<number>;
 }
 
 /**
@@ -210,6 +214,7 @@ vec3 geoDirection(vec2 uv) {
             uMoonRadius: { value: GeoUtil.MOON_RADIUS_KM / GeoUtil.EARTH_RADIUS_KM },
             uSunDistance: { value: 0 },
             uSunRadius: { value: GeoUtil.SUN_RADIUS_KM / GeoUtil.EARTH_RADIUS_KM },
+            uDayNight: { value: 1 },
         };
         TwilightShaderUtil.updateUniforms(uniforms, instant);
         return uniforms;
@@ -238,6 +243,7 @@ vec3 geoDirection(vec2 uv) {
                 shader.uniforms.uMoonRadius = uniforms.uMoonRadius;
                 shader.uniforms.uSunDistance = uniforms.uSunDistance;
                 shader.uniforms.uSunRadius = uniforms.uSunRadius;
+                shader.uniforms.uDayNight = uniforms.uDayNight;
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${VERTEX_PARS}`);
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>\n\tvTwilightUv = uv;`);
                 shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <common>', `#include <common>\n${FRAGMENT_PARS}`);
@@ -321,6 +327,7 @@ float eclipseDim(vec2 uv) {
 
 const FRAGMENT_PARS = /* glsl */`
 uniform vec3 uSunDir;
+uniform float uDayNight;
 varying vec2 vTwilightUv;
 // the diffuse color before the twilight darkens it, for the glow
 vec3 twilightAlbedo;
@@ -331,7 +338,8 @@ float twilightLayers() {
     float degElevation = degrees(asin(clamp(dot(geoDirection(vTwilightUv), uSunDir), -1.0, 1.0)));
     float layers = clamp(-degElevation, 0.0, ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)}) / ${TwilightShaderUtil.TWILIGHT_DEPTH.toFixed(1)} * ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)};
     // the eclipse takes away light like the twilight, the layers add up (the light multiplies)
-    return min(layers + eclipseLayers(geoPlace(vTwilightUv)), ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)});
+    // none without day and night
+    return min(layers + eclipseLayers(geoPlace(vTwilightUv)), ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)}) * uDayNight;
 }
 `;
 
@@ -347,7 +355,8 @@ const FRAGMENT_MAIN: Record<TTwilightMode, [string, string]> = {
     glow: ['#include <aomap_fragment>', /* glsl */`
     float twilightGlowNight = pow(${TwilightShaderUtil.GLOW_KEEP.toFixed(2)}, ${TwilightShaderUtil.TWILIGHT_LAYERS.toFixed(1)});
     float twilightGlow = ${TwilightShaderUtil.GLOW.toFixed(3)} * max(0.0, pow(${TwilightShaderUtil.GLOW_KEEP.toFixed(2)}, twilightLayers()) - twilightGlowNight) / (1.0 - twilightGlowNight);
-    totalEmissiveRadiance += twilightAlbedo * twilightGlow * pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers());
+    // none without day and night: the glow is the sky's light next to the sun, in daylight everywhere it would only lift the even light (see ViewLightComponent)
+    totalEmissiveRadiance += twilightAlbedo * twilightGlow * pow(${TwilightShaderUtil.NIGHT_KEEP.toFixed(2)}, twilightLayers()) * uDayNight;
     `],
     // with metalness 0, the specular colors and specularF90 are proportional to the specular intensity, scaling them scales the intensity
     // specularColorBlended is derived from specularColor inside the chunk and is what direct lighting uses, so it must be scaled as well

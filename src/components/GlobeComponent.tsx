@@ -12,6 +12,8 @@ import { PngUtil } from "../utils/PngUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
 import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
 import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
+import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
+import { GlossUtil } from "../utils/GlossUtil";
 
 /**
  * the source images, loaded once
@@ -30,7 +32,7 @@ interface ISourceMaps {
 const LOAD_ID_GLOBE = 'globe';
 
 /**
- * strength of the relief shading, 1 shades the slopes of the displaced terrain as they are (already exaggerated), 0.5 halves them
+ * strength of the relief shading at full shading (see IGlobeProps.reliefShading), 1 shades the slopes of the displaced terrain as they are (already exaggerated), 0.5 halves them
  */
 const RELIEF_SCALE = 0.5;
 
@@ -85,7 +87,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, fillLayers, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, fillLayers, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -104,7 +106,7 @@ function GlobeComponent(props: IGlobeProps) {
     const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights', 'glow'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
-    const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE, RELIEF_SCALE), []);
+    const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE * reliefShading, RELIEF_SCALE * reliefShading), [reliefShading]);
 
     const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms), [twilightUniforms]);
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
@@ -122,14 +124,41 @@ function GlobeComponent(props: IGlobeProps) {
     }, []);
     const groundFillUniform = useMemo<IUniform<Texture>>(() => ({ value: groundFillEmpty }), [groundFillEmpty]);
     const groundFillCanvas = useRef<{ texture: CanvasTexture, width: number, height: number, context: TGroundFillContext, scratch: { canvas: HTMLCanvasElement, context: TGroundFillContext } }>(undefined);
+    /**
+     * the wash of the color image (see BaseStyleShaderUtil), uniforms only, a change does not recompile
+     */
+    const baseStyleUniforms = useMemo(() => BaseStyleShaderUtil.createUniforms(), []);
     const groundLand = useMemo(() => ({
         ...atmosphereLand,
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
             atmosphereLand.onBeforeCompile(shader);
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
+            // after the ground fill, so its code runs before the fills
+            BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
+            GlossUtil.patchTerrainShader(shader);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill`,
-    }), [atmosphereLand, groundFillUniform]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-gloss`,
+    }), [atmosphereLand, groundFillUniform, baseStyleUniforms]);
+
+    /**
+     * the environment the gloss reflects, created when the gloss is first switched on
+     */
+    const [glossEnvironment, setGlossEnvironment] = useState<Texture>();
+    useEffect(() => {
+        if (gloss && !glossEnvironment) {
+            setGlossEnvironment(GlossUtil.createEnvironment(gl));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gloss]);
+    useEffect(() => {
+        return () => glossEnvironment?.dispose();
+    }, [glossEnvironment]);
+
+    useEffect(() => {
+        baseStyleUniforms.uWash.value = wash;
+        invalidate();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wash]);
 
     useEffect(() => {
 
@@ -281,6 +310,14 @@ function GlobeComponent(props: IGlobeProps) {
 
     useEffect(() => {
 
+        twilightUniforms.uDayNight.value = dayNight ? 1 : 0;
+        invalidate();
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dayNight]);
+
+    useEffect(() => {
+
         console.debug('⚙ updating globe component (instant)', instant);
         TwilightShaderUtil.updateUniforms(twilightUniforms, instant);
         invalidate();
@@ -315,9 +352,16 @@ function GlobeComponent(props: IGlobeProps) {
                         // no specular reflection: where there is water this surface is the seafloor, the glint is drawn by the water surface below
                         specularIntensity={0.00}
                         roughness={0.55}
+                        // the gloss, a clear coat reflecting the environment only (see GlossUtil), without it as before (switching recompiles the material)
+                        clearcoat={gloss && glossEnvironment ? GlossUtil.CLEARCOAT : 0}
+                        clearcoatRoughness={GlossUtil.CLEARCOAT_ROUGHNESS}
+                        envMap={gloss && glossEnvironment ? glossEnvironment : null}
+                        envMapIntensity={GlossUtil.ENVIRONMENT_INTENSITY}
                         reflectivity={0.75}
                         wireframe={false}
-                        displacementScale={GeoUtil.TERRAIN_DISPLACEMENT_SCALE}
+                        // scaled around sea level, so the coasts stay where they are (see GeoUtil.toTerrainHeight)
+                        displacementScale={GeoUtil.TERRAIN_DISPLACEMENT_SCALE * reliefHeight}
+                        displacementBias={GeoUtil.toTerrainHeight(0, reliefHeight)}
                     />
                 </mesh> : null
             }

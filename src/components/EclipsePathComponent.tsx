@@ -16,6 +16,10 @@ export interface IEclipsePathProps {
     eclipse: IEclipseItem;
     instant: number;
     degS: number;
+    /**
+     * share of the terrain's relief, see GeoUtil.toTerrainHeight
+     */
+    reliefHeight: number;
 }
 
 /**
@@ -57,7 +61,7 @@ const LUNAR_OPACITY = 0.5;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, instant, degS } = props;
+    const { eclipse, instant, degS, reliefHeight } = props;
     const { label } = eclipse;
     const color = EclipseUtil.colorOf(eclipse);
     const solar = eclipse.body === 'solar';
@@ -69,10 +73,10 @@ function EclipsePathComponent(props: IEclipsePathProps) {
         const sphereCapGeo = { ...baseGeo };
         // densified, so no straight segment between far apart points cuts through the ground (and is hidden by it)
         return (run: TLonLat[]): Vector3[] => EclipsePathUtil.densify(run).map(([lon, lat]) => {
-            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData)) / baseGeo.radius;
+            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
             return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
         });
-    }, [degS, rasterData]);
+    }, [degS, rasterData, reliefHeight]);
 
     // the center line of a solar eclipse (the path is cached by its peak), the place below the moon of a lunar eclipse
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,12 +121,12 @@ function EclipsePathComponent(props: IEclipsePathProps) {
             return undefined;
         }
         const { lon, lat } = FlightUtil.sample(centerTrack, FlightUtil.instantAtDistance(centerTrack, label.position / 100));
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData));
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
         return {
             position: GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo),
             up: GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize(),
         };
-    }, [centerTrack, label.position, degS, rasterData]);
+    }, [centerTrack, label.position, degS, rasterData, reliefHeight]);
 
     return (
         <group frustumCulled={false} visible={eclipse.visible}>

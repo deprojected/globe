@@ -25,6 +25,14 @@ export interface IGeoJsonLayerProps {
      * added to the render orders of lines and points (a fraction of their step), so layers higher in the list are drawn over those below
      */
     orderOffset: number;
+    /**
+     * share of the terrain's relief, see GeoUtil.toTerrainHeight
+     */
+    reliefHeight: number;
+    /**
+     * false without day and night, the lines and points are then not darkened on the night side (see ILayerSettings.dayNight)
+     */
+    dayNight: boolean;
 }
 
 /**
@@ -115,7 +123,7 @@ const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T, waterDim: boolea
  * scene positions of the vertices on the terrain, at the given height above it
  * @param followTerrain false to place the vertices at the given height above sea level instead (see IGeoJsonLayerRendering)
  */
-const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, followTerrain: boolean): Float32Array => {
+const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, followTerrain: boolean, reliefHeight: number): Float32Array => {
     const count = data.lons.length;
     const positions = new Float32Array(count * 3);
     // the cap geometry depends on the height through its scale only
@@ -124,7 +132,7 @@ const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, follo
     const target = new Vector3();
     for (let i = 0; i < count; i++) {
         const value = followTerrain ? data.values[i] : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
-        vertexGeo.scale = (sphereCapGeo.radius + offH + value * GeoUtil.TERRAIN_DISPLACEMENT_SCALE) / sphereCapGeo.radius;
+        vertexGeo.scale = (sphereCapGeo.radius + offH + GeoUtil.toTerrainHeight(value, reliefHeight)) / sphereCapGeo.radius;
         GeoUtil.degToSphereCapPos(data.lons[i] - 180, data.lats[i], vertexGeo, target);
         positions[i * 3] = target.x;
         positions[i * 3 + 1] = target.y;
@@ -167,7 +175,7 @@ const getPointTexture = (): Texture => {
  */
 function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
-    const { layer, instant, degS, stencilRef, orderOffset } = props;
+    const { layer, instant, degS, stencilRef, orderOffset, reliefHeight, dayNight } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
     const { features, field, scheme, reversed, period, overrides, color, lineOpacity, pointOpacity, lineWidth, dashed, pointSize, nightDim } = layer;
 
@@ -268,7 +276,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
             return;
         }
         [buffers.lines, buffers.points].forEach(({ geoVectors, baseColors, colors }) => {
-            if (nightDim) {
+            if (nightDim && dayNight) {
                 DayNightColorUtil.applyVertexColors(instant, geoVectors, baseColors, colors, NIGHT_FACTOR);
             } else {
                 colors.set(baseColors);
@@ -297,12 +305,12 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
         const lineGeometry = new LineSegmentsGeometry();
         if (buffers.lines.data.lons.length > 0) {
-            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H, rendering.followTerrain));
+            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H, rendering.followTerrain, reliefHeight));
             lineGeometry.setColors(buffers.lines.colors);
         }
 
         const pointGeometry = new BufferGeometry();
-        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H, rendering.followTerrain), 3));
+        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H, rendering.followTerrain, reliefHeight), 3));
         pointGeometry.setAttribute('color', new BufferAttribute(buffers.points.colors, 3));
 
         const previous = [objects.lineSegments.geometry, objects.points.geometry];
@@ -318,7 +326,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         recolor();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [buffers, degS]);
+    }, [buffers, degS, reliefHeight]);
 
     // colors only, when time or symbology change
     useEffect(() => {
@@ -329,7 +337,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     useEffect(() => {
         recolor();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [instant, nightDim]);
+    }, [instant, nightDim, dayNight]);
 
     // material properties and visibility (nothing drawn while fully transparent or empty)
     useEffect(() => {

@@ -58,7 +58,7 @@ const toGlobeBoundRadius = (degS: number): number => {
 
 const SunCompoment = (props: ISunProps) => {
 
-  const { instant, degS, shadowCasters, rotating } = { ...props };
+  const { instant, degS, shadowCasters, rotating, lit = true } = { ...props };
 
   const geomRefA = useRef<BufferGeometry>(new BufferGeometry());
   const materialRefA = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial());
@@ -249,16 +249,16 @@ const SunCompoment = (props: ISunProps) => {
     const boundRadius = toGlobeBoundRadius(degS);
 
     const pointLight = lightRef.current;
-    pointLight.intensity = SUN_INTENSITY * (1 - directionalShare);
-    pointLight.castShadow = directionalShare < 1;
+    pointLight.intensity = lit ? SUN_INTENSITY * (1 - directionalShare) : 0;
+    pointLight.castShadow = lit && directionalShare < 1;
     // fit the shadow range to the globe, so no part of it falls outside the shadow camera (it previously ended at 3)
     pointLight.shadow.camera.near = Math.max(0.01, sunDistance - boundRadius);
     pointLight.shadow.camera.far = sunDistance + boundRadius;
     pointLight.shadow.camera.updateProjectionMatrix();
 
     const dirLight = dirLightRef.current;
-    dirLight.intensity = SUN_INTENSITY * directionalShare;
-    dirLight.castShadow = directionalShare > 0;
+    dirLight.intensity = lit ? SUN_INTENSITY * directionalShare : 0;
+    dirLight.castShadow = lit && directionalShare > 0;
     // light placed just outside the globe in the sun's direction, the orthographic shadow box encloses the globe
     const dirLightDistance = boundRadius + 0.5;
     const dirLightPos = sunPosL.clone().normalize().multiplyScalar(dirLightDistance);
@@ -284,7 +284,7 @@ const SunCompoment = (props: ISunProps) => {
     invalidate();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instant, degS, colorMapS]);
+  }, [instant, degS, colorMapS, lit]);
 
   /**
    * objects casting shadows were added or removed, or the rotation was switched, render the shadow maps once without moving the sun

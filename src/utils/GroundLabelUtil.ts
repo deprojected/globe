@@ -56,23 +56,24 @@ export class GroundLabelUtil {
      * height of the anchor at a position: on the visible surface, the terrain on land and sea level on the water, lifted like the borders
      * without elevation data (not loaded yet) at sea level
      */
-    static toOffH(lon: number, lat: number, rasterData?: IRasterData): number {
+    static toOffH(lon: number, lat: number, rasterData?: IRasterData, reliefHeight = 1): number {
         const value = rasterData ? Math.max(TerrainUtil.toSurfaceValue(lon, lat, rasterData), GeoUtil.TERRAIN_SEA_LEVEL_VALUE) : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
-        return GroundLabelUtil.OFF_H + value * GeoUtil.TERRAIN_DISPLACEMENT_SCALE;
+        return GroundLabelUtil.OFF_H + GeoUtil.toTerrainHeight(value, reliefHeight);
     }
 
     /**
      * geographic position where a ray first meets the visible surface (see toOffH), undefined if it misses the globe
      * the ray is followed in steps from where it enters the height of the highest terrain to where it reaches sea level, the first step that ends below the surface is then halved down
      */
-    static intersectSurface(origin: Vector3, direction: Vector3, degS: number, rasterData?: IRasterData): { lon: number, lat: number } | undefined {
+    static intersectSurface(origin: Vector3, direction: Vector3, degS: number, rasterData?: IRasterData, reliefHeight = 1): { lon: number, lat: number } | undefined {
         const seaOffH = GroundLabelUtil.toOffH(0, 0);
-        if (!rasterData) {
+        // without relief the surface is at sea level everywhere
+        if (!rasterData || reliefHeight <= 1e-6) {
             return GeoUtil.intersectSphereCap(origin, direction, degS, seaOffH);
         }
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0);
         const { radius } = sphereCapGeo;
-        const topOffH = GroundLabelUtil.OFF_H + GeoUtil.TERRAIN_DISPLACEMENT_SCALE;
+        const topOffH = GroundLabelUtil.OFF_H + GeoUtil.toTerrainHeight(1, reliefHeight);
         const d = direction.clone().normalize();
         const oc = origin.clone().sub(new Vector3(0, sphereCapGeo.center, 0));
 
@@ -104,7 +105,7 @@ export class GroundLabelUtil {
             const length = p.length();
             const { lon, lat, rawLat } = GeoUtil.capOffsetToDeg(p, sphereCapGeo);
             // the part of the sphere beyond the cap is not drawn, the ray passes it
-            const above = rawLat < -90 - 1e-6 ? Number.POSITIVE_INFINITY : length - radius - GroundLabelUtil.toOffH(lon, lat, rasterData);
+            const above = rawLat < -90 - 1e-6 ? Number.POSITIVE_INFINITY : length - radius - GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight);
             return { above, lon, lat };
         };
 

@@ -13,6 +13,10 @@ import { IGroundLabel } from "./types/IGroundLabel";
 export interface IGreatCircleProps {
     circle: IGreatCircle;
     degS: number;
+    /**
+     * share of the terrain's relief, see GeoUtil.toTerrainHeight
+     */
+    reliefHeight: number;
 }
 
 /**
@@ -37,7 +41,7 @@ const REST_WIDTH = 1;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, degS } = props;
+    const { circle, degS, reliefHeight } = props;
     const { from, to, color, visible, labelsVisible, length } = circle;
 
     const rasterData = useElevationRaster();
@@ -46,12 +50,12 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         const baseGeo = GeoUtil.toSphereCapGeo(degS, 0);
         const sphereCapGeo = { ...baseGeo };
         const toPoints = (run: TLonLat[]): Vector3[] => run.map(([lon, lat]) => {
-            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData)) / baseGeo.radius;
+            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
             return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
         });
         const path = GreatCircleUtil.toPath(from, to);
         return { arc: path.arc.map(toPoints), rest: path.rest.map(toPoints) };
-    }, [from, to, degS, rasterData]);
+    }, [from, to, degS, rasterData, reliefHeight]);
 
     const labels = useMemo<IGroundLabel[]>(() => [from, to].map((end, index) => ({
         id: `${circle.id}-${index}`,
@@ -72,7 +76,7 @@ function GreatCircleComponent(props: IGreatCircleProps) {
                     <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} />
                 ))}
             </group>
-            {labels.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)}
+            {labels.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} reliefHeight={reliefHeight} />)}
         </group>
     );
 

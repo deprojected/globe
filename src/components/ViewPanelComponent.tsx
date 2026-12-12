@@ -5,9 +5,12 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
-import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
+import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
+import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
+import { IStyle } from "../utils/StyleUtil";
+import StyleSectionComponent from "./StyleSectionComponent";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 /**
  * a crosshair drawn with lines in the color of the text, for the center button, the size of the capture panel's camera icon
@@ -32,9 +35,19 @@ const POLAR_MAX_DEG = 179.9;
  * the display checkboxes, the rotation is not among them: it changes how the globe moves rather than what is drawn, its checkbox has a row of its own
  */
 const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
+    { key: 'dayNight', label: 'day / night' },
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
+];
+
+/**
+ * the display sliders, in percent
+ */
+const AMOUNT_LABELS: { key: TLayerAmountKey, label: string, title: string }[] = [
+    { key: 'reliefHeight', label: 'relief', title: 'height of the terrain, scaled around sea level (100 % is already exaggerated, about 11 times)' },
+    { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
+    { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint, bright base' },
 ];
 
 interface IOrbitAngles {
@@ -62,6 +75,11 @@ export interface IViewPanelProps {
     onApply: (state: Partial<IKeyframeSample>) => void;
     layers: ILayerSettings;
     onLayersChange: (layers: ILayerSettings) => void;
+    /**
+     * the geojson layers, their look is part of a style
+     */
+    geoJsonLayers: IGeoJsonLayer[];
+    onApplyStyle: (style: IStyle) => void;
 }
 
 /**
@@ -81,6 +99,10 @@ const panelStyle: React.CSSProperties = {
 };
 const labelStyle = toRowTitleStyle('60px');
 /**
+ * checkboxes start where the slider tracks above them start (the sliders have a margin of this width, so their thumbs stay inside the row)
+ */
+const CHECKBOX_INSET = '6px';
+/**
  * curvature, azimuth and polar are shown and applied with one decimal
  */
 const DECIMALS = 1;
@@ -94,9 +116,52 @@ const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMA
  * @author deprojected
  * @since 05.12.2026
  */
+/**
+ * a number field in percent for a value 0..1, next to its slider, as wide as the fields of curvature and camera angles
+ * edited locally, applied on blur or enter (clamped to 0..100, whole percent), the slider's changes show while not editing
+ */
+function PercentField(props: { value: number, onChange: (value: number) => void }) {
+    const { value, onChange } = props;
+    const [input, setInput] = useState<string>(String(Math.round(value * 100)));
+    const editingRef = useRef<boolean>(false);
+    useEffect(() => {
+        if (!editingRef.current) {
+            setInput(String(Math.round(value * 100)));
+        }
+    }, [value]);
+    return (
+        <input
+            type="number"
+            style={NUMBER_INPUT_STYLE}
+            min={0}
+            max={100}
+            step={5}
+            value={input}
+            onFocus={() => editingRef.current = true}
+            onChange={e => setInput(e.target.value)}
+            onBlur={() => {
+                editingRef.current = false;
+                const parsed = parseFloat(input);
+                if (Number.isFinite(parsed)) {
+                    const percent = Math.max(0, Math.min(100, Math.round(parsed)));
+                    onChange(percent / 100);
+                    setInput(String(percent));
+                } else {
+                    setInput(String(Math.round(value * 100)));
+                }
+            }}
+            onKeyDown={e => {
+                if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                }
+            }}
+        />
+    );
+}
+
 function ViewPanelComponent(props: IViewPanelProps) {
 
-    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange } = props;
+    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, geoJsonLayers, onApplyStyle } = props;
 
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('view');
 
@@ -385,7 +450,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 <span style={labelStyle}>motion</span>
                 {/* not stored in keys either, like the display settings */}
                 <label
-                    style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', userSelect: 'none' }}
+                    style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', userSelect: 'none', marginLeft: CHECKBOX_INSET }}
                     title="on: the earth turns under a resting sun, off: the earth rests and the sun moves around it (not stored in keys, applies to every rendered frame)"
                 >
                     <input
@@ -398,12 +463,12 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 </label>
             </div>
 
-            {/* display settings are not part of keys, they apply to every frame */}
-            <div style={{ ...SECTION_STYLE, userSelect: 'none' }}>
+            {/* display settings are not part of keys, they apply to every frame, they are part of a style */}
+            <StyleSectionComponent layers={layers} geoJsonLayers={geoJsonLayers} onApplyStyle={onApplyStyle}>
                 <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
                     <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0, marginLeft: CHECKBOX_INSET }}>
                         {LAYER_LABELS.map(({ key, label }) => (
                             <label key={key} style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }}>
                                 <input
@@ -417,7 +482,22 @@ function ViewPanelComponent(props: IViewPanelProps) {
                         ))}
                     </div>
                 </div>
-            </div>
+                {AMOUNT_LABELS.map(({ key, label, title }) => (
+                    <div key={key} style={ROW_STYLE} title={title}>
+                        <span style={labelStyle}>{label}</span>
+                        <Slider
+                            size="small"
+                            sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={Math.round(layers[key] * 100)}
+                            onChange={(_e, value) => onLayersChange({ ...layers, [key]: (value as number) / 100 })}
+                        />
+                        <PercentField value={layers[key]} onChange={value => onLayersChange({ ...layers, [key]: value })} />
+                    </div>
+                ))}
+            </StyleSectionComponent>
 
         </div>
     );

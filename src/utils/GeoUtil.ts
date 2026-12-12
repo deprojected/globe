@@ -66,6 +66,14 @@ export class GeoUtil {
     static readonly TERRAIN_SEA_LEVEL_VALUE = 142 / 255;
 
     /**
+     * height of the terrain at a raster value, with the relief scaled around sea level by reliefHeight (1 as the raster says, 0 flat at sea level)
+     * the globe's displacement (scale and bias, see GlobeComponent) and everything placed on the terrain use this, so they stay in sync
+     */
+    static toTerrainHeight(value: number, reliefHeight = 1): number {
+        return (GeoUtil.TERRAIN_SEA_LEVEL_VALUE + (value - GeoUtil.TERRAIN_SEA_LEVEL_VALUE) * reliefHeight) * GeoUtil.TERRAIN_DISPLACEMENT_SCALE;
+    }
+
+    /**
      * segment counts of the displaced land mesh on the globe
      * objects placed on the terrain sample heights on the same grid, so they match the rendered (triangulated) surface
      */

@@ -6,13 +6,47 @@ import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GeoUtil } from "./GeoUtil";
 import { TerrainUtil } from "./TerrainUtil";
 import { TwilightShaderUtil } from "./TwilightShaderUtil";
+import { DISPLACEMENT_FRAGMENT_PARS } from "./BaseStyleShaderUtil";
 
 /**
  * a 2d canvas context, or the subset of it used here (so the drawing can be tested without a browser)
  */
-export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'clearRect' | 'drawImage'> & {
+export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'clearRect' | 'drawImage' | 'save' | 'restore' | 'clip' | 'stroke' | 'setTransform'> & {
     fillStyle: string | CanvasGradient | CanvasPattern;
+    strokeStyle: string | CanvasGradient | CanvasPattern;
     globalAlpha: number;
+    globalCompositeOperation: GlobalCompositeOperation;
+    lineWidth: number;
+    lineJoin: CanvasLineJoin;
+    lineCap: CanvasLineCap;
+};
+
+/**
+ * kilometers per degree of latitude (and of longitude at the equator)
+ */
+const KM_PER_DEG = 111.32;
+
+/**
+ * strokes a band is built from, each a little narrower than the one before
+ */
+const BAND_STEPS = 10;
+
+/**
+ * the band's opacity at a share t of its width in from the border (1 at the border, 0 at its inner edge), easing out into the fill
+ */
+const toBandProfile = (t: number): number => (1 - t) ** 2;
+
+/**
+ * the widest a band is stretched in longitude near the poles (see drawBands)
+ */
+const BAND_STRETCH_MAX = 5;
+
+/**
+ * true for an edge that is not a border on the ground: along the antimeridian (where datasets cut polygons) or along a pole (where rings around it are closed, see GeoJsonLayerGeometryUtil.toRing)
+ */
+const isSeam = ([lonA, latA]: [number, number], [lonB, latB]: [number, number]): boolean => {
+    const onAntimeridian = (lon: number) => Math.abs(((lon % 360) + 360) % 360 - 180) < 1e-9;
+    return (onAntimeridian(lonA) && onAntimeridian(lonB) && lonA === lonB) || (Math.abs(latA) >= 90 - 1e-9 && Math.abs(latB) >= 90 - 1e-9);
 };
 
 /**
@@ -54,7 +88,11 @@ export class GroundFillUtil {
      * the layers whose fills are drawn: visible, with a fill opacity, with polygons
      */
     static isFilled(layer: IGeoJsonLayer): boolean {
-        return layer.visible && layer.fillOpacity > 0 && layer.features.some(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+        return layer.visible && (layer.fillOpacity > 0 || GroundFillUtil.isBanded(layer)) && layer.features.some(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+    }
+
+    static isBanded(layer: IGeoJsonLayer): boolean {
+        return layer.bandOpacity > 0 && layer.bandWidth > 0;
     }
 
     /**
@@ -102,7 +140,76 @@ export class GroundFillUtil {
     }
 
     /**
-     * draw the fills of all given layers, from the bottom of the list up, each with its fill opacity
+     * draw the bands along the inside of the polygons' borders, fading from the border into the polygon, in the colors of the symbology
+     * each band is clipped to its polygon and built from strokes along the border, narrowing step by step, added up ('lighter'), so the opacity falls off by toBandProfile
+     * the texture is equirectangular, a kilometer spans more pixels in longitude than in latitude away from the equator: the pen is stretched in longitude by 1 / cos(latitude) of the polygon's middle (up to BAND_STRETCH_MAX)
+     * edges along the antimeridian and the poles are not borders, they get no band (see isSeam)
+     * drawn opaque at the border, the layer's band opacity is applied when compositing (see draw)
+     */
+    static drawBands(context: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number): void {
+        const colors = GeoJsonLayerUtil.featureColors(layer);
+        const bandPx = layer.bandWidth / KM_PER_DEG * width / 360;
+        context.lineJoin = 'round';
+        context.lineCap = 'round';
+        layer.features.forEach(({ geometry }, feature) => {
+            const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+            const color = `#${colors[feature].toString(16).padStart(6, '0')}`;
+            for (const rings of polygons) {
+                const unwrapped = rings.map(coordinates => GeoJsonLayerGeometryUtil.toRing(coordinates).ring).filter(ring => ring.length >= 3);
+                if (unwrapped.length === 0) {
+                    continue;
+                }
+                const lons = unwrapped[0].map(([lon]) => lon);
+                const lats = unwrapped[0].map(([, lat]) => lat);
+                const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+                const stretch = Math.min(BAND_STRETCH_MAX, 1 / Math.max(Math.cos(midLat * Math.PI / 180), 1e-6));
+                const minX = GroundFillUtil.toX(Math.min(...lons), width) - bandPx * stretch;
+                const maxX = GroundFillUtil.toX(Math.max(...lons), width) + bandPx * stretch;
+                // the copies that reach into the texture
+                for (const offsetX of [-width, 0, width].filter(offsetX => maxX + offsetX > 0 && minX + offsetX < width)) {
+                    const toPx = ([lon, lat]: [number, number]): [number, number] => [GroundFillUtil.toX(lon, width) + offsetX, GroundFillUtil.toY(lat, height)];
+                    context.save();
+                    context.beginPath();
+                    unwrapped.forEach(ring => {
+                        ring.forEach((position, i) => i === 0 ? context.moveTo(...toPx(position)) : context.lineTo(...toPx(position)));
+                        context.closePath();
+                    });
+                    context.clip('evenodd');
+                    // the border only, seams left out
+                    context.beginPath();
+                    unwrapped.forEach(ring => {
+                        let drawing = false;
+                        ring.forEach((position, i) => {
+                            const next = ring[(i + 1) % ring.length];
+                            if (isSeam(position, next)) {
+                                drawing = false;
+                                return;
+                            }
+                            if (!drawing) {
+                                context.moveTo(...toPx(position));
+                                drawing = true;
+                            }
+                            context.lineTo(...toPx(next));
+                        });
+                    });
+                    // the path is fixed in pixels already, the transform shapes the pen only
+                    context.setTransform(stretch, 0, 0, 1, 0, 0);
+                    context.globalCompositeOperation = 'lighter';
+                    context.strokeStyle = color;
+                    for (let step = 1; step <= BAND_STEPS; step++) {
+                        // this stroke reaches step / BAND_STEPS of the band's width into the polygon (half of it lies outside, clipped)
+                        context.globalAlpha = toBandProfile((step - 1) / BAND_STEPS) - toBandProfile(step / BAND_STEPS);
+                        context.lineWidth = 2 * bandPx * step / BAND_STEPS;
+                        context.stroke();
+                    }
+                    context.restore();
+                }
+            }
+        });
+    }
+
+    /**
+     * draw the fills of all given layers, from the bottom of the list up, each with its fill opacity, then its bands with their opacity
      * @param scratch a canvas of the same size for one layer at a time
      * @returns true if anything was drawn
      */
@@ -110,11 +217,19 @@ export class GroundFillUtil {
         context.clearRect(0, 0, width, height);
         const filled = layers.filter(GroundFillUtil.isFilled).reverse();
         for (const layer of filled) {
-            scratch.context.clearRect(0, 0, width, height);
-            scratch.context.globalAlpha = 1;
-            GroundFillUtil.drawLayer(scratch.context, layer, width, height);
-            context.globalAlpha = layer.fillOpacity;
-            context.drawImage(scratch.canvas, 0, 0);
+            if (layer.fillOpacity > 0) {
+                scratch.context.clearRect(0, 0, width, height);
+                scratch.context.globalAlpha = 1;
+                GroundFillUtil.drawLayer(scratch.context, layer, width, height);
+                context.globalAlpha = layer.fillOpacity;
+                context.drawImage(scratch.canvas, 0, 0);
+            }
+            if (GroundFillUtil.isBanded(layer)) {
+                scratch.context.clearRect(0, 0, width, height);
+                GroundFillUtil.drawBands(scratch.context, layer, width, height);
+                context.globalAlpha = layer.bandOpacity;
+                context.drawImage(scratch.canvas, 0, 0);
+            }
         }
         context.globalAlpha = 1;
         return filled.length > 0;
@@ -138,9 +253,7 @@ ${FRAGMENT_PARS}`);
 
 const FRAGMENT_PARS = /* glsl */`
 uniform sampler2D uGroundFill;
-#ifdef USE_DISPLACEMENTMAP
-    uniform sampler2D displacementMap;
-#endif
+${DISPLACEMENT_FRAGMENT_PARS}
 `;
 
 const FRAGMENT_MAIN = /* glsl */`

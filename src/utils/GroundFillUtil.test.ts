@@ -11,13 +11,25 @@ const H = 180;
 const recordingContext = () => {
     const calls: string[] = [];
     const fills: { style: string, alpha: number, subpaths: [number, number][][] }[] = [];
+    const strokes: { style: string, alpha: number, width: number, operation: string, transform: number[], subpaths: [number, number][][] }[] = [];
+    let transform = [1, 0, 0, 1, 0, 0];
     const images: number[] = [];
     let subpaths: [number, number][][] = [];
     // rounded, the pixel positions carry float noise (369.99999999999994)
     const round = (value: number) => Math.round(value * 1e6) / 1e6;
     const context: TGroundFillContext = {
         fillStyle: '',
+        strokeStyle: '',
         globalAlpha: 1,
+        globalCompositeOperation: 'source-over',
+        lineWidth: 1,
+        lineJoin: 'miter',
+        lineCap: 'butt',
+        save: () => { calls.push('save'); },
+        restore: () => { calls.push('restore'); transform = [1, 0, 0, 1, 0, 0]; context.globalAlpha = 1; context.globalCompositeOperation = 'source-over'; },
+        clip: ((rule?: CanvasFillRule) => { calls.push(`clip ${rule}`); }) as TGroundFillContext['clip'],
+        setTransform: ((...args: number[]) => { transform = args; }) as TGroundFillContext['setTransform'],
+        stroke: (() => { strokes.push({ style: context.strokeStyle as string, alpha: context.globalAlpha, width: context.lineWidth, operation: context.globalCompositeOperation, transform, subpaths }); }) as TGroundFillContext['stroke'],
         beginPath: () => { subpaths = []; },
         moveTo: (x: number, y: number) => { subpaths.push([[round(x), round(y)]]); },
         lineTo: (x: number, y: number) => { subpaths[subpaths.length - 1].push([round(x), round(y)]); },
@@ -26,7 +38,7 @@ const recordingContext = () => {
         clearRect: () => { calls.push('clear'); },
         drawImage: (() => { images.push(context.globalAlpha); }) as TGroundFillContext['drawImage'],
     };
-    return { context, calls, fills, images };
+    return { context, calls, fills, strokes, images };
 };
 
 const polygon = (rings: number[][][], properties = {}): IGeoJsonLayerFeature => ({ geometry: { type: 'Polygon', coordinates: rings }, properties });
@@ -116,6 +128,47 @@ describe('GroundFillUtil', () => {
         expect(scratch.fills.every(f => f.alpha === 1)).toBe(true);
         expect(scratch.calls.filter(c => c === 'clear')).toHaveLength(2);
         expect(scratch.calls.filter(c => c.startsWith('fill')).every(c => c === 'fill evenodd')).toBe(true);
+    });
+
+    it('draws a band inside the border, clipped to the polygon, its strokes adding up to full opacity at the border', () => {
+        const { context, calls, strokes } = recordingContext();
+        const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {});
+        // 111.32 km is one degree, one pixel at W 360
+        GroundFillUtil.drawBands(context, layerOf([square], { color: 0x112233, bandWidth: 3 * 111.32 }), W, H);
+        // only the copy in the texture
+        expect(calls.filter(c => c === 'clip evenodd')).toHaveLength(1);
+        expect(strokes).toHaveLength(10);
+        expect(strokes.every(s => s.style === '#112233' && s.operation === 'lighter')).toBe(true);
+        expect(strokes.reduce((sum, s) => sum + s.alpha, 0)).toBeCloseTo(1, 6);
+        // the widest stroke reaches the band's width into the polygon
+        expect(Math.max(...strokes.map(s => s.width))).toBeCloseTo(6, 6);
+        // near the equator the pen is hardly stretched
+        expect(strokes[0].transform[0]).toBeCloseTo(1 / Math.cos(5 * Math.PI / 180), 6);
+        expect(calls[calls.length - 1]).toBe('restore');
+    });
+
+    it('leaves the band out along the antimeridian and the poles', () => {
+        const { context, strokes } = recordingContext();
+        // a polygon cut at the antimeridian, and one closed around the south pole
+        GroundFillUtil.drawBands(context, layerOf([
+            polygon([[[170, 0], [180, 0], [180, 10], [170, 10], [170, 0]]]),
+            polygon([[[-180, -80], [-90, -80], [0, -80], [90, -80], [180, -80]]]),
+        ], { bandWidth: 100 }), W, H);
+        const middle = (strokes.find(s => s.subpaths.some(p => p.some(([x]) => x === 350))))!;
+        // one open path around three sides, the side along x 360 left out
+        expect(middle.subpaths).toEqual([[[350, 90], [360, 90]], [[360, 80], [350, 80], [350, 90]]]);
+        const polar = strokes.find(s => s.subpaths.some(p => p.some(([, y]) => y === 170)))!;
+        // along latitude -80 only, not down to the pole and along it
+        expect(polar.subpaths.flat().every(([, y]) => y === 170)).toBe(true);
+    });
+
+    it('composites the bands of a layer with their opacity, also without a fill', () => {
+        const main = recordingContext();
+        const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
+        const layer = layerOf([square], { fillOpacity: 0, bandOpacity: 0.6, bandWidth: 200 });
+        expect(GroundFillUtil.isFilled(layer)).toBe(true);
+        GroundFillUtil.draw(main.context, { context: recordingContext().context, canvas: {} as CanvasImageSource }, [layer], W, H);
+        expect(main.images).toEqual([0.6]);
     });
 
     it('clears the texture when nothing is filled', () => {

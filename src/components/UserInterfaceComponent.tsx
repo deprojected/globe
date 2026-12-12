@@ -1,3 +1,4 @@
+import { StyleUtil } from "../utils/StyleUtil";
 import { ThemeProvider } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
@@ -76,8 +77,11 @@ const loadLayers = (): ILayerSettings => {
     const stored = JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY) ?? '{}');
     const layers = { ...DEFAULT_LAYER_SETTINGS };
     (Object.keys(layers) as (keyof ILayerSettings)[]).forEach(key => {
-      if (typeof stored?.[key] === 'boolean') {
-        layers[key] = stored[key];
+      // booleans for the checkboxes, numbers 0..1 for the sliders
+      if (typeof stored?.[key] === 'boolean' && typeof layers[key] === 'boolean') {
+        (layers as Record<string, unknown>)[key] = stored[key];
+      } else if (typeof stored?.[key] === 'number' && typeof layers[key] === 'number' && Number.isFinite(stored[key])) {
+        (layers as Record<string, unknown>)[key] = Math.max(0, Math.min(1, stored[key]));
       }
     });
     return layers;
@@ -251,6 +255,9 @@ function UserInterfaceComponent() {
    * visibility of toggleable layers, persisted to local storage
    */
   const [layers, setLayers] = useState<ILayerSettings>(loadLayers);
+  // for the picking handlers, which are set up once per picking
+  const reliefHeightRef = useRef<number>(layers.reliefHeight);
+  reliefHeightRef.current = layers.reliefHeight;
   useEffect(() => {
     try {
       window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(layers));
@@ -578,7 +585,7 @@ function UserInterfaceComponent() {
       const normal = new Vector3();
       const toCamera = new Vector3();
       return (lon, lat) => {
-        sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData)) / baseGeo.radius;
+        sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeightRef.current)) / baseGeo.radius;
         GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo, position);
         GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo, normal);
         if (normal.dot(toCamera.copy(camera).sub(position)) <= 0) {
@@ -592,7 +599,7 @@ function UserInterfaceComponent() {
      */
     const pick = (clientX: number, clientY: number) => {
       const { origin, direction } = viewApi.getRay(clientX, clientY);
-      const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData);
+      const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData, reliefHeightRef.current);
       const named = LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
       return { ground, named };
     };
@@ -781,6 +788,12 @@ function UserInterfaceComponent() {
         onApply={applyState}
         layers={layers}
         onLayersChange={setLayers}
+        geoJsonLayers={geoJsonLayers}
+        onApplyStyle={style => {
+          // on the latest state, the features of the built-in layers may arrive in between
+          setLayers(prev => StyleUtil.apply(style, prev, []).layers);
+          setGeoJsonLayers(prev => StyleUtil.apply(style, layers, prev).geoJsonLayers);
+        }}
       />
       <FeaturePanelComponent
         flights={flights}

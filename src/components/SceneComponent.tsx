@@ -9,6 +9,7 @@ import ControlsComponent from "./ControlsComponent";
 import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
+import ViewLightComponent from './ViewLightComponent';
 import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
@@ -77,12 +78,14 @@ function SceneComponent(props: ISceneProps) {
             >
 
                 <ambientLight intensity={0.00} />
+                {/* even light from the viewer's side while day and night are off, in the scene's frame like the camera */}
+                <ViewLightComponent on={!layers.dayNight} />
 
                 {/* everything placed by geographic position lives in this frame, the view api converts rays and projections into it (see ControlsComponent) */}
                 <group name={EclipticTiltUtil.GEO_FRAME_NAME} quaternion={tilt}>
 
                     {
-                        globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} rotating={layers.rotation} /> : null
+                        globeComplete ? <SunCompoment instant={instant} degS={degS} shadowCasters={flights} rotating={layers.rotation} lit={layers.dayNight} /> : null
                     }
 
                     {/* the moon gives no light, it shows where the moon is (see GeoUtil.toMoonScenePosition) */}
@@ -90,7 +93,7 @@ function SceneComponent(props: ISceneProps) {
                         globeComplete ? <MoonComponent instant={instant} degS={degS} lineVisible={layers.axis} /> : null
                     }
 
-                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
+                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} dayNight={layers.dayNight} gloss={!layers.dayNight} reliefHeight={layers.reliefHeight} reliefShading={layers.reliefShading} wash={layers.wash} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
 
                     {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
 
@@ -107,7 +110,7 @@ function SceneComponent(props: ISceneProps) {
                     {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
-                                <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} />
+                                <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
                     }
@@ -125,17 +128,17 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* labels placed on the ground through the layers panel */}
                     {
-                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} />)
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} />)
+                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* eclipses added through the layers panel */}
                     {
-                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} instant={instant} degS={degS} />)
+                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     <group visible={layers.axis}>
