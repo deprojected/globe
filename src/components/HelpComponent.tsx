@@ -200,9 +200,10 @@ function HelpComponent(props: IHelpProps) {
                             ['swatch', 'color of the route, the marker and the label'],
                         ]} />
                         <P>
-                            Geodata: the countries, the cities and the graticule come with the app. Layers are listed by their kind of geometry, points first, then lines, then polygons; a layer higher in the list is drawn over those below it.
+                            Geodata: the countries, the cities, the tropics and polar circles and the graticule come with the app. Layers are listed by their kind of geometry, points first, then lines, then polygons; a layer higher in the list is drawn over those below it.
                             The countries are outlines at first (their fill starts at 0 %).
                             The graticule's lines have a "type", 15° or 5°, and are colored by it, so each type can get its own color; it stays at sea level, over the clouds.
+                            The tropics lie at the tilt of the earth's axis (about 23.44°, taken for the day the app is opened), the polar circles at 90° less that; the sun stands overhead at noon somewhere between the tropics only, and within the polar circles there is at least one day a year when it does not set, and one when it does not rise. They are dashed, colored by their "type", tropic or polar circle, and can be named by "add label".
                             Further layers: drop a GeoJSON file (.geojson or .json, up to 2 MB, longitude / latitude in WGS84) onto the same panel.
                             Points, lines and polygons are drawn on the terrain, polygons outlined in a lighter shade of their color; in the sea they lie on the seafloor and are dimmed by the depth of the water. Polygon fills are painted onto the ground itself, so they are lit, shaded and shadowed like it and fade into the night with it.
                             Layers and their styles are remembered in this browser, ✕ removes an uploaded layer, ↻ sets a built-in layer back to its default style.
@@ -213,7 +214,7 @@ function HelpComponent(props: IHelpProps) {
                             ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
                             ['label', 'the field "add label" takes the name of a feature from, "none" leaves the layer out'],
                             ['marker', 'opacity of points in %, their diameter in pixels'],
-                            ['line', 'opacity of lines and polygon outlines in %, their width in pixels'],
+                            ['line', 'opacity of lines and polygon outlines in %, their width in pixels; "dashed" draws them in dashes of about 55 km with gaps of about 35 km on the ground'],
                             ['fill', 'opacity of polygon fills in %'],
                         ]} />
                         <P>

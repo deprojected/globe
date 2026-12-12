@@ -62,6 +62,21 @@ const toOutlineColor = (color: Color): Color => {
 const RENDER_ORDER_POINTS = 3.2;
 
 /**
+ * dashes and gaps of dashed lines in degrees of arc on the ground (about 55 and 35 km), so they keep their length on the ground when the curvature changes
+ * the tropics get about 410 dashes, the polar circles about 180
+ */
+const DASH_DEG = 1.0;
+const GAP_DEG = 0.6;
+
+/**
+ * scene length of one degree of arc on the ground at the given curvature (the same along any direction, as the cap keeps the sphere's area)
+ */
+const toSceneUnitsPerDeg = (degS: number): number => {
+    const areaF = GeoUtil.toAreaFactor(Math.abs(degS));
+    return (Number.isFinite(areaF) ? areaF : 1) * Math.PI / 180;
+};
+
+/**
  * per vertex buffers of one kind of geometry, positions are rewritten when the curvature changes, colors when time or symbology change
  */
 interface IVertexBuffers<T extends IGeoJsonVertexData> {
@@ -154,7 +169,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const { layer, instant, degS, stencilRef, orderOffset } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
-    const { features, field, scheme, reversed, period, overrides, color, lineOpacity, pointOpacity, lineWidth, pointSize, nightDim } = layer;
+    const { features, field, scheme, reversed, period, overrides, color, lineOpacity, pointOpacity, lineWidth, dashed, pointSize, nightDim } = layer;
 
     const size = useThree(state => state.size);
 
@@ -294,6 +309,10 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         objects.lineSegments.geometry = lineGeometry;
         objects.points.geometry = pointGeometry;
         previous.forEach(g => g.dispose());
+        // distances along the lines for the dashes, running on across segments (and features), cheap enough to keep also while solid
+        if (buffers.lines.data.lons.length > 0) {
+            objects.lineSegments.computeLineDistances();
+        }
 
         writeBaseColors();
         recolor();
@@ -318,6 +337,9 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         lineMaterial.opacity = lineOpacity;
         lineMaterial.transparent = lineOpacity < 1;
         lineMaterial.linewidth = lineWidth;
+        lineMaterial.dashed = dashed;
+        lineMaterial.dashSize = DASH_DEG * toSceneUnitsPerDeg(degS);
+        lineMaterial.gapSize = GAP_DEG * toSceneUnitsPerDeg(degS);
         lineMaterial.stencilRef = stencilRef;
         lineMaterial.resolution.set(size.width, size.height);
         lineMaterial.needsUpdate = true;
@@ -330,7 +352,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
         invalidate();
 
-    }, [lineOpacity, pointOpacity, lineWidth, pointSize, stencilRef, size, buffers, objects, lineMaterial, pointMaterial]);
+    }, [lineOpacity, pointOpacity, lineWidth, dashed, degS, pointSize, stencilRef, size, buffers, objects, lineMaterial, pointMaterial]);
 
     // dispose on unmount
     useEffect(() => {

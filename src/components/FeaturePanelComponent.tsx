@@ -441,6 +441,10 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     <span style={{ opacity: 0.6 }}>%</span>
                     <NumberField min={0.5} max={20} step={0.5} value={layer.lineWidth} title="width of lines and polygon outlines" onChange={value => onChange({ lineWidth: value })} />
                     <span style={{ opacity: 0.6 }}>px</span>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="draw lines and polygon outlines dashed">
+                        <input type="checkbox" style={CHECKBOX_STYLE} checked={layer.dashed} onChange={e => onChange({ dashed: e.target.checked })} />
+                        dashed
+                    </label>
                 </div>
             ) : null}
             {hasPolygons ? (

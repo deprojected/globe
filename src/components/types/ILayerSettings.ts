@@ -1,6 +1,6 @@
 /**
  * display settings of the view panel (shown as "display", the name ILayerSettings and its storage key are kept so stored settings stay valid)
- * countries and graticule are built-in geojson layers (see GeoJsonLayerUtil.BUILT_IN), toggled in the layers panel
+ * countries, tropics and polar circles and graticule are built-in geojson layers (see GeoJsonLayerUtil.BUILT_IN), toggled in the layers panel
  *
  * @author deprojected
  * @since 05.12.2026

@@ -28,11 +28,12 @@ describe('GeoJsonLayerUtil', () => {
     it('lists the built-in layers by kind (points, lines, polygons), hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['cities', 'graticule', 'countries']);
+        expect(layers.map(l => l.id)).toEqual(['cities', 'circles', 'graticule', 'countries']);
         // there was no toggle for the cities
         expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffff00, pointSize: 4, features: [] });
-        expect(layers[1]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
-        expect(layers[2]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+        expect(layers[1]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', dashed: true });
+        expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
+        expect(layers[3]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
     });
 
     it('names features by a field called name by default, keeps none when chosen, also for built-in layers', () => {
@@ -91,8 +92,10 @@ describe('GeoJsonLayerUtil', () => {
 
         const restored = GeoJsonLayerUtil.load();
         // the upload holds a point, it is listed with the points, after the built-in cities
-        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'graticule', 'countries']);
+        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'circles', 'graticule', 'countries']);
         expect(restored.find(l => l.id === 'countries')).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
+        // layers stored before lines could be dashed are solid, as are new uploads
+        expect(restored.find(l => l.id === upload.id)?.dashed).toBe(false);
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);
 
         // reset gives the defaults again

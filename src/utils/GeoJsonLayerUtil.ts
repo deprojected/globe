@@ -4,6 +4,7 @@ import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
 import { GraticuleUtil } from "./GraticuleUtil";
+import { LatitudeCircleUtil } from "./LatitudeCircleUtil";
 
 /**
  * list of layers with their symbology (small, written on every change)
@@ -260,6 +261,7 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLa
         // layers stored before points had an opacity of their own used the line opacity for them
         pointOpacity: toOpacity(value.pointOpacity, toOpacity(value.lineOpacity, defaults.pointOpacity)),
         lineWidth: isFiniteNumber(value.lineWidth) ? Math.max(0.5, value.lineWidth) : defaults.lineWidth,
+        dashed: typeof value.dashed === 'boolean' ? value.dashed : defaults.dashed,
         pointSize: isFiniteNumber(value.pointSize) ? Math.max(1, value.pointSize) : defaults.pointSize,
         nightDim: typeof value.nightDim === 'boolean' ? value.nightDim : defaults.nightDim,
     };
@@ -301,6 +303,23 @@ export class GeoJsonLayerUtil {
             kind: 'point',
             path: 'images/cities.json',
             style: { color: 0xffff00, labelField: 'name', fillOpacity: 0, lineOpacity: 0.3, pointOpacity: 0.3, lineWidth: 1, pointSize: 4 },
+        },
+        // dashed tropics (white) and polar circles (light gray), in grays like the graticule, at the obliquity of the date the app loads, at sea level over the clouds like the graticule, above it in the list
+        circles: {
+            label: 'tropics and polar circles',
+            kind: 'line',
+            generate: () => LatitudeCircleUtil.toFeatures(),
+            style: {
+                color: 0xffffff,
+                field: LatitudeCircleUtil.TYPE_FIELD,
+                overrides: { [LatitudeCircleUtil.TROPIC]: 0xffffff, [LatitudeCircleUtil.POLAR]: 0xa0a0a0 },
+                labelField: LatitudeCircleUtil.NAME_FIELD,
+                fillOpacity: 0,
+                lineOpacity: 0.35,
+                lineWidth: 1,
+                dashed: true,
+            },
+            rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
         graticule: {
@@ -436,6 +455,7 @@ export class GeoJsonLayerUtil {
             lineOpacity: 0.85,
             pointOpacity: 0.85,
             lineWidth: 1.5,
+            dashed: false,
             pointSize: 8,
             nightDim: true,
         };

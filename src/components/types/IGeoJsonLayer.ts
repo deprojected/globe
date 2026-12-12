@@ -27,7 +27,7 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 /**
  * layers that come with the app, they can be styled and hidden but not removed, their features are loaded from the app's assets (not stored)
  */
-export type TBuiltInLayer = 'countries' | 'cities' | 'graticule';
+export type TBuiltInLayer = 'countries' | 'cities' | 'circles' | 'graticule';
 
 /**
  * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons
@@ -95,6 +95,10 @@ export interface IGeoJsonLayer {
      * line width in pixels
      */
     lineWidth: number;
+    /**
+     * lines and polygon outlines drawn dashed, the dashes have a fixed length on the ground (see GeoJsonLayerComponent)
+     */
+    dashed: boolean;
     /**
      * point diameter in pixels
      */
