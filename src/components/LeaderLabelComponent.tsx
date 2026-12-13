@@ -51,6 +51,16 @@ const SUPERSAMPLE = 3;
  * a line within about 12° of vertical blends from centered text (straight up, i.e. on the flat map) to aligned text (leaning, i.e. towards the edge of the globe)
  */
 const ALIGN_RANGE_X = 0.2;
+/**
+ * how far the line of sight must rise above the ground at the anchor (sine of the angle between them) for the label to be fully opaque
+ * within about 12° of the horizon the label fades out, like the alignment above blends, instead of switching off where it goes over the horizon
+ */
+const FADE_RANGE = 0.2;
+/**
+ * size of a label whose ground is seen edge on, relative to one whose ground faces the camera
+ * labels get smaller as their ground turns away: towards the horizon of the globe and further away in a tilted view (not strictly by distance, the leader line and text keep a readable size)
+ */
+const SIZE_MIN = 0.55;
 
 const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff}, ${alpha})`;
 
@@ -115,9 +125,9 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 
 /**
  * text attached to a point in the scene by a leader line, used for flight labels and labels on the ground
- * the leader line points away from the surface (along its normal), the text sits beyond its end, faces the camera and keeps its size on screen
+ * the leader line points away from the surface (along its normal), the text sits beyond its end, faces the camera and keeps its size on screen at any zoom
  * the line keeps its length in output pixels at any zoom, seen from above it gets shorter, until the text sits over the anchor
- * hidden while its anchor is on the far side of the globe
+ * the whole label gets smaller as its ground turns away from the camera (see SIZE_MIN), and fades out towards the horizon (see FADE_RANGE), hidden beyond it
  *
  * @author deprojected
  * @since 06.12.2026
@@ -129,7 +139,9 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const groupRef = useRef<Group>(null);
     const lineRef = useRef<Mesh>(null);
     const lineMaterialRef = useRef<MeshBasicMaterial>(null);
+    const dotMaterialRef = useRef<MeshBasicMaterial>(null);
     const boxRef = useRef<Mesh>(null);
+    const boxMaterialRef = useRef<MeshBasicMaterial>(null);
 
     // canvas text does not wait for the font, the texture is drawn again once it is there
     const fontLoaded = useHudFont();
@@ -177,15 +189,28 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         }
         toCamera.copy(cameraPosition).sub(anchor);
         const depth = -toCamera.dot(viewDirection.set(0, 0, -1).applyQuaternion(cameraRotation));
-        group.visible = visible && depth > 0 && toCamera.dot(up) > 0;
+        // sine of the angle the line of sight rises above the ground at the anchor, 0 at the horizon, 1 looking straight down
+        const facing = toCamera.dot(up) / Math.max(toCamera.length(), 1e-9);
+        group.visible = visible && depth > 0 && facing > 0;
         if (!group.visible) {
             return;
         }
+        const fade = Math.min(1, facing / FADE_RANGE);
+        if (lineMaterialRef.current) {
+            lineMaterialRef.current.opacity = leaderOpacity * fade;
+        }
+        if (dotMaterialRef.current) {
+            dotMaterialRef.current.opacity = leaderOpacity * fade;
+        }
+        if (boxMaterialRef.current) {
+            boxMaterialRef.current.opacity = fade;
+        }
+        const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt(facing);
         const perspective = camera as PerspectiveCamera;
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
         group.position.copy(anchor);
         group.quaternion.copy(cameraRotation);
-        group.scale.setScalar(viewHeight / ScreenshotUtil.OUTPUT_DIM_Y);
+        group.scale.setScalar(viewHeight / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale);
 
         // the surface normal as seen on screen: x right, y up, its length shrinks to 0 when looking straight down on the anchor
         upOnScreen.copy(up).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
@@ -218,7 +243,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
             {dotSize > 0 ? (
                 <mesh renderOrder={10} frustumCulled={false}>
                     <circleGeometry args={[dotSize / 2, 24]} />
-                    <meshBasicMaterial color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
+                    <meshBasicMaterial ref={dotMaterialRef} color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
                 </mesh>
             ) : null}
             {/* unit length and width, scaled to the line's length on screen and its width every frame */}
@@ -228,7 +253,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
             </mesh>
             <mesh ref={boxRef} renderOrder={10} frustumCulled={false}>
                 <planeGeometry args={[textImage.width, textImage.height]} />
-                <meshBasicMaterial map={textImage.texture} transparent={true} depthTest={false} depthWrite={false} toneMapped={false} />
+                <meshBasicMaterial ref={boxMaterialRef} map={textImage.texture} transparent={true} depthTest={false} depthWrite={false} toneMapped={false} />
             </mesh>
         </group>
     );
