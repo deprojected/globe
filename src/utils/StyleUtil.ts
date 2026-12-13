@@ -127,7 +127,7 @@ export class StyleUtil {
                     look: {
                         symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
                         field: 'type', scheme: 'bold', reversed: false,
-                        overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.2 } },
+                        overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.1 } },
                         opacity: 1, nightDim: true,
                     },
                 },
