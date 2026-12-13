@@ -63,11 +63,12 @@ const isSeam = ([lonA, latA]: [number, number], [lonB, latB]: [number, number]):
 export class GroundFillUtil {
 
     /**
-     * texture widths (twice the height): about 5 km per pixel at the equator where the GPU allows it, about 10 km otherwise
-     * the larger one takes 128 MB on the GPU (plus mipmaps) and two canvases of 128 MB each in the browser
+     * texture widths (twice the height): about 10 km per pixel at the equator, about 20 km where the browser refuses a canvas that large
+     * the larger one takes 32 MB on the GPU (plus mipmaps) and a canvas of 32 MB in the browser, plus a scratch canvas of 32 MB while drawing
+     * (8192 took four times as much, together with the other textures that was enough to lose the graphics context on smaller GPUs)
      */
-    static readonly WIDTH_LARGE = 8192;
-    static readonly WIDTH_SMALL = 4096;
+    static readonly WIDTH_LARGE = 4096;
+    static readonly WIDTH_SMALL = 2048;
 
     /**
      * the texture widths to try, largest first, those the GPU supports (see WIDTH_LARGE)

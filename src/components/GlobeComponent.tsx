@@ -115,7 +115,8 @@ function GlobeComponent(props: IGlobeProps) {
 
     /**
      * the polygon fills of the geojson layers, drawn into a texture the land blends over its colors (see GroundFillUtil)
-     * a transparent pixel while there are none, the canvases (128 MB each at 8192, see GroundFillUtil.WIDTH_LARGE) are only created once a fill is shown
+     * a transparent pixel while there are none, the canvas (32 MB at 4096, see GroundFillUtil.WIDTH_LARGE) is only created once a fill is shown
+     * the scratch canvas of the same size only exists while drawing, it is released after each draw
      */
     const groundFillEmpty = useMemo(() => {
         const empty = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
@@ -123,7 +124,7 @@ function GlobeComponent(props: IGlobeProps) {
         return empty;
     }, []);
     const groundFillUniform = useMemo<IUniform<Texture>>(() => ({ value: groundFillEmpty }), [groundFillEmpty]);
-    const groundFillCanvas = useRef<{ texture: CanvasTexture, width: number, height: number, context: TGroundFillContext, scratch: { canvas: HTMLCanvasElement, context: TGroundFillContext } }>(undefined);
+    const groundFillCanvas = useRef<{ texture: CanvasTexture, width: number, height: number, context: TGroundFillContext }>(undefined);
     /**
      * the wash of the color image (see BaseStyleShaderUtil), uniforms only, a change does not recompile
      */
@@ -166,14 +167,14 @@ function GlobeComponent(props: IGlobeProps) {
         if (!layers.some(GroundFillUtil.isFilled) && !groundFillCanvas.current) {
             return;
         }
+        const toCanvas = (width: number) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = width / 2;
+            const context = canvas.getContext('2d');
+            return context ? { canvas, context } : undefined;
+        };
         if (!groundFillCanvas.current) {
-            const toCanvas = (width: number) => {
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = width / 2;
-                const context = canvas.getContext('2d');
-                return context ? { canvas, context } : undefined;
-            };
             // the largest size the GPU takes, smaller if the browser refuses a canvas that large (it limits their area, i.e. on mobile devices)
             let width = 0;
             let main: ReturnType<typeof toCanvas>;
@@ -198,12 +199,25 @@ function GlobeComponent(props: IGlobeProps) {
             // the fills continue across the antimeridian
             texture.wrapS = RepeatWrapping;
             texture.anisotropy = gl.capabilities.getMaxAnisotropy();
-            groundFillCanvas.current = { texture, width, height: width / 2, context: main.context, scratch };
+            groundFillCanvas.current = { texture, width, height: width / 2, context: main.context };
+            scratch.canvas.width = 0;
+            scratch.canvas.height = 0;
         }
 
-        const { texture, width, height, context, scratch } = groundFillCanvas.current;
+        const { texture, width, height, context } = groundFillCanvas.current;
+        // the scratch canvas only for this draw, released afterwards (zero size frees its memory)
+        const scratch = toCanvas(width);
+        if (!scratch) {
+            console.warn('ground fill: no scratch canvas available, fills are not drawn');
+            return;
+        }
         const start = performance.now();
-        GroundFillUtil.draw(context, scratch, layers, width, height);
+        try {
+            GroundFillUtil.draw(context, scratch, layers, width, height);
+        } finally {
+            scratch.canvas.width = 0;
+            scratch.canvas.height = 0;
+        }
         console.debug(`⚙ ground fill ${layers.filter(GroundFillUtil.isFilled).length} layers in ${(performance.now() - start).toFixed(0)} ms`);
         texture.needsUpdate = true;
         groundFillUniform.value = texture;

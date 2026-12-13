@@ -64,9 +64,9 @@ describe('GroundFillUtil', () => {
     });
 
     it('uses the larger texture only where the GPU supports it', () => {
-        expect(GroundFillUtil.toWidths(16384)).toEqual([8192, 4096]);
-        expect(GroundFillUtil.toWidths(8192)).toEqual([8192, 4096]);
-        expect(GroundFillUtil.toWidths(4096)).toEqual([4096]);
+        expect(GroundFillUtil.toWidths(16384)).toEqual([4096, 2048]);
+        expect(GroundFillUtil.toWidths(4096)).toEqual([4096, 2048]);
+        expect(GroundFillUtil.toWidths(2048)).toEqual([2048]);
     });
 
     it('fills only visible layers with a fill opacity and polygons', () => {
