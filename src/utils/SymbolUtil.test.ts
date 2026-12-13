@@ -11,7 +11,7 @@ describe('SymbolUtil', () => {
         const wider = SymbolUtil.set(fill, 'outline.width', 3);
         expect(SymbolUtil.get(wider, 'outline.width')).toBe(3);
         expect(SymbolUtil.get(fill, 'outline.width')).toBe(1.5);
-        const point: TSymbol = { type: 'point', color: 0, opacity: 1, size: 4 };
+        const point: TSymbol = { type: 'point', color: 0, opacity: 1, size: 4, bandOpacity: 1, bandWidth: 0 };
         expect(SymbolUtil.set(point, 'width', 3)).toBe(point);
         expect(SymbolUtil.set(point, 'size', 6)).toEqual({ ...point, size: 6 });
     });

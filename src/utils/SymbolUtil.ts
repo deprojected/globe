@@ -23,8 +23,8 @@ export class SymbolUtil {
      * the properties of each symbol type, in the order they are edited
      */
     static readonly PROPS: Record<TSymbolType, TSymbolProp[]> = {
-        point: ['color', 'opacity', 'size'],
-        line: ['color', 'opacity', 'width', 'dashed'],
+        point: ['color', 'opacity', 'size', 'bandOpacity', 'bandWidth'],
+        line: ['color', 'opacity', 'width', 'dashed', 'bandOpacity', 'bandWidth'],
         fill: ['color', 'opacity', 'bandOpacity', 'bandWidth', 'outline.color', 'outline.opacity', 'outline.width', 'outline.dashed'],
     };
 

@@ -54,9 +54,24 @@ export interface ILineStroke {
 }
 
 /**
+ * a band on the ground along a symbol, in its color, fading from its full opacity at the geometry to nothing at its width (see GroundFillUtil)
+ * along the inside of a polygon's border, on both sides of a line, around a point
+ */
+export interface IBand {
+    /**
+     * opacity 0..1 at the geometry (at a polygon's border, at a line, at a point)
+     */
+    bandOpacity: number;
+    /**
+     * width in kilometers on the ground, from the geometry to the band's edge (on each side of a line, the radius around a point), 0 for none
+     */
+    bandWidth: number;
+}
+
+/**
  * a round marker
  */
-export interface IPointSymbol {
+export interface IPointSymbol extends IBand {
     type: 'point';
     color: number;
     /**
@@ -69,28 +84,20 @@ export interface IPointSymbol {
     size: number;
 }
 
-export interface ILineSymbol extends ILineStroke {
+export interface ILineSymbol extends ILineStroke, IBand {
     type: 'line';
 }
 
 /**
- * a polygon's fill (drawn onto the ground, see GroundFillUtil), the band along the inside of its border, and its outline
+ * a polygon's fill (drawn onto the ground, see GroundFillUtil), the band along the inside of its border (fading into the fill, as on a political globe), and its outline
  */
-export interface IFillSymbol {
+export interface IFillSymbol extends IBand {
     type: 'fill';
     color: number;
     /**
      * opacity of the fill 0..1
      */
     opacity: number;
-    /**
-     * opacity 0..1 at the border of a band along the inside of the border, fading into the fill (as on a political globe), in the fill's color, see GroundFillUtil.drawBands
-     */
-    bandOpacity: number;
-    /**
-     * width of that band in kilometers on the ground, 0 for none
-     */
-    bandWidth: number;
     outline: ILineStroke;
     /**
      * true: the outline takes the fill's color, lightened (so it shows on an opaque fill), outline.color is not used then

@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
+import { IBand, IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
@@ -161,6 +161,11 @@ const sanitizeStroke = (value: any, defaults: ILineStroke): ILineStroke => ({
     dashed: toBoolean(value?.dashed, defaults.dashed),
 });
 
+const sanitizeBand = (value: any, defaults: IBand): IBand => ({
+    bandOpacity: toOpacity(value?.bandOpacity, defaults.bandOpacity),
+    bandWidth: toMin(value?.bandWidth, 0, defaults.bandWidth),
+});
+
 /**
  * a stored symbol validated over the given defaults (whose type it takes), invalid or missing values fall back to them
  */
@@ -170,16 +175,15 @@ const sanitizeSymbol = (value: any, defaults: TSymbol): TSymbol => {
     const color = toColor(v?.color, defaults.color);
     switch (defaults.type) {
         case 'point':
-            return { type: 'point', color, opacity: toOpacity(v?.opacity, defaults.opacity), size: toMin(v?.size, 1, defaults.size) };
+            return { type: 'point', color, opacity: toOpacity(v?.opacity, defaults.opacity), size: toMin(v?.size, 1, defaults.size), ...sanitizeBand(v, defaults) };
         case 'line':
-            return { type: 'line', ...sanitizeStroke(v, defaults), color };
+            return { type: 'line', ...sanitizeStroke(v, defaults), color, ...sanitizeBand(v, defaults) };
         case 'fill':
             return {
                 type: 'fill',
                 color,
                 opacity: toOpacity(v?.opacity, defaults.opacity),
-                bandOpacity: toOpacity(v?.bandOpacity, defaults.bandOpacity),
-                bandWidth: toMin(v?.bandWidth, 0, defaults.bandWidth),
+                ...sanitizeBand(v, defaults),
                 outline: sanitizeStroke(v?.outline, defaults.outline),
                 outlineFromFill: toBoolean(v?.outlineFromFill, defaults.outlineFromFill),
             };
@@ -457,7 +461,7 @@ export class GeoJsonLayerUtil {
             label: 'cities',
             kind: 'point',
             path: 'images/cities.json',
-            style: { labelField: 'name', symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4 } },
+            style: { labelField: 'name', symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4, bandOpacity: 0.5, bandWidth: 0 } },
         },
         // dashed tropics (white) and polar circles (light gray), in grays like the graticule, at the obliquity of the date the app loads, at sea level over the clouds like the graticule, above it in the list
         circles: {
@@ -465,7 +469,7 @@ export class GeoJsonLayerUtil {
             kind: 'line',
             generate: () => LatitudeCircleUtil.toFeatures(),
             style: {
-                symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true },
+                symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
                 field: LatitudeCircleUtil.TYPE_FIELD,
                 overrides: { [LatitudeCircleUtil.TROPIC]: { color: 0xffffff }, [LatitudeCircleUtil.POLAR]: { color: 0xa0a0a0 } },
                 labelField: LatitudeCircleUtil.NAME_FIELD,
@@ -478,7 +482,7 @@ export class GeoJsonLayerUtil {
             kind: 'line',
             generate: () => GraticuleUtil.toFeatures(15, 5),
             style: {
-                symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false },
+                symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
                 field: GraticuleUtil.TYPE_FIELD,
                 overrides: { [GraticuleUtil.toTypeValue(15)]: { color: 0xffffff }, [GraticuleUtil.toTypeValue(5)]: { color: 0x6c6c6c } },
             },
@@ -588,9 +592,9 @@ export class GeoJsonLayerUtil {
     static defaultSymbol(kind: TGeoJsonLayerKind, color: number): TSymbol {
         switch (kind) {
             case 'point':
-                return { type: 'point', color, opacity: 0.85, size: 8 };
+                return { type: 'point', color, opacity: 0.85, size: 8, bandOpacity: 0.5, bandWidth: 0 };
             case 'line':
-                return { type: 'line', color, opacity: 0.85, width: 1.5, dashed: false };
+                return { type: 'line', color, opacity: 0.85, width: 1.5, dashed: false, bandOpacity: 0.5, bandWidth: 0 };
             case 'polygon':
                 return {
                     type: 'fill',
@@ -862,9 +866,17 @@ export class GeoJsonLayerUtil {
         const o = override ?? {};
         switch (base.type) {
             case 'point':
-                return { type: 'point', color: o.color ?? color, opacity: o.opacity ?? base.opacity, size: o.size ?? base.size };
+                return { type: 'point', color: o.color ?? color, opacity: o.opacity ?? base.opacity, size: o.size ?? base.size, bandOpacity: o.bandOpacity ?? base.bandOpacity, bandWidth: o.bandWidth ?? base.bandWidth };
             case 'line':
-                return { type: 'line', color: o.color ?? color, opacity: o.opacity ?? base.opacity, width: o.width ?? base.width, dashed: o.dashed ?? base.dashed };
+                return {
+                    type: 'line',
+                    color: o.color ?? color,
+                    opacity: o.opacity ?? base.opacity,
+                    width: o.width ?? base.width,
+                    dashed: o.dashed ?? base.dashed,
+                    bandOpacity: o.bandOpacity ?? base.bandOpacity,
+                    bandWidth: o.bandWidth ?? base.bandWidth,
+                };
             case 'fill': {
                 const fill = o.color ?? color;
                 return {
@@ -901,7 +913,7 @@ export class GeoJsonLayerUtil {
         }
         return symbol.type === 'fill'
             ? { ...symbol, opacity: symbol.opacity * factor, bandOpacity: symbol.bandOpacity * factor, outline: { ...symbol.outline, opacity: symbol.outline.opacity * factor } }
-            : { ...symbol, opacity: symbol.opacity * factor };
+            : { ...symbol, opacity: symbol.opacity * factor, bandOpacity: symbol.bandOpacity * factor };
     }
 
     /**

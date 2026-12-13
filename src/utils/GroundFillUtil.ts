@@ -1,6 +1,6 @@
 import { Position } from "geojson";
 import { IUniform, Texture, WebGLProgramParametersWithUniforms } from "three";
-import { IFillSymbol, IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
+import { IBand, IFillSymbol, IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GeoUtil } from "./GeoUtil";
@@ -53,6 +53,11 @@ const fillSymbolsOf = (layer: IGeoJsonLayer): IFillSymbol[] | undefined =>
     layer.symbol.type === 'fill' ? GeoJsonLayerUtil.featureSymbols(layer) as IFillSymbol[] : undefined;
 
 /**
+ * true for the features of point and line layers, whose bands are drawn around them (see drawStrokeBands)
+ */
+const isPointOrLine = (layer: IGeoJsonLayer, feature: number): boolean => !isPolygon(layer, feature);
+
+/**
  * a number per features array, by identity
  */
 const featuresIds = new WeakMap<IGeoJsonLayer['features'], number>();
@@ -66,7 +71,7 @@ const featuresIdOf = (features: IGeoJsonLayer['features']): number => {
     return id;
 };
 
-const isBandedSymbol = (symbol: IFillSymbol): boolean => symbol.bandOpacity > 0 && symbol.bandWidth > 0;
+const isBandedSymbol = (symbol: IBand): boolean => symbol.bandOpacity > 0 && symbol.bandWidth > 0;
 
 /**
  * the distinct values of the given features' symbols, in order of first appearance
@@ -112,24 +117,27 @@ export class GroundFillUtil {
     }
 
     /**
-     * the layers whose fills are drawn: visible, with polygons of which any has a fill or a band
+     * the layers drawn into the texture: visible polygon layers of which any polygon has a fill or a band, visible point and line layers of which any feature has a band
      */
     static isFilled(layer: IGeoJsonLayer): boolean {
-        if (!layer.visible || layer.symbol.type !== 'fill') {
+        if (!layer.visible) {
             return false;
         }
-        const symbols = fillSymbolsOf(layer)!;
-        return symbols.some((symbol, feature) => (symbol.opacity > 0 || isBandedSymbol(symbol)) && isPolygon(layer, feature));
+        const symbols = GeoJsonLayerUtil.featureSymbols(layer);
+        return layer.symbol.type === 'fill'
+            ? symbols.some((symbol, feature) => ((symbol as IFillSymbol).opacity > 0 || isBandedSymbol(symbol)) && isPolygon(layer, feature))
+            : symbols.some((symbol, feature) => isBandedSymbol(symbol) && isPointOrLine(layer, feature));
     }
 
     /**
-     * text that changes whenever the drawn fills would, i.e. not for a change of a line or point layer, or of a polygon layer's outline, so the texture is only drawn again when needed
+     * text that changes whenever the texture would, i.e. not for a change of a point's size, a line's width or a polygon's outline, so the texture is only drawn again when needed
      * the features are told apart by identity (a new upload, built-in features loaded), not by content
      */
     static toDrawKey(layers: IGeoJsonLayer[]): string {
         return JSON.stringify(layers.filter(GroundFillUtil.isFilled).map(layer => {
-            const symbols = fillSymbolsOf(layer)!;
-            return [layer.id, featuresIdOf(layer.features), symbols.map(s => [s.color, s.opacity, s.bandOpacity, s.bandWidth])];
+            const symbols = GeoJsonLayerUtil.featureSymbols(layer);
+            // the opacity of a point or a line is that of its geometry, not drawn here
+            return [layer.id, featuresIdOf(layer.features), symbols.map(s => [s.color, s.type === 'fill' ? s.opacity : 0, s.bandOpacity, s.bandWidth])];
         }));
     }
 
@@ -241,17 +249,9 @@ export class GroundFillUtil {
     /**
      * the distance of every pixel to the nearest border in kilometers on the ground, a border being where the feature changes between neighbouring pixels (into another feature, a hole or the outside)
      * the antimeridian and the poles are no borders (a feature continues across them), so bands do not run along the seams where datasets cut polygons
-     * an exact euclidean distance transform (Felzenszwalb and Huttenlocher), a pixel spans less in longitude than in latitude away from the equator (cos of its latitude), rows wrap across the antimeridian
-     * @param maxKm distances up to this are exact, larger ones are at least this (or FAR), rows are wrapped by this distance at most
+     * @param maxKm distances up to this are exact, larger ones are at least this (or FAR)
      */
     static toBorderDistances(ids: Uint32Array, width: number, height: number, maxKm: number): Float32Array {
-
-        const kmY = KM_PER_DEG * 180 / height;
-        // squared distances, first vertical (to the nearest border in the column), then overall
-        // farther than maxKm is not needed: such a column can not give a distance up to maxKm, it is left out of the rows' envelopes (which makes them much faster)
-        const squared = new Float32Array(width * height);
-        const maxRows = maxKm / kmY;
-
         // borders: pixels with a neighbour of another feature, across the antimeridian, not across the poles
         const borders = new Uint8Array(width * height);
         for (let y = 0; y < height; y++) {
@@ -265,36 +265,68 @@ export class GroundFillUtil {
                     || (y < height - 1 && ids[i + width] !== id)) ? 1 : 0;
             }
         }
+        return GroundFillUtil.toDistances(borders, width, height, maxKm);
+    }
 
-        // columns: the rows to the nearest border above, then below, row by row (all columns at once, in memory order)
-        const nearest = new Int32Array(width).fill(-1);
+    /**
+     * the distance of every pixel to the nearest of the given pixels (sites) in kilometers on the ground
+     * an exact euclidean distance transform (Felzenszwalb and Huttenlocher), a pixel spans less in longitude than in latitude away from the equator (cos of its latitude), rows wrap across the antimeridian
+     * @param sites 1 for the pixels distances are measured to
+     * @param maxKm distances up to this are exact, larger ones are at least this (or FAR), rows are wrapped by this distance at most
+     * @param nearest if given, set to the index of the nearest site of every pixel (-1 if there is none within maxKm)
+     */
+    static toDistances(sites: Uint8Array, width: number, height: number, maxKm: number, nearest?: Int32Array): Float32Array {
+
+        const kmY = KM_PER_DEG * 180 / height;
+        // squared distances, first vertical (to the nearest site in the column), then overall
+        // farther than maxKm is not needed: such a column can not give a distance up to maxKm, it is left out of the rows' envelopes (which makes them much faster)
+        const squared = new Float32Array(width * height);
+        const maxRows = maxKm / kmY;
+        // the nearest site of every pixel, first in its column
+        const nearestSite = nearest ?? new Int32Array(0);
+        const track = !!nearest;
+
+        // columns: the rows to the nearest site above, then below, row by row (all columns at once, in memory order)
+        const columnSite = new Int32Array(width).fill(-1);
         for (let y = 0; y < height; y++) {
             const offset = y * width;
             for (let x = 0; x < width; x++) {
-                if (borders[offset + x]) {
-                    nearest[x] = y;
+                if (sites[offset + x]) {
+                    columnSite[x] = y;
                 }
-                squared[offset + x] = nearest[x] >= 0 ? y - nearest[x] : Infinity;
+                squared[offset + x] = columnSite[x] >= 0 ? y - columnSite[x] : Infinity;
+                if (track) {
+                    nearestSite[offset + x] = columnSite[x] >= 0 ? columnSite[x] * width + x : -1;
+                }
             }
         }
-        nearest.fill(-1);
+        columnSite.fill(-1);
         for (let y = height - 1; y >= 0; y--) {
             const offset = y * width;
             for (let x = 0; x < width; x++) {
-                if (borders[offset + x]) {
-                    nearest[x] = y;
+                if (sites[offset + x]) {
+                    columnSite[x] = y;
                 }
-                const rows = Math.min(squared[offset + x], nearest[x] >= 0 ? nearest[x] - y : Infinity);
+                const below = columnSite[x] >= 0 ? columnSite[x] - y : Infinity;
+                let rows = squared[offset + x];
+                if (below < rows) {
+                    rows = below;
+                    if (track) {
+                        nearestSite[offset + x] = columnSite[x] * width + x;
+                    }
+                }
                 squared[offset + x] = rows <= maxRows ? rows * rows * kmY * kmY : FAR;
             }
         }
 
         // rows: the lower envelope of the parabolas over the columns' distances, wrapped across the antimeridian
         const values = new Float64Array(width * 3);
-        // per site of the envelope: its index, its value plus its position squared, where it starts
-        const sites = new Int32Array(width * 3);
+        // per parabola of the envelope: its index, its value plus its position squared, where it starts
+        const parabolas = new Int32Array(width * 3);
         const heights = new Float64Array(width * 3);
         const bounds = new Float64Array(width * 3 + 1);
+        // the nearest site in the column of each value
+        const valueSites = new Int32Array(track ? width * 3 : 0);
         for (let y = 0; y < height; y++) {
             const offset = y * width;
             const row = squared.subarray(offset, offset + width);
@@ -306,6 +338,12 @@ export class GroundFillUtil {
             values.set(row.subarray(width - wrap), 0);
             values.set(row, wrap);
             values.set(row.subarray(0, wrap), wrap + width);
+            const rowSites = nearestSite.subarray(offset, offset + width);
+            if (track) {
+                valueSites.set(rowSites.subarray(width - wrap), 0);
+                valueSites.set(rowSites, wrap);
+                valueSites.set(rowSites.subarray(0, wrap), wrap + width);
+            }
             let k = -1;
             for (let q = 0; q < n; q++) {
                 const fq = values[q];
@@ -315,12 +353,12 @@ export class GroundFillUtil {
                 const hq = fq + q * q * k2;
                 while (k >= 0) {
                     // where the parabolas of q and the last site meet, in pixels
-                    const s = (hq - heights[k]) / (2 * k2 * (q - sites[k]));
+                    const s = (hq - heights[k]) / (2 * k2 * (q - parabolas[k]));
                     if (s <= bounds[k]) {
                         k--;
                     } else {
                         k++;
-                        sites[k] = q;
+                        parabolas[k] = q;
                         heights[k] = hq;
                         bounds[k] = s;
                         bounds[k + 1] = Infinity;
@@ -329,15 +367,18 @@ export class GroundFillUtil {
                 }
                 if (k < 0) {
                     k = 0;
-                    sites[0] = q;
+                    parabolas[0] = q;
                     heights[0] = hq;
                     bounds[0] = -Infinity;
                     bounds[1] = Infinity;
                 }
             }
             if (k < 0) {
-                // no border within maxKm
+                // no site within maxKm
                 row.fill(FAR);
+                if (track) {
+                    rowSites.fill(-1);
+                }
                 continue;
             }
             let j = 0;
@@ -346,8 +387,11 @@ export class GroundFillUtil {
                 while (bounds[j + 1] < q) {
                     j++;
                 }
-                const d = q - sites[j];
-                row[x] = d * d * k2 + values[sites[j]];
+                const d = q - parabolas[j];
+                row[x] = d * d * k2 + values[parabolas[j]];
+                if (track) {
+                    rowSites[x] = valueSites[parabolas[j]];
+                }
             }
         }
 
@@ -400,7 +444,92 @@ export class GroundFillUtil {
     }
 
     /**
-     * draw the fills of all given layers, from the bottom of the list up, each layer's fills by their opacity, then its bands by their opacity
+     * the pixels the points and lines of the given features pass through: the index of the feature plus one, 0 elsewhere
+     * lines are walked in steps of half a pixel, wrapped across the antimeridian
+     */
+    static rasterizeStrokes(layer: IGeoJsonLayer, width: number, height: number, include: (feature: number) => boolean): Uint32Array {
+        const ids = new Uint32Array(width * height);
+        const mark = (x: number, y: number, id: number) => {
+            const row = Math.min(height - 1, Math.max(0, Math.floor(y)));
+            ids[row * width + ((Math.floor(x) % width) + width) % width] = id;
+        };
+        const markLine = (coordinates: Position[], id: number) => {
+            const points = TerrainUtil.unwrapLons(coordinates).map(([lon, lat]) => [GroundFillUtil.toX(lon, width), GroundFillUtil.toY(lat, height)]);
+            for (let i = 1; i < points.length; i++) {
+                const [xA, yA] = points[i - 1];
+                const [xB, yB] = points[i];
+                const steps = Math.max(1, Math.ceil(Math.max(Math.abs(xB - xA), Math.abs(yB - yA)) * 2));
+                for (let step = 0; step <= steps; step++) {
+                    mark(xA + (xB - xA) * step / steps, yA + (yB - yA) * step / steps, id);
+                }
+            }
+            if (points.length === 1) {
+                mark(points[0][0], points[0][1], id);
+            }
+        };
+        layer.features.forEach(({ geometry }, feature) => {
+            if (!include(feature)) {
+                return;
+            }
+            const id = feature + 1;
+            switch (geometry.type) {
+                case 'Point':
+                    mark(GroundFillUtil.toX(geometry.coordinates[0], width), GroundFillUtil.toY(geometry.coordinates[1], height), id);
+                    break;
+                case 'MultiPoint':
+                    geometry.coordinates.forEach(([lon, lat]) => mark(GroundFillUtil.toX(lon, width), GroundFillUtil.toY(lat, height), id));
+                    break;
+                case 'LineString':
+                    markLine(geometry.coordinates, id);
+                    break;
+                case 'MultiLineString':
+                    geometry.coordinates.forEach(line => markLine(line, id));
+                    break;
+            }
+        });
+        return ids;
+    }
+
+    /**
+     * the bands around points and on both sides of lines, fading from the geometry outwards (see toBandProfile), in the colors and with the widths and opacities of the features' symbols
+     * every pixel takes the band of the nearest point or line (with a band), so bands of neighbouring features meet without adding up
+     * @param rgba cleared on entry, on return the bands (unpremultiplied)
+     */
+    static drawStrokeBands(layer: IGeoJsonLayer, width: number, height: number, rgba: Uint8ClampedArray): void {
+
+        const symbols = GeoJsonLayerUtil.featureSymbols(layer);
+        const banded = symbols.map((symbol, feature) => isBandedSymbol(symbol) && isPointOrLine(layer, feature));
+        if (!banded.some(b => b)) {
+            return;
+        }
+        const maxKm = Math.max(...symbols.filter((_, feature) => banded[feature]).map(s => s.bandWidth));
+        const ids = GroundFillUtil.rasterizeStrokes(layer, width, height, feature => banded[feature]);
+        const sites = new Uint8Array(ids.length);
+        for (let i = 0; i < ids.length; i++) {
+            sites[i] = ids[i] > 0 ? 1 : 0;
+        }
+        const nearest = new Int32Array(ids.length);
+        const distances = GroundFillUtil.toDistances(sites, width, height, maxKm, nearest);
+
+        for (let i = 0; i < ids.length; i++) {
+            if (nearest[i] < 0) {
+                continue;
+            }
+            const symbol = symbols[ids[nearest[i]] - 1];
+            const t = distances[i] / symbol.bandWidth;
+            if (t >= 1) {
+                continue;
+            }
+            rgba[i * 4] = (symbol.color >> 16) & 0xff;
+            rgba[i * 4 + 1] = (symbol.color >> 8) & 0xff;
+            rgba[i * 4 + 2] = symbol.color & 0xff;
+            rgba[i * 4 + 3] = Math.round(toBandProfile(t) * symbol.bandOpacity * 255);
+        }
+
+    }
+
+    /**
+     * draw the fills of all given layers, from the bottom of the list up, each layer's fills by their opacity, then its bands, the bands of point and line layers
      * @param scratch a canvas of the same size for one layer at a time
      * @returns true if anything was drawn
      */
@@ -408,6 +537,15 @@ export class GroundFillUtil {
         context.clearRect(0, 0, width, height);
         const filled = layers.filter(GroundFillUtil.isFilled).reverse();
         for (const layer of filled) {
+            if (layer.symbol.type !== 'fill') {
+                scratch.context.clearRect(0, 0, width, height);
+                const image = scratch.context.getImageData(0, 0, width, height);
+                GroundFillUtil.drawStrokeBands(layer, width, height, image.data);
+                scratch.context.putImageData(image as ImageData, 0, 0);
+                context.globalAlpha = 1;
+                context.drawImage(scratch.canvas, 0, 0);
+                continue;
+            }
             const symbols = fillSymbolsOf(layer)!;
             const polygons = layer.features.map((_, feature) => feature).filter(feature => isPolygon(layer, feature));
             const filledFeatures = polygons.filter(feature => symbols[feature].opacity > 0);

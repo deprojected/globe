@@ -48,7 +48,7 @@ describe('StyleUtil', () => {
         // the upload is not part of the built-in style, it keeps its look
         expect(geoJsonLayers.find(l => l.id === cables.id)).toBe(cables);
 
-        const saved = StyleUtil.capture('with cables', layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, symbol: { type: 'point', color: 0xff0000, opacity: 1, size: 3 } }]);
+        const saved = StyleUtil.capture('with cables', layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, symbol: { type: 'point', color: 0xff0000, opacity: 1, size: 3, bandOpacity: 1, bandWidth: 0 } }]);
         const other = { ...upload('cables.geojson'), id: 'other' };
         const restyled = StyleUtil.apply(saved, layers, [other]).geoJsonLayers[0];
         expect(restyled).toMatchObject({ id: 'other', symbol: { color: 0xff0000, size: 3 } });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ISymbolOverride, TSymbol, TSymbolType } from "./types/IGeoJsonLayer";
 import { SymbolUtil, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { NumberField } from "./NumberFieldComponent";
@@ -17,17 +17,31 @@ export function SymbolPreview(props: { symbol: TSymbol }) {
     const { symbol } = props;
     const w = 20;
     const h = 18;
+    // a band fades from the point or line outwards
+    const gradientId = useId().replace(/:/g, '');
+    const banded = symbol.bandOpacity > 0 && symbol.bandWidth > 0;
+    const stops = [0, 0.25, 0.5, 0.75, 1].map(t => <stop key={t} offset={t} stopColor={toCssColor(symbol.color)} stopOpacity={symbol.bandOpacity * (1 - t) ** 2} />);
 
     let content: React.ReactElement;
     switch (symbol.type) {
         case 'point': {
             const r = clamp(symbol.size / 2, 2, 7);
             // the rim like the marker's texture (see GeoJsonLayerComponent)
-            content = <circle cx={w / 2} cy={h / 2} r={r} fill={toCssColor(symbol.color)} fillOpacity={symbol.opacity} stroke="#333333" strokeOpacity={symbol.opacity} strokeWidth={Math.max(0.75, r * 0.2)} />;
+            content = (
+                <>
+                    {banded ? <circle cx={w / 2} cy={h / 2} r={h / 2} fill={`url(#${gradientId})`} /> : null}
+                    <circle cx={w / 2} cy={h / 2} r={r} fill={toCssColor(symbol.color)} fillOpacity={symbol.opacity} stroke="#333333" strokeOpacity={symbol.opacity} strokeWidth={Math.max(0.75, r * 0.2)} />
+                </>
+            );
             break;
         }
         case 'line':
-            content = <line x1={2} y1={h / 2} x2={w - 2} y2={h / 2} stroke={toCssColor(symbol.color)} strokeOpacity={symbol.opacity} strokeWidth={clamp(symbol.width, 0.75, 6)} strokeDasharray={symbol.dashed ? '4 2.5' : undefined} />;
+            content = (
+                <>
+                    {banded ? <rect x={0} y={1} width={w} height={h - 2} fill={`url(#${gradientId})`} /> : null}
+                    <line x1={2} y1={h / 2} x2={w - 2} y2={h / 2} stroke={toCssColor(symbol.color)} strokeOpacity={symbol.opacity} strokeWidth={clamp(symbol.width, 0.75, 6)} strokeDasharray={symbol.dashed ? '4 2.5' : undefined} />
+                </>
+            );
             break;
         case 'fill': {
             const outlineWidth = clamp(symbol.outline.width, 0.75, 3);
@@ -45,6 +59,9 @@ export function SymbolPreview(props: { symbol: TSymbol }) {
 
     return (
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
+            {banded && symbol.type === 'point' ? <defs><radialGradient id={gradientId}>{stops}</radialGradient></defs> : null}
+            {/* from the middle up and down: two pads of one gradient */}
+            {banded && symbol.type === 'line' ? <defs><linearGradient id={gradientId} x1="0" y1="0.5" x2="0" y2="0" spreadMethod="reflect">{stops}</linearGradient></defs> : null}
             {content}
         </svg>
     );
@@ -104,21 +121,41 @@ interface IPropRow {
  * the rows of the dialog per symbol type, in sections
  */
 const SECTIONS: Record<TSymbolType, { title?: string, rows: IPropRow[] }[]> = {
-    point: [{
-        rows: [
-            { prop: 'color', label: 'color', kind: 'color', title: 'color of the marker' },
-            { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the marker' },
-            { prop: 'size', label: 'size', kind: 'number', min: 1, max: 50, step: 1, unit: 'px', title: 'diameter of the marker' },
-        ],
-    }],
-    line: [{
-        rows: [
-            { prop: 'color', label: 'color', kind: 'color', title: 'color of the line' },
-            { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the line' },
-            { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the line' },
-            { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the line dashed, the dashes have a fixed length on the ground' },
-        ],
-    }],
+    point: [
+        {
+            title: 'marker',
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the marker (and of the band)' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the marker' },
+                { prop: 'size', label: 'size', kind: 'number', min: 1, max: 50, step: 1, unit: 'px', title: 'diameter of the marker' },
+            ],
+        },
+        {
+            title: 'band',
+            rows: [
+                { prop: 'bandOpacity', label: 'opacity', kind: 'percent', title: 'opacity of the band around the point, at the point' },
+                { prop: 'bandWidth', label: 'radius', kind: 'number', min: 0, max: 1000, step: 25, unit: 'km', title: 'radius of the band around the point on the ground, fading outwards, 0 for none' },
+            ],
+        },
+    ],
+    line: [
+        {
+            title: 'line',
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the line (and of the band)' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the line' },
+                { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the line' },
+                { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the line dashed, the dashes have a fixed length on the ground' },
+            ],
+        },
+        {
+            title: 'band',
+            rows: [
+                { prop: 'bandOpacity', label: 'opacity', kind: 'percent', title: 'opacity of the band along the line, at the line' },
+                { prop: 'bandWidth', label: 'width', kind: 'number', min: 0, max: 1000, step: 25, unit: 'km', title: 'width of the band on each side of the line on the ground, fading outwards, 0 for none' },
+            ],
+        },
+    ],
     fill: [
         {
             title: 'fill',

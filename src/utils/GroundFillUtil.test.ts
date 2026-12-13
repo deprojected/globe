@@ -210,6 +210,70 @@ describe('GroundFillUtil', () => {
         expect(main.images).toEqual([1]);
     });
 
+    /**
+     * a point or line layer with a band, every feature in its own color by field k
+     */
+    const strokeLayerOf = (kind: 'point' | 'line', features: IGeoJsonLayerFeature[], band: { bandOpacity: number, bandWidth: number }, overrides = {}): IGeoJsonLayer => {
+        const layer = GeoJsonLayerUtil.create('strokes', features, 0x112233, kind);
+        return { ...layer, symbol: { ...layer.symbol, ...band } as IGeoJsonLayer['symbol'], field: 'k', overrides };
+    };
+    const strokeBandsOf = (layer: IGeoJsonLayer) => {
+        const rgba = new Uint8ClampedArray(W * H * 4);
+        GroundFillUtil.drawStrokeBands(layer, W, H, rgba);
+        const index = (lon: number, lat: number) => (Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))) * 4;
+        return { alpha: (lon: number, lat: number) => rgba[index(lon, lat) + 3], color: (lon: number, lat: number) => (rgba[index(lon, lat)] << 16) | (rgba[index(lon, lat) + 1] << 8) | rgba[index(lon, lat) + 2] };
+    };
+    const lineFeature = (coordinates: number[][], k: string): IGeoJsonLayerFeature => ({ geometry: { type: 'LineString', coordinates }, properties: { k } });
+
+    it('draws a band on both sides of a line, fading outwards over its width on each side, across the antimeridian', () => {
+        const layer = strokeLayerOf('line', [lineFeature([[170, 0.5], [190, 0.5]], 'a')], { bandOpacity: 0.8, bandWidth: 4 * 111.32 });
+        expect(GroundFillUtil.isFilled(layer)).toBe(true);
+        const { alpha } = strokeBandsOf(layer);
+        expect(alpha(175.5, 0.5)).toBe(Math.round(0.8 * 255));
+        // the same above and below, falling without steps
+        const above = [1.5, 2.5, 3.5].map(lat => alpha(175.5, lat));
+        expect(above).toEqual([-0.5, -1.5, -2.5].map(lat => alpha(175.5, lat)));
+        expect(above[0]).toBeGreaterThan(above[1]);
+        expect(above[1]).toBeGreaterThan(above[2]);
+        expect(alpha(175.5, 4.5)).toBe(0);
+        // past the antimeridian
+        expect(alpha(-175.5, 0.5)).toBe(Math.round(0.8 * 255));
+        // around its end too (round), not farther than the band's width
+        expect(alpha(-169.5, 0.5)).toBeGreaterThan(0);
+        expect(alpha(-164.5, 0.5)).toBe(0);
+    });
+
+    it('gives a pixel the band of the nearest line, and bands around points', () => {
+        const scheme = GeoJsonLayerUtil.SCHEMES.bold;
+        const lines = strokeLayerOf('line', [lineFeature([[0, 0.5], [20, 0.5]], 'a'), lineFeature([[0, 6.5], [20, 6.5]], 'b')], { bandOpacity: 1, bandWidth: 5 * 111.32 }, { b: { bandWidth: 2 * 111.32 } });
+        const { alpha, color } = strokeBandsOf(lines);
+        expect(color(10.5, 2.5)).toBe(scheme[0]);
+        expect(color(10.5, 4.5)).toBe(scheme[1]);
+        // nearer to b, whose band is narrower: cut off there
+        expect(alpha(10.5, 4.5)).toBe(0);
+        expect(alpha(10.5, 5.5)).toBeGreaterThan(0);
+
+        const points = strokeLayerOf('point', [{ geometry: { type: 'Point', coordinates: [30.5, 30.5] }, properties: { k: 'a' } }], { bandOpacity: 1, bandWidth: 3 * 111.32 });
+        const around = strokeBandsOf(points).alpha;
+        expect(around(30.5, 30.5)).toBe(255);
+        expect(around(30.5, 32.5)).toBeGreaterThan(0);
+        expect(around(30.5, 34.5)).toBe(0);
+        // without a band nothing is drawn into the texture
+        expect(GroundFillUtil.isFilled({ ...points, symbol: { ...points.symbol, bandWidth: 0 } })).toBe(false);
+    });
+
+    it('composites the bands of a line layer, and draws again when they change', () => {
+        const main = recordingContext();
+        const scratch = recordingContext();
+        const layer = strokeLayerOf('line', [lineFeature([[0, 0.5], [20, 0.5]], 'a')], { bandOpacity: 1, bandWidth: 200 });
+        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
+        expect(scratch.puts).toHaveLength(1);
+        expect(main.images).toEqual([1]);
+        const key = GroundFillUtil.toDrawKey([layer]);
+        expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, width: 4 } as IGeoJsonLayer['symbol'] }])).toBe(key);
+        expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, bandWidth: 300 } }])).not.toBe(key);
+    });
+
     it('composites the features of a layer by the opacities of their symbols, faded by the layer opacity', () => {
         const main = recordingContext();
         const scratch = recordingContext();

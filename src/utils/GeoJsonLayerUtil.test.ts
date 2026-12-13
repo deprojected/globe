@@ -102,7 +102,7 @@ describe('GeoJsonLayerUtil', () => {
         // the upload holds a point, it is listed with the points, after the built-in cities
         expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'circles', 'graticule', 'countries']);
         expect(restored.find(l => l.id === 'countries')).toMatchObject({ symbol: { type: 'fill', opacity: 0.5 }, field: 'iso3cd', features: [] });
-        expect(restored.find(l => l.id === upload.id)?.symbol).toEqual({ type: 'point', color: 0x123456, opacity: 0.85, size: 8 });
+        expect(restored.find(l => l.id === upload.id)?.symbol).toEqual({ type: 'point', color: 0x123456, opacity: 0.85, size: 8, bandOpacity: 0.5, bandWidth: 0 });
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);
 
         // reset gives the defaults again
@@ -198,13 +198,13 @@ describe('GeoJsonLayerUtil', () => {
     it('draws every value with the base symbol, its color from the scheme, and what it overrides, all faded by the layer opacity', () => {
         const { layer } = parseOne(collection([pointFeature(0, 0, { k: 'a' }), pointFeature(0, 0, { k: 'b' })]), 'a.geojson', 0x123456);
         const scheme = GeoJsonLayerUtil.SCHEMES.bold;
-        const byK: IGeoJsonLayer = { ...layer, field: 'k', symbol: { type: 'point', color: 0x123456, opacity: 0.8, size: 5 }, overrides: { b: { size: 9 } }, opacity: 0.5 };
+        const byK: IGeoJsonLayer = { ...layer, field: 'k', symbol: { type: 'point', color: 0x123456, opacity: 0.8, size: 5, bandOpacity: 0.6, bandWidth: 50 }, overrides: { b: { size: 9, bandWidth: 80 } }, opacity: 0.5 };
         expect(GeoJsonLayerUtil.featureSymbols(byK)).toEqual([
-            { type: 'point', color: scheme[0], opacity: 0.4, size: 5 },
-            { type: 'point', color: scheme[1], opacity: 0.4, size: 9 },
+            { type: 'point', color: scheme[0], opacity: 0.4, size: 5, bandOpacity: 0.3, bandWidth: 50 },
+            { type: 'point', color: scheme[1], opacity: 0.4, size: 9, bandOpacity: 0.3, bandWidth: 80 },
         ]);
         // without a field the overrides do not count
-        expect(GeoJsonLayerUtil.featureSymbols({ ...byK, field: undefined })[1]).toEqual({ type: 'point', color: 0x123456, opacity: 0.4, size: 5 });
+        expect(GeoJsonLayerUtil.featureSymbols({ ...byK, field: undefined })[1]).toEqual({ type: 'point', color: 0x123456, opacity: 0.4, size: 5, bandOpacity: 0.3, bandWidth: 50 });
 
         // a fill's outline follows each value's fill color, unless set for the value, or the base symbol has an outline color of its own
         const fill = GeoJsonLayerUtil.defaultSymbol('polygon', 0x123456);
