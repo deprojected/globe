@@ -11,25 +11,17 @@ const H = 180;
 const recordingContext = () => {
     const calls: string[] = [];
     const fills: { style: string, alpha: number, subpaths: [number, number][][] }[] = [];
-    const strokes: { style: string, alpha: number, width: number, operation: string, transform: number[], subpaths: [number, number][][] }[] = [];
-    let transform = [1, 0, 0, 1, 0, 0];
+    const puts: number[] = [];
     const images: number[] = [];
     let subpaths: [number, number][][] = [];
     // rounded, the pixel positions carry float noise (369.99999999999994)
     const round = (value: number) => Math.round(value * 1e6) / 1e6;
     const context: TGroundFillContext = {
         fillStyle: '',
-        strokeStyle: '',
         globalAlpha: 1,
-        globalCompositeOperation: 'source-over',
-        lineWidth: 1,
-        lineJoin: 'miter',
-        lineCap: 'butt',
-        save: () => { calls.push('save'); },
-        restore: () => { calls.push('restore'); transform = [1, 0, 0, 1, 0, 0]; context.globalAlpha = 1; context.globalCompositeOperation = 'source-over'; },
-        clip: ((rule?: CanvasFillRule) => { calls.push(`clip ${rule}`); }) as TGroundFillContext['clip'],
-        setTransform: ((...args: number[]) => { transform = args; }) as TGroundFillContext['setTransform'],
-        stroke: (() => { strokes.push({ style: context.strokeStyle as string, alpha: context.globalAlpha, width: context.lineWidth, operation: context.globalCompositeOperation, transform, subpaths }); }) as TGroundFillContext['stroke'],
+        // nothing is rasterized here, no pixel is covered
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => { puts.push(context.globalAlpha); },
         beginPath: () => { subpaths = []; },
         moveTo: (x: number, y: number) => { subpaths.push([[round(x), round(y)]]); },
         lineTo: (x: number, y: number) => { subpaths[subpaths.length - 1].push([round(x), round(y)]); },
@@ -38,7 +30,7 @@ const recordingContext = () => {
         clearRect: () => { calls.push('clear'); },
         drawImage: (() => { images.push(context.globalAlpha); }) as TGroundFillContext['drawImage'],
     };
-    return { context, calls, fills, strokes, images };
+    return { context, calls, fills, puts, images };
 };
 
 const polygon = (rings: number[][][], properties = {}): IGeoJsonLayerFeature => ({ geometry: { type: 'Polygon', coordinates: rings }, properties });
@@ -133,45 +125,89 @@ describe('GroundFillUtil', () => {
         expect(scratch.calls.filter(c => c.startsWith('fill')).every(c => c === 'fill evenodd')).toBe(true);
     });
 
-    it('draws a band inside the border, clipped to the polygon, its strokes adding up to full opacity at the border', () => {
-        const { context, calls, strokes } = recordingContext();
-        const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]], {});
-        // 111.32 km is one degree, one pixel at W 360
-        GroundFillUtil.drawBands(context, layerOf([square], { color: 0x112233, bandWidth: 3 * 111.32 }), W, H);
-        // only the copy in the texture
-        expect(calls.filter(c => c === 'clip evenodd')).toHaveLength(1);
-        expect(strokes).toHaveLength(10);
-        expect(strokes.every(s => s.style === '#112233' && s.operation === 'lighter')).toBe(true);
-        expect(strokes.reduce((sum, s) => sum + s.alpha, 0)).toBeCloseTo(1, 6);
-        // the widest stroke reaches the band's width into the polygon
-        expect(Math.max(...strokes.map(s => s.width))).toBeCloseTo(6, 6);
-        // near the equator the pen is hardly stretched
-        expect(strokes[0].transform[0]).toBeCloseTo(1 / Math.cos(5 * Math.PI / 180), 6);
-        expect(calls[calls.length - 1]).toBe('restore');
+    /**
+     * the bands of a layer, every pixel inside a polygon fully covered
+     */
+    const bandsOf = (layer: IGeoJsonLayer) => {
+        const ids = GroundFillUtil.rasterize(layer, W, H);
+        const rgba = new Uint8ClampedArray(W * H * 4);
+        ids.forEach((id, i) => rgba[i * 4 + 3] = id > 0 ? 255 : 0);
+        GroundFillUtil.drawBands(layer, W, H, rgba);
+        return { ids, alpha: (lon: number, lat: number) => rgba[(Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))) * 4 + 3], rgba };
+    };
+
+    it('rasterizes polygons even-odd at the pixel centers, holes left out, wrapped across the antimeridian', () => {
+        const ids = GroundFillUtil.rasterize(layerOf([
+            polygon([[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]], [[5, 5], [10, 5], [10, 10], [5, 10], [5, 5]]]),
+            polygon([[[175, 30], [185, 30], [185, 40], [175, 40], [175, 30]]]),
+        ]), W, H);
+        const at = (lon: number, lat: number) => ids[Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))];
+        expect([at(1, 1), at(19.5, 19.5), at(7, 7), at(21, 1)]).toEqual([1, 1, 0, 0]);
+        expect(ids.filter(id => id === 1)).toHaveLength(400 - 25);
+        // past the antimeridian on the other side
+        expect([at(179, 35), at(-179, 35), at(-174, 35)]).toEqual([2, 2, 0]);
     });
 
-    it('leaves the band out along the antimeridian and the poles', () => {
-        const { context, strokes } = recordingContext();
-        // a polygon cut at the antimeridian, and one closed around the south pole
-        GroundFillUtil.drawBands(context, layerOf([
-            polygon([[[170, 0], [180, 0], [180, 10], [170, 10], [170, 0]]]),
-            polygon([[[-180, -80], [-90, -80], [0, -80], [90, -80], [180, -80]]]),
-        ], { bandWidth: 100 }), W, H);
-        const middle = (strokes.find(s => s.subpaths.some(p => p.some(([x]) => x === 350))))!;
-        // one open path around three sides, the side along x 360 left out
-        expect(middle.subpaths).toEqual([[[350, 90], [360, 90]], [[360, 80], [350, 80], [350, 90]]]);
-        const polar = strokes.find(s => s.subpaths.some(p => p.some(([, y]) => y === 170)))!;
-        // along latitude -80 only, not down to the pole and along it
-        expect(polar.subpaths.flat().every(([, y]) => y === 170)).toBe(true);
+    it('measures distances to the border in km, narrower pixels away from the equator', () => {
+        const layer = layerOf([polygon([[[-50, -10], [50, -10], [50, 70], [-50, 70], [-50, -10]]])]);
+        const ids = GroundFillUtil.rasterize(layer, W, H);
+        const distances = GroundFillUtil.toBorderDistances(ids, W, H, 2000);
+        const at = (lon: number, lat: number) => distances[Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))];
+        // pixel centers at 0.5°, the border pixels themselves at 0
+        expect(at(-49.5, 0.5)).toBe(0);
+        expect(at(-46.5, 0.5)).toBeCloseTo(3 * 111.32 * Math.cos(0.5 * Math.PI / 180), 3);
+        // at 60° a degree of longitude is half as long
+        expect(at(-45.5, 60.5)).toBeCloseTo(4 * 111.32 * Math.cos(60.5 * Math.PI / 180), 3);
+        // the nearest border above or below
+        expect(at(0.5, -7.5)).toBeCloseTo(2 * 111.32, 3);
+        // near a corner, the nearer of the two sides
+        expect(at(-48.5, -8.5)).toBeCloseTo(111.32 * Math.cos(8.5 * Math.PI / 180), 3);
+        // outside, beyond the corner: diagonally to the nearest border pixel (the pixel diagonal to the corner is none, it touches the polygon at a point only), two columns and one row away (a column is narrower than a row here)
+        expect(at(-51.5, -11.5)).toBeCloseTo(Math.hypot(2 * 111.32 * Math.cos(11.5 * Math.PI / 180), 111.32), 3);
     });
 
-    it('composites the bands of a layer with their opacity, also without a fill', () => {
+    it('fades a band smoothly from the border into the polygon, in the color and with the opacity of the symbol', () => {
+        const { alpha, rgba } = bandsOf(layerOf([polygon([[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]])], { color: 0x112233, bandOpacity: 0.8, bandWidth: 6 * 111.32 }));
+        const row = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 10.5].map(lon => alpha(lon, 10.5));
+        expect(row[0]).toBe(Math.round(0.8 * 255));
+        // one value per pixel, falling without steps until the band's width
+        for (let i = 1; i < 6; i++) {
+            expect(row[i]).toBeLessThan(row[i - 1]);
+        }
+        expect(row.slice(6)).toEqual([0, 0]);
+        const i = (Math.floor(GroundFillUtil.toY(10.5, H)) * W + Math.floor(GroundFillUtil.toX(0.5, W))) * 4;
+        expect(Array.from(rgba.slice(i, i + 3))).toEqual([0x11, 0x22, 0x33]);
+        // outside: nothing
+        expect(alpha(-1, 10.5)).toBe(0);
+    });
+
+    it('gives neighbouring polygons each their band along the border they share, none along the antimeridian and the poles', () => {
+        const { alpha } = bandsOf(layerOf([
+            polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]),
+            polygon([[[10, 0], [20, 0], [20, 10], [10, 10], [10, 0]]]),
+            // cut at the antimeridian, one feature
+            { geometry: { type: 'MultiPolygon', coordinates: [[[[170, 30], [180, 30], [180, 40], [170, 40], [170, 30]]], [[[-180, 30], [-170, 30], [-170, 40], [-180, 40], [-180, 30]]]] }, properties: {} },
+            // around the south pole
+            polygon([[[-180, -70], [-90, -70], [0, -70], [90, -70], [180, -70]]]),
+        ], { bandOpacity: 1, bandWidth: 2 * 111.32 }));
+        expect(alpha(9.5, 5.5)).toBe(255);
+        expect(alpha(10.5, 5.5)).toBe(255);
+        expect(alpha(179.5, 35.5)).toBe(0);
+        expect(alpha(-179.5, 35.5)).toBe(0);
+        expect(alpha(0.5, -89.5)).toBe(0);
+        expect(alpha(0.5, -70.5)).toBe(255);
+    });
+
+    it('composites the bands of a layer, also without a fill', () => {
         const main = recordingContext();
+        const scratch = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const layer = layerOf([square], { opacity: 0, bandOpacity: 0.6, bandWidth: 200 });
         expect(GroundFillUtil.isFilled(layer)).toBe(true);
-        GroundFillUtil.draw(main.context, { context: recordingContext().context, canvas: {} as CanvasImageSource }, [layer], W, H);
-        expect(main.images).toEqual([0.6]);
+        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
+        // the opacity is in the pixels
+        expect(scratch.puts).toHaveLength(1);
+        expect(main.images).toEqual([1]);
     });
 
     it('composites the features of a layer by the opacities of their symbols, faded by the layer opacity', () => {
