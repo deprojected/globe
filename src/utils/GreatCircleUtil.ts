@@ -1,4 +1,5 @@
 import { withLabelSymbol } from "./LabelSymbolUtil";
+import { withRouteSymbol } from "./RouteSymbolUtil";
 import { Vector3 } from "three";
 import { IGreatCircle, IGreatCircleEnd } from "../components/types/IGreatCircle";
 import { FlightUtil } from "./FlightUtil";
@@ -58,6 +59,7 @@ const sanitizeCircle = (value: any): IGreatCircle | undefined => {
         labelsVisible: typeof value.labelsVisible === 'boolean' ? value.labelsVisible : true,
         length: isFiniteNumber(value.length) ? Math.max(0, value.length) : GroundLabelUtil.DEFAULT_LENGTH,
         ...withLabelSymbol(value.labelSymbol),
+        ...withRouteSymbol(value.routeSymbol),
     };
 };
 

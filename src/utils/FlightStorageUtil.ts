@@ -1,4 +1,5 @@
 import { LabelSymbolUtil } from "./LabelSymbolUtil";
+import { withRouteSymbol } from "./RouteSymbolUtil";
 import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
 import { NotificationUtil } from "./NotificationUtil";
 
@@ -59,6 +60,7 @@ const sanitizeFlight = (value: any): IFlightTrack | undefined => {
         color: isFiniteNumber(value.color) ? value.color : 0xffffff,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         label: sanitizeLabel(value.label),
+        ...withRouteSymbol(value.routeSymbol),
     };
 };
 

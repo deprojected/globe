@@ -1,4 +1,5 @@
 import { ILabelOverride } from "./ILabelSymbol";
+import { IRouteOverride } from "./IRouteSymbol";
 
 /**
  * one end of a great circle, labelled like a label on the ground
@@ -37,6 +38,10 @@ export interface IGreatCircle {
      * what both labels change on the base symbols of great circles (see LabelSymbolUtil), not part of saved styles
      */
     labelSymbol?: ILabelOverride;
+    /**
+     * what this route changes on the base route symbol of its kind (see RouteSymbolUtil), not part of saved styles
+     */
+    routeSymbol?: IRouteOverride;
 }
 
 /**

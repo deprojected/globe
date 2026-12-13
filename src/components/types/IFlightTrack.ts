@@ -1,4 +1,5 @@
 import { ILabelOverride } from "./ILabelSymbol";
+import { IRouteOverride } from "./IRouteSymbol";
 
 /**
  * label of a flight: flight number and departure date, connected to the route by a leader line
@@ -70,4 +71,8 @@ export interface IFlightTrack extends ITrack {
      * label settings, defaults (FlightUtil.DEFAULT_LABEL) where not set
      */
     label?: Partial<IFlightLabel>;
+    /**
+     * what this route changes on the base route symbol of its kind (see RouteSymbolUtil), not part of saved styles
+     */
+    routeSymbol?: IRouteOverride;
 }

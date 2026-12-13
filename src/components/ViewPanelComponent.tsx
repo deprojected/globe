@@ -9,6 +9,7 @@ import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettin
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IStyle } from "../utils/StyleUtil";
 import { TLabelStyles } from "./types/ILabelSymbol";
+import { TRouteStyles } from "./types/IRouteSymbol";
 import StyleSectionComponent from "./StyleSectionComponent";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
@@ -84,6 +85,7 @@ export interface IViewPanelProps {
      * the base symbols of the labels, part of a style too
      */
     labelStyles: TLabelStyles;
+    routeStyles: TRouteStyles;
     onApplyStyle: (style: IStyle) => void;
 }
 
@@ -166,7 +168,7 @@ function PercentField(props: { value: number, onChange: (value: number) => void 
 
 function ViewPanelComponent(props: IViewPanelProps) {
 
-    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, geoJsonLayers, labelStyles, onApplyStyle } = props;
+    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, geoJsonLayers, labelStyles, routeStyles, onApplyStyle } = props;
 
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('view');
 
@@ -469,7 +471,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
             </div>
 
             {/* display settings are not part of keys, they apply to every frame, they are part of a style */}
-            <StyleSectionComponent layers={layers} geoJsonLayers={geoJsonLayers} labelStyles={labelStyles} onApplyStyle={onApplyStyle}>
+            <StyleSectionComponent layers={layers} geoJsonLayers={geoJsonLayers} labelStyles={labelStyles} routeStyles={routeStyles} onApplyStyle={onApplyStyle}>
                 <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
                     <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}

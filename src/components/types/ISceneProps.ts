@@ -6,6 +6,7 @@ import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
 import { IGroundLabel } from "./IGroundLabel";
 import { TLabelStyles } from "./ILabelSymbol";
+import { TRouteStyles } from "./IRouteSymbol";
 import { ILayerSettings } from "./ILayerSettings";
 
 /**
@@ -53,6 +54,10 @@ export interface ISceneProps {
      * base symbols of the labels per kind, each label may change them (see LabelSymbolUtil)
      */
     labelStyles: TLabelStyles;
+    /**
+     * base symbols of the routes of flights and great circles, each may change them (see RouteSymbolUtil)
+     */
+    routeStyles: TRouteStyles;
 
     style?: React.CSSProperties;
 

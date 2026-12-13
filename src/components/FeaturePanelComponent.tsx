@@ -12,12 +12,14 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
+import RouteSymbolSwatch from "./RouteSymbolComponent";
+import { TRouteStyles } from "./types/IRouteSymbol";
 import { TLabelKind, TLabelStyles } from "./types/ILabelSymbol";
 
 export interface IFeaturePanelProps {
@@ -79,6 +81,11 @@ export interface IFeaturePanelProps {
     labelStyles: TLabelStyles;
     onLabelStylesChange: (labelStyles: TLabelStyles) => void;
     /**
+     * base symbols of the routes of flights and great circles, edited on the sections' title rows
+     */
+    routeStyles: TRouteStyles;
+    onRouteStylesChange: (routeStyles: TRouteStyles) => void;
+    /**
      * set the scene's instant ("go" to an eclipse's peak)
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
@@ -112,7 +119,6 @@ const formatDuration = (millis: number): string => {
     return `${Math.floor(minutes / 60)}h ${(minutes % 60).toString().padStart(2, '0')}m`;
 };
 
-const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
  * the list of eclipses to add runs from this many years before today to this many years after
@@ -135,7 +141,6 @@ const toEclipseKey = (eclipse: Pick<IEclipse, 'body' | 'peak'>): string => `${ec
  */
 const styleLabelStyle = toRowTitleStyle('42px');
 
-const fromCssColor = (color: string): number => parseInt(color.substring(1), 16);
 
 /**
  * legend rows shown before "show all", and at most with it
@@ -418,7 +423,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, labelStyles, onLabelStylesChange, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, labelStyles, onLabelStylesChange, routeStyles, onRouteStylesChange, onApply, renderActive } = props;
 
     // the base symbols of a kind of label, on its section's title row
     const renderBaseSwatches = (kind: TLabelKind, title: string, owner?: string) => (
@@ -598,6 +603,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>flights</span>
+                <RouteSymbolSwatch title="flight routes" base={routeStyles.flight} previewColor={flights[0]?.color ?? FlightUtil.COLORS[0]} owner="flight" onBaseChange={flight => onRouteStylesChange({ ...routeStyles, flight })} />
                 {renderBaseSwatches('flight', 'flight labels', 'flight')}
                 {flights.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a FlightAware .kml above</span> : null}
             </div>
@@ -612,8 +618,17 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={flight.visible !== false} title="show the route, the marker and the label" onChange={e => changeFlight(flight, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold' }}>{flight.name}</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flight.route}</span>
+                        <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>
+                            <RouteSymbolSwatch
+                                title={flight.name}
+                                base={routeStyles.flight}
+                                previewColor={flight.color}
+                                owner="flight"
+                                item={{ color: flight.color, onColorChange: color => changeFlight(flight, { color }), override: flight.routeSymbol, onChange: routeSymbol => changeFlight(flight, { routeSymbol }) }}
+                            />
+                        </span>
                         <button
-                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
+                            style={ICON_BUTTON_STYLE}
                             title={`remove ${flight.fileName} and its keyframes`}
                             onClick={() => onChange(flights.filter(f => f.id !== flight.id))}
                         >✕</button>
@@ -650,7 +665,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                     owner="flight"
                                     item={{ override: label.labelSymbol, ownerColor: flight.color, onChange: labelSymbol => changeLabel(flight, { labelSymbol }), shown: { checked: label.visible, onChange: visible => changeLabel(flight, { visible }) } }}
                                 />
-                                <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(flight.color)} title="color of the route, the marker and (unless set otherwise) the leader line" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
                             </div>
                         );
                     })()}
@@ -757,7 +771,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
             {/* great circles */}
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <span style={{ opacity: 0.6 }}>great circles</span>
+                <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>great circles</span>
+                <RouteSymbolSwatch title="great circles" base={routeStyles.circle} previewColor={greatCircles[0]?.color ?? FlightUtil.COLORS[0]} owner="circle" onBaseChange={circle => onRouteStylesChange({ ...routeStyles, circle })} />
                 {renderBaseSwatches('circle', 'great circle labels', 'circle')}
                 {picking === 'circleFrom' || picking === 'circleTo' ? (
                     <>
@@ -779,8 +794,17 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={circle.visible} title="show the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{circle.from.text} – {circle.to.text}</span>
+                        <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>
+                            <RouteSymbolSwatch
+                                title={`${circle.from.text} – ${circle.to.text}`}
+                                base={routeStyles.circle}
+                                previewColor={circle.color}
+                                owner="circle"
+                                item={{ color: circle.color, onColorChange: color => changeGreatCircle(circle.id, { color }), override: circle.routeSymbol, onChange: routeSymbol => changeGreatCircle(circle.id, { routeSymbol }) }}
+                            />
+                        </span>
                         <button
-                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
+                            style={ICON_BUTTON_STYLE}
                             title="remove this great circle"
                             onClick={() => onGreatCirclesChange(greatCircles.filter(c => c.id !== circle.id))}
                         >✕</button>
@@ -820,7 +844,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             owner="circle"
                             item={{ override: circle.labelSymbol, ownerColor: circle.color, onChange: labelSymbol => changeGreatCircle(circle.id, { labelSymbol }), shown: { checked: circle.labelsVisible, onChange: labelsVisible => changeGreatCircle(circle.id, { labelsVisible }) } }}
                         />
-                        <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(circle.color)} title="color of the great circle and (if set so) of the leader lines of its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
                     </div>
                 </div>
             ))}

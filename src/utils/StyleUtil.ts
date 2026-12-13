@@ -4,6 +4,8 @@ import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
 import { TLabelStyles } from "../components/types/ILabelSymbol";
 import { LabelSymbolUtil } from "./LabelSymbolUtil";
+import { TRouteStyles } from "../components/types/IRouteSymbol";
+import { RouteSymbolUtil } from "./RouteSymbolUtil";
 
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
@@ -47,6 +49,10 @@ export interface IStyle {
      * the base symbols of the labels per kind (what single labels change is not part of a style), not set in styles saved before labels had symbols, those keep the labels as they are
      */
     labels?: TLabelStyles;
+    /**
+     * the base symbols of the routes of flights and great circles (what single routes change is not part of a style), not set in styles saved before routes had symbols, those keep the routes as they are
+     */
+    routes?: TRouteStyles;
 }
 
 const STORAGE_KEY = 'globe.styles.v1';
@@ -109,6 +115,7 @@ export class StyleUtil {
             display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) },
             layers: builtInLayers(),
             labels: LabelSymbolUtil.defaults(),
+            routes: RouteSymbolUtil.defaults(),
         },
         {
             id: 'atlas',
@@ -132,6 +139,7 @@ export class StyleUtil {
                 cities: { visible: false },
             }),
             labels: LabelSymbolUtil.defaults(),
+            routes: RouteSymbolUtil.defaults(),
         },
     ];
 
@@ -140,8 +148,9 @@ export class StyleUtil {
     /**
      * the current look as a style
      */
-    static capture(name: string, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles): IStyle {
+    static capture(name: string, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles, routes?: TRouteStyles): IStyle {
         return {
+            ...(routes ? { routes: JSON.parse(JSON.stringify(routes)) as TRouteStyles } : {}),
             ...(labels ? { labels: JSON.parse(JSON.stringify(labels)) as TLabelStyles } : {}),
             id: ObjectUtil.createId(),
             name,
@@ -174,11 +183,22 @@ export class StyleUtil {
     }
 
     /**
+     * the base symbols of the routes with a style applied, those given if the style has none
+     */
+    static applyRoutes(style: IStyle, routes: TRouteStyles): TRouteStyles {
+        return style.routes ? JSON.parse(JSON.stringify(style.routes)) : routes;
+    }
+
+    /**
      * true if the globe looks as the style says (applying it would change nothing)
      * @param labels the base symbols of the labels, compared if given and the style has them
+     * @param routes the base symbols of the routes, likewise
      */
-    static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles): boolean {
+    static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles, routes?: TRouteStyles): boolean {
         if (labels && style.labels && stableStringify(style.labels) !== stableStringify(labels)) {
+            return false;
+        }
+        if (routes && style.routes && stableStringify(style.routes) !== stableStringify(routes)) {
             return false;
         }
         const applied = StyleUtil.apply(style, layers, geoJsonLayers);
@@ -225,6 +245,7 @@ export class StyleUtil {
             display,
             layers,
             ...(value.labels && typeof value.labels === 'object' ? { labels: LabelSymbolUtil.sanitize(value.labels) } : {}),
+            ...(value.routes && typeof value.routes === 'object' ? { routes: RouteSymbolUtil.sanitize(value.routes) } : {}),
         };
     }
 

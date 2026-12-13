@@ -1,7 +1,6 @@
 import { Line } from "@react-three/drei";
 import { useMemo } from "react";
 import { Vector3 } from "three";
-import { FlightUtil } from "../utils/FlightUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
@@ -11,6 +10,7 @@ import GroundLabelComponent from "./GroundLabelComponent";
 import { IGreatCircle } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { ILabelSymbols } from "./types/ILabelSymbol";
+import { IRouteSymbol } from "./types/IRouteSymbol";
 
 export interface IGreatCircleProps {
     circle: IGreatCircle;
@@ -22,6 +22,10 @@ export interface IGreatCircleProps {
      * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
      */
     stencilRef: number;
+    /**
+     * the symbol of the line, resolved (see RouteSymbolUtil.resolve)
+     */
+    routeSymbol: IRouteSymbol;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -34,13 +38,9 @@ export interface IGreatCircleProps {
  */
 const LINE_RENDER_ORDER = 3;
 /**
- * width of the part between the ends, in pixels, as flight routes
+ * the rest of the circle is this much as wide as the part between the ends (the route symbol's width)
  */
-const ARC_WIDTH = 3;
-/**
- * width of the rest of the circle, in pixels
- */
-const REST_WIDTH = 1;
+const REST_WIDTH_SHARE = 1 / 3;
 
 /**
  * a great circle on the ground: the short way between its ends like a flight route, the rest of the circle as a thin line in the same color, a label at each end
@@ -51,9 +51,10 @@ const REST_WIDTH = 1;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, labelSymbols, stencilRef, degS, reliefHeight } = props;
+    const { circle, labelSymbols, stencilRef, routeSymbol, degS, reliefHeight } = props;
+    const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
     const stencil = LineStencilUtil.toProps(stencilRef);
-    const { from, to, color, visible, labelsVisible, length } = circle;
+    const { from, to, visible, labelsVisible, length } = circle;
 
     const rasterData = useElevationRaster();
 
@@ -81,10 +82,10 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         <group frustumCulled={false}>
             <group visible={visible}>
                 {arc.map((points, index) => (
-                    <Line key={`arc-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={ARC_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                    <Line key={`arc-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
                 ))}
                 {rest.map((points, index) => (
-                    <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                    <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * REST_WIDTH_SHARE)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
                 ))}
             </group>
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} />)}

@@ -34,6 +34,9 @@ export function SymbolPreview(props: { symbol: TAnySymbol }) {
             );
             break;
         }
+        case 'route':
+            content = <line x1={2} y1={h / 2} x2={w - 2} y2={h / 2} stroke={toCssColor(symbol.color)} strokeOpacity={symbol.opacity} strokeWidth={clamp(symbol.width, 0.75, 6)} strokeDasharray={symbol.dashed ? '4 2.5' : undefined} />;
+            break;
         case 'line':
             content = (
                 <>
@@ -229,6 +232,16 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
             ],
         },
     ],
+    route: [
+        {
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the route, of its marker and (if set so) of its leader lines' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the route' },
+                { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the route (the rest of a great circle is a third as wide)' },
+                { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the route dashed' },
+            ],
+        },
+    ],
     leader: [
         {
             title: 'line',
@@ -294,6 +307,10 @@ export interface ISymbolDialogProps {
      * for the base symbol with a field: the colors come from the scheme (the base symbol's color is not used)
      */
     colorsFromScheme?: boolean;
+    /**
+     * shown instead of the color, which comes from elsewhere (i.e. "per flight")
+     */
+    colorNote?: string;
     onChange: (prop: TSymbolProp, value: TSymbolValue) => void;
     derivedColor?: IDerivedColor;
     onClose: () => void;
@@ -305,7 +322,7 @@ export interface ISymbolDialogProps {
  */
 export function SymbolDialog(props: ISymbolDialogProps) {
 
-    const { anchor, title, symbol, value, colorsFromScheme, derivedColor, onChange, onClose } = props;
+    const { anchor, title, symbol, value, colorsFromScheme, colorNote, derivedColor, onChange, onClose } = props;
     const noun = value?.noun ?? 'value';
 
     const dialogRef = useRef<HTMLDivElement>(null);
@@ -363,8 +380,8 @@ export function SymbolDialog(props: ISymbolDialogProps) {
         const current = SymbolUtil.get(symbol, row.prop);
         switch (row.kind) {
             case 'color': {
-                if (row.prop === 'color' && colorsFromScheme) {
-                    return <span style={{ opacity: 0.6 }}>from the scheme, per value</span>;
+                if (row.prop === 'color' && (colorsFromScheme || colorNote)) {
+                    return <span style={{ opacity: 0.6 }}>{colorNote ?? 'from the scheme, per value'}</span>;
                 }
                 const derivable = derivedColor?.prop === row.prop ? derivedColor : undefined;
                 const derived = !!derivable?.checked && !isOverridden(row.prop);

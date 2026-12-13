@@ -22,7 +22,7 @@ import { LineStencilUtil } from "../utils/LineStencilUtil";
  */
 function KmlComponent(props: IKmlProps) {
 
-    const { url, flight, opacity, degS, offH, color, stencilRef = LineStencilUtil.flightRef(0) } = props;
+    const { url, flight, opacity, degS, offH, color, stencilRef = LineStencilUtil.flightRef(0), width = 3, dashed = false } = props;
     const stencil = LineStencilUtil.toProps(stencilRef);
 
     const groupRef = useRef<Group>(null);
@@ -38,7 +38,9 @@ function KmlComponent(props: IKmlProps) {
 
         const _lines: JSX.Element[] = [];
         const _lineSegments: JSX.Element[] = [];
-        const lineWidth = 3;
+        const lineWidth = width;
+        // the track dashed, or solid with dashed gaps
+        const trackDash = dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
 
         let sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH);
         let currPoint: Vector3;
@@ -63,6 +65,7 @@ function KmlComponent(props: IKmlProps) {
                         opacity={opacity}
                         transparent={opacity < 1}
                         lineWidth={lineWidth}
+                        {...trackDash}
                         {...stencil}
                     />);
                     _linePoints = []; // reset line points
@@ -146,6 +149,7 @@ function KmlComponent(props: IKmlProps) {
             opacity={opacity}
             transparent={opacity < 1}
             lineWidth={lineWidth}
+            {...trackDash}
             {...stencil}
         />);
 
@@ -184,7 +188,7 @@ function KmlComponent(props: IKmlProps) {
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS, offH, color, opacity, stencilRef]);
+    }, [degS, offH, color, opacity, stencilRef, width, dashed]);
 
     useEffect(() => {
 

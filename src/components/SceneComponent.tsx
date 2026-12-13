@@ -21,6 +21,8 @@ import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
 import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { RouteSymbolUtil } from "../utils/RouteSymbolUtil";
+import { IFlightTrack } from "./types/IFlightTrack";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import SunVirtualComponent from './SunVirtualComponent';
 
@@ -45,7 +47,8 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, labelStyles } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, labelStyles, routeStyles } = { ...props };
+    const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(routeStyles.flight, flight.routeSymbol, flight.color);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -122,7 +125,7 @@ function SceneComponent(props: ISceneProps) {
                     {
                         flights?.map((flight, index) => (
                             <group key={flight.id} visible={flight.visible !== false}>
-                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
+                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightRoute(flight).opacity} width={flightRoute(flight).width} dashed={flightRoute(flight).dashed} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                                 <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
                                 <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve(labelStyles.flight, flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                             </group>
@@ -136,7 +139,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(routeStyles.circle, circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* eclipses added through the layers panel */}

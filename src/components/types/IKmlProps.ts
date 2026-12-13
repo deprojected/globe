@@ -18,4 +18,12 @@ export interface IKmlProps {
      * stencil value of the route, so its transparent line is blended once per pixel (see LineStencilUtil)
      */
     stencilRef?: number;
+    /**
+     * width of the route in pixels, 3 if not given
+     */
+    width?: number;
+    /**
+     * the whole route dashed (else only the gaps in the track)
+     */
+    dashed?: boolean;
 }
