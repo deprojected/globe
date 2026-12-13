@@ -237,7 +237,7 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
             rows: [
                 { prop: 'color', label: 'color', kind: 'color', title: 'color of the route, of its marker and (if set so) of its leader lines' },
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the route' },
-                { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the route (the rest of a great circle is a third as wide)' },
+                { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the route (the rest of a great circle a third as wide, the other lines of an eclipse in proportion to its center line)' },
                 { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the route dashed' },
             ],
         },

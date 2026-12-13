@@ -47,8 +47,8 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, labelStyles, routeStyles } = { ...props };
-    const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(routeStyles.flight, flight.routeSymbol, flight.color);
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
+    const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(flight.routeSymbol, flight.color);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -127,24 +127,24 @@ function SceneComponent(props: ISceneProps) {
                             <group key={flight.id} visible={flight.visible !== false}>
                                 <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightRoute(flight).opacity} width={flightRoute(flight).width} dashed={flightRoute(flight).dashed} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                                 <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
-                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve(labelStyles.flight, flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
+                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                             </group>
                         ))
                     }
 
                     {/* labels placed on the ground through the layers panel */}
                     {
-                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve(labelStyles.ground, label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve('ground', label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(routeStyles.circle, circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve('circle', circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* eclipses added through the layers panel */}
                     {
-                        eclipses?.map((eclipse, index) => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.eclipse, eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        eclipses?.map((eclipse, index) => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     <group visible={layers.axis}>

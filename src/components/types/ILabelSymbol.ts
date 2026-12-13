@@ -52,28 +52,19 @@ export interface ILeaderSymbol {
 export type TLabelSymbol = ITextSymbol | ILeaderSymbol;
 
 /**
- * what one label changes on the base symbols of its kind, everything left out comes from them
+ * what one label changes on the default symbols of its kind (see LabelSymbolUtil.defaults), everything left out comes from them
  */
 export interface ILabelOverride {
     text?: Partial<Omit<ITextSymbol, 'type'>>;
-    leader?: Partial<Omit<ILeaderSymbol, 'type' | 'colorFromOwner'>>;
+    leader?: Partial<Omit<ILeaderSymbol, 'type'>>;
 }
 
 /**
- * the kinds of labels, each with base symbols of its own
+ * the kinds of labels, the text is the same for all, the leader differs (a dot on the ground, the owner's color for flights and eclipses)
  */
 export type TLabelKind = 'ground' | 'flight' | 'circle' | 'eclipse';
 
 export interface ILabelSymbols {
-    /**
-     * the labels of the kind shown at all, each label can still be hidden on its own
-     */
-    visible: boolean;
     text: ITextSymbol;
     leader: ILeaderSymbol;
 }
-
-/**
- * the base symbols of every kind of label
- */
-export type TLabelStyles = Record<TLabelKind, ILabelSymbols>;

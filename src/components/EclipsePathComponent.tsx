@@ -10,9 +10,11 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { PathUtil } from "../utils/PathUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { RouteSymbolUtil } from "../utils/RouteSymbolUtil";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { ILabelSymbols } from "./types/ILabelSymbol";
+import { IRouteSymbol } from "./types/IRouteSymbol";
 
 export interface IEclipsePathProps {
     eclipse: IEclipseItem;
@@ -24,6 +26,10 @@ export interface IEclipsePathProps {
      * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
      */
     stencilRef: number;
+    /**
+     * the symbol of the center line (of a lunar eclipse its track), resolved (see RouteSymbolUtil.resolve), the other lines scale with it
+     */
+    routeSymbol: IRouteSymbol;
     instant: number;
     degS: number;
     /**
@@ -36,8 +42,11 @@ export interface IEclipsePathProps {
  * after the water's sun glint (2), like flight routes: lines write depth, the additive glint drawn after them would be missing under them and they would show dark on it
  */
 const LINE_RENDER_ORDER = 3;
-const CENTER_WIDTH = 2;
-const CENTER_OPACITY = 0.6;
+/**
+ * the center line at the default route symbol (see RouteSymbolUtil.DEFAULT), the other lines scale with the symbol relative to it
+ */
+const CENTER_WIDTH = RouteSymbolUtil.DEFAULT.width;
+const CENTER_OPACITY = RouteSymbolUtil.DEFAULT.opacity;
 const LIMIT_WIDTH = 1;
 const LIMIT_OPACITY = 0.45;
 const SHADOW_WIDTH = 2;
@@ -55,9 +64,10 @@ const PENUMBRA_OPACITY = 0.12;
 const PENUMBRA_OPACITY_PER_MAGNITUDE = 0.4;
 /**
  * the track of a lunar eclipse, like the moon's track
+ * the widths and opacities above are those of the default route symbol (a center line of CENTER_WIDTH and CENTER_OPACITY), the route symbol scales them all
  */
-const LUNAR_WIDTH = 1.5;
-const LUNAR_OPACITY = 0.5;
+const LUNAR_WIDTH = CENTER_WIDTH;
+const LUNAR_OPACITY = CENTER_OPACITY;
 
 /**
  * an eclipse added in the layers panel
@@ -71,11 +81,18 @@ const LUNAR_OPACITY = 0.5;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, labelSymbols, stencilRef, instant, degS, reliefHeight } = props;
+    const { eclipse, labelSymbols, stencilRef, routeSymbol, instant, degS, reliefHeight } = props;
     const stencil = LineStencilUtil.toProps(stencilRef);
     const { label } = eclipse;
-    const color = EclipseUtil.colorOf(eclipse);
+    const { color } = routeSymbol;
     const solar = eclipse.body === 'solar';
+    // every line scales with the route symbol, its center line (or track) takes it as it is (relative to the defaults)
+    const widthScale = routeSymbol.width / CENTER_WIDTH;
+    const opacityScale = routeSymbol.opacity / CENTER_OPACITY;
+    const toWidth = (width: number) => Math.max(0.5, width * widthScale);
+    const toOpacity = (opacity: number) => Math.min(1, opacity * opacityScale);
+    // the center line and the limits dashed, the outlines of the shadows stay solid
+    const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
 
     const rasterData = useElevationRaster();
 
@@ -142,16 +159,16 @@ function EclipsePathComponent(props: IEclipsePathProps) {
     return (
         <group frustumCulled={false} visible={eclipse.visible}>
             {lines.center.map((points, index) => (
-                <Line key={`center-${index}`} points={points} color={color} opacity={solar ? CENTER_OPACITY : LUNAR_OPACITY} transparent={true} lineWidth={solar ? CENTER_WIDTH : LUNAR_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                <Line key={`center-${index}`} points={points} color={color} opacity={toOpacity(solar ? CENTER_OPACITY : LUNAR_OPACITY)} transparent={true} lineWidth={toWidth(solar ? CENTER_WIDTH : LUNAR_WIDTH)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {lines.limits.map((points, index) => (
-                <Line key={`limit-${index}`} points={points} color={color} opacity={LIMIT_OPACITY} transparent={true} lineWidth={LIMIT_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                <Line key={`limit-${index}`} points={points} color={color} opacity={toOpacity(LIMIT_OPACITY)} transparent={true} lineWidth={toWidth(LIMIT_WIDTH)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {shadow.map((points, index) => (
-                <Line key={`shadow-${index}`} points={points} color={color} opacity={SHADOW_OPACITY} transparent={true} lineWidth={SHADOW_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                <Line key={`shadow-${index}`} points={points} color={color} opacity={toOpacity(SHADOW_OPACITY)} transparent={true} lineWidth={toWidth(SHADOW_WIDTH)} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {penumbra.map(({ points, opacity }, index) => (
-                <Line key={`penumbra-${index}`} points={points} color={color} opacity={opacity} transparent={true} lineWidth={PENUMBRA_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                <Line key={`penumbra-${index}`} points={points} color={color} opacity={toOpacity(opacity)} transparent={true} lineWidth={toWidth(PENUMBRA_WIDTH)} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {anchor ? (
                 <LeaderLabelComponent
@@ -160,7 +177,7 @@ function EclipsePathComponent(props: IEclipsePathProps) {
                     text={EclipseUtil.toTitle(eclipse)}
                     textSymbol={labelSymbols.text}
                     leaderSymbol={labelSymbols.leader}
-                    visible={eclipse.visible && label.visible && labelSymbols.visible}
+                    visible={eclipse.visible && label.visible}
                     length={label.length}
                 />
             ) : null}

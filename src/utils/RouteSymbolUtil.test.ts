@@ -1,8 +1,7 @@
 import { FlightStorageUtil } from './FlightStorageUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
 import { RouteSymbolUtil } from './RouteSymbolUtil';
-import { StyleUtil } from './StyleUtil';
-import { DEFAULT_LAYER_SETTINGS } from '../components/types/ILayerSettings';
+import { EclipseUtil } from './EclipseUtil';
 
 describe('RouteSymbolUtil', () => {
 
@@ -10,18 +9,15 @@ describe('RouteSymbolUtil', () => {
         delete (globalThis as any).window;
     });
 
-    it('resolves a route in its own color, with what it changes on the base symbol', () => {
-        const { flight } = RouteSymbolUtil.defaults();
-        expect(RouteSymbolUtil.resolve(flight, undefined, 0xff0000)).toEqual({ type: 'route', color: 0xff0000, opacity: 0.95, width: 3, dashed: false });
-        expect(RouteSymbolUtil.resolve(flight, { width: 6, dashed: true }, 0xff0000)).toMatchObject({ width: 6, dashed: true, opacity: 0.95 });
+    it('resolves a route in its own color, with what it changes on the default', () => {
+        expect(RouteSymbolUtil.resolve(undefined, 0xff0000)).toEqual({ type: 'route', color: 0xff0000, opacity: 0.95, width: 3, dashed: false });
+        expect(RouteSymbolUtil.resolve({ width: 6, dashed: true }, 0xff0000)).toMatchObject({ width: 6, dashed: true, opacity: 0.95 });
     });
 
-    it('sanitizes base symbols and overrides, the color is never taken', () => {
-        const styles = RouteSymbolUtil.sanitize({ flight: { width: 5, opacity: 4, color: 0x123456 }, circle: 'x' });
-        expect(styles.flight).toEqual({ type: 'route', opacity: 0.95, width: 5, dashed: false });
-        expect(styles.circle).toEqual(RouteSymbolUtil.defaults().circle);
-        expect(RouteSymbolUtil.sanitizeOverride({ dashed: true, color: 1 })).toEqual({ dashed: true });
+    it('sanitizes overrides, the color is never taken', () => {
+        expect(RouteSymbolUtil.sanitizeOverride({ dashed: true, color: 1, opacity: 4 })).toEqual({ dashed: true });
         expect(RouteSymbolUtil.sanitizeOverride({ width: 0 })).toBeUndefined();
+        expect(RouteSymbolUtil.sanitizeOverride('x')).toBeUndefined();
     });
 
     it('keeps the override of a stored great circle and flight', () => {
@@ -33,17 +29,21 @@ describe('RouteSymbolUtil', () => {
         expect(FlightStorageUtil.load()[0].routeSymbol).toEqual({ dashed: true });
     });
 
-    it('is part of styles: captured, applied and compared, older styles keep the routes', () => {
-        const routes = RouteSymbolUtil.defaults();
-        routes.circle.width = 6;
-        const style = StyleUtil.capture('wide circles', DEFAULT_LAYER_SETTINGS, [], undefined, routes);
-        const current = RouteSymbolUtil.defaults();
-        expect(StyleUtil.applyRoutes(style, current).circle.width).toBe(6);
-        expect(StyleUtil.isApplied(style, DEFAULT_LAYER_SETTINGS, [], undefined, current)).toBe(false);
-        expect(StyleUtil.isApplied(style, DEFAULT_LAYER_SETTINGS, [], undefined, routes)).toBe(true);
-        const { routes: _routes, ...old } = style;
-        expect(StyleUtil.applyRoutes(old, current)).toBe(current);
-        expect(StyleUtil.sanitize(JSON.parse(JSON.stringify(style)))?.routes?.circle.width).toBe(6);
+    it('keeps the color and the override of a stored eclipse, the color by the body where not set', () => {
+        const map = new Map<string, string>();
+        (globalThis as any).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
+        const base = { body: 'solar', kind: 'total', peak: 1, visible: true, label: { visible: true, position: 50, length: 50 } };
+        EclipseUtil.save([{ ...base, id: 'a', color: 0x00ff00, routeSymbol: { width: 4 } } as any, { ...base, id: 'b' } as any]);
+        const [a, b] = EclipseUtil.load();
+        expect(a).toMatchObject({ color: 0x00ff00, routeSymbol: { width: 4 } });
+        expect(EclipseUtil.colorOf(a)).toBe(0x00ff00);
+        expect(b).not.toHaveProperty('color');
+        expect(EclipseUtil.colorOf(b)).toBe(EclipseUtil.SOLAR_COLOR);
+    });
+
+    it('gives new eclipses the yellow of the first flight', () => {
+        const item = EclipseUtil.createItem({ body: 'lunar', kind: 'total', peak: 1 } as any);
+        expect(EclipseUtil.colorOf(item)).toBe(0xe6c84a);
     });
 
 });

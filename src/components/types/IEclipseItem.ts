@@ -1,4 +1,5 @@
 import { IFlightLabel } from "./IFlightTrack";
+import { IRouteOverride } from "./IRouteSymbol";
 
 /**
  * an eclipse added in the layers panel (see EclipseUtil.createItem)
@@ -23,4 +24,12 @@ export interface IEclipseItem {
      * the label on the center line, like a flight's label (solar only, a lunar eclipse has no label)
      */
     label: IFlightLabel;
+    /**
+     * color of the lines (and, if set so, of the label's leader line), by the body where not set (see EclipseUtil.colorOf)
+     */
+    color?: number;
+    /**
+     * what this eclipse changes on the base route symbol of eclipses (see RouteSymbolUtil), not part of saved styles
+     */
+    routeSymbol?: IRouteOverride;
 }

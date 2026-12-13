@@ -2,7 +2,6 @@ import { IGeoJsonLayer, TBuiltInLayer } from '../components/types/IGeoJsonLayer'
 import { DEFAULT_LAYER_SETTINGS } from '../components/types/ILayerSettings';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { StyleUtil } from './StyleUtil';
-import { LabelSymbolUtil } from './LabelSymbolUtil';
 
 const builtIns = (): IGeoJsonLayer[] => (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(b => GeoJsonLayerUtil.createBuiltIn(b, true));
 const upload = (fileName: string): IGeoJsonLayer => GeoJsonLayerUtil.create(fileName, [{ geometry: { type: 'Point', coordinates: [1, 2] }, properties: { name: 'a' } }], 0x123456);
@@ -103,30 +102,6 @@ describe('StyleUtil', () => {
         expect(StyleUtil.toFileName(style)).toBe('globe-style-my-atlas-dark.json');
         expect(() => StyleUtil.fromFileText('{"keys": []}')).toThrow('not a style file');
         expect(() => StyleUtil.fromFileText('nope')).toThrow(SyntaxError);
-    });
-
-    it('holds the base symbols of the labels: captured, applied, compared and sanitized, styles without them keep the labels', () => {
-        const labels = LabelSymbolUtil.defaults();
-        labels.flight.text.size = 24;
-        const style = StyleUtil.capture('big flights', DEFAULT_LAYER_SETTINGS, builtIns(), labels);
-        expect(style.labels?.flight.text.size).toBe(24);
-        // a copy, later changes do not reach the style
-        labels.flight.text.size = 30;
-        expect(style.labels?.flight.text.size).toBe(24);
-
-        const current = LabelSymbolUtil.defaults();
-        expect(StyleUtil.applyLabels(style, current).flight.text.size).toBe(24);
-        expect(StyleUtil.isApplied(style, DEFAULT_LAYER_SETTINGS, builtIns(), current)).toBe(false);
-        expect(StyleUtil.isApplied(style, DEFAULT_LAYER_SETTINGS, builtIns(), StyleUtil.applyLabels(style, current))).toBe(true);
-
-        const { labels: _labels, ...old } = style;
-        expect(StyleUtil.applyLabels(old, current)).toBe(current);
-        expect(StyleUtil.isApplied(old, DEFAULT_LAYER_SETTINGS, builtIns(), current)).toBe(true);
-
-        expect(StyleUtil.sanitize(JSON.parse(JSON.stringify(style)))?.labels?.flight.text.size).toBe(24);
-        expect(StyleUtil.sanitize({ name: 'old', display: {}, layers: [] })).not.toHaveProperty('labels');
-        // the built-in styles bring the labels back to their defaults
-        expect(StyleUtil.BUILT_IN.every(s => JSON.stringify(s.labels) === JSON.stringify(LabelSymbolUtil.defaults()))).toBe(true);
     });
 
 });

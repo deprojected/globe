@@ -19,8 +19,6 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { TRouteStyles } from "./types/IRouteSymbol";
-import { TLabelKind, TLabelStyles } from "./types/ILabelSymbol";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -75,16 +73,6 @@ export interface IFeaturePanelProps {
      * false if the eclipses could not be stored (they are lost on reload)
      */
     eclipsesStored?: boolean;
-    /**
-     * base symbols of the labels per kind, edited on the sections' title rows
-     */
-    labelStyles: TLabelStyles;
-    onLabelStylesChange: (labelStyles: TLabelStyles) => void;
-    /**
-     * base symbols of the routes of flights and great circles, edited on the sections' title rows
-     */
-    routeStyles: TRouteStyles;
-    onRouteStylesChange: (routeStyles: TRouteStyles) => void;
     /**
      * set the scene's instant ("go" to an eclipse's peak)
      */
@@ -423,17 +411,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, labelStyles, onLabelStylesChange, routeStyles, onRouteStylesChange, onApply, renderActive } = props;
-
-    // the base symbols of a kind of label, on its section's title row
-    const renderBaseSwatches = (kind: TLabelKind, title: string, owner?: string) => (
-        <LabelSymbolSwatches
-            title={title}
-            base={labelStyles[kind]}
-            owner={owner}
-            onBaseChange={base => onLabelStylesChange({ ...labelStyles, [kind]: base })}
-        />
-    );
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -527,10 +505,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         onChange(flights.map(f => f.id === flight.id ? { ...f, ...change } : f));
     };
 
-    // a label is drawn while its owner, its kind (on the section's title row) and the label itself are shown
-    const flightLabelShown = (flight: IFlightTrack) => flight.visible !== false && labelStyles.flight.visible && FlightUtil.labelOf(flight, flights).visible;
-    const circleLabelsShown = (circle: IGreatCircle) => circle.visible && labelStyles.circle.visible && circle.labelsVisible;
-    const eclipseLabelShown = (eclipse: IEclipseItem) => eclipse.visible && labelStyles.eclipse.visible && eclipse.label.visible;
+    // a label is drawn while its owner and the label itself are shown
+    const flightLabelShown = (flight: IFlightTrack) => flight.visible !== false && FlightUtil.labelOf(flight, flights).visible;
+    const circleLabelsShown = (circle: IGreatCircle) => circle.visible && circle.labelsVisible;
+    const eclipseLabelShown = (eclipse: IEclipseItem) => eclipse.visible && eclipse.label.visible;
 
     const changeGeoJsonLayer = (id: string, change: Partial<IGeoJsonLayer>) => {
         onGeoJsonLayersChange(geoJsonLayers.map(l => l.id === id ? { ...l, ...change } : l));
@@ -603,8 +581,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>flights</span>
-                <RouteSymbolSwatch title="flight routes" base={routeStyles.flight} previewColor={flights[0]?.color ?? FlightUtil.COLORS[0]} owner="flight" onBaseChange={flight => onRouteStylesChange({ ...routeStyles, flight })} />
-                {renderBaseSwatches('flight', 'flight labels', 'flight')}
                 {flights.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a FlightAware .kml above</span> : null}
             </div>
 
@@ -621,10 +597,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>
                             <RouteSymbolSwatch
                                 title={flight.name}
-                                base={routeStyles.flight}
-                                previewColor={flight.color}
-                                owner="flight"
-                                item={{ color: flight.color, onColorChange: color => changeFlight(flight, { color }), override: flight.routeSymbol, onChange: routeSymbol => changeFlight(flight, { routeSymbol }) }}
+                                color={flight.color}
+                                onColorChange={color => changeFlight(flight, { color })}
+                                override={flight.routeSymbol}
+                                onChange={routeSymbol => changeFlight(flight, { routeSymbol })}
                             />
                         </span>
                         <button
@@ -661,9 +637,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 <span style={{ opacity: 0.6 }}>px</span>
                                 <LabelSymbolSwatches
                                     title={flight.name}
-                                    base={labelStyles.flight}
+                                    kind="flight"
                                     owner="flight"
-                                    item={{ override: label.labelSymbol, ownerColor: flight.color, onChange: labelSymbol => changeLabel(flight, { labelSymbol }), shown: { checked: label.visible, onChange: visible => changeLabel(flight, { visible }) } }}
+                                    ownerColor={flight.color}
+                                    override={label.labelSymbol}
+                                    onChange={labelSymbol => changeLabel(flight, { labelSymbol })}
+                                    shown={{ checked: label.visible, onChange: visible => changeLabel(flight, { visible }) }}
                                 />
                             </div>
                         );
@@ -693,7 +672,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* labels on the ground */}
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>labels</span>
-                {renderBaseSwatches('ground', 'labels')}
                 {picking === 'label' ? (
                     <>
                         <span style={{ color: ACCENT, marginLeft: 'auto' }}>click on the globe</span>
@@ -755,15 +733,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             min={0}
                             step={10}
                             value={label.length}
-                            disabled={!label.visible || !labelStyles.ground.visible}
+                            disabled={!label.visible}
                             title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)"
                             onChange={value => changeGroundLabel(label.id, { length: value })}
                         />
                         <span style={{ opacity: 0.6 }}>px</span>
                         <LabelSymbolSwatches
                             title={label.text || 'label'}
-                            base={labelStyles.ground}
-                            item={{ override: label.labelSymbol, onChange: labelSymbol => changeGroundLabel(label.id, { labelSymbol }) }}
+                            kind="ground"
+                            override={label.labelSymbol}
+                            onChange={labelSymbol => changeGroundLabel(label.id, { labelSymbol })}
                         />
                     </div>
                 </div>
@@ -772,8 +751,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* great circles */}
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>great circles</span>
-                <RouteSymbolSwatch title="great circles" base={routeStyles.circle} previewColor={greatCircles[0]?.color ?? FlightUtil.COLORS[0]} owner="circle" onBaseChange={circle => onRouteStylesChange({ ...routeStyles, circle })} />
-                {renderBaseSwatches('circle', 'great circle labels', 'circle')}
                 {picking === 'circleFrom' || picking === 'circleTo' ? (
                     <>
                         <span style={{ color: ACCENT, marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
@@ -797,10 +774,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>
                             <RouteSymbolSwatch
                                 title={`${circle.from.text} – ${circle.to.text}`}
-                                base={routeStyles.circle}
-                                previewColor={circle.color}
-                                owner="circle"
-                                item={{ color: circle.color, onColorChange: color => changeGreatCircle(circle.id, { color }), override: circle.routeSymbol, onChange: routeSymbol => changeGreatCircle(circle.id, { routeSymbol }) }}
+                                color={circle.color}
+                                onColorChange={color => changeGreatCircle(circle.id, { color })}
+                                override={circle.routeSymbol}
+                                onChange={routeSymbol => changeGreatCircle(circle.id, { routeSymbol })}
                             />
                         </span>
                         <button
@@ -840,9 +817,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <span style={{ opacity: 0.6 }}>px</span>
                         <LabelSymbolSwatches
                             title={`${circle.from.text} – ${circle.to.text}`}
-                            base={labelStyles.circle}
+                            kind="circle"
                             owner="circle"
-                            item={{ override: circle.labelSymbol, ownerColor: circle.color, onChange: labelSymbol => changeGreatCircle(circle.id, { labelSymbol }), shown: { checked: circle.labelsVisible, onChange: labelsVisible => changeGreatCircle(circle.id, { labelsVisible }) } }}
+                            ownerColor={circle.color}
+                            override={circle.labelSymbol}
+                            onChange={labelSymbol => changeGreatCircle(circle.id, { labelSymbol })}
+                            shown={{ checked: circle.labelsVisible, onChange: labelsVisible => changeGreatCircle(circle.id, { labelsVisible }) }}
                         />
                     </div>
                 </div>
@@ -863,7 +843,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         </option>
                     ))}
                 </select>
-                {renderBaseSwatches('eclipse', 'eclipse labels', 'eclipse')}
                 <button
                     style={ADD_BUTTON_STYLE}
                     disabled={!selectedEclipse || isEclipseAdded(selectedEclipse)}
@@ -898,7 +877,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         )}
                         <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>{EclipseUtil.toLabel(eclipse)}</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title="the greatest eclipse">{formatInstant(eclipse.peak)}</span>
-                        <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipse.peak })}>go</button>
+                        <span style={{ marginLeft: 'auto', flexShrink: 0, display: 'inline-flex' }}>
+                            <RouteSymbolSwatch
+                                title={EclipseUtil.toLabel(eclipse)}
+                                color={EclipseUtil.colorOf(eclipse)}
+                                onColorChange={color => changeEclipse(eclipse.id, { color })}
+                                override={eclipse.routeSymbol}
+                                onChange={routeSymbol => changeEclipse(eclipse.id, { routeSymbol })}
+                            />
+                        </span>
+                        <button style={BUTTON_STYLE} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipse.peak })}>go</button>
                         <button
                             style={ICON_BUTTON_STYLE}
                             title="remove this eclipse and its keyframes"
@@ -929,9 +917,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             <span style={{ opacity: 0.6 }}>px</span>
                             <LabelSymbolSwatches
                                 title={EclipseUtil.toLabel(eclipse)}
-                                base={labelStyles.eclipse}
+                                kind="eclipse"
                                 owner="eclipse"
-                                item={{ override: eclipse.label.labelSymbol, ownerColor: EclipseUtil.colorOf(eclipse), onChange: labelSymbol => changeEclipse(eclipse.id, { label: { ...eclipse.label, labelSymbol } }), shown: { checked: eclipse.label.visible, onChange: visible => changeEclipse(eclipse.id, { label: { ...eclipse.label, visible } }) } }}
+                                ownerColor={EclipseUtil.colorOf(eclipse)}
+                                override={eclipse.label.labelSymbol}
+                                onChange={labelSymbol => changeEclipse(eclipse.id, { label: { ...eclipse.label, labelSymbol } })}
+                                shown={{ checked: eclipse.label.visible, onChange: visible => changeEclipse(eclipse.id, { label: { ...eclipse.label, visible } }) }}
                             />
                         </div>
                     ) : (

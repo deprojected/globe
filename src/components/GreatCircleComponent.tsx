@@ -74,9 +74,9 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         text: end.text,
         lon: end.lon,
         lat: end.lat,
-        visible: visible && labelsVisible && labelSymbols.visible,
+        visible: visible && labelsVisible,
         length,
-    })), [circle.id, from, to, visible, labelsVisible, labelSymbols.visible, length]);
+    })), [circle.id, from, to, visible, labelsVisible, length]);
 
     return (
         <group frustumCulled={false}>

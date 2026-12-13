@@ -1,6 +1,6 @@
 /**
- * the line of a flight's route or of a great circle
- * the color is the flight's or the circle's own (it also marks its marker and, if set so, its leader lines), so it is not part of the base symbol
+ * the line of a flight's route, of a great circle or of an eclipse
+ * the color is the item's own (it also marks a flight's marker and, if set so, the leader lines), so it is stored with the item, not with the symbol
  */
 export interface IRouteSymbol {
     type: 'route';
@@ -10,25 +10,13 @@ export interface IRouteSymbol {
      */
     opacity: number;
     /**
-     * in pixels, of a great circle the part between its ends (the rest of the circle is a third as wide)
+     * in pixels, of a great circle the part between its ends (the rest of the circle is a third as wide), of an eclipse its center line or track (its other lines in proportion)
      */
     width: number;
     dashed: boolean;
 }
 
 /**
- * what all routes of a kind share
- */
-export type TRouteBase = Omit<IRouteSymbol, 'color'>;
-
-/**
- * what a single flight or great circle changes on the base symbol of its kind
+ * what a single flight, great circle or eclipse changes on the default symbol (see RouteSymbolUtil.DEFAULT)
  */
 export type IRouteOverride = Partial<Omit<IRouteSymbol, 'type' | 'color'>>;
-
-export type TRouteKind = 'flight' | 'circle';
-
-/**
- * the base symbols of the routes per kind
- */
-export type TRouteStyles = Record<TRouteKind, TRouteBase>;
