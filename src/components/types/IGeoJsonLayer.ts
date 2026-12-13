@@ -27,7 +27,7 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 /**
  * layers that come with the app, they can be styled and hidden but not removed, their features are loaded from the app's assets (not stored)
  */
-export type TBuiltInLayer = 'countries' | 'cities' | 'circles' | 'graticule';
+export type TBuiltInLayer = 'countries' | 'cities' | 'circles' | 'graticule' | 'rivers';
 
 /**
  * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons, polygons are drawn with a fill symbol

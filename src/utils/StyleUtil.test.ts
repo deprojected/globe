@@ -30,11 +30,11 @@ describe('StyleUtil', () => {
         const layers = [...builtIns(), upload('cables.geojson')];
         const style = StyleUtil.capture('mine', { ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers);
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4 });
-        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['countries', 'cities', 'circles', 'graticule', 'cables.geojson']);
-        expect(style.layers[4].look).not.toHaveProperty('features');
-        expect(style.layers[4].look).not.toHaveProperty('labelField');
-        expect(style.layers[4]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
-        expect(style.layers[4].look.symbol.color).toBe(0x123456);
+        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['countries', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
+        expect(style.layers[5].look).not.toHaveProperty('features');
+        expect(style.layers[5].look).not.toHaveProperty('labelField');
+        expect(style.layers[5]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
+        expect(style.layers[5].look.symbol.color).toBe(0x123456);
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data, label field and rotation', () => {

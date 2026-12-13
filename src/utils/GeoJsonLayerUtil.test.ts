@@ -36,12 +36,13 @@ describe('GeoJsonLayerUtil', () => {
     it('lists the built-in layers by kind (points, lines, polygons), hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['cities', 'circles', 'graticule', 'countries']);
+        expect(layers.map(l => l.id)).toEqual(['cities', 'circles', 'graticule', 'rivers', 'countries']);
         // there was no toggle for the cities
         expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, symbol: { type: 'point', color: 0xffff00, size: 4 }, features: [] });
         expect(layers[1]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', symbol: { type: 'line', dashed: true } });
         expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', symbol: { type: 'line', opacity: 0.15 } });
-        expect(layers[3]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
+        expect(layers[3]).toMatchObject({ builtIn: 'rivers', visible: true, labelField: 'name', symbol: { type: 'line', color: 0x6fb4e6 }, features: [] });
+        expect(layers[4]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
     });
 
     it('names features by a field called name by default, keeps none when chosen, also for built-in layers', () => {
@@ -100,7 +101,7 @@ describe('GeoJsonLayerUtil', () => {
 
         const restored = GeoJsonLayerUtil.load();
         // the upload holds a point, it is listed with the points, after the built-in cities
-        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'circles', 'graticule', 'countries']);
+        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'circles', 'graticule', 'rivers', 'countries']);
         expect(restored.find(l => l.id === 'countries')).toMatchObject({ symbol: { type: 'fill', opacity: 0.5 }, field: 'iso3cd', features: [] });
         expect(restored.find(l => l.id === upload.id)?.symbol).toEqual({ type: 'point', color: 0x123456, opacity: 0.85, size: 8, bandOpacity: 0.5, bandWidth: 0 });
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);

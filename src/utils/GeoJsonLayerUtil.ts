@@ -488,6 +488,13 @@ export class GeoJsonLayerUtil {
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
+        // about 280 rivers and lake centerlines (properties name, scalerank), thin and light blue, on the terrain, below the circles and the graticule in the list
+        rivers: {
+            label: 'rivers',
+            kind: 'line',
+            path: 'images/rivers.json',
+            style: { labelField: 'name', symbol: { type: 'line', color: 0x6fb4e6, opacity: 0.6, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
+        },
     };
 
     /**
