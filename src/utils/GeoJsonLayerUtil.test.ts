@@ -41,7 +41,7 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, symbol: { type: 'point', color: 0xffff00, size: 4 }, features: [] });
         expect(layers[1]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', symbol: { type: 'line', dashed: true } });
         expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', symbol: { type: 'line', opacity: 0.15 } });
-        expect(layers[3]).toMatchObject({ builtIn: 'rivers', visible: true, labelField: 'name', symbol: { type: 'line', color: 0x6fb4e6 }, features: [] });
+        expect(layers[3]).toMatchObject({ builtIn: 'rivers', visible: true, labelField: 'name', symbol: { type: 'line', color: 0x204865 }, features: [] });
         expect(layers[4]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
     });
 
@@ -211,7 +211,7 @@ describe('GeoJsonLayerUtil', () => {
         const fill = GeoJsonLayerUtil.defaultSymbol('polygon', 0x123456);
         const outlineOf = (symbol: typeof fill, override = {}) => (GeoJsonLayerUtil.resolveSymbol(symbol, override, 0x204060) as any).outline.color;
         expect(outlineOf(fill)).toBe(GeoJsonLayerUtil.toOutlineColor(0x204060));
-        expect(outlineOf(fill, { color: 0x000000 })).toBe(0x808080);
+        expect(outlineOf(fill, { color: 0x000000 })).toBe(0x404040);
         expect(outlineOf(fill, { outline: { color: 0x0000ff } })).toBe(0x0000ff);
         expect(outlineOf({ ...fill, outlineFromFill: false } as any)).toBe((fill as any).outline.color);
     });

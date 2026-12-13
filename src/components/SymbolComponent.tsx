@@ -390,7 +390,7 @@ export function SymbolDialog(props: ISymbolDialogProps) {
                         {!(derived && colorsFromScheme) ? (
                             <input
                                 type="color"
-                                style={{ ...COLOR_INPUT_STYLE, opacity: derived ? 0.5 : 1 }}
+                                style={COLOR_INPUT_STYLE}
                                 value={toCssColor(current as number)}
                                 title={row.title}
                                 onChange={e => onChange(row.prop, fromCssColor(e.target.value))}

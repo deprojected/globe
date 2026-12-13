@@ -115,7 +115,7 @@ const mixColors = (a: number, b: number, f: number): number => {
  * an outline taking its fill's color is that color mixed towards white by this share, as displayed (sRGB)
  * an outline in the fill's own color would vanish on an opaque fill, whatever its opacity
  */
-const OUTLINE_LIGHTEN = 0.5;
+const OUTLINE_LIGHTEN = 0.25;
 
 const SYMBOL_TYPES: Record<TGeoJsonLayerKind, TSymbolType> = { point: 'point', line: 'line', polygon: 'fill' };
 const KINDS: Record<TSymbolType, TGeoJsonLayerKind> = { point: 'point', line: 'line', fill: 'polygon' };
@@ -453,7 +453,7 @@ export class GeoJsonLayerUtil {
             path: 'images/custom.geo6.json',
             style: {
                 labelField: 'name',
-                symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: toOutlineColor(0xaaaaaa), opacity: 0.33, width: 1, dashed: false }, outlineFromFill: true },
+                symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
         // points of about 1900 cities (property name), small and yellow, on the terrain
@@ -488,12 +488,12 @@ export class GeoJsonLayerUtil {
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
-        // about 280 rivers and lake centerlines (properties name, scalerank), thin and light blue, on the terrain, below the circles and the graticule in the list
+        // about 280 rivers and lake centerlines (properties name, scalerank), thin and dark blue, on the terrain, below the circles and the graticule in the list
         rivers: {
             label: 'rivers',
             kind: 'line',
             path: 'images/rivers.json',
-            style: { labelField: 'name', symbol: { type: 'line', color: 0x6fb4e6, opacity: 0.6, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
+            style: { labelField: 'name', symbol: { type: 'line', color: 0x204865, opacity: 0.5, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
         },
     };
 

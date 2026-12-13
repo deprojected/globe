@@ -1,8 +1,9 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { NotificationUtil } from "../utils/NotificationUtil";
 import { IStyle, StyleUtil } from "../utils/StyleUtil";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { ILayerSettings } from "./types/ILayerSettings";
-import { FIELD_WIDTH, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { FIELD_BUTTON_STYLE, FIELD_WIDTH, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 
 export interface IStyleSectionProps {
     layers: ILayerSettings;
@@ -113,6 +114,47 @@ function StyleSectionComponent(props: IStyleSectionProps) {
                 ? `replace the saved style ${trimmed} with the current look`
                 : `save the current look as a new style, ${trimmed}`;
 
+    /**
+     * the current look as a style file, under the name entered (or the chosen style's), so an unchanged style exports as it is
+     */
+    const exportName = trimmed || active?.name || 'style';
+    const exportStyle = () => {
+        const style = StyleUtil.capture(exportName, layers, geoJsonLayers);
+        const blob = new Blob([StyleUtil.toFileText(style)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = StyleUtil.toFileName(style);
+        link.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const importRef = useRef<HTMLInputElement>(null);
+    /**
+     * a style file saved as a style (replacing a saved style of the same name), chosen and applied
+     */
+    const importStyle = (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) {
+            return;
+        }
+        file.text().then(text => {
+            let imported: IStyle;
+            try {
+                imported = StyleUtil.fromFileText(text);
+            } catch (error) {
+                throw error instanceof SyntaxError ? new Error('not a valid JSON file') : error;
+            }
+            const existing = styles.find(s => s.name === imported.name);
+            const style = existing ? { ...imported, id: existing.id } : imported;
+            setStyles(prev => existing ? prev.map(s => s.id === existing.id ? style : s) : [...prev, style]);
+            setActiveId(style.id);
+            onApplyStyle(style);
+            NotificationUtil.info(`imported the style ${style.name} from ${file.name}${existing ? ', it replaces the saved style of that name' : ''}`);
+        }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
+    };
+
     const deleteActive = () => {
         setStyles(prev => prev.filter(s => s.id !== activeId));
         // the look stays, the dropdown shows it against the default style
@@ -176,6 +218,20 @@ function StyleSectionComponent(props: IStyleSectionProps) {
                                 aria-label="delete"
                                 onClick={deleteActive}
                             >✕</button>
+                        </div>
+                        <div style={ROW_STYLE}>
+                            <span style={ROW_TITLE_STYLE}>file</span>
+                            <button
+                                style={{ ...FIELD_BUTTON_STYLE, marginLeft: 'auto' }}
+                                title={`download the current look as a style file, named ${exportName} (the name above, or the chosen style's)`}
+                                onClick={exportStyle}
+                            >export</button>
+                            <button
+                                style={FIELD_BUTTON_STYLE}
+                                title="load a style file: it is saved as a style (replacing a saved style of the same name) and applied"
+                                onClick={() => importRef.current?.click()}
+                            >import</button>
+                            <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importStyle} />
                         </div>
                         {!stored ? <div style={{ ...ROW_STYLE, color: WARNING_COLOR }}>styles could not be stored in this browser</div> : null}
                     </div>

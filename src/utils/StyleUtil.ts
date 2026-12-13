@@ -1,4 +1,4 @@
-import { IFillSymbol, IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
+import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
@@ -93,7 +93,7 @@ export class StyleUtil {
     /**
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank
      */
     static readonly BUILT_IN: IStyle[] = [
         {
@@ -109,20 +109,53 @@ export class StyleUtil {
             builtIn: true,
             display: { dayNight: false, terminator: false, atmosphere: false, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9 },
             layers: builtInLayers({
-                countries: {
+                cities: {
                     look: {
-                        field: 'mapcolor',
-                        scheme: 'pastel',
-                        symbol: {
-                            ...GeoJsonLayerUtil.builtInStyle('countries').symbol as IFillSymbol,
-                            opacity: 0.2,
-                            bandOpacity: 0.8,
-                            bandWidth: 150,
-                            outline: { color: GeoJsonLayerUtil.toOutlineColor(0xaaaaaa), opacity: 0.5, width: 1, dashed: false },
-                        },
+                        symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 2, bandOpacity: 0.75, bandWidth: 20 },
+                        scheme: 'bold', reversed: false, overrides: {}, opacity: 1, nightDim: true,
                     },
                 },
-                cities: { visible: false },
+                circles: {
+                    look: {
+                        symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
+                        field: 'type', scheme: 'bold', reversed: false,
+                        overrides: { 'tropic': { color: 0xffffff }, 'polar circle': { color: 0xa0a0a0 } },
+                        opacity: 1, nightDim: true,
+                    },
+                },
+                graticule: {
+                    look: {
+                        symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+                        field: 'type', scheme: 'bold', reversed: false,
+                        overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.2 } },
+                        opacity: 1, nightDim: true,
+                    },
+                },
+                rivers: {
+                    look: {
+                        symbol: { type: 'line', color: 0x325167, opacity: 0.25, width: 1, dashed: false, bandOpacity: 0.15, bandWidth: 50 },
+                        field: 'scalerank', scheme: 'bold', reversed: false,
+                        overrides: {
+                            '0': { color: 0x2d3976, opacity: 0.5, width: 1 },
+                            '1': { color: 0x2d3976, opacity: 0.45, width: 1 },
+                            '2': { color: 0x2d3976, opacity: 0.4, width: 1 },
+                            '3': { color: 0x2d3976, opacity: 0.35 },
+                            '4': { color: 0x2d3976, opacity: 0.3, dashed: false },
+                            '5': { color: 0x2d3976, opacity: 0.25 },
+                        },
+                        opacity: 0.5, nightDim: true,
+                    },
+                },
+                countries: {
+                    look: {
+                        symbol: {
+                            type: 'fill', color: 0xaaaaaa, opacity: 0.25, bandOpacity: 0.5, bandWidth: 150,
+                            outline: { color: GeoJsonLayerUtil.toOutlineColor(0xaaaaaa), opacity: 0.5, width: 1, dashed: false },
+                            outlineFromFill: true,
+                        },
+                        field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
+                    },
+                },
             }),
         },
     ];
@@ -162,9 +195,13 @@ export class StyleUtil {
      */
     static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): boolean {
         const applied = StyleUtil.apply(style, layers, geoJsonLayers);
+        // an outline taking its fill's color does not use its own, it may differ (i.e. derived by an earlier lightening) and change nothing
+        const toComparable = ({ features, ...rest }: IGeoJsonLayer) => rest.symbol.type === 'fill' && rest.symbol.outlineFromFill
+            ? { ...rest, symbol: { ...rest.symbol, outline: { ...rest.symbol.outline, color: 0 } } }
+            : rest;
         const toText = (l: ILayerSettings, g: IGeoJsonLayer[]) => stableStringify({
             display: ObjectUtil.pick(l, STYLE_DISPLAY_KEYS),
-            layers: g.map(({ features, ...rest }) => rest),
+            layers: g.map(toComparable),
         });
         return toText(applied.layers, applied.geoJsonLayers) === toText(layers, geoJsonLayers);
     }
