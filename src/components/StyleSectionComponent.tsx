@@ -2,11 +2,16 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { IStyle, StyleUtil } from "../utils/StyleUtil";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { ILayerSettings } from "./types/ILayerSettings";
+import { TLabelStyles } from "./types/ILabelSymbol";
 import { FIELD_WIDTH, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 
 export interface IStyleSectionProps {
     layers: ILayerSettings;
     geoJsonLayers: IGeoJsonLayer[];
+    /**
+     * the base symbols of the labels, part of a style
+     */
+    labelStyles: TLabelStyles;
     /**
      * apply a style's display settings and layer looks (see StyleUtil.apply)
      */
@@ -37,7 +42,7 @@ const PAIR_BUTTON_STYLE: React.CSSProperties = { ...ICON_BUTTON_STYLE, width: `c
  */
 function StyleSectionComponent(props: IStyleSectionProps) {
 
-    const { layers, geoJsonLayers, onApplyStyle, children } = props;
+    const { layers, geoJsonLayers, labelStyles, onApplyStyle, children } = props;
 
     const [styles, setStyles] = useState<IStyle[]>(StyleUtil.load);
     const [stored, setStored] = useState<boolean>(true);
@@ -58,7 +63,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
 
     const allStyles = useMemo(() => [...StyleUtil.BUILT_IN, ...styles], [styles]);
     const active = allStyles.find(s => s.id === activeId);
-    const changed = useMemo(() => !!active && !StyleUtil.isApplied(active, layers, geoJsonLayers), [active, layers, geoJsonLayers]);
+    const changed = useMemo(() => !!active && !StyleUtil.isApplied(active, layers, geoJsonLayers, labelStyles), [active, layers, geoJsonLayers, labelStyles]);
 
     const choose = (id: string) => {
         const style = allStyles.find(s => s.id === id);
@@ -79,7 +84,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
             return;
         }
         const existing = styles.find(s => s.name === name);
-        const style = { ...StyleUtil.capture(name, layers, geoJsonLayers), ...(existing ? { id: existing.id } : {}) };
+        const style = { ...StyleUtil.capture(name, layers, geoJsonLayers, labelStyles), ...(existing ? { id: existing.id } : {}) };
         setStyles(prev => existing ? prev.map(s => s.id === existing.id ? style : s) : [...prev, style]);
         setActiveId(style.id);
     };
@@ -99,7 +104,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
             return;
         }
         if (updating) {
-            setStyles(prev => prev.map(s => s.id === saved!.id ? { ...StyleUtil.capture(s.name, layers, geoJsonLayers), id: s.id } : s));
+            setStyles(prev => prev.map(s => s.id === saved!.id ? { ...StyleUtil.capture(s.name, layers, geoJsonLayers, labelStyles), id: s.id } : s));
         } else {
             saveAs(trimmed);
         }

@@ -11,9 +11,14 @@ import { PathUtil } from "../utils/PathUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IEclipseItem } from "./types/IEclipseItem";
+import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IEclipsePathProps {
     eclipse: IEclipseItem;
+    /**
+     * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
+     */
+    labelSymbols: ILabelSymbols;
     instant: number;
     degS: number;
     /**
@@ -61,7 +66,7 @@ const LUNAR_OPACITY = 0.5;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, instant, degS, reliefHeight } = props;
+    const { eclipse, labelSymbols, instant, degS, reliefHeight } = props;
     const { label } = eclipse;
     const color = EclipseUtil.colorOf(eclipse);
     const solar = eclipse.body === 'solar';
@@ -147,7 +152,8 @@ function EclipsePathComponent(props: IEclipsePathProps) {
                     anchor={anchor.position}
                     up={anchor.up}
                     text={EclipseUtil.toTitle(eclipse)}
-                    color={color}
+                    textSymbol={labelSymbols.text}
+                    leaderSymbol={labelSymbols.leader}
                     visible={eclipse.visible && label.visible}
                     length={label.length}
                 />

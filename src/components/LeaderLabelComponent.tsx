@@ -1,10 +1,10 @@
 import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { CanvasTexture, Color, Group, LinearFilter, Mesh, PerspectiveCamera, Quaternion, SRGBColorSpace, Vector3 } from "three";
+import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import { HUD_FONT_FAMILY, useHudFont } from "../utils/FontUtil";
-import { HUD_ALPHA, HUD_COLOR, applyHudShadow } from "../utils/HudStyle";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
 
 export interface ILeaderLabelProps {
     /**
@@ -14,34 +14,34 @@ export interface ILeaderLabelProps {
     up: Vector3;
     text: string;
     /**
-     * color of the leader line (and the dot)
+     * how the text is drawn, resolved (see LabelSymbolUtil.resolve)
      */
-    color: number;
+    textSymbol: ITextSymbol;
+    /**
+     * how the leader line and the dot at the anchor are drawn, resolved, with the owner's color if it takes it
+     */
+    leaderSymbol: ILeaderSymbol;
     visible: boolean;
     /**
      * length of the leader line in output pixels, seen from the side (it points away from the surface, so it gets shorter when seen from above)
      */
     length: number;
-    /**
-     * mark the anchor with a dot (i.e. a place on the ground, where there is no route to attach to)
-     */
-    dot?: boolean;
 }
 
 /**
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), the same unit as the frame info
- */
-const FONT_SIZE = 17;
-const LINE_WIDTH = 1.5;
-const DOT_RADIUS = 3;
-/**
  * space between the end of the leader line and the text
  */
 const GAP = 4;
 /**
- * room around the text for its shadow
+ * room around the text, at least, it grows with the halo
  */
 const PADDING = 4;
+/**
+ * dashes of a dashed leader line, in output pixels
+ */
+const DASH = 6;
+const DASH_GAP = 4;
 /**
  * the text texture is drawn at this multiple of output pixels, so it stays sharp on high density screens and when zoomed
  */
@@ -52,31 +52,63 @@ const SUPERSAMPLE = 3;
  */
 const ALIGN_RANGE_X = 0.2;
 
+const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff}, ${alpha})`;
+
 /**
  * the label text drawn onto a canvas, sized in output pixels
- * same look and font as the frame info: light text with a soft shadow, readable on the day and the night side
+ * by default the look and font of the frame info: light text with a soft dark halo, readable on the day and the night side
+ * the halo is the text's shadow, drawn on its own (the text far outside the canvas, its shadow moved back in), so its opacity does not depend on the text's
  */
-const createTextTexture = (text: string): { texture: CanvasTexture, width: number, height: number } => {
+const createTextTexture = (text: string, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
-    const font = `${FONT_SIZE * SUPERSAMPLE}px ${HUD_FONT_FAMILY}`;
+    const font = `${symbol.size * SUPERSAMPLE}px ${HUD_FONT_FAMILY}`;
+    const padding = Math.max(PADDING, Math.ceil(symbol.haloWidth * 1.5));
     context.font = font;
-    const width = Math.ceil(context.measureText(text).width / SUPERSAMPLE) + PADDING * 2;
-    const height = Math.ceil(FONT_SIZE * 1.3) + PADDING * 2;
+    const width = Math.ceil(context.measureText(text).width / SUPERSAMPLE) + padding * 2;
+    const height = Math.ceil(symbol.size * 1.3) + padding * 2;
     canvas.width = width * SUPERSAMPLE;
     canvas.height = height * SUPERSAMPLE;
     // resizing the canvas resets the context
     context.font = font;
     context.textBaseline = 'middle';
-    context.fillStyle = HUD_COLOR;
-    applyHudShadow(context, 4 * SUPERSAMPLE);
-    context.globalAlpha = HUD_ALPHA;
-    context.fillText(text, PADDING * SUPERSAMPLE, canvas.height / 2);
+    const x = padding * SUPERSAMPLE;
+    const y = canvas.height / 2;
+    if (symbol.haloWidth > 0 && symbol.haloOpacity > 0) {
+        const offset = canvas.width + canvas.height;
+        context.shadowColor = toRgba(symbol.haloColor, symbol.haloOpacity);
+        context.shadowBlur = symbol.haloWidth * SUPERSAMPLE;
+        context.shadowOffsetX = offset;
+        context.fillStyle = '#000000';
+        context.fillText(text, x - offset, y);
+        context.shadowColor = 'transparent';
+        context.shadowBlur = 0;
+        context.shadowOffsetX = 0;
+    }
+    context.fillStyle = toRgba(symbol.color, symbol.opacity);
+    context.fillText(text, x, y);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
     texture.generateMipmaps = false;
     return { texture, width, height };
+};
+
+/**
+ * one dash and its gap, white, repeated along a dashed leader line
+ */
+const createDashTexture = (): CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = (DASH + DASH_GAP) * SUPERSAMPLE;
+    canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, DASH * SUPERSAMPLE, 1);
+    const texture = new CanvasTexture(canvas);
+    texture.wrapS = RepeatWrapping;
+    texture.minFilter = LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
 };
 
 const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
@@ -92,23 +124,31 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
-    const { anchor, up, text, visible, length, dot = false } = props;
+    const { anchor, up, text, textSymbol, leaderSymbol, visible, length } = props;
 
     const groupRef = useRef<Group>(null);
     const lineRef = useRef<Mesh>(null);
+    const lineMaterialRef = useRef<MeshBasicMaterial>(null);
     const boxRef = useRef<Mesh>(null);
 
     // canvas text does not wait for the font, the texture is drawn again once it is there
     const fontLoaded = useHudFont();
-    const textImage = useMemo(() => createTextTexture(text), [text, fontLoaded]);
+    const { color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
+    const textImage = useMemo(
+        () => createTextTexture(text, { type: 'text', color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
+        [text, fontLoaded, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
+    );
     useEffect(() => () => textImage.texture.dispose(), [textImage]);
 
-    const color = useMemo(() => new Color(props.color), [props.color]);
+    const { width: lineWidth, dashed, dotSize, opacity: leaderOpacity } = leaderSymbol;
+    const color = useMemo(() => new Color(leaderSymbol.color), [leaderSymbol.color]);
+    const dashTexture = useMemo(() => dashed ? createDashTexture() : null, [dashed]);
+    useEffect(() => () => dashTexture?.dispose(), [dashTexture]);
 
     // the canvas renders on demand
     useEffect(() => {
         invalidate();
-    }, [visible, anchor, up, length, textImage, color, dot]);
+    }, [visible, anchor, up, length, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
 
     const toCamera = useMemo(() => new Vector3(), []);
     const viewDirection = useMemo(() => new Vector3(), []);
@@ -158,7 +198,12 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         line.visible = lineLength > 0.5;
         line.position.set(endX / 2, endY / 2, 0);
         line.rotation.set(0, 0, Math.atan2(endY, endX));
-        line.scale.set(Math.max(lineLength, 1e-6), 1, 1);
+        line.scale.set(Math.max(lineLength, 1e-6), lineWidth, 1);
+        // the dashes keep their length, starting at the anchor
+        const map = lineMaterialRef.current?.map;
+        if (map) {
+            map.repeat.set(lineLength / (DASH + DASH_GAP), 1);
+        }
 
         // the text beyond the end of the line: above it when the line points up, to its side when it points sideways, over the anchor when seen from above
         box.position.set(
@@ -170,16 +215,16 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     return (
         <group ref={groupRef} frustumCulled={false}>
-            {dot ? (
+            {dotSize > 0 ? (
                 <mesh renderOrder={10} frustumCulled={false}>
-                    <circleGeometry args={[DOT_RADIUS, 16]} />
-                    <meshBasicMaterial color={color} transparent={true} opacity={0.9} depthTest={false} depthWrite={false} toneMapped={false} />
+                    <circleGeometry args={[dotSize / 2, 24]} />
+                    <meshBasicMaterial color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
                 </mesh>
             ) : null}
-            {/* unit length, scaled to the line's length on screen every frame */}
+            {/* unit length and width, scaled to the line's length on screen and its width every frame */}
             <mesh ref={lineRef} renderOrder={10} frustumCulled={false}>
-                <planeGeometry args={[1, LINE_WIDTH]} />
-                <meshBasicMaterial color={color} transparent={true} opacity={0.9} depthTest={false} depthWrite={false} toneMapped={false} />
+                <planeGeometry args={[1, 1]} />
+                <meshBasicMaterial key={dashTexture ? 'dashed' : 'solid'} ref={lineMaterialRef} map={dashTexture} color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
             </mesh>
             <mesh ref={boxRef} renderOrder={10} frustumCulled={false}>
                 <planeGeometry args={[textImage.width, textImage.height]} />

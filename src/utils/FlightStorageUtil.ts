@@ -1,3 +1,4 @@
+import { LabelSymbolUtil } from "./LabelSymbolUtil";
 import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
 import { NotificationUtil } from "./NotificationUtil";
 
@@ -21,6 +22,10 @@ const sanitizeLabel = (value: any): Partial<IFlightLabel> | undefined => {
     }
     if (isFiniteNumber(value.length)) {
         label.length = Math.max(0, value.length);
+    }
+    const labelSymbol = LabelSymbolUtil.sanitizeOverride(value.labelSymbol);
+    if (labelSymbol) {
+        label.labelSymbol = labelSymbol;
     }
     return label;
 };

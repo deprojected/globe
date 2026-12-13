@@ -3,6 +3,7 @@ import { FlightUtil } from "../utils/FlightUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
+import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IFlightLabelProps {
     flight: IFlightTrack;
@@ -10,6 +11,10 @@ export interface IFlightLabelProps {
      * the flight's label settings with defaults applied (FlightUtil.labelOf)
      */
     label: IFlightLabel;
+    /**
+     * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
+     */
+    symbols: ILabelSymbols;
     degS: number;
     offH: number;
 }
@@ -22,7 +27,7 @@ export interface IFlightLabelProps {
  */
 function FlightLabelComponent(props: IFlightLabelProps) {
 
-    const { flight, label, degS, offH } = props;
+    const { flight, label, symbols, degS, offH } = props;
     const { visible, position: percent, length } = label;
 
     // the anchor on the route, at the given percentage of its length
@@ -40,7 +45,8 @@ function FlightLabelComponent(props: IFlightLabelProps) {
             anchor={anchor}
             up={up}
             text={FlightUtil.toLabelText(flight)}
-            color={flight.color}
+            textSymbol={symbols.text}
+            leaderSymbol={symbols.leader}
             visible={visible}
             length={length}
         />

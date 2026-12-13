@@ -1,3 +1,5 @@
+import { ILabelOverride } from "./ILabelSymbol";
+
 /**
  * one end of a great circle, labelled like a label on the ground
  */
@@ -31,6 +33,10 @@ export interface IGreatCircle {
      * length of the leader lines of both labels in output pixels (see IGroundLabel)
      */
     length: number;
+    /**
+     * what both labels change on the base symbols of great circles (see LabelSymbolUtil), not part of saved styles
+     */
+    labelSymbol?: ILabelOverride;
 }
 
 /**

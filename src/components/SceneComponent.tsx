@@ -19,6 +19,8 @@ import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
+import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
+import { EclipseUtil } from "../utils/EclipseUtil";
 import SunVirtualComponent from './SunVirtualComponent';
 
 export const ID_CANVAS = 'dashcanvas';
@@ -42,7 +44,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
+    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, labelStyles } = { ...props };
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
@@ -121,24 +123,24 @@ function SceneComponent(props: ISceneProps) {
                             <group key={flight.id} visible={flight.visible !== false}>
                                 <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                                 <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
-                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
+                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve(labelStyles.flight, flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                             </group>
                         ))
                     }
 
                     {/* labels placed on the ground through the layers panel */}
                     {
-                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve(labelStyles.ground, label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* eclipses added through the layers panel */}
                     {
-                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} labelSymbols={LabelSymbolUtil.resolve(labelStyles.eclipse, eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     <group visible={layers.axis}>

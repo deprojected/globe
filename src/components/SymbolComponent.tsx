@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ISymbolOverride, TSymbol, TSymbolType } from "./types/IGeoJsonLayer";
-import { SymbolUtil, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
+import { SymbolUtil, TAnyOverride, TAnySymbol, TAnySymbolType, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { NumberField } from "./NumberFieldComponent";
 import { ACCENT, CHECKBOX_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, ICON_WIDTH, BUTTON_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, toRowTitleStyle } from "./panelStyles";
 
@@ -10,17 +9,17 @@ const fromCssColor = (color: string): number => parseInt(color.substring(1), 16)
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 /**
- * a symbol drawn small: a marker, a line or a square with its outline (and a band inside its border), the opacities as they are, the sizes scaled down to fit
+ * a symbol drawn small: a marker, a line or a square with its outline (and a band inside its border), a text with its halo, a leader line with its dot, the opacities as they are, the sizes scaled down to fit
  */
-export function SymbolPreview(props: { symbol: TSymbol }) {
+export function SymbolPreview(props: { symbol: TAnySymbol }) {
 
     const { symbol } = props;
     const w = 20;
     const h = 18;
     // a band fades from the point or line outwards
     const gradientId = useId().replace(/:/g, '');
-    const banded = symbol.bandOpacity > 0 && symbol.bandWidth > 0;
-    const stops = [0, 0.25, 0.5, 0.75, 1].map(t => <stop key={t} offset={t} stopColor={toCssColor(symbol.color)} stopOpacity={symbol.bandOpacity * (1 - t) ** 2} />);
+    const banded = 'bandOpacity' in symbol && symbol.bandOpacity > 0 && symbol.bandWidth > 0;
+    const stops = 'bandOpacity' in symbol ? [0, 0.25, 0.5, 0.75, 1].map(t => <stop key={t} offset={t} stopColor={toCssColor(symbol.color)} stopOpacity={symbol.bandOpacity * (1 - t) ** 2} />) : null;
 
     let content: React.ReactElement;
     switch (symbol.type) {
@@ -55,6 +54,37 @@ export function SymbolPreview(props: { symbol: TSymbol }) {
             );
             break;
         }
+        case 'text': {
+            const haloWidth = clamp(symbol.haloWidth * 0.35, 0, 2);
+            content = (
+                <text
+                    x={w / 2}
+                    y={h / 2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="sans-serif"
+                    fontSize={clamp(symbol.size * 0.55, 8, 11)}
+                    fill={toCssColor(symbol.color)}
+                    fillOpacity={symbol.opacity}
+                    stroke={haloWidth > 0 ? toCssColor(symbol.haloColor) : 'none'}
+                    strokeOpacity={symbol.haloOpacity}
+                    strokeWidth={haloWidth * 2}
+                    strokeLinejoin="round"
+                    paintOrder="stroke"
+                >Aa</text>
+            );
+            break;
+        }
+        case 'leader': {
+            const r = symbol.dotSize > 0 ? clamp(symbol.dotSize / 2, 1.25, 2.5) : 0;
+            content = (
+                <g opacity={symbol.opacity}>
+                    <line x1={6} y1={h - 5} x2={w - 6} y2={5} stroke={toCssColor(symbol.color)} strokeWidth={clamp(symbol.width, 0.75, 2.5)} strokeDasharray={symbol.dashed ? '2 1.5' : undefined} />
+                    {r > 0 ? <circle cx={6} cy={h - 5} r={r} fill={toCssColor(symbol.color)} /> : null}
+                </g>
+            );
+            break;
+        }
     }
 
     return (
@@ -69,7 +99,7 @@ export function SymbolPreview(props: { symbol: TSymbol }) {
 }
 
 export interface ISymbolSwatchProps {
-    symbol: TSymbol;
+    symbol: TAnySymbol;
     title: string;
     /**
      * true while its dialog is open
@@ -120,7 +150,7 @@ interface IPropRow {
 /**
  * the rows of the dialog per symbol type, in sections
  */
-const SECTIONS: Record<TSymbolType, { title?: string, rows: IPropRow[] }[]> = {
+const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> = {
     point: [
         {
             title: 'marker',
@@ -181,9 +211,62 @@ const SECTIONS: Record<TSymbolType, { title?: string, rows: IPropRow[] }[]> = {
             ],
         },
     ],
+    text: [
+        {
+            title: 'text',
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the text' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the text' },
+                { prop: 'size', label: 'size', kind: 'number', min: 8, max: 48, step: 1, unit: 'px', title: 'size of the text' },
+            ],
+        },
+        {
+            title: 'halo',
+            rows: [
+                { prop: 'haloColor', label: 'color', kind: 'color', title: 'color of the halo around the text' },
+                { prop: 'haloOpacity', label: 'opacity', kind: 'percent', title: 'opacity of the halo' },
+                { prop: 'haloWidth', label: 'width', kind: 'number', min: 0, max: 12, step: 1, unit: 'px', title: 'width of the halo, fading outwards, 0 for none' },
+            ],
+        },
+    ],
+    leader: [
+        {
+            title: 'line',
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the leader line and its dot' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the leader line and its dot' },
+                { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 10, step: 0.5, unit: 'px', title: 'width of the leader line' },
+                { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the leader line dashed' },
+            ],
+        },
+        {
+            title: 'dot',
+            rows: [
+                { prop: 'dotSize', label: 'size', kind: 'number', min: 0, max: 30, step: 1, unit: 'px', title: 'diameter of the dot at the anchor, 0 for none' },
+            ],
+        },
+    ],
 };
 
+/**
+ * a color taken from something else (unless overridden): a fill's outline from the fill, a leader's from its owner
+ */
+export interface IDerivedColor {
+    prop: TSymbolProp;
+    /**
+     * short, next to the checkbox, e.g. "from fill"
+     */
+    label: string;
+    title: string;
+    checked: boolean;
+    /**
+     * given for a base symbol, it shows a checkbox, else only the label while the color is derived
+     */
+    onChange?: (checked: boolean) => void;
+}
+
 const DIALOG_WIDTH = 236;
+const DIALOG_OPEN_EVENT = 'symbol-dialog-open';
 const rowTitleStyle = toRowTitleStyle('52px');
 
 export interface ISymbolDialogProps {
@@ -195,12 +278,16 @@ export interface ISymbolDialogProps {
     /**
      * the symbol as it is drawn (without the layer's opacity)
      */
-    symbol: TSymbol;
+    symbol: TAnySymbol;
     /**
-     * set for the symbol of a single value: it can override every property of the base symbol, overridden properties can be reset
+     * set for the symbol of a single value (or label): it can override every property of the base symbol, overridden properties can be reset
      */
     value?: {
-        override?: ISymbolOverride;
+        override?: TAnyOverride;
+        /**
+         * what the override is for, "value" by default
+         */
+        noun?: string;
         onReset: (prop?: TSymbolProp) => void;
     };
     /**
@@ -208,10 +295,7 @@ export interface ISymbolDialogProps {
      */
     colorsFromScheme?: boolean;
     onChange: (prop: TSymbolProp, value: TSymbolValue) => void;
-    /**
-     * for the base symbol of a fill: the outline takes the fill's color
-     */
-    onOutlineFromFillChange?: (outlineFromFill: boolean) => void;
+    derivedColor?: IDerivedColor;
     onClose: () => void;
 }
 
@@ -221,7 +305,8 @@ export interface ISymbolDialogProps {
  */
 export function SymbolDialog(props: ISymbolDialogProps) {
 
-    const { anchor, title, symbol, value, colorsFromScheme, onChange, onOutlineFromFillChange, onClose } = props;
+    const { anchor, title, symbol, value, colorsFromScheme, derivedColor, onChange, onClose } = props;
+    const noun = value?.noun ?? 'value';
 
     const dialogRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ left: number, top: number }>({ left: anchor.right + 8, top: anchor.top });
@@ -236,6 +321,18 @@ export function SymbolDialog(props: ISymbolDialogProps) {
 
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
+    // one dialog at a time: one opening closes any other (i.e. that of another layer or label)
+    const dialogId = useId();
+    useEffect(() => {
+        window.dispatchEvent(new CustomEvent(DIALOG_OPEN_EVENT, { detail: dialogId }));
+        const onOtherOpen = (e: Event) => {
+            if ((e as CustomEvent<string>).detail !== dialogId) {
+                onCloseRef.current();
+            }
+        };
+        window.addEventListener(DIALOG_OPEN_EVENT, onOtherOpen);
+        return () => window.removeEventListener(DIALOG_OPEN_EVENT, onOtherOpen);
+    }, [dialogId]);
     useEffect(() => {
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Element | null;
@@ -269,25 +366,26 @@ export function SymbolDialog(props: ISymbolDialogProps) {
                 if (row.prop === 'color' && colorsFromScheme) {
                     return <span style={{ opacity: 0.6 }}>from the scheme, per value</span>;
                 }
-                const fromFill = row.prop === 'outline.color' && symbol.type === 'fill' && symbol.outlineFromFill && !isOverridden(row.prop);
+                const derivable = derivedColor?.prop === row.prop ? derivedColor : undefined;
+                const derived = !!derivable?.checked && !isOverridden(row.prop);
                 return (
                     <>
-                        {!(fromFill && colorsFromScheme) ? (
+                        {!(derived && colorsFromScheme) ? (
                             <input
                                 type="color"
-                                style={{ ...COLOR_INPUT_STYLE, opacity: fromFill ? 0.5 : 1 }}
+                                style={{ ...COLOR_INPUT_STYLE, opacity: derived ? 0.5 : 1 }}
                                 value={toCssColor(current as number)}
                                 title={row.title}
                                 onChange={e => onChange(row.prop, fromCssColor(e.target.value))}
                             />
                         ) : null}
-                        {row.prop === 'outline.color' && symbol.type === 'fill' && onOutlineFromFillChange ? (
-                            <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title={colorsFromScheme ? "the outline takes the color of each value's fill, lightened" : "the outline takes the fill's color, lightened"}>
-                                <input type="checkbox" style={CHECKBOX_STYLE} checked={symbol.outlineFromFill} onChange={e => onOutlineFromFillChange(e.target.checked)} />
-                                <span style={{ opacity: 0.6 }}>from fill</span>
+                        {derivable?.onChange ? (
+                            <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title={derivable.title}>
+                                <input type="checkbox" style={CHECKBOX_STYLE} checked={derivable.checked} onChange={e => derivable.onChange?.(e.target.checked)} />
+                                <span style={{ opacity: 0.6 }}>{derivable.label}</span>
                             </label>
                         ) : null}
-                        {fromFill && !onOutlineFromFillChange ? <span style={{ opacity: 0.6 }}>from fill</span> : null}
+                        {derived && !derivable?.onChange ? <span style={{ opacity: 0.6 }} title={derivable?.title}>{derivable?.label}</span> : null}
                     </>
                 );
             }
@@ -335,10 +433,10 @@ export function SymbolDialog(props: ISymbolDialogProps) {
                     {section.title ? <div style={{ opacity: 0.6 }}>{section.title}</div> : null}
                     {section.rows.map(row => (
                         <div key={row.prop} style={ROW_STYLE}>
-                            <span style={{ ...rowTitleStyle, color: isOverridden(row.prop) ? ACCENT : undefined, opacity: isOverridden(row.prop) ? 1 : 0.6 }} title={isOverridden(row.prop) ? 'set for this value' : value ? 'from the base symbol' : undefined}>{row.label}</span>
+                            <span style={{ ...rowTitleStyle, color: isOverridden(row.prop) ? ACCENT : undefined, opacity: isOverridden(row.prop) ? 1 : 0.6 }} title={isOverridden(row.prop) ? `set for this ${noun}` : value ? 'from the base symbol' : undefined}>{row.label}</span>
                             {renderControl(row)}
                             {value && isOverridden(row.prop) ? (
-                                <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={row.prop === 'color' ? "the scheme's color again" : 'from the base symbol again'} onClick={() => value.onReset(row.prop)}>↺</button>
+                                <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={row.prop === 'color' && noun === 'value' ? "the scheme's color again" : 'from the base symbol again'} onClick={() => value.onReset(row.prop)}>↺</button>
                             ) : null}
                         </div>
                     ))}
@@ -346,8 +444,8 @@ export function SymbolDialog(props: ISymbolDialogProps) {
             ))}
             {value ? (
                 <div style={{ ...ROW_STYLE, ...SECTION_STYLE }}>
-                    <span style={{ opacity: 0.6 }}>{hasOverrides ? 'highlighted: set for this value' : 'all from the base symbol'}</span>
-                    <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} disabled={!hasOverrides} title="take everything from the base symbol and the scheme again" onClick={() => value.onReset()}>reset</button>
+                    <span style={{ opacity: 0.6 }}>{hasOverrides ? `highlighted: set for this ${noun}` : 'all from the base symbol'}</span>
+                    <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} disabled={!hasOverrides} title={noun === 'value' ? 'take everything from the base symbol and the scheme again' : 'take everything from the base symbol again'} onClick={() => value.onReset()}>reset</button>
                 </div>
             ) : null}
         </div>

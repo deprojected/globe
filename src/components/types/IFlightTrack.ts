@@ -1,3 +1,5 @@
+import { ILabelOverride } from "./ILabelSymbol";
+
 /**
  * label of a flight: flight number and departure date, connected to the route by a leader line
  * the leader line points away from the surface, the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), so captured frames look like the view
@@ -12,6 +14,10 @@ export interface IFlightLabel {
      * length of the leader line in output pixels, seen from the side (it points away from the surface)
      */
     length: number;
+    /**
+     * what this label changes on the base symbols of its kind (see LabelSymbolUtil), not part of saved styles
+     */
+    labelSymbol?: ILabelOverride;
 }
 
 /**

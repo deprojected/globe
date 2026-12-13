@@ -17,6 +17,8 @@ import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyframeSample } from "../utils/IKeyframe";
+import LabelSymbolSwatches from "./LabelSymbolComponent";
+import { TLabelKind, TLabelStyles } from "./types/ILabelSymbol";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -71,6 +73,11 @@ export interface IFeaturePanelProps {
      * false if the eclipses could not be stored (they are lost on reload)
      */
     eclipsesStored?: boolean;
+    /**
+     * base symbols of the labels per kind, edited on the sections' title rows
+     */
+    labelStyles: TLabelStyles;
+    onLabelStylesChange: (labelStyles: TLabelStyles) => void;
     /**
      * set the scene's instant ("go" to an eclipse's peak)
      */
@@ -426,7 +433,13 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     symbol={baseSymbol}
                     colorsFromScheme={!!layer.field}
                     onChange={changeBase}
-                    onOutlineFromFillChange={changeOutlineFromFill}
+                    derivedColor={baseSymbol.type === 'fill' ? {
+                        prop: 'outline.color',
+                        label: 'from fill',
+                        title: layer.field ? "the outline takes the color of each value's fill, lightened" : "the outline takes the fill's color, lightened",
+                        checked: baseSymbol.outlineFromFill,
+                        onChange: changeOutlineFromFill,
+                    } : undefined}
                     onClose={() => setEditing(undefined)}
                 />
             ) : null}
@@ -435,6 +448,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     anchor={editing.anchor}
                     title={`${layer.field} ${editedValue.label}`}
                     symbol={editedValue.symbol}
+                    derivedColor={editedValue.symbol.type === 'fill' ? { prop: 'outline.color', label: 'from fill', title: "the outline takes the color of the value's fill, lightened", checked: editedValue.symbol.outlineFromFill } : undefined}
                     value={{ override: editedValue.override, onReset: prop => resetValue(editedValue.key, prop) }}
                     onChange={(prop, value) => changeValue(editedValue.key, prop, value)}
                     onClose={() => setEditing(undefined)}
@@ -459,7 +473,17 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, labelStyles, onLabelStylesChange, onApply, renderActive } = props;
+
+    // the base symbols of a kind of label, on its section's title row
+    const renderBaseSwatches = (kind: TLabelKind, title: string, owner?: string) => (
+        <LabelSymbolSwatches
+            title={title}
+            base={labelStyles[kind]}
+            owner={owner}
+            onBaseChange={base => onLabelStylesChange({ ...labelStyles, [kind]: base })}
+        />
+    );
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -650,6 +674,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>flights</span>
+                {renderBaseSwatches('flight', 'flight labels', 'flight')}
                 {flights.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a FlightAware .kml above</span> : null}
             </div>
 
@@ -695,8 +720,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                     onChange={value => changeLabel(flight, { length: value })}
                                 />
                                 <span style={{ opacity: 0.6 }}>px</span>
-                                <span style={{ opacity: 0.6, marginLeft: 'auto' }}>color</span>
-                                <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(flight.color)} title="color of the route, marker and label" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
+                                <LabelSymbolSwatches
+                                    title={flight.name}
+                                    base={labelStyles.flight}
+                                    owner="flight"
+                                    item={{ override: label.labelSymbol, ownerColor: flight.color, onChange: labelSymbol => changeLabel(flight, { labelSymbol }) }}
+                                />
+                                <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(flight.color)} title="color of the route, the marker and (unless set otherwise) the leader line" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
                             </div>
                         );
                     })()}
@@ -725,6 +755,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* labels on the ground */}
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>labels</span>
+                {renderBaseSwatches('ground', 'labels')}
                 {picking === 'label' ? (
                     <>
                         <span style={{ color: ACCENT, marginLeft: 'auto' }}>click on the globe</span>
@@ -791,6 +822,11 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             onChange={value => changeGroundLabel(label.id, { length: value })}
                         />
                         <span style={{ opacity: 0.6 }}>px</span>
+                        <LabelSymbolSwatches
+                            title={label.text || 'label'}
+                            base={labelStyles.ground}
+                            item={{ override: label.labelSymbol, onChange: labelSymbol => changeGroundLabel(label.id, { labelSymbol }) }}
+                        />
                     </div>
                 </div>
             ))}
@@ -798,6 +834,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {/* great circles */}
             <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
                 <span style={{ opacity: 0.6 }}>great circles</span>
+                {renderBaseSwatches('circle', 'great circle labels', 'circle')}
                 {picking === 'circleFrom' || picking === 'circleTo' ? (
                     <>
                         <span style={{ color: ACCENT, marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
@@ -853,8 +890,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             onChange={value => changeGreatCircle(circle.id, { length: value })}
                         />
                         <span style={{ opacity: 0.6 }}>px</span>
-                        <span style={{ opacity: 0.6, marginLeft: 'auto' }}>color</span>
-                        <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(circle.color)} title="color of the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
+                        <LabelSymbolSwatches
+                            title={`${circle.from.text} – ${circle.to.text}`}
+                            base={labelStyles.circle}
+                            owner="circle"
+                            item={{ override: circle.labelSymbol, ownerColor: circle.color, onChange: labelSymbol => changeGreatCircle(circle.id, { labelSymbol }) }}
+                        />
+                        <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(circle.color)} title="color of the great circle and (if set so) of the leader lines of its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
                     </div>
                 </div>
             ))}
@@ -874,6 +916,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         </option>
                     ))}
                 </select>
+                {renderBaseSwatches('eclipse', 'eclipse labels', 'eclipse')}
                 <button
                     style={ADD_BUTTON_STYLE}
                     disabled={!selectedEclipse || isEclipseAdded(selectedEclipse)}
@@ -935,6 +978,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 onChange={value => changeEclipse(eclipse.id, { label: { ...eclipse.label, length: value } })}
                             />
                             <span style={{ opacity: 0.6 }}>px</span>
+                            <LabelSymbolSwatches
+                                title={EclipseUtil.toLabel(eclipse)}
+                                base={labelStyles.eclipse}
+                                owner="eclipse"
+                                item={{ override: eclipse.label.labelSymbol, ownerColor: EclipseUtil.colorOf(eclipse), onChange: labelSymbol => changeEclipse(eclipse.id, { label: { ...eclipse.label, labelSymbol } }) }}
+                            />
                         </div>
                     ) : (
                         <div style={ROW_STYLE}>

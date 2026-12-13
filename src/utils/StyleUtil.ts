@@ -2,6 +2,8 @@ import { IFillSymbol, IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "..
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
+import { TLabelStyles } from "../components/types/ILabelSymbol";
+import { LabelSymbolUtil } from "./LabelSymbolUtil";
 
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
@@ -41,6 +43,10 @@ export interface IStyle {
     builtIn?: boolean;
     display: TStyleDisplay;
     layers: IStyleLayer[];
+    /**
+     * the base symbols of the labels per kind (what single labels change is not part of a style), not set in styles saved before labels had symbols, those keep the labels as they are
+     */
+    labels?: TLabelStyles;
 }
 
 const STORAGE_KEY = 'globe.styles.v1';
@@ -102,6 +108,7 @@ export class StyleUtil {
             builtIn: true,
             display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) },
             layers: builtInLayers(),
+            labels: LabelSymbolUtil.defaults(),
         },
         {
             id: 'atlas',
@@ -124,6 +131,7 @@ export class StyleUtil {
                 },
                 cities: { visible: false },
             }),
+            labels: LabelSymbolUtil.defaults(),
         },
     ];
 
@@ -132,8 +140,9 @@ export class StyleUtil {
     /**
      * the current look as a style
      */
-    static capture(name: string, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): IStyle {
+    static capture(name: string, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles): IStyle {
         return {
+            ...(labels ? { labels: JSON.parse(JSON.stringify(labels)) as TLabelStyles } : {}),
             id: ObjectUtil.createId(),
             name,
             display: { ...ObjectUtil.pick(layers, STYLE_DISPLAY_KEYS) },
@@ -158,9 +167,20 @@ export class StyleUtil {
     }
 
     /**
-     * true if the globe looks as the style says (applying it would change nothing)
+     * the base symbols of the labels with a style applied, those given if the style has none
      */
-    static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): boolean {
+    static applyLabels(style: IStyle, labels: TLabelStyles): TLabelStyles {
+        return style.labels ? JSON.parse(JSON.stringify(style.labels)) : labels;
+    }
+
+    /**
+     * true if the globe looks as the style says (applying it would change nothing)
+     * @param labels the base symbols of the labels, compared if given and the style has them
+     */
+    static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], labels?: TLabelStyles): boolean {
+        if (labels && style.labels && stableStringify(style.labels) !== stableStringify(labels)) {
+            return false;
+        }
         const applied = StyleUtil.apply(style, layers, geoJsonLayers);
         const toText = (l: ILayerSettings, g: IGeoJsonLayer[]) => stableStringify({
             display: ObjectUtil.pick(l, STYLE_DISPLAY_KEYS),
@@ -204,6 +224,7 @@ export class StyleUtil {
             name: value.name.trim(),
             display,
             layers,
+            ...(value.labels && typeof value.labels === 'object' ? { labels: LabelSymbolUtil.sanitize(value.labels) } : {}),
         };
     }
 

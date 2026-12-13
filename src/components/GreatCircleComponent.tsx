@@ -9,9 +9,14 @@ import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundLabelComponent from "./GroundLabelComponent";
 import { IGreatCircle } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
+import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IGreatCircleProps {
     circle: IGreatCircle;
+    /**
+     * the symbols of both labels, resolved (see LabelSymbolUtil.resolve)
+     */
+    labelSymbols: ILabelSymbols;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -41,7 +46,7 @@ const REST_WIDTH = 1;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, degS, reliefHeight } = props;
+    const { circle, labelSymbols, degS, reliefHeight } = props;
     const { from, to, color, visible, labelsVisible, length } = circle;
 
     const rasterData = useElevationRaster();
@@ -76,7 +81,7 @@ function GreatCircleComponent(props: IGreatCircleProps) {
                     <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} />
                 ))}
             </group>
-            {labels.map(label => <GroundLabelComponent key={label.id} label={label} degS={degS} reliefHeight={reliefHeight} />)}
+            {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} />)}
         </group>
     );
 

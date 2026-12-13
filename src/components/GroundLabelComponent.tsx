@@ -4,9 +4,14 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IGroundLabel } from "./types/IGroundLabel";
+import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IGroundLabelProps {
     label: IGroundLabel;
+    /**
+     * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
+     */
+    symbols: ILabelSymbols;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -22,7 +27,7 @@ export interface IGroundLabelProps {
  */
 function GroundLabelComponent(props: IGroundLabelProps) {
 
-    const { label, degS, reliefHeight } = props;
+    const { label, symbols, degS, reliefHeight } = props;
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
@@ -41,10 +46,10 @@ function GroundLabelComponent(props: IGroundLabelProps) {
             anchor={anchor}
             up={up}
             text={label.text}
-            color={GroundLabelUtil.COLOR}
+            textSymbol={symbols.text}
+            leaderSymbol={symbols.leader}
             visible={label.visible && label.text.trim().length > 0}
             length={label.length}
-            dot={true}
         />
     );
 

@@ -1,3 +1,4 @@
+import { withLabelSymbol } from "./LabelSymbolUtil";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { Vector3 } from "three";
 import { IRasterData } from "../raster/IRasterData";
@@ -23,6 +24,7 @@ const sanitizeLabel = (value: any): IGroundLabel | undefined => {
         lat: Math.max(-90, Math.min(90, value.lat)),
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         length: isFiniteNumber(value.length) ? Math.max(0, value.length) : GroundLabelUtil.DEFAULT_LENGTH,
+        ...withLabelSymbol(value.labelSymbol),
     };
 };
 

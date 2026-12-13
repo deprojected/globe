@@ -1,3 +1,4 @@
+import { withLabelSymbol } from "./LabelSymbolUtil";
 import { Body, GeoVector, NextGlobalSolarEclipse, NextLunarEclipse, RotateVector, Rotation_EQJ_EQD, SearchGlobalSolarEclipse, SearchLunarEclipse, SiderealTime } from 'astronomy-engine';
 import { IEclipseItem } from '../components/types/IEclipseItem';
 import { ITrack } from '../components/types/IFlightTrack';
@@ -52,6 +53,7 @@ const sanitizeItem = (value: any): IEclipseItem | undefined => {
             visible: typeof label.visible === 'boolean' ? label.visible : FlightUtil.DEFAULT_LABEL.visible,
             position: isFiniteNumber(label.position) ? Math.max(0, Math.min(100, label.position)) : FlightUtil.DEFAULT_LABEL.position,
             length: isFiniteNumber(label.length) ? Math.max(0, label.length) : FlightUtil.DEFAULT_LABEL.length,
+            ...withLabelSymbol(label.labelSymbol),
         },
     };
 };

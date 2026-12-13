@@ -1,4 +1,6 @@
 import { StyleUtil } from "../utils/StyleUtil";
+import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
+import { TLabelStyles } from "./types/ILabelSymbol";
 import { ThemeProvider } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
@@ -510,6 +512,14 @@ function UserInterfaceComponent() {
   }, [groundLabels]);
 
   /**
+   * base symbols of the labels per kind (flights, labels on the ground, great circles, eclipses), part of a style
+   */
+  const [labelStyles, setLabelStyles] = useState<TLabelStyles>(LabelSymbolUtil.load);
+  useEffect(() => {
+    LabelSymbolUtil.save(labelStyles);
+  }, [labelStyles]);
+
+  /**
    * great circles through two places picked on the globe
    */
   const [greatCircles, setGreatCircles] = useState<IGreatCircle[]>(GreatCircleUtil.load);
@@ -694,7 +704,7 @@ function UserInterfaceComponent() {
     }
   }, [renderProgress?.active]);
 
-  const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers'>>({
+  const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers' | 'labelStyles'>>({
     instant: instantRef.current,
     degS: degSRef.current,
     controlsProps: {
@@ -776,7 +786,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} labelStyles={labelStyles} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -789,10 +799,12 @@ function UserInterfaceComponent() {
         layers={layers}
         onLayersChange={setLayers}
         geoJsonLayers={geoJsonLayers}
+        labelStyles={labelStyles}
         onApplyStyle={style => {
           // on the latest state, the features of the built-in layers may arrive in between
           setLayers(prev => StyleUtil.apply(style, prev, []).layers);
           setGeoJsonLayers(prev => StyleUtil.apply(style, layers, prev).geoJsonLayers);
+          setLabelStyles(prev => StyleUtil.applyLabels(style, prev));
         }}
       />
       <FeaturePanelComponent
@@ -815,6 +827,8 @@ function UserInterfaceComponent() {
         eclipses={eclipses}
         onEclipsesChange={setEclipses}
         eclipsesStored={eclipsesStored}
+        labelStyles={labelStyles}
+        onLabelStylesChange={setLabelStyles}
         onApply={applyState}
         renderActive={!!renderProgress?.active}
       />

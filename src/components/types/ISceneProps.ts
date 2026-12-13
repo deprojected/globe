@@ -5,6 +5,7 @@ import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
 import { IGroundLabel } from "./IGroundLabel";
+import { TLabelStyles } from "./ILabelSymbol";
 import { ILayerSettings } from "./ILayerSettings";
 
 /**
@@ -48,6 +49,10 @@ export interface ISceneProps {
      * eclipses added through the layers panel
      */
     eclipses?: IEclipseItem[];
+    /**
+     * base symbols of the labels per kind, each label may change them (see LabelSymbolUtil)
+     */
+    labelStyles: TLabelStyles;
 
     style?: React.CSSProperties;
 
