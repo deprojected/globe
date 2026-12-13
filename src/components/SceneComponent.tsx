@@ -20,6 +20,7 @@ import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
 import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
+import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import SunVirtualComponent from './SunVirtualComponent';
 
@@ -119,9 +120,9 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* flights uploaded through the layers panel */}
                     {
-                        flights?.map(flight => (
+                        flights?.map((flight, index) => (
                             <group key={flight.id} visible={flight.visible !== false}>
-                                <KmlComponent flight={flight} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
+                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={FlightUtil.ROUTE_OPACITY} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                                 <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
                                 <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve(labelStyles.flight, flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                             </group>
@@ -135,12 +136,12 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map(circle => <GreatCircleComponent key={circle.id} circle={circle} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.circle, circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     {/* eclipses added through the layers panel */}
                     {
-                        eclipses?.map(eclipse => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} labelSymbols={LabelSymbolUtil.resolve(labelStyles.eclipse, eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        eclipses?.map((eclipse, index) => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} labelSymbols={LabelSymbolUtil.resolve(labelStyles.eclipse, eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     <group visible={layers.axis}>

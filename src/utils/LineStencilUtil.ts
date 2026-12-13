@@ -1,0 +1,40 @@
+import { NotEqualStencilFunc, ReplaceStencilOp } from "three";
+
+/**
+ * transparent wide lines (Line2, LineSegments2) draw every segment as a quad with round ends, the ends of neighbouring segments overlap at the joints
+ * blended twice there, a transparent line shows a dot at every joint (most visible on a bright ground, i.e. the atlas style)
+ * with these material settings every pixel of a line is blended once: the first fragment writes the line's stencil value, later fragments of the same value are discarded
+ * lines with different values do not hide each other, the stencil is cleared every frame (autoClear, requires stencil: true on the canvas)
+ *
+ * stencil values: flights 1-7, great circles 8-11, eclipses 12-15, geojson layers 16-255 (see SceneComponent)
+ *
+ * @author deprojected
+ * @since 13.12.2026
+ */
+export class LineStencilUtil {
+
+    static flightRef(index: number): number {
+        return 1 + index % 7;
+    }
+
+    static circleRef(index: number): number {
+        return 8 + index % 4;
+    }
+
+    static eclipseRef(index: number): number {
+        return 12 + index % 4;
+    }
+
+    /**
+     * the material settings for a line with the given stencil value, to spread onto a drei Line (or its material)
+     */
+    static toProps(stencilRef: number) {
+        return {
+            stencilWrite: true,
+            stencilFunc: NotEqualStencilFunc,
+            stencilZPass: ReplaceStencilOp,
+            stencilRef,
+        };
+    }
+
+}

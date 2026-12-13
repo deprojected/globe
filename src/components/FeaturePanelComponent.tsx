@@ -115,23 +115,6 @@ const formatDuration = (millis: number): string => {
 const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
- * visibility and labels in one control: shown with labels, shown without labels, or hidden (flights and great circles)
- */
-type TShown = 'withLabels' | 'withoutLabels' | 'off';
-
-const FLIGHT_SHOWN_TITLES: Record<TShown, string> = {
-    withLabels: 'shown with its label (click: without label)',
-    withoutLabels: 'shown without its label (click: hide)',
-    off: 'hidden (click: show with its label)',
-};
-
-const ECLIPSE_SHOWN_TITLES: Record<TShown, string> = {
-    withLabels: 'shown with its label (click: without label)',
-    withoutLabels: 'shown without its label (click: hide)',
-    off: 'hidden (click: show with its label)',
-};
-
-/**
  * the list of eclipses to add runs from this many years before today to this many years after
  */
 const ECLIPSE_LIST_YEARS_BACK = 3;
@@ -146,44 +129,6 @@ const toYearsFromToday = (years: number): number => {
 };
 
 const toEclipseKey = (eclipse: Pick<IEclipse, 'body' | 'peak'>): string => `${eclipse.body}-${eclipse.peak}`;
-
-const CIRCLE_SHOWN_TITLES: Record<TShown, string> = {
-    withLabels: 'visible with labels (click: without labels)',
-    withoutLabels: 'visible without labels (click: invisible)',
-    off: 'invisible (click: visible with labels)',
-};
-
-interface IShownToggleProps {
-    shown: TShown;
-    titles: Record<TShown, string>;
-    onChange: (shown: TShown) => void;
-}
-
-/**
- * a checkbox with three states, cycling on click: checked (with labels), indeterminate (without labels), unchecked (off)
- */
-function ShownToggle(props: IShownToggleProps) {
-
-    const { shown, titles, onChange } = props;
-
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => {
-        // indeterminate can only be set on the element, not as an attribute
-        inputRef.current!.indeterminate = shown === 'withoutLabels';
-    }, [shown]);
-
-    return (
-        <input
-            ref={inputRef}
-            type="checkbox"
-            style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
-            checked={shown === 'withLabels'}
-            title={titles[shown]}
-            onChange={() => onChange(shown === 'withLabels' ? 'withoutLabels' : shown === 'withoutLabels' ? 'off' : 'withLabels')}
-        />
-    );
-
-}
 
 /**
  * the titles of the lines of an item: label, symbol, opacity, dep, arr, text, leader, from, to
@@ -515,12 +460,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const changeEclipse = (id: string, change: Partial<IEclipseItem>) => {
         onEclipsesChange(eclipses.map(e => e.id === id ? { ...e, ...change } : e));
     };
-    const eclipseShownOf = (eclipse: IEclipseItem): TShown => {
-        if (!eclipse.visible) {
-            return 'off';
-        }
-        return eclipse.label.visible ? 'withLabels' : 'withoutLabels';
-    };
 
     const addFiles = async (files: File[]) => {
 
@@ -583,25 +522,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         onChange(flights.map(f => f.id === flight.id ? { ...f, ...change } : f));
     };
 
-    const flightShownOf = (flight: IFlightTrack): TShown => {
-        if (flight.visible === false) {
-            return 'off';
-        }
-        return FlightUtil.labelOf(flight, flights).visible ? 'withLabels' : 'withoutLabels';
-    };
-
-    const circleShownOf = (circle: IGreatCircle): TShown => {
-        if (!circle.visible) {
-            return 'off';
-        }
-        return circle.labelsVisible ? 'withLabels' : 'withoutLabels';
-    };
-
-    const changeFlightShown = (flight: IFlightTrack, shown: TShown) => {
-        // hiding keeps the label setting, so showing again brings it back as it was
-        const change: Partial<IFlightTrack> = shown === 'off' ? { visible: false } : { visible: true, label: { ...flight.label, visible: shown === 'withLabels' } };
-        changeFlight(flight, change);
-    };
+    // a label is drawn while its owner, its kind (on the section's title row) and the label itself are shown
+    const flightLabelShown = (flight: IFlightTrack) => flight.visible !== false && labelStyles.flight.visible && FlightUtil.labelOf(flight, flights).visible;
+    const circleLabelsShown = (circle: IGreatCircle) => circle.visible && labelStyles.circle.visible && circle.labelsVisible;
+    const eclipseLabelShown = (eclipse: IEclipseItem) => eclipse.visible && labelStyles.eclipse.visible && eclipse.label.visible;
 
     const changeGeoJsonLayer = (id: string, change: Partial<IGeoJsonLayer>) => {
         onGeoJsonLayersChange(geoJsonLayers.map(l => l.id === id ? { ...l, ...change } : l));
@@ -685,7 +609,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {flights.map(flight => (
                 <div key={flight.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
-                        <ShownToggle shown={flightShownOf(flight)} titles={FLIGHT_SHOWN_TITLES} onChange={shown => changeFlightShown(flight, shown)} />
+                        <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={flight.visible !== false} title="show the route, the marker and the label" onChange={e => changeFlight(flight, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold' }}>{flight.name}</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flight.route}</span>
                         <button
@@ -706,7 +630,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                     max={100}
                                     step={1}
                                     value={label.position}
-                                    disabled={flightShownOf(flight) !== 'withLabels'}
+                                    disabled={!flightLabelShown(flight)}
                                     title="where the leader line attaches, in percent of the route's length"
                                     onChange={value => changeLabel(flight, { position: value })}
                                 />
@@ -715,7 +639,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                     min={0}
                                     step={10}
                                     value={label.length}
-                                    disabled={flightShownOf(flight) !== 'withLabels'}
+                                    disabled={!flightLabelShown(flight)}
                                     title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)"
                                     onChange={value => changeLabel(flight, { length: value })}
                                 />
@@ -724,7 +648,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                     title={flight.name}
                                     base={labelStyles.flight}
                                     owner="flight"
-                                    item={{ override: label.labelSymbol, ownerColor: flight.color, onChange: labelSymbol => changeLabel(flight, { labelSymbol }) }}
+                                    item={{ override: label.labelSymbol, ownerColor: flight.color, onChange: labelSymbol => changeLabel(flight, { labelSymbol }), shown: { checked: label.visible, onChange: visible => changeLabel(flight, { visible }) } }}
                                 />
                                 <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(flight.color)} title="color of the route, the marker and (unless set otherwise) the leader line" onChange={e => changeFlight(flight, { color: fromCssColor(e.target.value) })} />
                             </div>
@@ -817,7 +741,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             min={0}
                             step={10}
                             value={label.length}
-                            disabled={!label.visible}
+                            disabled={!label.visible || !labelStyles.ground.visible}
                             title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)"
                             onChange={value => changeGroundLabel(label.id, { length: value })}
                         />
@@ -852,7 +776,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {greatCircles.map(circle => (
                 <div key={circle.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
-                        <ShownToggle shown={circleShownOf(circle)} titles={CIRCLE_SHOWN_TITLES} onChange={shown => changeGreatCircle(circle.id, shown === 'off' ? { visible: false } : { visible: true, labelsVisible: shown === 'withLabels' })} />
+                        <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={circle.visible} title="show the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
                         <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{circle.from.text} – {circle.to.text}</span>
                         <button
@@ -885,7 +809,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             min={0}
                             step={10}
                             value={circle.length}
-                            disabled={circleShownOf(circle) !== 'withLabels'}
+                            disabled={!circleLabelsShown(circle)}
                             title="length of the leader lines, which point away from the surface, in pixels of the exported frame (shorter when seen from above)"
                             onChange={value => changeGreatCircle(circle.id, { length: value })}
                         />
@@ -894,7 +818,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             title={`${circle.from.text} – ${circle.to.text}`}
                             base={labelStyles.circle}
                             owner="circle"
-                            item={{ override: circle.labelSymbol, ownerColor: circle.color, onChange: labelSymbol => changeGreatCircle(circle.id, { labelSymbol }) }}
+                            item={{ override: circle.labelSymbol, ownerColor: circle.color, onChange: labelSymbol => changeGreatCircle(circle.id, { labelSymbol }), shown: { checked: circle.labelsVisible, onChange: labelsVisible => changeGreatCircle(circle.id, { labelsVisible }) } }}
                         />
                         <input type="color" style={{ ...COLOR_INPUT_STYLE, marginLeft: 'auto' }} value={toCssColor(circle.color)} title="color of the great circle and (if set so) of the leader lines of its labels" onChange={e => changeGreatCircle(circle.id, { color: fromCssColor(e.target.value) })} />
                     </div>
@@ -933,10 +857,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 <div key={eclipse.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
                         {eclipse.body === 'solar' ? (
-                            <ShownToggle
-                                shown={eclipseShownOf(eclipse)}
-                                titles={ECLIPSE_SHOWN_TITLES}
-                                onChange={shown => changeEclipse(eclipse.id, shown === 'off' ? { visible: false } : { visible: true, label: { ...eclipse.label, visible: shown === 'withLabels' } })}
+                            <input
+                                type="checkbox"
+                                style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
+                                checked={eclipse.visible}
+                                title="show the center line, the limits, the shadows and the label"
+                                onChange={e => changeEclipse(eclipse.id, { visible: e.target.checked })}
                             />
                         ) : (
                             <input
@@ -964,7 +890,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 max={100}
                                 step={1}
                                 value={eclipse.label.position}
-                                disabled={eclipseShownOf(eclipse) !== 'withLabels'}
+                                disabled={!eclipseLabelShown(eclipse)}
                                 title="where the leader line attaches, in percent of the center line's length"
                                 onChange={value => changeEclipse(eclipse.id, { label: { ...eclipse.label, position: value } })}
                             />
@@ -973,7 +899,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 min={0}
                                 step={10}
                                 value={eclipse.label.length}
-                                disabled={eclipseShownOf(eclipse) !== 'withLabels'}
+                                disabled={!eclipseLabelShown(eclipse)}
                                 title="length of the leader line, which points away from the surface, in pixels of the exported frame (shorter when seen from above)"
                                 onChange={value => changeEclipse(eclipse.id, { label: { ...eclipse.label, length: value } })}
                             />
@@ -982,7 +908,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 title={EclipseUtil.toLabel(eclipse)}
                                 base={labelStyles.eclipse}
                                 owner="eclipse"
-                                item={{ override: eclipse.label.labelSymbol, ownerColor: EclipseUtil.colorOf(eclipse), onChange: labelSymbol => changeEclipse(eclipse.id, { label: { ...eclipse.label, labelSymbol } }) }}
+                                item={{ override: eclipse.label.labelSymbol, ownerColor: EclipseUtil.colorOf(eclipse), onChange: labelSymbol => changeEclipse(eclipse.id, { label: { ...eclipse.label, labelSymbol } }), shown: { checked: eclipse.label.visible, onChange: visible => changeEclipse(eclipse.id, { label: { ...eclipse.label, visible } }) } }}
                             />
                         </div>
                     ) : (

@@ -20,10 +20,10 @@ const DEFAULT_TEXT: ITextSymbol = { type: 'text', color: 0xe6e6e6, opacity: 0.9,
 const DEFAULT_LEADER: ILeaderSymbol = { type: 'leader', color: 0xe6e6e6, opacity: 0.9, width: 1.5, dashed: false, dotSize: 0, colorFromOwner: false };
 
 const DEFAULTS: TLabelStyles = {
-    ground: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
-    flight: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
-    circle: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
-    eclipse: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
+    ground: { visible: true, text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
+    flight: { visible: true, text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
+    circle: { visible: true, text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
+    eclipse: { visible: true, text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
 };
 
 /**
@@ -93,6 +93,7 @@ export class LabelSymbolUtil {
     static resolve(base: ILabelSymbols, override: ILabelOverride | undefined, ownerColor?: number): ILabelSymbols {
         const leaderColor = override?.leader?.color ?? (base.leader.colorFromOwner && ownerColor !== undefined ? ownerColor : base.leader.color);
         return {
+            visible: base.visible,
             text: { ...base.text, ...override?.text, type: 'text' },
             leader: { ...base.leader, ...override?.leader, color: leaderColor, type: 'leader' },
         };
@@ -106,6 +107,7 @@ export class LabelSymbolUtil {
         LabelSymbolUtil.KINDS.forEach(kind => {
             const stored = value?.[kind];
             styles[kind] = {
+                visible: typeof stored?.visible === 'boolean' ? stored.visible : styles[kind].visible,
                 text: { ...styles[kind].text, ...pickValid<ITextSymbol>(stored?.text, TEXT_PROPS) },
                 leader: {
                     ...styles[kind].leader,

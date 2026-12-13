@@ -14,4 +14,8 @@ export interface IKmlProps {
     offH: number;
     opacity: number;
     color: number;
+    /**
+     * stencil value of the route, so its transparent line is blended once per pixel (see LineStencilUtil)
+     */
+    stencilRef?: number;
 }

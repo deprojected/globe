@@ -40,6 +40,8 @@ describe('LabelSymbolUtil', () => {
         expect(styles.ground.text).toEqual({ ...defaults.ground.text, color: 0x112233 });
         expect(styles.ground.leader).toEqual({ ...defaults.ground.leader, width: 3, colorFromOwner: true });
         expect(styles.flight).toEqual(defaults.flight);
+        expect(LabelSymbolUtil.sanitize({ circle: { visible: false }, eclipse: { visible: 'no' } })).toMatchObject({ circle: { visible: false }, eclipse: { visible: true }, ground: { visible: true } });
+        expect(LabelSymbolUtil.resolve({ ...defaults.circle, visible: false }, { text: { size: 30 } }).visible).toBe(false);
         expect(LabelSymbolUtil.sanitize(undefined)).toEqual(defaults);
     });
 

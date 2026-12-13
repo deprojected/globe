@@ -47,7 +47,7 @@ function FlightLabelComponent(props: IFlightLabelProps) {
             text={FlightUtil.toLabelText(flight)}
             textSymbol={symbols.text}
             leaderSymbol={symbols.leader}
-            visible={visible}
+            visible={visible && symbols.visible}
             length={length}
         />
     );

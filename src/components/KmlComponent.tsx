@@ -12,6 +12,7 @@ import { LineString, Position } from "geojson";
 import { KmlUtil } from "../utils/KmlUtil";
 import { Line } from "@react-three/drei";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { LineStencilUtil } from "../utils/LineStencilUtil";
 
 /**
  * functional react component describing a globe
@@ -21,7 +22,8 @@ import { NotificationUtil } from "../utils/NotificationUtil";
  */
 function KmlComponent(props: IKmlProps) {
 
-    const { url, flight, opacity, degS, offH, color } = props;
+    const { url, flight, opacity, degS, offH, color, stencilRef = LineStencilUtil.flightRef(0) } = props;
+    const stencil = LineStencilUtil.toProps(stencilRef);
 
     const groupRef = useRef<Group>(null);
 
@@ -61,6 +63,7 @@ function KmlComponent(props: IKmlProps) {
                         opacity={opacity}
                         transparent={opacity < 1}
                         lineWidth={lineWidth}
+                        {...stencil}
                     />);
                     _linePoints = []; // reset line points
 
@@ -105,6 +108,7 @@ function KmlComponent(props: IKmlProps) {
                         opacity={opacity}
                         transparent={opacity < 1}
                         lineWidth={lineWidth}
+                        {...stencil}
                         dashed={true}
                         dashScale={100}
                         dashSize={1}
@@ -142,6 +146,7 @@ function KmlComponent(props: IKmlProps) {
             opacity={opacity}
             transparent={opacity < 1}
             lineWidth={lineWidth}
+            {...stencil}
         />);
 
         setLines(_lines);
@@ -179,7 +184,7 @@ function KmlComponent(props: IKmlProps) {
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS, offH, color, opacity]);
+    }, [degS, offH, color, opacity, stencilRef]);
 
     useEffect(() => {
 

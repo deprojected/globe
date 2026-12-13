@@ -6,6 +6,7 @@ import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
+import { LineStencilUtil } from "../utils/LineStencilUtil";
 import GroundLabelComponent from "./GroundLabelComponent";
 import { IGreatCircle } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
@@ -17,6 +18,10 @@ export interface IGreatCircleProps {
      * the symbols of both labels, resolved (see LabelSymbolUtil.resolve)
      */
     labelSymbols: ILabelSymbols;
+    /**
+     * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
+     */
+    stencilRef: number;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -46,7 +51,8 @@ const REST_WIDTH = 1;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, labelSymbols, degS, reliefHeight } = props;
+    const { circle, labelSymbols, stencilRef, degS, reliefHeight } = props;
+    const stencil = LineStencilUtil.toProps(stencilRef);
     const { from, to, color, visible, labelsVisible, length } = circle;
 
     const rasterData = useElevationRaster();
@@ -67,18 +73,18 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         text: end.text,
         lon: end.lon,
         lat: end.lat,
-        visible: visible && labelsVisible,
+        visible: visible && labelsVisible && labelSymbols.visible,
         length,
-    })), [circle.id, from, to, visible, labelsVisible, length]);
+    })), [circle.id, from, to, visible, labelsVisible, labelSymbols.visible, length]);
 
     return (
         <group frustumCulled={false}>
             <group visible={visible}>
                 {arc.map((points, index) => (
-                    <Line key={`arc-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={ARC_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                    <Line key={`arc-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={ARC_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
                 ))}
                 {rest.map((points, index) => (
-                    <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                    <Line key={`rest-${index}`} points={points} color={color} opacity={FlightUtil.ROUTE_OPACITY} transparent={true} lineWidth={REST_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
                 ))}
             </group>
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} />)}

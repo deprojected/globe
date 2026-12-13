@@ -65,6 +65,10 @@ export interface ILabelOverride {
 export type TLabelKind = 'ground' | 'flight' | 'circle' | 'eclipse';
 
 export interface ILabelSymbols {
+    /**
+     * the labels of the kind shown at all, each label can still be hidden on its own
+     */
+    visible: boolean;
     text: ITextSymbol;
     leader: ILeaderSymbol;
 }

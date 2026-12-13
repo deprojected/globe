@@ -125,9 +125,10 @@ export class FlightUtil {
     static readonly ROUTE_OFF_H = 0.001;
 
     /**
-     * opacity of the route lines, the globe stays visible below them
+     * opacity of the route lines (and great circles), nearly opaque, so they keep their color over a bright globe (i.e. the atlas style)
+     * every pixel is blended once (see LineStencilUtil), before that the overlapping joints of the dense segments made the lines nearly opaque anyway
      */
-    static readonly ROUTE_OPACITY = 0.75;
+    static readonly ROUTE_OPACITY = 0.95;
 
     /**
      * label settings of flights that do not set their own

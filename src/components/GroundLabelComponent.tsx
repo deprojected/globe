@@ -48,7 +48,7 @@ function GroundLabelComponent(props: IGroundLabelProps) {
             text={label.text}
             textSymbol={symbols.text}
             leaderSymbol={symbols.leader}
-            visible={label.visible && label.text.trim().length > 0}
+            visible={label.visible && symbols.visible && label.text.trim().length > 0}
             length={label.length}
         />
     );

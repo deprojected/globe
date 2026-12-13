@@ -3,7 +3,7 @@ import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { SymbolUtil, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { IDerivedColor, SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { ILabelOverride, ILabelSymbols } from "./types/ILabelSymbol";
-import { ROW_STYLE } from "./panelStyles";
+import { CHECKBOX_STYLE, ROW_STYLE } from "./panelStyles";
 
 type TPart = 'text' | 'leader';
 
@@ -27,6 +27,13 @@ export interface ILabelSymbolSwatchesProps {
         override?: ILabelOverride;
         ownerColor?: number;
         onChange: (override: ILabelOverride | undefined) => void;
+        /**
+         * the label shown, a checkbox before the swatches, left out where the item has its own (labels on the ground)
+         */
+        shown?: {
+            checked: boolean;
+            onChange: (shown: boolean) => void;
+        };
     };
     /**
      * set for the base symbols
@@ -113,10 +120,25 @@ function LabelSymbolSwatches(props: ILabelSymbolSwatchesProps) {
         };
     };
 
+    // the base symbols show all labels of the kind or none, a label shows itself or not, but only while its kind is shown
+    const shown = item ? item.shown : { checked: base.visible, onChange: (visible: boolean) => onBaseChange?.({ ...base, visible }) };
+    const shownTitle = item
+        ? `show this label${base.visible ? '' : ' (labels of this kind are hidden, see the title row of the section)'}`
+        : `show the ${title} (each can still be hidden on its own)`;
+
     const partTitle = (part: TPart) => `${title}: ${part === 'text' ? 'text' : 'leader line'}`;
 
     return (
         <span style={{ ...ROW_STYLE, flexShrink: 0 }}>
+            {shown ? (
+                <input
+                    type="checkbox"
+                    style={{ ...CHECKBOX_STYLE, flexShrink: 0, opacity: item && !base.visible ? 0.5 : 1 }}
+                    checked={shown.checked}
+                    title={shownTitle}
+                    onChange={e => shown.onChange(e.target.checked)}
+                />
+            ) : null}
             <SymbolSwatch
                 symbol={symbols.text}
                 title={item ? `text of this label${item.override?.text ? ' (sets its own properties)' : ''}` : `text of all ${title}, unless a label sets its own`}

@@ -9,6 +9,7 @@ import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { PathUtil } from "../utils/PathUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
+import { LineStencilUtil } from "../utils/LineStencilUtil";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { ILabelSymbols } from "./types/ILabelSymbol";
@@ -19,6 +20,10 @@ export interface IEclipsePathProps {
      * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
      */
     labelSymbols: ILabelSymbols;
+    /**
+     * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
+     */
+    stencilRef: number;
     instant: number;
     degS: number;
     /**
@@ -66,7 +71,8 @@ const LUNAR_OPACITY = 0.5;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, labelSymbols, instant, degS, reliefHeight } = props;
+    const { eclipse, labelSymbols, stencilRef, instant, degS, reliefHeight } = props;
+    const stencil = LineStencilUtil.toProps(stencilRef);
     const { label } = eclipse;
     const color = EclipseUtil.colorOf(eclipse);
     const solar = eclipse.body === 'solar';
@@ -136,16 +142,16 @@ function EclipsePathComponent(props: IEclipsePathProps) {
     return (
         <group frustumCulled={false} visible={eclipse.visible}>
             {lines.center.map((points, index) => (
-                <Line key={`center-${index}`} points={points} color={color} opacity={solar ? CENTER_OPACITY : LUNAR_OPACITY} transparent={true} lineWidth={solar ? CENTER_WIDTH : LUNAR_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                <Line key={`center-${index}`} points={points} color={color} opacity={solar ? CENTER_OPACITY : LUNAR_OPACITY} transparent={true} lineWidth={solar ? CENTER_WIDTH : LUNAR_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {lines.limits.map((points, index) => (
-                <Line key={`limit-${index}`} points={points} color={color} opacity={LIMIT_OPACITY} transparent={true} lineWidth={LIMIT_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                <Line key={`limit-${index}`} points={points} color={color} opacity={LIMIT_OPACITY} transparent={true} lineWidth={LIMIT_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {shadow.map((points, index) => (
-                <Line key={`shadow-${index}`} points={points} color={color} opacity={SHADOW_OPACITY} transparent={true} lineWidth={SHADOW_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                <Line key={`shadow-${index}`} points={points} color={color} opacity={SHADOW_OPACITY} transparent={true} lineWidth={SHADOW_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {penumbra.map(({ points, opacity }, index) => (
-                <Line key={`penumbra-${index}`} points={points} color={color} opacity={opacity} transparent={true} lineWidth={PENUMBRA_WIDTH} renderOrder={LINE_RENDER_ORDER} />
+                <Line key={`penumbra-${index}`} points={points} color={color} opacity={opacity} transparent={true} lineWidth={PENUMBRA_WIDTH} renderOrder={LINE_RENDER_ORDER} {...stencil} />
             ))}
             {anchor ? (
                 <LeaderLabelComponent
@@ -154,7 +160,7 @@ function EclipsePathComponent(props: IEclipsePathProps) {
                     text={EclipseUtil.toTitle(eclipse)}
                     textSymbol={labelSymbols.text}
                     leaderSymbol={labelSymbols.leader}
-                    visible={eclipse.visible && label.visible}
+                    visible={eclipse.visible && label.visible && labelSymbols.visible}
                     length={label.length}
                 />
             ) : null}
