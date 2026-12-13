@@ -1,11 +1,11 @@
-import { ILineStroke, TSymbol } from "../components/types/IGeoJsonLayer";
+import { IAreaLabelSymbol, ILineStroke, TSymbol } from "../components/types/IGeoJsonLayer";
 import { TLabelSymbol } from "../components/types/ILabelSymbol";
 import { IRouteSymbol } from "../components/types/IRouteSymbol";
 
 /**
  * a symbol of a layer, or of a label
  */
-export type TAnySymbol = TSymbol | TLabelSymbol | IRouteSymbol;
+export type TAnySymbol = TSymbol | TLabelSymbol | IRouteSymbol | IAreaLabelSymbol;
 export type TAnySymbolType = TAnySymbol['type'];
 
 /**
@@ -43,6 +43,7 @@ export class SymbolUtil {
         text: ['color', 'opacity', 'size', 'haloColor', 'haloOpacity', 'haloWidth'],
         leader: ['color', 'opacity', 'width', 'dashed', 'dotSize'],
         route: ['color', 'opacity', 'width', 'dashed'],
+        areaText: ['color', 'opacity', 'size'],
     };
 
     static get(symbol: TAnySymbol, prop: TSymbolProp): TSymbolValue | undefined {

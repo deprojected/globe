@@ -43,7 +43,7 @@ describe('StyleUtil', () => {
         const { layers, geoJsonLayers } = StyleUtil.apply(style, { ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...builtIns(), cables]);
         expect(layers).toMatchObject({ dayNight: false, rotation: false });
         const countries = geoJsonLayers.find(l => l.id === 'countries')!;
-        expect(countries).toMatchObject({ field: 'mapcolor', scheme: 'pastel', symbol: { type: 'fill', bandWidth: 150 }, labelField: 'name', fileName: 'countries' });
+        expect(countries).toMatchObject({ field: 'mapcolor', scheme: 'pastel', symbol: { type: 'fill', bandWidth: 150 }, labelField: 'short', fileName: 'countries' });
         expect(geoJsonLayers.find(l => l.id === 'cities')!).toMatchObject({ visible: true, symbol: { color: 0x5f5f5d, size: 2 } });
         // the upload is not part of the built-in style, it keeps its look
         expect(geoJsonLayers.find(l => l.id === cables.id)).toBe(cables);
@@ -110,6 +110,16 @@ describe('StyleUtil', () => {
         const withOutline = (color: number, outlineFromFill: boolean) => layers.map(l => l.id === 'countries' && l.symbol.type === 'fill' ? { ...l, symbol: { ...l.symbol, outlineFromFill, outline: { ...l.symbol.outline, color } } } : l);
         expect(StyleUtil.isApplied(atlas, settings, withOutline(0x123456, true))).toBe(true);
         expect(StyleUtil.isApplied(atlas, settings, withOutline(0x123456, false))).toBe(false);
+    });
+
+    it('shows the names of the countries on the ground in atlas, not in styles stored before there were names', () => {
+        const atlas = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!;
+        const countries = StyleUtil.apply(atlas, DEFAULT_LAYER_SETTINGS, builtIns()).geoJsonLayers.find(l => l.id === 'countries')!;
+        expect(countries.areaLabels).toMatchObject({ type: 'areaText', shown: true });
+        expect(builtIns().find(l => l.id === 'countries')!.areaLabels.shown).toBe(false);
+        const old = StyleUtil.sanitize({ name: 'old', layers: [{ builtIn: 'countries', look: { opacity: 0.5 } }, { builtIn: 'cities', look: { areaLabels: { shown: true, size: 99999, opacity: 'x' } } }] })!;
+        expect(old.layers[0].look.areaLabels).toEqual(GeoJsonLayerUtil.AREA_LABELS);
+        expect(old.layers[1].look.areaLabels).toMatchObject({ shown: true, size: 2000, opacity: GeoJsonLayerUtil.AREA_LABELS.opacity });
     });
 
 });

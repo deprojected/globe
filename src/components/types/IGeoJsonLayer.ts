@@ -107,6 +107,24 @@ export interface IFillSymbol extends IBand {
 }
 
 export type TSymbol = IPointSymbol | ILineSymbol | IFillSymbol;
+
+/**
+ * the names of a polygon layer's features lying on the ground, like printed on a globe, from the layer's label field (see AreaLabelUtil)
+ * every name in capitals along the parallel through a point deep inside the feature's largest polygon, its letters sized by that polygon's area, names that would reach far past their polygon are left out
+ */
+export interface IAreaLabelSymbol {
+    type: 'areaText';
+    shown: boolean;
+    color: number;
+    /**
+     * 0..1
+     */
+    opacity: number;
+    /**
+     * height of the letters of the largest names on the ground, in km, smaller polygons get smaller letters (down to AreaLabelUtil.MIN_SIZE_SHARE of it)
+     */
+    size: number;
+}
 export type TSymbolType = TSymbol['type'];
 
 /**
@@ -155,8 +173,13 @@ export interface IGeoJsonLayer {
     field?: string;
     /**
      * field whose value names a feature when a label is placed on it ("add label"), undefined to leave the layer out of the search
+     * also the names on the ground (see areaLabels)
      */
     labelField?: string;
+    /**
+     * the names of the features on the ground, for polygon layers (see IAreaLabelSymbol), part of the layer's look
+     */
+    areaLabels: IAreaLabelSymbol;
     scheme: TColorScheme;
     /**
      * run a continuous ramp from its end to its start

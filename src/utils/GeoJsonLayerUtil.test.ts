@@ -45,14 +45,14 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers[4]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
     });
 
-    it('names features by a field called name by default, keeps none when chosen, also for built-in layers', () => {
+    it('names features by a field called name by default, keeps none when chosen, also for built-in layers (the countries by their short names)', () => {
         const storage = useMemoryStorage();
         const { layer: upload } = parseOne(collection([pointFeature(1, 2, { id: 1, Name: 'x' })]), 'a.geojson', 0x123456);
         expect(upload.labelField).toBe('Name');
         expect(parseOne(collection([pointFeature(1, 2, { id: 1 })]), 'b.geojson', 0x123456).layer.labelField).toBeUndefined();
 
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.find(l => l.id === 'countries')?.labelField).toBe('name');
+        expect(layers.find(l => l.id === 'countries')?.labelField).toBe('short');
         expect(layers.find(l => l.id === 'graticule')?.labelField).toBeUndefined();
         // none chosen for the countries is kept, not replaced by their default
         GeoJsonLayerUtil.save(layers.map(l => l.id === 'countries' ? { ...l, labelField: undefined } : l).concat(upload));

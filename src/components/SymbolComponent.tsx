@@ -78,6 +78,22 @@ export function SymbolPreview(props: { symbol: TAnySymbol }) {
             );
             break;
         }
+        case 'areaText':
+            // spaced capitals, like the names on the ground
+            content = (
+                <text
+                    x={w / 2}
+                    y={h / 2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="sans-serif"
+                    fontSize={9}
+                    letterSpacing={1}
+                    fill={toCssColor(symbol.color)}
+                    fillOpacity={symbol.opacity}
+                >AB</text>
+            );
+            break;
         case 'leader': {
             const r = symbol.dotSize > 0 ? clamp(symbol.dotSize / 2, 1.25, 2.5) : 0;
             content = (
@@ -239,6 +255,15 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the route' },
                 { prop: 'width', label: 'width', kind: 'number', min: 0.5, max: 20, step: 0.5, unit: 'px', title: 'width of the route (the rest of a great circle a third as wide, the other lines of an eclipse in proportion to its center line)' },
                 { prop: 'dashed', label: 'dashed', kind: 'boolean', title: 'draw the route dashed' },
+            ],
+        },
+    ],
+    areaText: [
+        {
+            rows: [
+                { prop: 'color', label: 'color', kind: 'color', title: 'color of the names' },
+                { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the names' },
+                { prop: 'size', label: 'size', kind: 'number', min: 50, max: 2000, step: 25, unit: 'km', title: 'height of the letters of the largest names on the ground, smaller areas get smaller letters (down to 25 %), names that would get smaller or reach far past their area (beyond the water beside it) are left out' },
             ],
         },
     ],

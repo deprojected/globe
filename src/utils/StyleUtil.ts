@@ -93,7 +93,7 @@ export class StyleUtil {
     /**
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders and their names on the ground, dark cities, rivers in dark blue by rank
      */
     static readonly BUILT_IN: IStyle[] = [
         {
@@ -154,6 +154,8 @@ export class StyleUtil {
                             outlineFromFill: true,
                         },
                         field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
+                        // names on the ground, dark and faint like print
+                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.55, size: 250 },
                     },
                 },
             }),

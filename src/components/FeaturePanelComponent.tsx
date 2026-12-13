@@ -159,6 +159,10 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
 
     const [legendExpanded, setLegendExpanded] = useState<boolean>(false);
     const [editing, setEditing] = useState<ISymbolEditing>();
+    /**
+     * the swatch of the names on the ground while its dialog is open
+     */
+    const [namesAnchor, setNamesAnchor] = useState<DOMRect>();
 
     const counts = useMemo(() => GeoJsonLayerUtil.countGeometries(layer), [layer.features]);
     const fields = useMemo(() => GeoJsonLayerUtil.fieldsOf(layer), [layer.features]);
@@ -257,6 +261,34 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     {/* a built-in layer's field is listed before its features are loaded */}
                     {(layer.labelField && !fields.includes(layer.labelField) ? [layer.labelField, ...fields] : fields).map(field => <option key={field} value={field}>{field}</option>)}
                 </select>
+                {layer.symbol.type === 'fill' ? (
+                    // the names of the polygons on the ground, from the label field
+                    <>
+                        <input
+                            type="checkbox"
+                            style={CHECKBOX_STYLE}
+                            checked={layer.areaLabels.shown}
+                            disabled={!layer.labelField}
+                            title={layer.labelField ? `show the names (${layer.labelField}) on the ground, like printed on a globe` : 'choose a label field to show names on the ground'}
+                            onChange={e => onChange({ areaLabels: { ...layer.areaLabels, shown: e.target.checked } })}
+                        />
+                        <SymbolSwatch
+                            symbol={layer.areaLabels}
+                            active={!!namesAnchor}
+                            title="the names on the ground"
+                            onClick={anchor => setNamesAnchor(current => current ? undefined : anchor)}
+                        />
+                        {namesAnchor ? (
+                            <SymbolDialog
+                                anchor={namesAnchor}
+                                title={`${layer.fileName}: names`}
+                                symbol={layer.areaLabels}
+                                onChange={(prop, value) => onChange({ areaLabels: SymbolUtil.set(layer.areaLabels, prop, value) })}
+                                onClose={() => setNamesAnchor(undefined)}
+                            />
+                        ) : null}
+                    </>
+                ) : null}
             </div>
 
             <div style={ROW_STYLE}>

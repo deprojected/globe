@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IBand, IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
+import { IAreaLabelSymbol, IBand, IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
@@ -153,6 +153,17 @@ const toOpacity = (opacity: unknown, fallback: number): number => isFiniteNumber
 const toMin = (value: unknown, min: number, fallback: number): number => isFiniteNumber(value) ? Math.max(min, value) : fallback;
 const toBoolean = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
 const toColor = (value: unknown, fallback: number): number => isFiniteNumber(value) && value >= 0 && value <= 0xffffff ? Math.round(value) : fallback;
+
+/**
+ * the names on the ground, sizes between 50 and 2000 km
+ */
+const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol): IAreaLabelSymbol => ({
+    type: 'areaText',
+    shown: toBoolean(value?.shown, defaults.shown),
+    color: toColor(value?.color, defaults.color),
+    opacity: toOpacity(value?.opacity, defaults.opacity),
+    size: isFiniteNumber(value?.size) ? Math.max(50, Math.min(2000, value.size)) : defaults.size,
+});
 
 const sanitizeStroke = (value: any, defaults: ILineStroke): ILineStroke => ({
     color: toColor(value?.color, defaults.color),
@@ -400,6 +411,8 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
         overrides,
         opacity: toOpacity(value?.opacity, defaults.opacity),
         nightDim: toBoolean(value?.nightDim, defaults.nightDim),
+        // missing in layers and styles stored before there were names on the ground
+        areaLabels: sanitizeAreaLabels(value?.areaLabels, defaults.areaLabels),
     };
 };
 
@@ -443,6 +456,11 @@ export class GeoJsonLayerUtil {
     static readonly MAX_FILE_BYTES = 2 * 1024 * 1024;
 
     /**
+     * the names on the ground of every layer, off until turned on (only polygon layers show them): light and faint, the largest letters about 250 km high
+     */
+    static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, color: 0xffffff, opacity: 0.5, size: 250 };
+
+    /**
      * layers that come with the app, in the order they are listed and drawn (before uploads)
      * countries: outlines like the earlier borders layer (gray, 33%), the fill starts transparent, it is only built once made visible
      */
@@ -452,7 +470,8 @@ export class GeoJsonLayerUtil {
             kind: 'polygon',
             path: 'images/custom.geo6.json',
             style: {
-                labelField: 'name',
+                // the short names, i.e. "DR Congo", "Bosnia & Herz.", "Solomon Is." (the full ones are in name)
+                labelField: 'short',
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
@@ -634,6 +653,7 @@ export class GeoJsonLayerUtil {
             overrides: {},
             opacity: 1,
             nightDim: true,
+            areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS },
         };
     }
 

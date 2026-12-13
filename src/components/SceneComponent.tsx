@@ -9,6 +9,7 @@ import ControlsComponent from "./ControlsComponent";
 import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
+import AreaLabelComponent from './AreaLabelComponent';
 import ViewLightComponent from './ViewLightComponent';
 import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
@@ -117,6 +118,7 @@ function SceneComponent(props: ISceneProps) {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
                                 <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+                                <AreaLabelComponent layer={layer} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
                     }
