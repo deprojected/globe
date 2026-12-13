@@ -1,15 +1,19 @@
-import { IUniform, WebGLProgramParametersWithUniforms } from "three";
+import { Color, IUniform, WebGLProgramParametersWithUniforms } from "three";
 import { TwilightShaderUtil } from "./TwilightShaderUtil";
 
 export interface IBaseStyleUniforms {
     /**
-     * 0: the color image as it is, 1: faint and bright (desaturated, mixed towards white)
+     * 0: the color image as it is, 1: faint (desaturated, mixed towards the wash color)
      */
     uWash: IUniform<number>;
+    /**
+     * the color the image is washed out towards, white by default (linear, as set by Color.setHex)
+     */
+    uWashColor: IUniform<Color>;
 }
 
 /**
- * share of saturation removed and share of the way to white at full wash
+ * share of saturation removed and share of the way to the wash color at full wash
  */
 const WASH_DESATURATE = 0.6;
 const WASH_LIGHTEN = 0.7;
@@ -25,7 +29,7 @@ export const DISPLACEMENT_FRAGMENT_PARS = /* glsl */`
 `;
 
 /**
- * a lighter style of the land's color image: washed out towards a faint, bright base
+ * a calmer style of the land's color image: washed out towards a faint base of the wash color (white: bright, dark: dark)
  * applied to the color image only, before the polygon fills and the lighting, so fills keep their colors and the ground is shaded as before
  *
  * @author deprojected
@@ -36,6 +40,7 @@ export class BaseStyleShaderUtil {
     static createUniforms(): IBaseStyleUniforms {
         return {
             uWash: { value: 0 },
+            uWashColor: { value: new Color(0xffffff) },
         };
     }
 
@@ -54,6 +59,7 @@ ${FRAGMENT_PARS}`);
 
 const FRAGMENT_PARS = /* glsl */`
 uniform float uWash;
+uniform vec3 uWashColor;
 `;
 
 const FRAGMENT_MAIN = /* glsl */`
@@ -61,7 +67,7 @@ const FRAGMENT_MAIN = /* glsl */`
     if ( uWash > 0.0 ) {
         float baseLuma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( baseLuma ), uWash * ${WASH_DESATURATE.toFixed(4)} );
-        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), uWash * ${WASH_LIGHTEN.toFixed(4)} );
+        diffuseColor.rgb = mix( diffuseColor.rgb, uWashColor, uWash * ${WASH_LIGHTEN.toFixed(4)} );
     }
 #endif
 `;

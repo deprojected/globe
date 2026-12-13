@@ -39,7 +39,7 @@ import { RasterUtil } from "../raster/RasterUtil";
 import { IRasterData } from "../raster/IRasterData";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { Vector3 } from "three";
-import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "./types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
 
 /**
@@ -77,11 +77,10 @@ const loadLayers = (): ILayerSettings => {
     const stored = JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY) ?? '{}');
     const layers = { ...DEFAULT_LAYER_SETTINGS };
     (Object.keys(layers) as (keyof ILayerSettings)[]).forEach(key => {
-      // booleans for the checkboxes, numbers 0..1 for the sliders
-      if (typeof stored?.[key] === 'boolean' && typeof layers[key] === 'boolean') {
-        (layers as Record<string, unknown>)[key] = stored[key];
-      } else if (typeof stored?.[key] === 'number' && typeof layers[key] === 'number' && Number.isFinite(stored[key])) {
-        (layers as Record<string, unknown>)[key] = Math.max(0, Math.min(1, stored[key]));
+      // booleans for the checkboxes, numbers 0..1 for the sliders, colors
+      const value = sanitizeLayerSetting(key, stored?.[key]);
+      if (value !== undefined) {
+        (layers as Record<string, unknown>)[key] = value;
       }
     });
     return layers;

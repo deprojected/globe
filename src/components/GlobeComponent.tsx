@@ -92,7 +92,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, fillLayers, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -162,9 +162,10 @@ function GlobeComponent(props: IGlobeProps) {
 
     useEffect(() => {
         baseStyleUniforms.uWash.value = wash;
+        baseStyleUniforms.uWashColor.value.setHex(washColor);
         invalidate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [wash]);
+    }, [wash, washColor]);
 
     /**
      * the fills are drawn again only when this changes (see GroundFillUtil.toDrawKey), the layers drawn are the latest

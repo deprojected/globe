@@ -10,7 +10,7 @@ import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IStyle } from "../utils/StyleUtil";
 import StyleSectionComponent from "./StyleSectionComponent";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 /**
  * a crosshair drawn with lines in the color of the text, for the center button, the size of the capture panel's camera icon
@@ -47,7 +47,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
 const AMOUNT_LABELS: { key: TLayerAmountKey, label: string, title: string }[] = [
     { key: 'reliefHeight', label: 'relief', title: 'height of the terrain, scaled around sea level (100 % is already exaggerated, about 11 times)' },
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
-    { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint, bright base' },
+    { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
 ];
 
 interface IOrbitAngles {
@@ -106,6 +106,8 @@ const CHECKBOX_INSET = '6px';
  * curvature, azimuth and polar are shown and applied with one decimal
  */
 const DECIMALS = 1;
+const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+const fromCssColor = (color: string): number => parseInt(color.substring(1), 16);
 const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMALS) / 10 ** DECIMALS;
 
 
@@ -485,6 +487,16 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 {AMOUNT_LABELS.map(({ key, label, title }) => (
                     <div key={key} style={ROW_STYLE} title={title}>
                         <span style={labelStyle}>{label}</span>
+                        {key === 'wash' && (
+                            <input
+                                type="color"
+                                style={COLOR_INPUT_STYLE}
+                                title="the color the image is washed out towards: white for a bright base, i.e. parchment or a dark slate for others"
+                                aria-label="wash color"
+                                value={toCssColor(layers.washColor)}
+                                onChange={e => onLayersChange({ ...layers, washColor: fromCssColor(e.target.value) })}
+                            />
+                        )}
                         <Slider
                             size="small"
                             sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}

@@ -35,6 +35,10 @@ export interface IGlobeProps {
      */
     wash: number;
     /**
+     * the color the image is washed out towards (0xrrggbb)
+     */
+    washColor: number;
+    /**
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)
      */
     fillLayers?: IGeoJsonLayer[];

@@ -1,12 +1,12 @@
 import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
-import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "../components/types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
 
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'reliefHeight', 'reliefShading', 'wash'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 
@@ -107,7 +107,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: false, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9 },
+            display: { dayNight: false, terminator: false, atmosphere: false, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
             layers: builtInLayers({
                 cities: {
                     look: {
@@ -215,11 +215,10 @@ export class StyleUtil {
         }
         const display = { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) };
         STYLE_DISPLAY_KEYS.forEach(key => {
-            const stored = value.display?.[key];
-            if (typeof display[key] === 'boolean' && typeof stored === 'boolean') {
+            // a style saved before a setting existed takes its default
+            const stored = sanitizeLayerSetting(key, value.display?.[key]);
+            if (stored !== undefined) {
                 (display as Record<string, unknown>)[key] = stored;
-            } else if (typeof display[key] === 'number' && typeof stored === 'number' && Number.isFinite(stored)) {
-                (display as Record<string, unknown>)[key] = Math.max(0, Math.min(1, stored));
             }
         });
         const layers: IStyleLayer[] = (Array.isArray(value.layers) ? value.layers : []).flatMap((layer: any): IStyleLayer[] => {

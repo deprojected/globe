@@ -29,7 +29,7 @@ describe('StyleUtil', () => {
     it('captures the display settings (not the rotation) and the look of the layers (not their data or label field)', () => {
         const layers = [...builtIns(), upload('cables.geojson')];
         const style = StyleUtil.capture('mine', { ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers);
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4 });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['countries', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
         expect(style.layers[5].look).not.toHaveProperty('features');
         expect(style.layers[5].look).not.toHaveProperty('labelField');
@@ -78,11 +78,11 @@ describe('StyleUtil', () => {
         expect(StyleUtil.save([...StyleUtil.BUILT_IN, mine])).toBe(true);
         const stored = JSON.parse(storage.get('globe.styles.v1')!);
         expect(stored.map((s: any) => s.name)).toEqual(['mine']);
-        storage.set('globe.styles.v1', JSON.stringify([...stored, { name: '' }, { name: 'bad', display: { wash: 7, axis: 'yes' }, layers: [{ builtIn: 'nope' }, { builtIn: 'countries', look: { fillOpacity: 2 } }, { fileName: 'old.geojson', look: { color: 0x123456, pointSize: 3, lineWidth: 4 } }] }]));
+        storage.set('globe.styles.v1', JSON.stringify([...stored, { name: '' }, { name: 'bad', display: { wash: 7, axis: 'yes', washColor: 0x1000000 }, layers: [{ builtIn: 'nope' }, { builtIn: 'countries', look: { fillOpacity: 2 } }, { fileName: 'old.geojson', look: { color: 0x123456, pointSize: 3, lineWidth: 4 } }] }]));
         const loaded = StyleUtil.load();
         expect(loaded.map(s => s.name)).toEqual(['mine', 'bad']);
         expect(loaded[0]).toEqual(mine);
-        expect(loaded[1].display).toMatchObject({ wash: 1, axis: false });
+        expect(loaded[1].display).toMatchObject({ wash: 1, axis: false, washColor: 0xffffff });
         // a look stored before symbols, for an upload of unknown kind, gives a look per kind
         expect(loaded[1].layers.map(l => l.builtIn ?? `${l.fileName} ${l.kind}`)).toEqual(['countries', 'old.geojson point', 'old.geojson line', 'old.geojson polygon']);
         expect(loaded[1].layers[0].look.symbol).toMatchObject({ type: 'fill', opacity: 1 });
