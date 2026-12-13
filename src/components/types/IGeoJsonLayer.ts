@@ -30,13 +30,97 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 export type TBuiltInLayer = 'countries' | 'cities' | 'circles' | 'graticule';
 
 /**
- * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons
+ * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons, polygons are drawn with a fill symbol
  */
 export type TGeoJsonLayerKind = 'point' | 'line' | 'polygon';
 
 /**
+ * the stroke of a line, or of a polygon's outline
+ */
+export interface ILineStroke {
+    color: number;
+    /**
+     * 0..1
+     */
+    opacity: number;
+    /**
+     * in pixels
+     */
+    width: number;
+    /**
+     * the dashes have a fixed length on the ground (see GeoJsonLayerComponent)
+     */
+    dashed: boolean;
+}
+
+/**
+ * a round marker
+ */
+export interface IPointSymbol {
+    type: 'point';
+    color: number;
+    /**
+     * 0..1
+     */
+    opacity: number;
+    /**
+     * diameter in pixels
+     */
+    size: number;
+}
+
+export interface ILineSymbol extends ILineStroke {
+    type: 'line';
+}
+
+/**
+ * a polygon's fill (drawn onto the ground, see GroundFillUtil), the band along the inside of its border, and its outline
+ */
+export interface IFillSymbol {
+    type: 'fill';
+    color: number;
+    /**
+     * opacity of the fill 0..1
+     */
+    opacity: number;
+    /**
+     * opacity 0..1 at the border of a band along the inside of the border, fading into the fill (as on a political globe), in the fill's color, see GroundFillUtil.drawBands
+     */
+    bandOpacity: number;
+    /**
+     * width of that band in kilometers on the ground, 0 for none
+     */
+    bandWidth: number;
+    outline: ILineStroke;
+    /**
+     * true: the outline takes the fill's color, lightened (so it shows on an opaque fill), outline.color is not used then
+     * with a field, every value's outline then follows that value's color, unless the value sets an outline color of its own
+     */
+    outlineFromFill: boolean;
+}
+
+export type TSymbol = IPointSymbol | ILineSymbol | IFillSymbol;
+export type TSymbolType = TSymbol['type'];
+
+/**
+ * what a single value of the field changes on the layer's base symbol, everything left out comes from the base symbol (the color from the scheme)
+ * only the properties of the layer's symbol type are used
+ */
+export interface ISymbolOverride {
+    color?: number;
+    opacity?: number;
+    size?: number;
+    width?: number;
+    dashed?: boolean;
+    bandOpacity?: number;
+    bandWidth?: number;
+    outline?: Partial<ILineStroke>;
+}
+
+/**
  * a geojson file uploaded through the layers panel (or a built-in layer), drawn on the terrain
- * symbology: a single color, or a unique value renderer (every distinct value of a field gets its own color from a scheme, single colors can be overridden)
+ * a layer holds one kind of geometry only (uploads are split by kind, see GeoJsonLayerUtil.parse), its symbol type follows that kind
+ * symbology: a base symbol, used as it is for all features, or with a field, a unique value renderer (every distinct value of the field gets its color from a scheme, and can override any property of the base symbol)
  *
  * @author deprojected
  * @since 07.12.2026
@@ -54,11 +138,12 @@ export interface IGeoJsonLayer {
     features: IGeoJsonLayerFeature[];
     visible: boolean;
     /**
-     * color when no field is chosen
+     * the base symbol, its type follows the layer's kind (point, line, fill for polygons), see GeoJsonLayerUtil.kindOf
+     * with a field its color is not used (the scheme gives the colors)
      */
-    color: number;
+    symbol: TSymbol;
     /**
-     * field of the unique value renderer, undefined for a single color
+     * field of the unique value renderer, undefined for the base symbol alone
      */
     field?: string;
     /**
@@ -76,41 +161,13 @@ export interface IGeoJsonLayer {
      */
     period?: number;
     /**
-     * colors set for single values of the field, by value key (see GeoJsonLayerUtil.toValueKey)
+     * what single values of the field change on the base symbol, by value key (see GeoJsonLayerUtil.toValueKey)
      */
-    overrides: Record<string, number>;
+    overrides: Record<string, ISymbolOverride>;
     /**
-     * opacity of polygon fills 0..1
+     * opacity of the whole layer 0..1, multiplies the opacities of its symbols
      */
-    fillOpacity: number;
-    /**
-     * opacity 0..1 at the border of a band along the inside of polygon borders, fading into the fill (as on a political globe), see GroundFillUtil.drawBands
-     */
-    bandOpacity: number;
-    /**
-     * width of that band in kilometers on the ground, 0 for none
-     */
-    bandWidth: number;
-    /**
-     * opacity of lines and polygon outlines 0..1
-     */
-    lineOpacity: number;
-    /**
-     * opacity of points (markers) 0..1
-     */
-    pointOpacity: number;
-    /**
-     * line width in pixels
-     */
-    lineWidth: number;
-    /**
-     * lines and polygon outlines drawn dashed, the dashes have a fixed length on the ground (see GeoJsonLayerComponent)
-     */
-    dashed: boolean;
-    /**
-     * point diameter in pixels
-     */
-    pointSize: number;
+    opacity: number;
     /**
      * darken on the night side, like the graticule
      */

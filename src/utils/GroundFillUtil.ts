@@ -1,6 +1,6 @@
 import { Position } from "geojson";
 import { IUniform, Texture, WebGLProgramParametersWithUniforms } from "three";
-import { IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
+import { IFillSymbol, IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GeoUtil } from "./GeoUtil";
@@ -49,12 +49,45 @@ const isSeam = ([lonA, latA]: [number, number], [lonB, latB]: [number, number]):
     return (onAntimeridian(lonA) && onAntimeridian(lonB) && lonA === lonB) || (Math.abs(latA) >= 90 - 1e-9 && Math.abs(latB) >= 90 - 1e-9);
 };
 
+const isPolygon = (layer: IGeoJsonLayer, feature: number): boolean => {
+    const type = layer.features[feature].geometry.type;
+    return type === 'Polygon' || type === 'MultiPolygon';
+};
+
+/**
+ * the fill symbol of every feature (with the layer's opacity), undefined for a layer that is not a polygon layer
+ */
+const fillSymbolsOf = (layer: IGeoJsonLayer): IFillSymbol[] | undefined =>
+    layer.symbol.type === 'fill' ? GeoJsonLayerUtil.featureSymbols(layer) as IFillSymbol[] : undefined;
+
+/**
+ * a number per features array, by identity
+ */
+const featuresIds = new WeakMap<IGeoJsonLayer['features'], number>();
+let nextFeaturesId = 1;
+const featuresIdOf = (features: IGeoJsonLayer['features']): number => {
+    let id = featuresIds.get(features);
+    if (id === undefined) {
+        id = nextFeaturesId++;
+        featuresIds.set(features, id);
+    }
+    return id;
+};
+
+const isBandedSymbol = (symbol: IFillSymbol): boolean => symbol.bandOpacity > 0 && symbol.bandWidth > 0;
+
+/**
+ * the distinct values of the given features' symbols, in order of first appearance
+ */
+const distinctOf = (symbols: IFillSymbol[], features: number[], value: (symbol: IFillSymbol) => number): number[] =>
+    Array.from(new Set(features.map(feature => value(symbols[feature]))));
+
 /**
  * polygon fills of the geojson layers, drawn into an equirectangular texture that the globe's land material blends over its own colors
  * so the fills are lit, shaded and shadowed exactly like the ground they cover, and fade into the night with it
  *
  * the texture spans lon -180..180 left to right and lat 90..-90 top to bottom, as the land's color map (see SphereCapUtil.createUvs)
- * each layer is drawn opaque into a scratch canvas first, then composited with its fill opacity, so overlapping polygons of one layer do not add up
+ * the features of a layer that share a fill opacity are drawn opaque into a scratch canvas first, then composited with that opacity, so overlapping polygons of one layer do not add up
  * layers higher in the list are drawn over those below them (see GeoJsonLayerUtil.sortByKind)
  *
  * @author deprojected
@@ -86,14 +119,25 @@ export class GroundFillUtil {
     }
 
     /**
-     * the layers whose fills are drawn: visible, with a fill opacity, with polygons
+     * the layers whose fills are drawn: visible, with polygons of which any has a fill or a band
      */
     static isFilled(layer: IGeoJsonLayer): boolean {
-        return layer.visible && (layer.fillOpacity > 0 || GroundFillUtil.isBanded(layer)) && layer.features.some(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+        if (!layer.visible || layer.symbol.type !== 'fill') {
+            return false;
+        }
+        const symbols = fillSymbolsOf(layer)!;
+        return symbols.some((symbol, feature) => (symbol.opacity > 0 || isBandedSymbol(symbol)) && isPolygon(layer, feature));
     }
 
-    static isBanded(layer: IGeoJsonLayer): boolean {
-        return layer.bandOpacity > 0 && layer.bandWidth > 0;
+    /**
+     * text that changes whenever the drawn fills would, i.e. not for a change of a line or point layer, or of a polygon layer's outline, so the texture is only drawn again when needed
+     * the features are told apart by identity (a new upload, built-in features loaded), not by content
+     */
+    static toDrawKey(layers: IGeoJsonLayer[]): string {
+        return JSON.stringify(layers.filter(GroundFillUtil.isFilled).map(layer => {
+            const symbols = fillSymbolsOf(layer)!;
+            return [layer.id, featuresIdOf(layer.features), symbols.map(s => [s.color, s.opacity, s.bandOpacity, s.bandWidth])];
+        }));
     }
 
     /**
@@ -121,10 +165,15 @@ export class GroundFillUtil {
 
     /**
      * draw the fills of one layer, opaque, in the colors of its symbology
+     * @param features indices of the features to draw, all if not given
      */
-    static drawLayer(context: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number): void {
+    static drawLayer(context: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number, features?: number[]): void {
         const colors = GeoJsonLayerUtil.featureColors(layer);
+        const included = features ? new Set(features) : undefined;
         layer.features.forEach(({ geometry }, feature) => {
+            if (included && !included.has(feature)) {
+                return;
+            }
             const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
             if (polygons.length === 0) {
                 return;
@@ -145,16 +194,25 @@ export class GroundFillUtil {
      * each band is clipped to its polygon and built from strokes along the border, narrowing step by step, added up ('lighter'), so the opacity falls off by toBandProfile
      * the texture is equirectangular, a kilometer spans more pixels in longitude than in latitude away from the equator: the pen is stretched in longitude by 1 / cos(latitude) of the polygon's middle (up to BAND_STRETCH_MAX)
      * edges along the antimeridian and the poles are not borders, they get no band (see isSeam)
-     * drawn opaque at the border, the layer's band opacity is applied when compositing (see draw)
+     * every feature with the band width of its symbol, drawn opaque at the border, the band opacity is applied when compositing (see draw)
+     * @param features indices of the features to draw, all if not given
      */
-    static drawBands(context: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number): void {
-        const colors = GeoJsonLayerUtil.featureColors(layer);
-        const bandPx = layer.bandWidth / KM_PER_DEG * width / 360;
+    static drawBands(context: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number, features?: number[]): void {
+        const symbols = fillSymbolsOf(layer);
+        if (!symbols) {
+            return;
+        }
+        const included = features ? new Set(features) : undefined;
         context.lineJoin = 'round';
         context.lineCap = 'round';
         layer.features.forEach(({ geometry }, feature) => {
+            const symbol = symbols[feature];
+            if ((included && !included.has(feature)) || symbol.bandWidth <= 0) {
+                return;
+            }
+            const bandPx = symbol.bandWidth / KM_PER_DEG * width / 360;
             const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
-            const color = `#${colors[feature].toString(16).padStart(6, '0')}`;
+            const color = `#${symbol.color.toString(16).padStart(6, '0')}`;
             for (const rings of polygons) {
                 const unwrapped = rings.map(coordinates => GeoJsonLayerGeometryUtil.toRing(coordinates).ring).filter(ring => ring.length >= 3);
                 if (unwrapped.length === 0) {
@@ -210,7 +268,7 @@ export class GroundFillUtil {
     }
 
     /**
-     * draw the fills of all given layers, from the bottom of the list up, each with its fill opacity, then its bands with their opacity
+     * draw the fills of all given layers, from the bottom of the list up, each layer's fills by their opacity, then its bands by their opacity
      * @param scratch a canvas of the same size for one layer at a time
      * @returns true if anything was drawn
      */
@@ -218,17 +276,21 @@ export class GroundFillUtil {
         context.clearRect(0, 0, width, height);
         const filled = layers.filter(GroundFillUtil.isFilled).reverse();
         for (const layer of filled) {
-            if (layer.fillOpacity > 0) {
+            const symbols = fillSymbolsOf(layer)!;
+            const polygons = layer.features.map((_, feature) => feature).filter(feature => isPolygon(layer, feature));
+            const filledFeatures = polygons.filter(feature => symbols[feature].opacity > 0);
+            for (const opacity of distinctOf(symbols, filledFeatures, s => s.opacity)) {
                 scratch.context.clearRect(0, 0, width, height);
                 scratch.context.globalAlpha = 1;
-                GroundFillUtil.drawLayer(scratch.context, layer, width, height);
-                context.globalAlpha = layer.fillOpacity;
+                GroundFillUtil.drawLayer(scratch.context, layer, width, height, filledFeatures.filter(feature => symbols[feature].opacity === opacity));
+                context.globalAlpha = opacity;
                 context.drawImage(scratch.canvas, 0, 0);
             }
-            if (GroundFillUtil.isBanded(layer)) {
+            const bandedFeatures = polygons.filter(feature => isBandedSymbol(symbols[feature]));
+            for (const opacity of distinctOf(symbols, bandedFeatures, s => s.bandOpacity)) {
                 scratch.context.clearRect(0, 0, width, height);
-                GroundFillUtil.drawBands(scratch.context, layer, width, height);
-                context.globalAlpha = layer.bandOpacity;
+                GroundFillUtil.drawBands(scratch.context, layer, width, height, bandedFeatures.filter(feature => symbols[feature].bandOpacity === opacity));
+                context.globalAlpha = opacity;
                 context.drawImage(scratch.canvas, 0, 0);
             }
         }

@@ -1,4 +1,4 @@
-import { IGeoJsonLayer, TBuiltInLayer } from "../components/types/IGeoJsonLayer";
+import { IFillSymbol, IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
@@ -16,11 +16,15 @@ export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 export type TLayerLook = Omit<TGeoJsonLayerStyle, 'labelField'>;
 
 /**
- * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name (applied when a layer of that name is loaded)
+ * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name and kind (applied when a layer of that name and kind is loaded)
  */
 export interface IStyleLayer {
     builtIn?: TBuiltInLayer;
     fileName?: string;
+    /**
+     * the kind of an uploaded layer, its look holds a symbol for that kind
+     */
+    kind?: TGeoJsonLayerKind;
     visible: boolean;
     look: TLayerLook;
 }
@@ -74,7 +78,9 @@ const stableStringify = (value: unknown): string => JSON.stringify(value, (_key,
  */
 const findStyleLayer = (style: IStyle, layer: IGeoJsonLayer): IStyleLayer | undefined => layer.builtIn
     ? style.layers.find(s => s.builtIn === layer.builtIn)
-    : style.layers.find(s => !s.builtIn && s.fileName === layer.fileName);
+    : style.layers.find(s => !s.builtIn && s.fileName === layer.fileName && s.kind === GeoJsonLayerUtil.kindOf(layer));
+
+const KINDS: TGeoJsonLayerKind[] = ['point', 'line', 'polygon'];
 
 /**
  * named looks of the globe, saved in the browser, exported and imported as json files, two of them come with the app
@@ -103,7 +109,19 @@ export class StyleUtil {
             builtIn: true,
             display: { dayNight: false, terminator: false, atmosphere: false, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9 },
             layers: builtInLayers({
-                countries: { look: { field: 'mapcolor', scheme: 'pastel', fillOpacity: 0.2, bandOpacity: 0.8, bandWidth: 150, lineOpacity: 0.5, lineWidth: 1 } },
+                countries: {
+                    look: {
+                        field: 'mapcolor',
+                        scheme: 'pastel',
+                        symbol: {
+                            ...GeoJsonLayerUtil.builtInStyle('countries').symbol as IFillSymbol,
+                            opacity: 0.2,
+                            bandOpacity: 0.8,
+                            bandWidth: 150,
+                            outline: { color: GeoJsonLayerUtil.toOutlineColor(0xaaaaaa), opacity: 0.5, width: 1, dashed: false },
+                        },
+                    },
+                },
                 cities: { visible: false },
             }),
         },
@@ -121,7 +139,7 @@ export class StyleUtil {
             display: { ...ObjectUtil.pick(layers, STYLE_DISPLAY_KEYS) },
             layers: geoJsonLayers.map(layer => {
                 const { id, fileName, builtIn, features, visible, labelField, ...look } = layer;
-                return builtIn ? { builtIn, visible, look } : { fileName, visible, look };
+                return builtIn ? { builtIn, visible, look } : { fileName, kind: GeoJsonLayerUtil.kindOf(layer), visible, look };
             }),
         };
     }
@@ -173,11 +191,13 @@ export class StyleUtil {
             if (!builtIn && !fileName) {
                 return [];
             }
-            return [{
-                ...(builtIn ? { builtIn } : { fileName }),
-                visible: typeof layer.visible === 'boolean' ? layer.visible : true,
-                look: toLook(GeoJsonLayerUtil.sanitizeStyle(layer.look, builtIn)),
-            }];
+            const visible = typeof layer.visible === 'boolean' ? layer.visible : true;
+            if (builtIn) {
+                return [{ builtIn, visible, look: toLook(GeoJsonLayerUtil.sanitizeStyle(layer.look, builtIn)) }];
+            }
+            // stored before layers had a single kind: a look for every kind, each with its symbol from the settings the look had for all kinds
+            const kinds = KINDS.includes(layer.kind) ? [layer.kind as TGeoJsonLayerKind] : KINDS;
+            return kinds.map(kind => ({ fileName, kind, visible, look: toLook(GeoJsonLayerUtil.sanitizeStyle(layer.look, undefined, kind)) }));
         });
         return {
             id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),

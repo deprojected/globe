@@ -11,7 +11,7 @@ import { GeoJsonLayerGeometryUtil, IGeoJsonLayerGeometry, IGeoJsonVertexData } f
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
+import { IGeoJsonLayer, TSymbol } from "./types/IGeoJsonLayer";
 
 export interface IGeoJsonLayerProps {
     layer: IGeoJsonLayer;
@@ -49,21 +49,6 @@ const POINT_OFF_H = -0.0177;
 const NIGHT_FACTOR = 0.25;
 
 /**
- * polygon outlines are their fill color mixed towards white by this share, as displayed (sRGB)
- * an outline in the fill's own color would vanish on an opaque fill, whatever the line opacity
- */
-const OUTLINE_LIGHTEN = 0.5;
-const WHITE = new Color(0xffffff);
-
-/**
- * the outline color for a fill color (both linear, as vertex colors are)
- */
-const toOutlineColor = (color: Color): Color => {
-    const srgb = color.clone().convertLinearToSRGB().lerp(WHITE, OUTLINE_LIGHTEN);
-    return srgb.convertSRGBToLinear();
-};
-
-/**
  * render orders: after the globe's land (1), water (2) and atmosphere shell (2.5), like the terminator and routes (3), before clouds (4)
  * the lines use the layer's rendering (3.1 by default, 5 for the graticule, after the clouds), see GeoJsonLayerUtil.renderingOf
  */
@@ -93,10 +78,6 @@ interface IVertexBuffers<T extends IGeoJsonVertexData> {
      * brightness factor per vertex by the depth of the water above it (see TerrainUtil.toWaterDimWeight), 1 on land
      */
     weights: Float32Array;
-    /**
-     * 1 for vertices of polygon outlines, which take the lighter outline color of their feature (see OUTLINE_LIGHTEN)
-     */
-    outlines?: Uint8Array;
     geoVectors: Float32Array;
     baseColors: Float32Array;
     colors: Float32Array;
@@ -111,12 +92,91 @@ const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T, waterDim: boolea
         geoVectors[i * 3 + 1] = v.y;
         geoVectors[i * 3 + 2] = v.z;
     }
-    const outlines = 'outlines' in data ? data.outlines as Uint8Array : undefined;
     const weights = new Float32Array(count);
     for (let i = 0; i < count; i++) {
         weights[i] = waterDim ? TerrainUtil.toWaterDimWeight(data.values[i]) : 1;
     }
-    return { data, weights, outlines, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
+    return { data, weights, geoVectors, baseColors: new Float32Array(count * 3), colors: new Float32Array(count * 3) };
+};
+
+/**
+ * the vertices of the features in one group (see toGrouping), the two vertices of a line segment belong to the same feature, so segments stay whole
+ */
+const filterVertexData = (data: IGeoJsonVertexData, groupOf: Int32Array, group: number): IGeoJsonVertexData => {
+    const indices: number[] = [];
+    for (let i = 0; i < data.features.length; i++) {
+        if (groupOf[data.features[i]] === group) {
+            indices.push(i);
+        }
+    }
+    return {
+        lons: Float64Array.from(indices, i => data.lons[i]),
+        lats: Float64Array.from(indices, i => data.lats[i]),
+        values: Float32Array.from(indices, i => data.values[i]),
+        features: Uint32Array.from(indices, i => data.features[i]),
+    };
+};
+
+/**
+ * what a feature is drawn with: a point symbol (size), a line symbol or a polygon's outline (width, dashed), with the layer's opacity
+ */
+interface IStroke {
+    color: number;
+    opacity: number;
+    width: number;
+    dashed: boolean;
+    size: number;
+}
+
+const toStroke = (symbol: TSymbol): IStroke => {
+    switch (symbol.type) {
+        case 'point':
+            return { color: symbol.color, opacity: symbol.opacity, width: 0, dashed: false, size: symbol.size };
+        case 'line':
+            return { ...symbol, size: 0 };
+        case 'fill':
+            return { ...symbol.outline, size: 0 };
+    }
+};
+
+/**
+ * features drawn alike, apart from their colors (which are per vertex), are drawn together, each group with a material of its own
+ * features that are fully transparent are in no group (-1)
+ */
+interface IGrouping {
+    /**
+     * the stroke of every group (its color is not used)
+     */
+    groups: IStroke[];
+    /**
+     * the group of every feature
+     */
+    groupOf: Int32Array;
+    /**
+     * the groups of all features as text, equal for equal groupings, whatever the groups' strokes
+     */
+    signature: string;
+}
+
+const toGrouping = (strokes: IStroke[]): IGrouping => {
+    const keys = new Map<string, number>();
+    const groups: IStroke[] = [];
+    const groupOf = new Int32Array(strokes.length);
+    strokes.forEach((stroke, feature) => {
+        if (stroke.opacity <= 0) {
+            groupOf[feature] = -1;
+            return;
+        }
+        const key = `${stroke.opacity}|${stroke.width}|${stroke.dashed}|${stroke.size}`;
+        let group = keys.get(key);
+        if (group === undefined) {
+            group = groups.length;
+            keys.set(key, group);
+            groups.push(stroke);
+        }
+        groupOf[feature] = group;
+    });
+    return { groups, groupOf, signature: groupOf.join(',') };
 };
 
 /**
@@ -167,8 +227,9 @@ const getPointTexture = (): Texture => {
 
 /**
  * functional react component rendering a geojson file uploaded through the layers panel
- * polygon outlines, lines and points, following the rendered terrain (see GeoJsonLayerGeometryUtil), the polygon fills are drawn onto the ground by the globe (see GroundFillUtil)
- * colors come from the layer's symbology (a single color or unique values of a field), dimmed by the depth of the water above them, optionally darkened on the night side
+ * polygon outlines, lines or points (a layer holds one kind), following the rendered terrain (see GeoJsonLayerGeometryUtil), the polygon fills are drawn onto the ground by the globe (see GroundFillUtil)
+ * every feature is drawn with its symbol (see GeoJsonLayerUtil.featureSymbols), features with equal width, dashes, size and opacity are drawn together
+ * colors are dimmed by the depth of the water above them, optionally darkened on the night side
  *
  * @author deprojected
  * @since 07.12.2026
@@ -177,7 +238,8 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const { layer, instant, degS, stencilRef, orderOffset, reliefHeight, dayNight } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
-    const { features, field, scheme, reversed, period, overrides, color, lineOpacity, pointOpacity, lineWidth, dashed, pointSize, nightDim } = layer;
+    const { features, symbol, field, scheme, reversed, period, overrides, opacity, nightDim } = layer;
+    const isPoint = symbol.type === 'point';
 
     const size = useThree(state => state.size);
 
@@ -204,64 +266,76 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [features]);
 
-    const buffers = useMemo(() => geometry ? {
-        lines: toVertexBuffers(geometry.lines, rendering.waterDim),
-        points: toVertexBuffers(geometry.points, rendering.waterDim),
-    } : undefined, [geometry, rendering]);
+    /**
+     * the stroke of every feature, and its color (linear, as vertex colors are)
+     */
+    const strokes = useMemo(
+        () => GeoJsonLayerUtil.featureSymbols(layer).map(toStroke),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [features, symbol, field, scheme, reversed, period, overrides, opacity]
+    );
+    const featureColors = useMemo(() => strokes.map(s => new Color(s.color)), [strokes]);
 
-    // objects and materials, built once, geometries are swapped
-    const lineMaterial = useMemo(() => new LineMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        linewidth: 1.0,
-        // every pixel blended once, even where segments overlap at their joints (short segments overlap entirely), so transparent lines look evenly bright (requires stencil: true on the canvas)
-        stencilWrite: true,
-        stencilFunc: NotEqualStencilFunc,
-        stencilZPass: ReplaceStencilOp,
-    }), []);
-    const pointMaterial = useMemo(() => new PointsMaterial({
-        vertexColors: true,
-        map: getPointTexture(),
-        sizeAttenuation: false,
-        transparent: true,
-        depthWrite: false,
-        alphaTest: 0.05,
-    }), []);
+    const grouping = useMemo(() => toGrouping(strokes), [strokes]);
+    // which feature is in which group, kept while only the groups' strokes change (i.e. a width), so the geometry is not rebuilt then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const partition = useMemo(() => grouping, [grouping.signature]);
 
-    const objects = useMemo(() => {
-        const lineSegments = new LineSegments2(new LineSegmentsGeometry(), lineMaterial);
-        const points = new Points(new BufferGeometry(), pointMaterial);
-        [lineSegments, points].forEach(o => {
-            o.frustumCulled = false;
-            o.visible = false;
-        });
-        return { lineSegments, points };
-    }, [lineMaterial, pointMaterial]);
+    const vertexData = isPoint ? geometry?.points : geometry?.lines;
+    const buffers = useMemo(
+        () => vertexData ? partition.groups.map((_, group) => toVertexBuffers(filterVertexData(vertexData, partition.groupOf, group), rendering.waterDim)) : [],
+        [vertexData, partition, rendering]
+    );
+
+    // an object and material per group, geometries are swapped when the curvature changes
+    const objects = useMemo(() => buffers.map(() => {
+        const object = isPoint
+            ? new Points(new BufferGeometry(), new PointsMaterial({
+                vertexColors: true,
+                map: getPointTexture(),
+                sizeAttenuation: false,
+                transparent: true,
+                depthWrite: false,
+                alphaTest: 0.05,
+            }))
+            : new LineSegments2(new LineSegmentsGeometry(), new LineMaterial({
+                color: 0xffffff,
+                vertexColors: true,
+                linewidth: 1.0,
+                // every pixel blended once, even where segments overlap at their joints (short segments overlap entirely), so transparent lines look evenly bright (requires stencil: true on the canvas)
+                // the groups of a layer share the stencil value, where they overlap the group drawn first shows
+                stencilWrite: true,
+                stencilFunc: NotEqualStencilFunc,
+                stencilZPass: ReplaceStencilOp,
+            }));
+        object.frustumCulled = false;
+        object.visible = false;
+        return object;
+    }), [buffers, isPoint]);
+
+    // dispose when replaced or unmounted
+    useEffect(() => {
+        return () => {
+            objects.forEach(object => {
+                object.geometry.dispose();
+                object.material.dispose();
+            });
+        };
+    }, [objects]);
 
     // the place in the list decides the order among layers of the same render order
     useEffect(() => {
-        objects.lineSegments.renderOrder = rendering.lineRenderOrder + orderOffset;
-        objects.points.renderOrder = RENDER_ORDER_POINTS + orderOffset;
+        objects.forEach(object => object.renderOrder = (isPoint ? RENDER_ORDER_POINTS : rendering.lineRenderOrder) + orderOffset);
         invalidate();
-    }, [objects, rendering, orderOffset]);
+    }, [objects, isPoint, rendering, orderOffset]);
 
     /**
-     * write the colors of all vertices: the symbology's color of its feature, darkened at night if enabled
+     * write the colors of all vertices: the color of its feature's symbol, dimmed by the water above it
      */
-    const featureColors = useMemo(
-        () => GeoJsonLayerUtil.featureColors(layer).map(c => new Color(c)),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [features, field, scheme, reversed, period, overrides, color]
-    );
-    const outlineColors = useMemo(() => featureColors.map(toOutlineColor), [featureColors]);
-
     const writeBaseColors = () => {
-        if (!buffers) {
-            return;
-        }
-        [buffers.lines, buffers.points].forEach(({ data, weights, outlines, baseColors }) => {
+        buffers.forEach(({ data, weights, baseColors }) => {
             for (let i = 0; i < data.features.length; i++) {
-                const c = (outlines?.[i] ? outlineColors : featureColors)[data.features[i]];
+                const c = featureColors[data.features[i]];
                 const w = weights[i];
                 baseColors[i * 3] = c.r * w;
                 baseColors[i * 3 + 1] = c.g * w;
@@ -270,12 +344,12 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         });
     };
 
+    /**
+     * the colors drawn, darkened at night if enabled
+     */
     const recolor = () => {
 
-        if (!buffers) {
-            return;
-        }
-        [buffers.lines, buffers.points].forEach(({ geoVectors, baseColors, colors }) => {
+        buffers.forEach(({ geoVectors, baseColors, colors }) => {
             if (nightDim && dayNight) {
                 DayNightColorUtil.applyVertexColors(instant, geoVectors, baseColors, colors, NIGHT_FACTOR);
             } else {
@@ -284,14 +358,19 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         });
 
         // the geometries keep the color arrays, they only need to be flagged for upload
-        const instanceColorStart = objects.lineSegments.geometry.getAttribute('instanceColorStart') as InterleavedBufferAttribute;
-        if (instanceColorStart) {
-            instanceColorStart.data.needsUpdate = true;
-        }
-        const pointColor = objects.points.geometry.getAttribute('color');
-        if (pointColor) {
-            pointColor.needsUpdate = true;
-        }
+        objects.forEach(object => {
+            if (object instanceof Points) {
+                const color = object.geometry.getAttribute('color');
+                if (color) {
+                    color.needsUpdate = true;
+                }
+            } else {
+                const instanceColorStart = object.geometry.getAttribute('instanceColorStart') as InterleavedBufferAttribute;
+                if (instanceColorStart) {
+                    instanceColorStart.data.needsUpdate = true;
+                }
+            }
+        });
         invalidate();
 
     };
@@ -299,34 +378,34 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     // new geometries when the data or the curvature changes
     useEffect(() => {
 
-        if (!buffers) {
-            return;
-        }
-
-        const lineGeometry = new LineSegmentsGeometry();
-        if (buffers.lines.data.lons.length > 0) {
-            lineGeometry.setPositions(toPositions(buffers.lines.data, degS, LINE_OFF_H, rendering.followTerrain, reliefHeight));
-            lineGeometry.setColors(buffers.lines.colors);
-        }
-
-        const pointGeometry = new BufferGeometry();
-        pointGeometry.setAttribute('position', new BufferAttribute(toPositions(buffers.points.data, degS, POINT_OFF_H, rendering.followTerrain, reliefHeight), 3));
-        pointGeometry.setAttribute('color', new BufferAttribute(buffers.points.colors, 3));
-
-        const previous = [objects.lineSegments.geometry, objects.points.geometry];
-        objects.lineSegments.geometry = lineGeometry;
-        objects.points.geometry = pointGeometry;
-        previous.forEach(g => g.dispose());
-        // distances along the lines for the dashes, running on across segments (and features), cheap enough to keep also while solid
-        if (buffers.lines.data.lons.length > 0) {
-            objects.lineSegments.computeLineDistances();
-        }
+        objects.forEach((object, group) => {
+            const { data, colors } = buffers[group];
+            const previous = object.geometry;
+            if (object instanceof Points) {
+                const pointGeometry = new BufferGeometry();
+                pointGeometry.setAttribute('position', new BufferAttribute(toPositions(data, degS, POINT_OFF_H, rendering.followTerrain, reliefHeight), 3));
+                pointGeometry.setAttribute('color', new BufferAttribute(colors, 3));
+                object.geometry = pointGeometry;
+            } else {
+                const lineGeometry = new LineSegmentsGeometry();
+                if (data.lons.length > 0) {
+                    lineGeometry.setPositions(toPositions(data, degS, LINE_OFF_H, rendering.followTerrain, reliefHeight));
+                    lineGeometry.setColors(colors);
+                }
+                object.geometry = lineGeometry;
+                // distances along the lines for the dashes, running on across segments (and features), cheap enough to keep also while solid
+                if (data.lons.length > 0) {
+                    object.computeLineDistances();
+                }
+            }
+            previous.dispose();
+        });
 
         writeBaseColors();
         recolor();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [buffers, degS, reliefHeight]);
+    }, [objects, degS, reliefHeight]);
 
     // colors only, when time or symbology change
     useEffect(() => {
@@ -339,43 +418,39 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [instant, nightDim, dayNight]);
 
-    // material properties and visibility (nothing drawn while fully transparent or empty)
+    // material properties of every group (from the current strokes, the partition into groups is the same) and visibility (nothing drawn while empty)
     useEffect(() => {
 
-        lineMaterial.opacity = lineOpacity;
-        lineMaterial.transparent = lineOpacity < 1;
-        lineMaterial.linewidth = lineWidth;
-        lineMaterial.dashed = dashed;
-        lineMaterial.dashSize = DASH_DEG * toSceneUnitsPerDeg(degS);
-        lineMaterial.gapSize = GAP_DEG * toSceneUnitsPerDeg(degS);
-        lineMaterial.stencilRef = stencilRef;
-        lineMaterial.resolution.set(size.width, size.height);
-        lineMaterial.needsUpdate = true;
-        pointMaterial.opacity = pointOpacity;
-        pointMaterial.size = pointSize;
-        pointMaterial.needsUpdate = true;
-
-        objects.lineSegments.visible = lineOpacity > 0 && !!buffers && buffers.lines.data.lons.length > 0;
-        objects.points.visible = pointOpacity > 0 && !!buffers && buffers.points.data.lons.length > 0;
-
+        objects.forEach((object, group) => {
+            const stroke = grouping.groups[group];
+            if (!stroke) {
+                return;
+            }
+            if (object instanceof Points) {
+                object.material.opacity = stroke.opacity;
+                object.material.size = stroke.size;
+                object.material.needsUpdate = true;
+            } else {
+                const material = object.material;
+                material.opacity = stroke.opacity;
+                material.transparent = stroke.opacity < 1;
+                material.linewidth = stroke.width;
+                material.dashed = stroke.dashed;
+                material.dashSize = DASH_DEG * toSceneUnitsPerDeg(degS);
+                material.gapSize = GAP_DEG * toSceneUnitsPerDeg(degS);
+                material.stencilRef = stencilRef;
+                material.resolution.set(size.width, size.height);
+                material.needsUpdate = true;
+            }
+            object.visible = buffers[group].data.lons.length > 0;
+        });
         invalidate();
 
-    }, [lineOpacity, pointOpacity, lineWidth, dashed, degS, pointSize, stencilRef, size, buffers, objects, lineMaterial, pointMaterial]);
-
-    // dispose on unmount
-    useEffect(() => {
-        return () => {
-            objects.lineSegments.geometry.dispose();
-            objects.points.geometry.dispose();
-            lineMaterial.dispose();
-            pointMaterial.dispose();
-        };
-    }, [objects, lineMaterial, pointMaterial]);
+    }, [grouping, degS, stencilRef, size, buffers, objects]);
 
     return (
         <group>
-            <primitive object={objects.lineSegments} />
-            <primitive object={objects.points} />
+            {objects.map(object => <primitive key={object.uuid} object={object} />)}
         </group>
     );
 

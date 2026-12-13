@@ -47,6 +47,11 @@ const WATER_OFF_H = 0.0008;
  */
 const TERRAIN_OFF_H = -0.01949;
 
+/**
+ * pause in milliseconds after a change of the fills before they are drawn again (a draw takes a few hundred milliseconds, see drawGroundFill)
+ */
+const FILL_DRAW_DELAY = 200;
+
 const loadTexture = (url: string): Promise<Texture> => {
     // downloaded through the load progress, so the loading indicator can show received bytes
     return LoadProgressUtil.withObjectUrl(url, objectUrl => new TextureLoader().loadAsync(objectUrl)).catch(e => {
@@ -161,17 +166,26 @@ function GlobeComponent(props: IGlobeProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [wash]);
 
-    useEffect(() => {
+    /**
+     * the fills are drawn again only when this changes (see GroundFillUtil.toDrawKey), the layers drawn are the latest
+     */
+    const fillDrawKey = useMemo(() => GroundFillUtil.toDrawKey(fillLayers ?? []), [fillLayers]);
+    const fillLayersRef = useRef(fillLayers);
+    fillLayersRef.current = fillLayers;
 
-        const layers = fillLayers ?? [];
+    const drawGroundFill = () => {
+
+        const layers = fillLayersRef.current ?? [];
         if (!layers.some(GroundFillUtil.isFilled) && !groundFillCanvas.current) {
             return;
         }
+        // drawn on the cpu (willReadFrequently keeps the canvases out of the gpu): wide bands along detailed borders take the gpu seconds to draw, long enough for the driver to reset and the webgl context to be lost
+        // on the cpu they take a few hundred milliseconds, so changes are drawn after a short pause (see FILL_DRAW_DELAY)
         const toCanvas = (width: number) => {
             const canvas = document.createElement('canvas');
             canvas.width = width;
             canvas.height = width / 2;
-            const context = canvas.getContext('2d');
+            const context = canvas.getContext('2d', { willReadFrequently: true });
             return context ? { canvas, context } : undefined;
         };
         if (!groundFillCanvas.current) {
@@ -223,8 +237,18 @@ function GlobeComponent(props: IGlobeProps) {
         groundFillUniform.value = texture;
         invalidate();
 
+    };
+
+    useEffect(() => {
+        // the first fills at once, changes after a pause, so typing a value (i.e. 3, 30, 300) draws once
+        if (!groundFillCanvas.current) {
+            drawGroundFill();
+            return;
+        }
+        const timeout = window.setTimeout(drawGroundFill, FILL_DRAW_DELAY);
+        return () => window.clearTimeout(timeout);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fillLayers]);
+    }, [fillDrawKey]);
 
     useEffect(() => {
         return () => {

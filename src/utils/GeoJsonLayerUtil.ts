@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue } from "../components/types/IGeoJsonLayer";
+import { IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
@@ -81,7 +81,18 @@ export interface IDistinctValue {
     key: string;
     label: string;
     count: number;
+    /**
+     * the main color of the value's symbol: the scheme's, or its own
+     */
     color: number;
+    /**
+     * the symbol the value is drawn with (without the layer's opacity), see GeoJsonLayerUtil.resolveSymbol
+     */
+    symbol: TSymbol;
+    /**
+     * what the value changes on the base symbol, undefined if nothing
+     */
+    override?: ISymbolOverride;
 }
 
 /**
@@ -99,6 +110,147 @@ const mixColors = (a: number, b: number, f: number): number => {
     const mix = (shift: number) => Math.round(((a >> shift) & 0xff) + (((b >> shift) & 0xff) - ((a >> shift) & 0xff)) * f);
     return (mix(16) << 16) | (mix(8) << 8) | mix(0);
 };
+
+/**
+ * an outline taking its fill's color is that color mixed towards white by this share, as displayed (sRGB)
+ * an outline in the fill's own color would vanish on an opaque fill, whatever its opacity
+ */
+const OUTLINE_LIGHTEN = 0.5;
+
+const SYMBOL_TYPES: Record<TGeoJsonLayerKind, TSymbolType> = { point: 'point', line: 'line', polygon: 'fill' };
+const KINDS: Record<TSymbolType, TGeoJsonLayerKind> = { point: 'point', line: 'line', fill: 'polygon' };
+
+/**
+ * the kind of a geometry
+ */
+const kindOfGeometry = (geometry: TGeoJsonLayerGeometry): TGeoJsonLayerKind => {
+    switch (geometry.type) {
+        case 'Point':
+        case 'MultiPoint':
+            return 'point';
+        case 'LineString':
+        case 'MultiLineString':
+            return 'line';
+        default:
+            return 'polygon';
+    }
+};
+
+/**
+ * the features split by kind, in the order points, lines, polygons, kinds without features left out
+ */
+const splitByKind = (features: IGeoJsonLayerFeature[]): { kind: TGeoJsonLayerKind, features: IGeoJsonLayerFeature[] }[] =>
+    (['point', 'line', 'polygon'] as TGeoJsonLayerKind[])
+        .map(kind => ({ kind, features: features.filter(f => kindOfGeometry(f.geometry) === kind) }))
+        .filter(part => part.features.length > 0);
+
+/**
+ * the name of one kind's part of a file that holds several kinds
+ */
+const PART_NAMES: Record<TGeoJsonLayerKind, string> = { point: 'points', line: 'lines', polygon: 'polygons' };
+
+const toOpacity = (opacity: unknown, fallback: number): number => isFiniteNumber(opacity) ? Math.max(0, Math.min(1, opacity)) : fallback;
+const toMin = (value: unknown, min: number, fallback: number): number => isFiniteNumber(value) ? Math.max(min, value) : fallback;
+const toBoolean = (value: unknown, fallback: boolean): boolean => typeof value === 'boolean' ? value : fallback;
+const toColor = (value: unknown, fallback: number): number => isFiniteNumber(value) && value >= 0 && value <= 0xffffff ? Math.round(value) : fallback;
+
+const sanitizeStroke = (value: any, defaults: ILineStroke): ILineStroke => ({
+    color: toColor(value?.color, defaults.color),
+    opacity: toOpacity(value?.opacity, defaults.opacity),
+    width: toMin(value?.width, 0.5, defaults.width),
+    dashed: toBoolean(value?.dashed, defaults.dashed),
+});
+
+/**
+ * a stored symbol validated over the given defaults (whose type it takes), invalid or missing values fall back to them
+ */
+const sanitizeSymbol = (value: any, defaults: TSymbol): TSymbol => {
+    // a symbol of another type keeps its color only
+    const v = value?.type === defaults.type ? value : { color: value?.color };
+    const color = toColor(v?.color, defaults.color);
+    switch (defaults.type) {
+        case 'point':
+            return { type: 'point', color, opacity: toOpacity(v?.opacity, defaults.opacity), size: toMin(v?.size, 1, defaults.size) };
+        case 'line':
+            return { type: 'line', ...sanitizeStroke(v, defaults), color };
+        case 'fill':
+            return {
+                type: 'fill',
+                color,
+                opacity: toOpacity(v?.opacity, defaults.opacity),
+                bandOpacity: toOpacity(v?.bandOpacity, defaults.bandOpacity),
+                bandWidth: toMin(v?.bandWidth, 0, defaults.bandWidth),
+                outline: sanitizeStroke(v?.outline, defaults.outline),
+                outlineFromFill: toBoolean(v?.outlineFromFill, defaults.outlineFromFill),
+            };
+    }
+};
+
+/**
+ * a stored override, only valid values are kept, undefined if none is
+ */
+const sanitizeOverride = (value: any): ISymbolOverride | undefined => {
+    // stored before symbols: a color
+    if (isFiniteNumber(value)) {
+        return { color: toColor(value, 0) };
+    }
+    if (!value || typeof value !== 'object') {
+        return undefined;
+    }
+    const override: ISymbolOverride = {};
+    const set = <K extends keyof ISymbolOverride>(key: K, valid: boolean) => {
+        if (valid) {
+            override[key] = value[key];
+        }
+    };
+    set('color', isFiniteNumber(value.color) && value.color >= 0 && value.color <= 0xffffff);
+    set('opacity', isFiniteNumber(value.opacity) && value.opacity >= 0 && value.opacity <= 1);
+    set('size', isFiniteNumber(value.size) && value.size >= 1);
+    set('width', isFiniteNumber(value.width) && value.width >= 0.5);
+    set('dashed', typeof value.dashed === 'boolean');
+    set('bandOpacity', isFiniteNumber(value.bandOpacity) && value.bandOpacity >= 0 && value.bandOpacity <= 1);
+    set('bandWidth', isFiniteNumber(value.bandWidth) && value.bandWidth >= 0);
+    if (value.outline && typeof value.outline === 'object') {
+        const outline: Partial<ILineStroke> = {};
+        const o = value.outline;
+        if (isFiniteNumber(o.color) && o.color >= 0 && o.color <= 0xffffff) outline.color = o.color;
+        if (isFiniteNumber(o.opacity) && o.opacity >= 0 && o.opacity <= 1) outline.opacity = o.opacity;
+        if (isFiniteNumber(o.width) && o.width >= 0.5) outline.width = o.width;
+        if (typeof o.dashed === 'boolean') outline.dashed = o.dashed;
+        if (Object.keys(outline).length > 0) {
+            override.outline = outline;
+        }
+    }
+    return Object.keys(override).length > 0 ? override : undefined;
+};
+
+/**
+ * the symbol of a style stored before symbols, from its settings for all features (color, opacities, widths, sizes)
+ */
+const fromLegacySymbol = (value: any, type: TSymbolType): unknown => {
+    switch (type) {
+        case 'point':
+            // layers stored before points had an opacity of their own used the line opacity for them
+            return { type, color: value.color, opacity: value.pointOpacity ?? value.lineOpacity, size: value.pointSize };
+        case 'line':
+            return { type, color: value.color, opacity: value.lineOpacity, width: value.lineWidth, dashed: value.dashed };
+        case 'fill':
+            return {
+                type,
+                color: value.color,
+                opacity: value.fillOpacity,
+                bandOpacity: value.bandOpacity,
+                bandWidth: value.bandWidth,
+                outline: { color: isFiniteNumber(value.color) ? toOutlineColor(value.color) : undefined, opacity: value.lineOpacity, width: value.lineWidth, dashed: value.dashed },
+                outlineFromFill: true,
+            };
+    }
+};
+
+/**
+ * the outline color for a fill color
+ */
+const toOutlineColor = (color: number): number => mixColors(color, 0xffffff, OUTLINE_LIGHTEN);
 
 /**
  * thrown for a position that is not lon/lat, so parsing can tell the reason
@@ -219,20 +371,22 @@ const toFeatures = (geojson: any): { features: IGeoJsonLayerFeature[], skipped: 
 };
 
 /**
- * validate a stored style over the given defaults, invalid or missing values fall back to them
+ * validate a stored style over the given defaults (whose symbol type it takes), invalid or missing values fall back to them
+ * styles stored before symbols are converted (their settings for all features become the base symbol, their colors per value overrides)
  */
 const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerStyle => {
-    const toOpacity = (opacity: unknown, fallback: number) => isFiniteNumber(opacity) ? Math.max(0, Math.min(1, opacity)) : fallback;
-    const overrides: Record<string, number> = {};
+    const overrides: Record<string, ISymbolOverride> = {};
     if (value?.overrides && typeof value.overrides === 'object') {
-        Object.entries(value.overrides).forEach(([key, color]) => {
-            if (isFiniteNumber(color)) {
-                overrides[key] = color;
+        Object.entries(value.overrides).forEach(([key, override]) => {
+            const sanitized = sanitizeOverride(override);
+            if (sanitized) {
+                overrides[key] = sanitized;
             }
         });
     }
+    const storedSymbol = value?.symbol ?? (value && typeof value === 'object' && !('symbol' in value) ? fromLegacySymbol(value, defaults.symbol.type) : undefined);
     return {
-        color: isFiniteNumber(value?.color) ? value.color : defaults.color,
+        symbol: sanitizeSymbol(storedSymbol, defaults.symbol),
         field: typeof value?.field === 'string' ? value.field : undefined,
         // stored as null when none was chosen, missing in layers stored before there was a label field
         labelField: typeof value?.labelField === 'string' ? value.labelField : value?.labelField === null ? undefined : defaults.labelField,
@@ -240,23 +394,15 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
         reversed: typeof value?.reversed === 'boolean' ? value.reversed : false,
         period: isFiniteNumber(value?.period) && value.period > 0 ? value.period : undefined,
         overrides,
-        fillOpacity: toOpacity(value?.fillOpacity, defaults.fillOpacity),
-        bandOpacity: toOpacity(value?.bandOpacity, defaults.bandOpacity),
-        bandWidth: isFiniteNumber(value?.bandWidth) ? Math.max(0, value.bandWidth) : defaults.bandWidth,
-        lineOpacity: toOpacity(value?.lineOpacity, defaults.lineOpacity),
-        // layers stored before points had an opacity of their own used the line opacity for them
-        pointOpacity: toOpacity(value?.pointOpacity, toOpacity(value?.lineOpacity, defaults.pointOpacity)),
-        lineWidth: isFiniteNumber(value?.lineWidth) ? Math.max(0.5, value.lineWidth) : defaults.lineWidth,
-        dashed: typeof value?.dashed === 'boolean' ? value.dashed : defaults.dashed,
-        pointSize: isFiniteNumber(value?.pointSize) ? Math.max(1, value.pointSize) : defaults.pointSize,
-        nightDim: typeof value?.nightDim === 'boolean' ? value.nightDim : defaults.nightDim,
+        opacity: toOpacity(value?.opacity, defaults.opacity),
+        nightDim: toBoolean(value?.nightDim, defaults.nightDim),
     };
 };
 
 /**
- * validate a stored layer, undefined if it is not usable
+ * validate a stored layer of the given kind, undefined if it is not usable
  */
-const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLayer | undefined => {
+const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[], kind: TGeoJsonLayerKind): IGeoJsonLayer | undefined => {
     const builtIn = typeof value?.builtIn === 'string' && value.builtIn in GeoJsonLayerUtil.BUILT_IN ? value.builtIn as TBuiltInLayer : undefined;
     // the features of a built-in layer are loaded later, see loadBuiltInFeatures
     if (!value || typeof value.id !== 'string' || (features.length === 0 && !builtIn)) {
@@ -269,7 +415,7 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[]): IGeoJsonLa
         features,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         // stored style over the defaults, for a built-in layer over its own defaults
-        ...sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn)),
+        ...sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn, kind)),
     };
 };
 
@@ -301,14 +447,17 @@ export class GeoJsonLayerUtil {
             label: 'countries',
             kind: 'polygon',
             path: 'images/custom.geo6.json',
-            style: { color: 0xaaaaaa, labelField: 'name', fillOpacity: 0, lineOpacity: 0.33, lineWidth: 1 },
+            style: {
+                labelField: 'name',
+                symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: toOutlineColor(0xaaaaaa), opacity: 0.33, width: 1, dashed: false }, outlineFromFill: true },
+            },
         },
         // points of about 1900 cities (property name), small and yellow, on the terrain
         cities: {
             label: 'cities',
             kind: 'point',
             path: 'images/cities.json',
-            style: { color: 0xffff00, labelField: 'name', fillOpacity: 0, lineOpacity: 0.3, pointOpacity: 0.3, lineWidth: 1, pointSize: 4 },
+            style: { labelField: 'name', symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4 } },
         },
         // dashed tropics (white) and polar circles (light gray), in grays like the graticule, at the obliquity of the date the app loads, at sea level over the clouds like the graticule, above it in the list
         circles: {
@@ -316,14 +465,10 @@ export class GeoJsonLayerUtil {
             kind: 'line',
             generate: () => LatitudeCircleUtil.toFeatures(),
             style: {
-                color: 0xffffff,
+                symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true },
                 field: LatitudeCircleUtil.TYPE_FIELD,
-                overrides: { [LatitudeCircleUtil.TROPIC]: 0xffffff, [LatitudeCircleUtil.POLAR]: 0xa0a0a0 },
+                overrides: { [LatitudeCircleUtil.TROPIC]: { color: 0xffffff }, [LatitudeCircleUtil.POLAR]: { color: 0xa0a0a0 } },
                 labelField: LatitudeCircleUtil.NAME_FIELD,
-                fillOpacity: 0,
-                lineOpacity: 0.35,
-                lineWidth: 1,
-                dashed: true,
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
@@ -333,12 +478,9 @@ export class GeoJsonLayerUtil {
             kind: 'line',
             generate: () => GraticuleUtil.toFeatures(15, 5),
             style: {
-                color: 0xffffff,
+                symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false },
                 field: GraticuleUtil.TYPE_FIELD,
-                overrides: { [GraticuleUtil.toTypeValue(15)]: 0xffffff, [GraticuleUtil.toTypeValue(5)]: 0x6c6c6c },
-                fillOpacity: 0,
-                lineOpacity: 0.15,
-                lineWidth: 1,
+                overrides: { [GraticuleUtil.toTypeValue(15)]: { color: 0xffffff }, [GraticuleUtil.toTypeValue(5)]: { color: 0x6c6c6c } },
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
@@ -441,9 +583,31 @@ export class GeoJsonLayerUtil {
     static readonly LAYER_COLORS = [0x4dd0e1, 0xffb74d, 0xaed581, 0xf06292, 0x9575cd, 0xfff176];
 
     /**
-     * a new layer with default symbology
+     * the base symbol of a new layer of the given kind
      */
-    static create(fileName: string, features: IGeoJsonLayerFeature[], color: number): IGeoJsonLayer {
+    static defaultSymbol(kind: TGeoJsonLayerKind, color: number): TSymbol {
+        switch (kind) {
+            case 'point':
+                return { type: 'point', color, opacity: 0.85, size: 8 };
+            case 'line':
+                return { type: 'line', color, opacity: 0.85, width: 1.5, dashed: false };
+            case 'polygon':
+                return {
+                    type: 'fill',
+                    color,
+                    opacity: 0.35,
+                    bandOpacity: 0.8,
+                    bandWidth: 0,
+                    outline: { color: toOutlineColor(color), opacity: 0.85, width: 1.5, dashed: false },
+                    outlineFromFill: true,
+                };
+        }
+    }
+
+    /**
+     * a new layer with default symbology, of the kind of its features (polygon if there are any, else line if there are any, else point), unless given
+     */
+    static create(fileName: string, features: IGeoJsonLayerFeature[], color: number, kind = GeoJsonLayerUtil.kindOfFeatures(features)): IGeoJsonLayer {
         // a field called name (in any case) names the features of a new layer
         const nameField = features.flatMap(f => Object.keys(f.properties)).find(key => key.toLowerCase() === 'name');
         return {
@@ -451,20 +615,13 @@ export class GeoJsonLayerUtil {
             fileName,
             features,
             visible: true,
-            color,
+            symbol: GeoJsonLayerUtil.defaultSymbol(kind, color),
             field: undefined,
             labelField: nameField,
             scheme: 'bold',
             reversed: false,
             overrides: {},
-            fillOpacity: 0.35,
-            bandOpacity: 0.8,
-            bandWidth: 0,
-            lineOpacity: 0.85,
-            pointOpacity: 0.85,
-            lineWidth: 1.5,
-            dashed: false,
-            pointSize: 8,
+            opacity: 1,
             nightDim: true,
         };
     }
@@ -475,7 +632,7 @@ export class GeoJsonLayerUtil {
     static createBuiltIn(builtIn: TBuiltInLayer, visible: boolean): IGeoJsonLayer {
         const definition = GeoJsonLayerUtil.BUILT_IN[builtIn];
         return {
-            ...GeoJsonLayerUtil.create(definition.label, [], 0xffffff),
+            ...GeoJsonLayerUtil.create(definition.label, [], 0xffffff, definition.kind),
             ...definition.style,
             id: builtIn,
             builtIn,
@@ -484,24 +641,21 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * the default style of a built-in layer, i.e. to reset it
+     * the default style of a built-in layer, or of an uploaded one of the given kind (its color aside, which is picked per upload)
      */
-    /**
-     * the default style of a built-in layer, or of an uploaded one (its color aside, which is picked per upload)
-     */
-    static defaultStyle(builtIn?: TBuiltInLayer): TGeoJsonLayerStyle {
+    static defaultStyle(builtIn?: TBuiltInLayer, kind: TGeoJsonLayerKind = 'polygon'): TGeoJsonLayerStyle {
         if (builtIn) {
             return GeoJsonLayerUtil.builtInStyle(builtIn);
         }
-        const { id, fileName, builtIn: _builtIn, features, visible, ...style } = GeoJsonLayerUtil.create('', [], 0xffffff);
+        const { id, fileName, builtIn: _builtIn, features, visible, ...style } = GeoJsonLayerUtil.create('', [], 0xffffff, kind);
         return style;
     }
 
     /**
-     * a stored style, validated over the defaults of the given built-in layer (or of an upload), see StyleUtil
+     * a stored style, validated over the defaults of the given built-in layer (or of an upload of the given kind), see StyleUtil
      */
-    static sanitizeStyle(value: unknown, builtIn?: TBuiltInLayer): TGeoJsonLayerStyle {
-        return sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn));
+    static sanitizeStyle(value: unknown, builtIn?: TBuiltInLayer, kind?: TGeoJsonLayerKind): TGeoJsonLayerStyle {
+        return sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn, kind));
     }
 
     static builtInStyle(builtIn: TBuiltInLayer): TGeoJsonLayerStyle {
@@ -525,15 +679,16 @@ export class GeoJsonLayerUtil {
      * the first of LAYER_COLORS not used by the given layers
      */
     static nextColor(layers: IGeoJsonLayer[]): number {
-        const used = new Set(layers.map(l => l.color));
+        const used = new Set(layers.map(l => l.symbol.color));
         return GeoJsonLayerUtil.LAYER_COLORS.find(c => !used.has(c)) ?? GeoJsonLayerUtil.LAYER_COLORS[layers.length % GeoJsonLayerUtil.LAYER_COLORS.length];
     }
 
     /**
-     * parse the text of a geojson file into a new layer
+     * parse the text of a geojson file into new layers, one per kind of geometry it holds (points, lines, polygons), each in a color not used by the given layers
+     * when there are several, their names tell the kind, i.e. "rivers.geojson (lines)"
      * @throws Error with a message for the user if the text is not usable
      */
-    static parse(text: string, fileName: string, color: number): { layer: IGeoJsonLayer, skipped: number } {
+    static parse(text: string, fileName: string, layers: IGeoJsonLayer[] = []): { layers: IGeoJsonLayer[], skipped: number } {
         let geojson: unknown;
         try {
             geojson = JSON.parse(text);
@@ -541,7 +696,13 @@ export class GeoJsonLayerUtil {
             throw new Error('not valid json');
         }
         const { features, skipped } = toFeatures(geojson);
-        return { layer: GeoJsonLayerUtil.create(fileName, features, color), skipped };
+        const parts = splitByKind(features);
+        const created: IGeoJsonLayer[] = [];
+        parts.forEach(({ kind, features: partFeatures }) => {
+            const name = parts.length > 1 ? `${fileName} (${PART_NAMES[kind]})` : fileName;
+            created.push(GeoJsonLayerUtil.create(name, partFeatures, GeoJsonLayerUtil.nextColor([...layers, ...created]), kind));
+        });
+        return { layers: created, skipped };
     }
 
     /**
@@ -593,8 +754,8 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * the distinct values of the layer's field with their colors: numbers in numeric order, text in natural order, the empty value last
-     * colors come from the scheme, unless overridden:
+     * the distinct values of the layer's field with their symbols: numbers in numeric order, text in natural order, the empty value last
+     * every value's symbol is the base symbol with what the value overrides, its color comes from the scheme unless overridden:
      *   categorical schemes give their colors in that order
      *   continuous ramps are interpolated, numeric fields by value between their minimum and maximum, others evenly by order, the empty value is gray
      *   cyclic ramps take numeric values modulo the period (see cyclePeriodOf), other values evenly by order around the full turn, so the last value does not get the color of the first
@@ -628,6 +789,11 @@ export class GeoJsonLayerUtil {
         });
 
         const toLabel = (key: string) => key === '' ? '(no value)' : key;
+        const toValue = (key: string, count: number, schemeColor: number): IDistinctValue => {
+            const override = layer.overrides[key];
+            const symbol = GeoJsonLayerUtil.resolveSymbol(layer.symbol, override, schemeColor);
+            return { key, label: toLabel(key), count, color: symbol.color, symbol, override };
+        };
         const layerScheme = layer.scheme;
 
         if (GeoJsonLayerUtil.isContinuous(layerScheme)) {
@@ -647,17 +813,12 @@ export class GeoJsonLayerUtil {
                     t = valueCount > 1 ? index / (valueCount - 1) : 0.5;
                 }
                 const color = key === '' ? GeoJsonLayerUtil.NO_VALUE_COLOR : GeoJsonLayerUtil.rampColor(layerScheme, t, layer.reversed);
-                return { key, label: toLabel(key), count, color: layer.overrides[key] ?? color };
+                return toValue(key, count, color);
             });
         }
 
         const scheme = GeoJsonLayerUtil.SCHEMES[layerScheme];
-        return entries.map(([key, { count }], index) => ({
-            key,
-            label: toLabel(key),
-            count,
-            color: layer.overrides[key] ?? scheme[index % scheme.length],
-        }));
+        return entries.map(([key, { count }], index) => toValue(key, count, scheme[index % scheme.length]));
 
     }
 
@@ -694,15 +855,73 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * the color of each feature, by the layer's renderer
+     * the symbol of one value: the base symbol with what the value overrides, in the given color unless the value has its own
+     * a fill's outline takes the fill's color, lightened (see OUTLINE_LIGHTEN), if the base symbol says so, unless the value has an outline color of its own
      */
-    static featureColors(layer: IGeoJsonLayer): number[] {
+    static resolveSymbol(base: TSymbol, override: ISymbolOverride | undefined, color: number): TSymbol {
+        const o = override ?? {};
+        switch (base.type) {
+            case 'point':
+                return { type: 'point', color: o.color ?? color, opacity: o.opacity ?? base.opacity, size: o.size ?? base.size };
+            case 'line':
+                return { type: 'line', color: o.color ?? color, opacity: o.opacity ?? base.opacity, width: o.width ?? base.width, dashed: o.dashed ?? base.dashed };
+            case 'fill': {
+                const fill = o.color ?? color;
+                return {
+                    type: 'fill',
+                    color: fill,
+                    opacity: o.opacity ?? base.opacity,
+                    bandOpacity: o.bandOpacity ?? base.bandOpacity,
+                    bandWidth: o.bandWidth ?? base.bandWidth,
+                    outline: {
+                        color: o.outline?.color ?? (base.outlineFromFill ? toOutlineColor(fill) : base.outline.color),
+                        opacity: o.outline?.opacity ?? base.outline.opacity,
+                        width: o.outline?.width ?? base.outline.width,
+                        dashed: o.outline?.dashed ?? base.outline.dashed,
+                    },
+                    outlineFromFill: base.outlineFromFill,
+                };
+            }
+        }
+    }
+
+    /**
+     * the outline color a fill color gives when the outline takes the fill's color
+     */
+    static toOutlineColor(color: number): number {
+        return toOutlineColor(color);
+    }
+
+    /**
+     * a symbol with all its opacities multiplied by the given factor (i.e. the layer's opacity)
+     */
+    static fadeSymbol(symbol: TSymbol, factor: number): TSymbol {
+        if (factor === 1) {
+            return symbol;
+        }
+        return symbol.type === 'fill'
+            ? { ...symbol, opacity: symbol.opacity * factor, bandOpacity: symbol.bandOpacity * factor, outline: { ...symbol.outline, opacity: symbol.outline.opacity * factor } }
+            : { ...symbol, opacity: symbol.opacity * factor };
+    }
+
+    /**
+     * the symbol each feature is drawn with, by the layer's renderer, with the layer's opacity applied
+     */
+    static featureSymbols(layer: IGeoJsonLayer): TSymbol[] {
+        const base = GeoJsonLayerUtil.fadeSymbol(GeoJsonLayerUtil.resolveSymbol(layer.symbol, undefined, layer.symbol.color), layer.opacity);
         if (!layer.field) {
-            return layer.features.map(() => layer.color);
+            return layer.features.map(() => base);
         }
         const field = layer.field;
-        const colors = new Map(GeoJsonLayerUtil.distinctValues(layer).map(v => [v.key, v.color]));
-        return layer.features.map(f => colors.get(GeoJsonLayerUtil.toValueKey(f.properties[field])) ?? layer.color);
+        const symbols = new Map(GeoJsonLayerUtil.distinctValues(layer).map(v => [v.key, GeoJsonLayerUtil.fadeSymbol(v.symbol, layer.opacity)]));
+        return layer.features.map(f => symbols.get(GeoJsonLayerUtil.toValueKey(f.properties[field])) ?? base);
+    }
+
+    /**
+     * the main color of each feature (the fill's for polygons), by the layer's renderer
+     */
+    static featureColors(layer: IGeoJsonLayer): number[] {
+        return GeoJsonLayerUtil.featureSymbols(layer).map(s => s.color);
     }
 
     /**
@@ -717,20 +936,25 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * the kind of geometry of a layer, as its built-in definition says, or by its features: polygon if it has any, else line if it has any, else point
+     * the kind of geometry of a layer, by its symbol
      */
     static kindOf(layer: IGeoJsonLayer): TGeoJsonLayerKind {
-        if (layer.builtIn) {
-            return GeoJsonLayerUtil.BUILT_IN[layer.builtIn].kind;
-        }
-        const types = new Set(layer.features.map(f => f.geometry.type));
-        if (types.has('Polygon') || types.has('MultiPolygon')) {
-            return 'polygon';
-        }
-        if (types.has('LineString') || types.has('MultiLineString')) {
-            return 'line';
-        }
-        return 'point';
+        return KINDS[layer.symbol.type];
+    }
+
+    /**
+     * the symbol type that draws a kind of geometry
+     */
+    static symbolTypeOf(kind: TGeoJsonLayerKind): TSymbolType {
+        return SYMBOL_TYPES[kind];
+    }
+
+    /**
+     * the kind of a list of features: polygon if it has any, else line if it has any, else point
+     */
+    static kindOfFeatures(features: IGeoJsonLayerFeature[]): TGeoJsonLayerKind {
+        const kinds = new Set(features.map(f => kindOfGeometry(f.geometry)));
+        return kinds.has('polygon') ? 'polygon' : kinds.has('line') ? 'line' : 'point';
     }
 
     /**
@@ -769,7 +993,7 @@ export class GeoJsonLayerUtil {
                     continue;
                 }
                 if (typeof value.builtIn === 'string') {
-                    const layer = sanitizeLayer(value, []);
+                    const layer = value.builtIn in GeoJsonLayerUtil.BUILT_IN ? sanitizeLayer(value, [], GeoJsonLayerUtil.BUILT_IN[value.builtIn as TBuiltInLayer].kind) : undefined;
                     if (layer) {
                         layers.push(layer);
                     }
@@ -777,10 +1001,22 @@ export class GeoJsonLayerUtil {
                 }
                 try {
                     const { features } = toFeatures(JSON.parse(window.localStorage.getItem(DATA_KEY_PREFIX + value.id) ?? 'null'));
-                    const layer = sanitizeLayer(value, features);
-                    if (layer) {
-                        layers.push(layer);
-                        storedDataIds.add(layer.id);
+                    const parts = splitByKind(features);
+                    if (parts.length === 1) {
+                        const layer = sanitizeLayer(value, features, parts[0].kind);
+                        if (layer) {
+                            layers.push(layer);
+                            storedDataIds.add(layer.id);
+                        }
+                    } else {
+                        // stored before layers were split by kind: one layer per kind, with new ids, so their features are stored on their own (see save)
+                        parts.forEach(({ kind, features: partFeatures }) => {
+                            const fileName = `${typeof value.fileName === 'string' ? value.fileName : value.id} (${PART_NAMES[kind]})`;
+                            const layer = sanitizeLayer({ ...value, id: ObjectUtil.createId(), fileName }, partFeatures, kind);
+                            if (layer) {
+                                layers.push(layer);
+                            }
+                        });
                     }
                 } catch (error) {
                     console.warn(`failed to restore geojson layer ${value.id}`, error);

@@ -33,7 +33,8 @@ describe('StyleUtil', () => {
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['countries', 'cities', 'circles', 'graticule', 'cables.geojson']);
         expect(style.layers[4].look).not.toHaveProperty('features');
         expect(style.layers[4].look).not.toHaveProperty('labelField');
-        expect(style.layers[4].look.color).toBe(0x123456);
+        expect(style.layers[4]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
+        expect(style.layers[4].look.symbol.color).toBe(0x123456);
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data, label field and rotation', () => {
@@ -42,16 +43,19 @@ describe('StyleUtil', () => {
         const { layers, geoJsonLayers } = StyleUtil.apply(style, { ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...builtIns(), cables]);
         expect(layers).toMatchObject({ dayNight: false, rotation: false });
         const countries = geoJsonLayers.find(l => l.id === 'countries')!;
-        expect(countries).toMatchObject({ field: 'mapcolor', scheme: 'pastel', bandWidth: 150, labelField: 'name', fileName: 'countries' });
+        expect(countries).toMatchObject({ field: 'mapcolor', scheme: 'pastel', symbol: { type: 'fill', bandWidth: 150 }, labelField: 'name', fileName: 'countries' });
         expect(geoJsonLayers.find(l => l.id === 'cities')!.visible).toBe(false);
         // the upload is not part of the built-in style, it keeps its look
         expect(geoJsonLayers.find(l => l.id === cables.id)).toBe(cables);
 
-        const saved = StyleUtil.capture('with cables', layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, color: 0xff0000, dashed: true }]);
+        const saved = StyleUtil.capture('with cables', layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, symbol: { type: 'point', color: 0xff0000, opacity: 1, size: 3 } }]);
         const other = { ...upload('cables.geojson'), id: 'other' };
         const restyled = StyleUtil.apply(saved, layers, [other]).geoJsonLayers[0];
-        expect(restyled).toMatchObject({ id: 'other', color: 0xff0000, dashed: true });
+        expect(restyled).toMatchObject({ id: 'other', symbol: { color: 0xff0000, size: 3 } });
         expect(restyled.features).toBe(other.features);
+        // a layer of that name but of another kind keeps its look
+        const lines = GeoJsonLayerUtil.create('cables.geojson', [{ geometry: { type: 'LineString', coordinates: [[1, 2], [3, 4]] }, properties: {} }], 0x00ff00);
+        expect(StyleUtil.apply(saved, layers, [lines]).geoJsonLayers[0]).toBe(lines);
     });
 
     it('tells whether the globe looks as a style says', () => {
@@ -61,11 +65,11 @@ describe('StyleUtil', () => {
         // the rotation and layers the style does not know do not count
         expect(StyleUtil.isApplied(satellite, { ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
         expect(StyleUtil.isApplied(satellite, { ...DEFAULT_LAYER_SETTINGS, wash: 0.5 }, layers)).toBe(false);
-        expect(StyleUtil.isApplied(satellite, DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, lineWidth: 2 } : l))).toBe(false);
+        expect(StyleUtil.isApplied(satellite, DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
         // override keys in another order are the same look
-        const overrides = (o: Record<string, number>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);
-        const saved = StyleUtil.capture('o', DEFAULT_LAYER_SETTINGS, overrides({ a: 1, b: 2 }));
-        expect(StyleUtil.isApplied(saved, DEFAULT_LAYER_SETTINGS, overrides({ b: 2, a: 1 }))).toBe(true);
+        const overrides = (o: Record<string, { color: number }>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);
+        const saved = StyleUtil.capture('o', DEFAULT_LAYER_SETTINGS, overrides({ a: { color: 1 }, b: { color: 2 } }));
+        expect(StyleUtil.isApplied(saved, DEFAULT_LAYER_SETTINGS, overrides({ b: { color: 2 }, a: { color: 1 } }))).toBe(true);
     });
 
     it('stores saved styles, not the built-in ones, and drops invalid entries', () => {
@@ -74,15 +78,18 @@ describe('StyleUtil', () => {
         expect(StyleUtil.save([...StyleUtil.BUILT_IN, mine])).toBe(true);
         const stored = JSON.parse(storage.get('globe.styles.v1')!);
         expect(stored.map((s: any) => s.name)).toEqual(['mine']);
-        storage.set('globe.styles.v1', JSON.stringify([...stored, { name: '' }, { name: 'bad', display: { wash: 7, axis: 'yes' }, layers: [{ builtIn: 'nope' }, { builtIn: 'countries', look: { fillOpacity: 2 } }] }]));
+        storage.set('globe.styles.v1', JSON.stringify([...stored, { name: '' }, { name: 'bad', display: { wash: 7, axis: 'yes' }, layers: [{ builtIn: 'nope' }, { builtIn: 'countries', look: { fillOpacity: 2 } }, { fileName: 'old.geojson', look: { color: 0x123456, pointSize: 3, lineWidth: 4 } }] }]));
         const loaded = StyleUtil.load();
         expect(loaded.map(s => s.name)).toEqual(['mine', 'bad']);
         expect(loaded[0]).toEqual(mine);
         expect(loaded[1].display).toMatchObject({ wash: 1, axis: false });
-        expect(loaded[1].layers).toHaveLength(1);
-        expect(loaded[1].layers[0].look.fillOpacity).toBe(1);
+        // a look stored before symbols, for an upload of unknown kind, gives a look per kind
+        expect(loaded[1].layers.map(l => l.builtIn ?? `${l.fileName} ${l.kind}`)).toEqual(['countries', 'old.geojson point', 'old.geojson line', 'old.geojson polygon']);
+        expect(loaded[1].layers[0].look.symbol).toMatchObject({ type: 'fill', opacity: 1 });
         // other values of the built-in layer from its defaults
-        expect(loaded[1].layers[0].look.color).toBe(0xaaaaaa);
+        expect(loaded[1].layers[0].look.symbol.color).toBe(0xaaaaaa);
+        expect(loaded[1].layers[1].look.symbol).toMatchObject({ type: 'point', color: 0x123456, size: 3 });
+        expect(loaded[1].layers[2].look.symbol).toMatchObject({ type: 'line', color: 0x123456, width: 4 });
     });
 
     it('exports a style as a file and imports it with a new id', () => {

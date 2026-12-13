@@ -1,4 +1,4 @@
-import { IGeoJsonLayer, IGeoJsonLayerFeature } from '../components/types/IGeoJsonLayer';
+import { IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature } from '../components/types/IGeoJsonLayer';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { GroundFillUtil, TGroundFillContext } from './GroundFillUtil';
 
@@ -43,15 +43,18 @@ const recordingContext = () => {
 
 const polygon = (rings: number[][][], properties = {}): IGeoJsonLayerFeature => ({ geometry: { type: 'Polygon', coordinates: rings }, properties });
 
-const layerOf = (features: IGeoJsonLayerFeature[], style: Partial<IGeoJsonLayer> = {}): IGeoJsonLayer => ({
-    ...GeoJsonLayerUtil.createBuiltIn('countries', true),
-    builtIn: undefined,
-    id: 'test',
-    fileName: 'test.geojson',
-    features,
-    fillOpacity: 0.5,
-    ...style,
-});
+const layerOf = (features: IGeoJsonLayerFeature[], symbol: Partial<IFillSymbol> = {}, style: Partial<IGeoJsonLayer> = {}): IGeoJsonLayer => {
+    const layer = GeoJsonLayerUtil.createBuiltIn('countries', true);
+    return {
+        ...layer,
+        builtIn: undefined,
+        id: 'test',
+        fileName: 'test.geojson',
+        features,
+        ...style,
+        symbol: { ...layer.symbol as IFillSymbol, opacity: 0.5, ...symbol },
+    };
+};
 
 describe('GroundFillUtil', () => {
 
@@ -73,8 +76,8 @@ describe('GroundFillUtil', () => {
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const line: IGeoJsonLayerFeature = { geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] }, properties: {} };
         expect(GroundFillUtil.isFilled(layerOf([square]))).toBe(true);
-        expect(GroundFillUtil.isFilled(layerOf([square], { visible: false }))).toBe(false);
-        expect(GroundFillUtil.isFilled(layerOf([square], { fillOpacity: 0 }))).toBe(false);
+        expect(GroundFillUtil.isFilled(layerOf([square], {}, { visible: false }))).toBe(false);
+        expect(GroundFillUtil.isFilled(layerOf([square], { opacity: 0 }))).toBe(false);
         expect(GroundFillUtil.isFilled(layerOf([line]))).toBe(false);
     });
 
@@ -117,9 +120,9 @@ describe('GroundFillUtil', () => {
         const scratch = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const drawn = GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [
-            layerOf([square], { fillOpacity: 0.25 }),
-            layerOf([square], { fillOpacity: 0 }),
-            layerOf([square], { fillOpacity: 1 }),
+            layerOf([square], { opacity: 0.25 }),
+            layerOf([square], { opacity: 0 }),
+            layerOf([square], { opacity: 1 }),
         ], W, H);
         expect(drawn).toBe(true);
         expect(main.images).toEqual([1, 0.25]);
@@ -165,10 +168,33 @@ describe('GroundFillUtil', () => {
     it('composites the bands of a layer with their opacity, also without a fill', () => {
         const main = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
-        const layer = layerOf([square], { fillOpacity: 0, bandOpacity: 0.6, bandWidth: 200 });
+        const layer = layerOf([square], { opacity: 0, bandOpacity: 0.6, bandWidth: 200 });
         expect(GroundFillUtil.isFilled(layer)).toBe(true);
         GroundFillUtil.draw(main.context, { context: recordingContext().context, canvas: {} as CanvasImageSource }, [layer], W, H);
         expect(main.images).toEqual([0.6]);
+    });
+
+    it('composites the features of a layer by the opacities of their symbols, faded by the layer opacity', () => {
+        const main = recordingContext();
+        const scratch = recordingContext();
+        const square = (x: number, k: string) => polygon([[[x, 0], [x + 10, 0], [x + 10, 10], [x, 10], [x, 0]]], { k });
+        const layer = layerOf([square(0, 'a'), square(20, 'b'), square(40, 'c')], { opacity: 0.5 }, { field: 'k', overrides: { b: { opacity: 1 }, c: { opacity: 0 } }, opacity: 0.5 });
+        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
+        expect(main.images).toEqual([0.25, 0.5]);
+        // a and b once each, three copies, c not at all
+        expect(scratch.fills).toHaveLength(6);
+    });
+
+    it('changes its draw key only with what the fills depend on', () => {
+        const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
+        const layer = layerOf([square]);
+        const key = GroundFillUtil.toDrawKey([layer]);
+        // the outline is drawn as lines, not into the texture
+        expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, outline: { ...(layer.symbol as IFillSymbol).outline, width: 5 } } as IFillSymbol }])).toBe(key);
+        expect(GroundFillUtil.toDrawKey([layerOf([square], { bandWidth: 300 })])).not.toBe(key);
+        expect(GroundFillUtil.toDrawKey([layer, layerOf([square], {}, { visible: false })])).toBe(key);
+        // other features, even of equal content
+        expect(GroundFillUtil.toDrawKey([{ ...layer, features: [...layer.features] }])).not.toBe(key);
     });
 
     it('clears the texture when nothing is filled', () => {

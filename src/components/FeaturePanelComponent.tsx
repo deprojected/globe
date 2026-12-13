@@ -3,6 +3,9 @@ import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { IGeoJsonLayer, TColorScheme } from "./types/IGeoJsonLayer";
+import { NumberField } from "./NumberFieldComponent";
+import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
+import { SymbolUtil, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
@@ -175,66 +178,8 @@ function ShownToggle(props: IShownToggleProps) {
 
 }
 
-interface INumberFieldProps {
-    value: number;
-    min?: number;
-    max?: number;
-    step: number;
-    disabled?: boolean;
-    title?: string;
-    onChange: (value: number) => void;
-}
-
 /**
- * number input that keeps what is typed (i.e. an empty field or a lone "-") and applies every valid number, clamped to min and max
- * on leaving the field it shows the applied value again
- */
-function NumberField(props: INumberFieldProps) {
-
-    const { value, min = -Infinity, max = Infinity, step, disabled, title, onChange } = props;
-
-    const [input, setInput] = useState<string>(String(value));
-    const focusedRef = useRef<boolean>(false);
-    useEffect(() => {
-        if (!focusedRef.current) {
-            setInput(String(value));
-        }
-    }, [value]);
-
-    return (
-        <input
-            type="number"
-            style={NUMBER_INPUT_STYLE}
-            min={min}
-            max={max}
-            step={step}
-            value={input}
-            disabled={disabled}
-            title={title}
-            onFocus={() => focusedRef.current = true}
-            onChange={e => {
-                setInput(e.target.value);
-                const parsed = parseFloat(e.target.value);
-                if (Number.isFinite(parsed)) {
-                    onChange(Math.max(min, Math.min(max, parsed)));
-                }
-            }}
-            onBlur={() => {
-                focusedRef.current = false;
-                setInput(String(value));
-            }}
-            onKeyDown={e => {
-                if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                }
-            }}
-        />
-    );
-
-}
-
-/**
- * the titles of the lines of an item: label, color, marker, line, fill, dep, arr, text, leader, from, to
+ * the titles of the lines of an item: label, symbol, opacity, dep, arr, text, leader, from, to
  */
 const styleLabelStyle = toRowTitleStyle('42px');
 
@@ -253,18 +198,59 @@ interface IGeoJsonLayerItemProps {
 }
 
 /**
- * one uploaded geojson file: visibility, symbology (single color or unique values of a field), transparency and sizes
+ * the symbol dialog open in a layer: of the base symbol (no key) or of a single value
+ */
+interface ISymbolEditing {
+    key?: string;
+    anchor: DOMRect;
+}
+
+/**
+ * one uploaded geojson file: visibility, symbology (a base symbol, or unique values of a field, each with its own symbol) and the layer's opacity
  */
 function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
 
     const { layer, onChange, onRemove } = props;
 
     const [legendExpanded, setLegendExpanded] = useState<boolean>(false);
+    const [editing, setEditing] = useState<ISymbolEditing>();
 
     const counts = useMemo(() => GeoJsonLayerUtil.countGeometries(layer), [layer.features]);
     const fields = useMemo(() => GeoJsonLayerUtil.fieldsOf(layer), [layer.features]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const values = useMemo(() => GeoJsonLayerUtil.distinctValues(layer), [layer.features, layer.field, layer.scheme, layer.reversed, layer.period, layer.overrides]);
+    const values = useMemo(() => GeoJsonLayerUtil.distinctValues(layer), [layer.features, layer.symbol, layer.field, layer.scheme, layer.reversed, layer.period, layer.overrides]);
+    /**
+     * the base symbol as drawn without a field (a fill's outline color resolved)
+     */
+    const baseSymbol = useMemo(() => GeoJsonLayerUtil.resolveSymbol(layer.symbol, undefined, layer.symbol.color), [layer.symbol]);
+
+    const toggleEditing = (key: string | undefined, anchor: DOMRect) => {
+        setEditing(current => current && current.key === key ? undefined : { key, anchor });
+    };
+
+    const changeBase = (prop: TSymbolProp, value: TSymbolValue) => {
+        let symbol = SymbolUtil.set(layer.symbol, prop, value);
+        // a color picked for the outline is its own
+        if (prop === 'outline.color' && symbol.type === 'fill') {
+            symbol = { ...symbol, outlineFromFill: false };
+        }
+        onChange({ symbol });
+    };
+    const changeOutlineFromFill = (outlineFromFill: boolean) => {
+        if (layer.symbol.type === 'fill') {
+            // the outline keeps the color it had, so it does not jump when it gets its own
+            onChange({ symbol: { ...layer.symbol, outlineFromFill, outline: outlineFromFill ? layer.symbol.outline : { ...layer.symbol.outline, color: baseSymbol.type === 'fill' ? baseSymbol.outline.color : layer.symbol.outline.color } } });
+        }
+    };
+    const changeValue = (key: string, prop: TSymbolProp, value: TSymbolValue) => {
+        onChange({ overrides: { ...layer.overrides, [key]: SymbolUtil.setOverride(layer.overrides[key], prop, value) } });
+    };
+    const resetValue = (key: string, prop?: TSymbolProp) => {
+        const { [key]: override, ...rest } = layer.overrides;
+        const reset = prop ? SymbolUtil.resetOverride(override, prop) : undefined;
+        onChange({ overrides: reset ? { ...rest, [key]: reset } : rest });
+    };
+    const editedValue = editing?.key !== undefined ? values.find(v => v.key === editing.key) : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const range = useMemo(() => GeoJsonLayerUtil.valueRangeOf(layer), [layer.features, layer.field]);
 
@@ -290,9 +276,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
     ].filter(text => text.length > 0).join(' · ') || (layer.builtIn ? 'loading…' : '');
 
     const shownValues = values.slice(0, legendExpanded ? LEGEND_ROWS_MAX : LEGEND_ROWS_COLLAPSED);
-    const hasPolygons = counts.polygons > 0;
-    const hasLines = counts.lines > 0 || counts.polygons > 0;
-    const hasPoints = counts.points > 0;
+    const symbolName = { point: 'marker', line: 'line', fill: 'fill' }[layer.symbol.type];
 
     return (
         <div style={ITEM_STYLE}>
@@ -331,15 +315,15 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
             </div>
 
             <div style={ROW_STYLE}>
-                <span style={styleLabelStyle}>color</span>
+                <span style={styleLabelStyle}>symbol</span>
                 <select
                     style={GROW_INPUT_STYLE}
                     value={layer.field ?? ''}
-                    title="one color for all features, or a color for every distinct value of a field"
+                    title="one symbol for all features, or a symbol for every distinct value of a field (each value's color from the scheme, the rest from the base symbol, unless the value sets it)"
                     // overrides and period belong to the values of the previous field
                     onChange={e => onChange({ field: e.target.value || undefined, overrides: {}, period: undefined })}
                 >
-                    <option value="">single color</option>
+                    <option value="">single symbol</option>
                     {fields.map(field => <option key={field} value={field}>by {field}</option>)}
                 </select>
                 {layer.field ? (
@@ -359,9 +343,13 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                             {Array.from(GeoJsonLayerUtil.CYCLIC).map(scheme => <option key={scheme} value={scheme}>{scheme}</option>)}
                         </optgroup>
                     </select>
-                ) : (
-                    <input type="color" style={COLOR_INPUT_STYLE} value={toCssColor(layer.color)} title="color" onChange={e => onChange({ color: fromCssColor(e.target.value) })} />
-                )}
+                ) : null}
+                <SymbolSwatch
+                    symbol={baseSymbol}
+                    active={!!editing && editing.key === undefined}
+                    title={layer.field ? `base symbol: what all values share, unless a value sets its own (the colors come from the scheme)` : `${symbolName} symbol of all features`}
+                    onClick={anchor => toggleEditing(undefined, anchor)}
+                />
             </div>
 
             {layer.field ? (
@@ -404,14 +392,14 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     ) : null}
                     {shownValues.map(value => (
                         <div key={value.key} style={ROW_STYLE}>
-                            <input
-                                type="color"
-                                style={COLOR_INPUT_STYLE}
-                                value={toCssColor(value.color)}
-                                title={`color of ${value.label}`}
-                                onChange={e => onChange({ overrides: { ...layer.overrides, [value.key]: fromCssColor(e.target.value) } })}
+                            <SymbolSwatch
+                                symbol={value.symbol}
+                                active={editing?.key === value.key}
+                                title={`${symbolName} symbol of ${value.label}${value.override ? ' (sets its own properties)' : ''}`}
+                                onClick={anchor => toggleEditing(value.key, anchor)}
                             />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: value.key === '' ? 'italic' : undefined }} title={value.label}>{value.label}</span>
+                            {value.override ? <span style={{ color: ACCENT, flexShrink: 0 }} title="sets its own symbol properties">•</span> : null}
                         </div>
                     ))}
                     {values.length > LEGEND_ROWS_COLLAPSED ? (
@@ -425,43 +413,32 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 </div>
             ) : null}
 
-            {hasPoints ? (
-                <div style={ROW_STYLE}>
-                    <span style={styleLabelStyle}>marker</span>
-                    <NumberField min={0} max={100} step={5} value={Math.round(layer.pointOpacity * 100)} title="opacity of points" onChange={value => onChange({ pointOpacity: value / 100 })} />
-                    <span style={{ opacity: 0.6 }}>%</span>
-                    <NumberField min={1} max={50} step={1} value={layer.pointSize} title="diameter of points" onChange={value => onChange({ pointSize: value })} />
-                    <span style={{ opacity: 0.6 }}>px</span>
-                </div>
+            <div style={ROW_STYLE}>
+                <span style={styleLabelStyle}>opacity</span>
+                <NumberField min={0} max={100} step={5} value={Math.round(layer.opacity * 100)} title="opacity of the whole layer, applied over the opacities of its symbols" onChange={value => onChange({ opacity: value / 100 })} />
+                <span style={{ opacity: 0.6 }}>%</span>
+            </div>
+
+            {editing && editing.key === undefined ? (
+                <SymbolDialog
+                    anchor={editing.anchor}
+                    title={layer.field ? `${layer.fileName}: base symbol` : layer.fileName}
+                    symbol={baseSymbol}
+                    colorsFromScheme={!!layer.field}
+                    onChange={changeBase}
+                    onOutlineFromFillChange={changeOutlineFromFill}
+                    onClose={() => setEditing(undefined)}
+                />
             ) : null}
-            {hasLines ? (
-                <div style={ROW_STYLE}>
-                    <span style={styleLabelStyle}>line</span>
-                    <NumberField min={0} max={100} step={5} value={Math.round(layer.lineOpacity * 100)} title="opacity of lines and polygon outlines" onChange={value => onChange({ lineOpacity: value / 100 })} />
-                    <span style={{ opacity: 0.6 }}>%</span>
-                    <NumberField min={0.5} max={20} step={0.5} value={layer.lineWidth} title="width of lines and polygon outlines" onChange={value => onChange({ lineWidth: value })} />
-                    <span style={{ opacity: 0.6 }}>px</span>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }} title="draw lines and polygon outlines dashed">
-                        <input type="checkbox" style={CHECKBOX_STYLE} checked={layer.dashed} onChange={e => onChange({ dashed: e.target.checked })} />
-                        dashed
-                    </label>
-                </div>
-            ) : null}
-            {hasPolygons ? (
-                <div style={ROW_STYLE}>
-                    <span style={styleLabelStyle}>fill</span>
-                    <NumberField min={0} max={100} step={5} value={Math.round(layer.fillOpacity * 100)} title="opacity of polygon fills" onChange={value => onChange({ fillOpacity: value / 100 })} />
-                    <span style={{ opacity: 0.6 }}>%</span>
-                </div>
-            ) : null}
-            {hasPolygons ? (
-                <div style={ROW_STYLE}>
-                    <span style={styleLabelStyle}>band</span>
-                    <NumberField min={0} max={100} step={5} value={Math.round(layer.bandOpacity * 100)} title="opacity of the band along the inside of polygon borders, at the border" onChange={value => onChange({ bandOpacity: value / 100 })} />
-                    <span style={{ opacity: 0.6 }}>%</span>
-                    <NumberField min={0} max={1000} step={25} value={layer.bandWidth} title="width of the band along the inside of polygon borders, fading into the fill, 0 for none" onChange={value => onChange({ bandWidth: value })} />
-                    <span style={{ opacity: 0.6 }}>km</span>
-                </div>
+            {editing && editedValue ? (
+                <SymbolDialog
+                    anchor={editing.anchor}
+                    title={`${layer.field} ${editedValue.label}`}
+                    symbol={editedValue.symbol}
+                    value={{ override: editedValue.override, onReset: prop => resetValue(editedValue.key, prop) }}
+                    onChange={(prop, value) => changeValue(editedValue.key, prop, value)}
+                    onClose={() => setEditing(undefined)}
+                />
             ) : null}
 
         </div>
@@ -473,7 +450,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  * features shown on the globe: flights, geojson layers and labels on the ground
  * the drop target takes FlightAware style kml files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), files are read in the browser, nothing is sent to a server
  * flights: lists the uploaded flights with takeoff and landing times
- * layers: points, lines and polygons on the terrain, with a single color or a color per distinct value of a field
+ * layers: points, lines and polygons on the terrain (a layer per kind), with a single symbol or a symbol per distinct value of a field
  * labels: placed by clicking the globe, text, leader line direction and length are edited here
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
@@ -533,12 +510,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     continue;
                 }
                 try {
-                    const { layer, skipped } = GeoJsonLayerUtil.parse(await file.text(), file.name, GeoJsonLayerUtil.nextColor([...geoJsonLayers, ...addedLayers]));
-                    addedLayers.push(layer);
+                    // one layer per kind of geometry in the file
+                    const { layers, skipped } = GeoJsonLayerUtil.parse(await file.text(), file.name, [...geoJsonLayers, ...addedLayers]);
+                    addedLayers.push(...layers);
                     if (skipped > 0) {
                         failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
                     }
-                    console.log(`🗺 loaded ${file.name} (${layer.features.length} features)`);
+                    console.log(`🗺 loaded ${file.name} (${layers.map(l => `${l.features.length} ${GeoJsonLayerUtil.kindOf(l)}s`).join(', ')})`);
                 } catch (error) {
                     failed.push(`${file.name}: ${error instanceof Error ? error.message : error}`);
                 }

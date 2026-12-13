@@ -1,6 +1,14 @@
+import { IGeoJsonLayer } from '../components/types/IGeoJsonLayer';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 
 const collection = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
+/**
+ * the first layer parsed from a file, in the given color
+ */
+const parseOne = (text: string, fileName: string, color: number): { layer: IGeoJsonLayer, skipped: number } => {
+    const { layers, skipped } = GeoJsonLayerUtil.parse(text, fileName);
+    return { layer: { ...layers[0], symbol: { ...layers[0].symbol, color } }, skipped };
+};
 const pointFeature = (lon: number, lat: number, properties: Record<string, unknown>) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties });
 
 /**
@@ -30,17 +38,17 @@ describe('GeoJsonLayerUtil', () => {
         const layers = GeoJsonLayerUtil.load();
         expect(layers.map(l => l.id)).toEqual(['cities', 'circles', 'graticule', 'countries']);
         // there was no toggle for the cities
-        expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, color: 0xffff00, pointSize: 4, features: [] });
-        expect(layers[1]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', dashed: true });
-        expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', lineOpacity: 0.15 });
-        expect(layers[3]).toMatchObject({ builtIn: 'countries', visible: false, fillOpacity: 0, color: 0xaaaaaa, features: [] });
+        expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, symbol: { type: 'point', color: 0xffff00, size: 4 }, features: [] });
+        expect(layers[1]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', symbol: { type: 'line', dashed: true } });
+        expect(layers[2]).toMatchObject({ builtIn: 'graticule', visible: true, field: 'type', symbol: { type: 'line', opacity: 0.15 } });
+        expect(layers[3]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
     });
 
     it('names features by a field called name by default, keeps none when chosen, also for built-in layers', () => {
         const storage = useMemoryStorage();
-        const { layer: upload } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { id: 1, Name: 'x' })]), 'a.geojson', 0x123456);
+        const { layer: upload } = parseOne(collection([pointFeature(1, 2, { id: 1, Name: 'x' })]), 'a.geojson', 0x123456);
         expect(upload.labelField).toBe('Name');
-        expect(GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { id: 1 })]), 'b.geojson', 0x123456).layer.labelField).toBeUndefined();
+        expect(parseOne(collection([pointFeature(1, 2, { id: 1 })]), 'b.geojson', 0x123456).layer.labelField).toBeUndefined();
 
         const layers = GeoJsonLayerUtil.load();
         expect(layers.find(l => l.id === 'countries')?.labelField).toBe('name');
@@ -60,15 +68,15 @@ describe('GeoJsonLayerUtil', () => {
             geometry: type === 'Point' ? { type, coordinates: [1, 2] } : type === 'LineString' ? { type, coordinates: [[1, 2], [3, 4]] } : { type, coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] },
             properties: {},
         });
-        const layer = (name: string, ...types: string[]) => GeoJsonLayerUtil.parse(collection(types.map(feature)), name, 0x123456).layer;
+        const layer = (name: string, type: string) => parseOne(collection([feature(type)]), name, 0x123456).layer;
         const polygonsA = layer('a', 'Polygon');
         const lines = layer('b', 'LineString');
-        const mixed = layer('c', 'Point', 'LineString');
+        const linesB = layer('c', 'LineString');
         const points = layer('d', 'Point');
-        const polygonsB = layer('e', 'Point', 'Polygon');
-        // a layer is of the highest dimension it holds
-        expect([mixed, polygonsB].map(GeoJsonLayerUtil.kindOf)).toEqual(['line', 'polygon']);
-        expect(GeoJsonLayerUtil.sortByKind([polygonsA, lines, mixed, points, polygonsB]).map(l => l.fileName)).toEqual(['d', 'b', 'c', 'a', 'e']);
+        const polygonsB = layer('e', 'Polygon');
+        // a layer's kind is its symbol's
+        expect([points, lines, polygonsA].map(GeoJsonLayerUtil.kindOf)).toEqual(['point', 'line', 'polygon']);
+        expect(GeoJsonLayerUtil.sortByKind([polygonsA, lines, linesB, points, polygonsB]).map(l => l.fileName)).toEqual(['d', 'b', 'c', 'a', 'e']);
         // built-in layers know their kind before their features are loaded
         expect(GeoJsonLayerUtil.kindOf(GeoJsonLayerUtil.createBuiltIn('countries', true))).toBe('polygon');
     });
@@ -84,8 +92,8 @@ describe('GeoJsonLayerUtil', () => {
     it('stores the style of built-in layers, not their features, and restores it', () => {
         const storage = useMemoryStorage();
         const countries = GeoJsonLayerUtil.load().find(l => l.id === 'countries')!;
-        const { layer: upload } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, {})]), 'a.geojson', 0x123456);
-        const styled = { ...countries, features: upload.features, fillOpacity: 0.5, field: 'iso3cd' };
+        const { layer: upload } = parseOne(collection([pointFeature(1, 2, {})]), 'a.geojson', 0x123456);
+        const styled = { ...countries, features: upload.features, symbol: { ...countries.symbol, opacity: 0.5 }, field: 'iso3cd' };
         expect(GeoJsonLayerUtil.save([styled, upload])).toBe(true);
         expect(storage.has('globe.geojsonLayers.v1.data.countries')).toBe(false);
         expect(storage.has(`globe.geojsonLayers.v1.data.${upload.id}`)).toBe(true);
@@ -93,46 +101,76 @@ describe('GeoJsonLayerUtil', () => {
         const restored = GeoJsonLayerUtil.load();
         // the upload holds a point, it is listed with the points, after the built-in cities
         expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'circles', 'graticule', 'countries']);
-        expect(restored.find(l => l.id === 'countries')).toMatchObject({ fillOpacity: 0.5, field: 'iso3cd', features: [] });
-        // layers stored before lines could be dashed are solid, as are new uploads
-        expect(restored.find(l => l.id === upload.id)?.dashed).toBe(false);
+        expect(restored.find(l => l.id === 'countries')).toMatchObject({ symbol: { type: 'fill', opacity: 0.5 }, field: 'iso3cd', features: [] });
+        expect(restored.find(l => l.id === upload.id)?.symbol).toEqual({ type: 'point', color: 0x123456, opacity: 0.85, size: 8 });
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);
 
         // reset gives the defaults again
-        expect(GeoJsonLayerUtil.builtInStyle('countries')).toMatchObject({ fillOpacity: 0, lineOpacity: 0.33, field: undefined });
+        expect(GeoJsonLayerUtil.builtInStyle('countries')).toMatchObject({ symbol: { opacity: 0, outline: { opacity: 0.33 } }, field: undefined });
     });
 
     it('parses feature collections, single features and bare geometries', () => {
-        expect(GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, { a: 1 })]), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
-        expect(GeoJsonLayerUtil.parse(JSON.stringify(pointFeature(1, 2, {})), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
-        expect(GeoJsonLayerUtil.parse(JSON.stringify({ type: 'LineString', coordinates: [[0, 0], [1, 1]] }), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
+        expect(parseOne(collection([pointFeature(1, 2, { a: 1 })]), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
+        expect(parseOne(JSON.stringify(pointFeature(1, 2, {})), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
+        expect(parseOne(JSON.stringify({ type: 'LineString', coordinates: [[0, 0], [1, 1]] }), 'a.geojson', 0xffffff).layer.features).toHaveLength(1);
     });
 
-    it('splits geometry collections, drops elevation and non primitive properties', () => {
-        const { layer } = GeoJsonLayerUtil.parse(collection([{
+    it('splits geometry collections, and files into a layer per kind, drops elevation and non primitive properties', () => {
+        const { layers } = GeoJsonLayerUtil.parse(collection([{
             type: 'Feature',
             properties: { name: 'x', nested: { a: 1 }, list: [1] },
-            geometry: { type: 'GeometryCollection', geometries: [{ type: 'Point', coordinates: [1, 2, 300] }, { type: 'LineString', coordinates: [[0, 0], [1, 1]] }] },
-        }]), 'a.geojson', 0xffffff);
-        expect(layer.features.map(f => f.geometry.type)).toEqual(['Point', 'LineString']);
-        expect(layer.features[0].geometry.coordinates).toEqual([1, 2]);
-        expect(layer.features[0].properties).toEqual({ name: 'x' });
+            geometry: { type: 'GeometryCollection', geometries: [{ type: 'LineString', coordinates: [[0, 0], [1, 1]] }, { type: 'Point', coordinates: [1, 2, 300] }] },
+        }]), 'a.geojson');
+        expect(layers.map(l => [l.fileName, GeoJsonLayerUtil.kindOf(l), l.features.map(f => f.geometry.type)])).toEqual([
+            ['a.geojson (points)', 'point', ['Point']],
+            ['a.geojson (lines)', 'line', ['LineString']],
+        ]);
+        // each in a color of its own
+        expect(layers[0].symbol.color).not.toBe(layers[1].symbol.color);
+        expect(layers[0].features[0].geometry.coordinates).toEqual([1, 2]);
+        expect(layers[0].features[0].properties).toEqual({ name: 'x' });
+    });
+
+    it('splits a stored layer holding several kinds, and converts styles stored before symbols', () => {
+        const storage = useMemoryStorage();
+        const features = [pointFeature(1, 2, { k: 'a' }), { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }, properties: { k: 'b' } }];
+        storage.set('globe.geojsonLayers.v1', JSON.stringify([
+            { id: 'old', fileName: 'old.geojson', visible: true, color: 0x112233, field: 'k', overrides: { b: 0xff0000 }, fillOpacity: 0.4, bandOpacity: 0.7, bandWidth: 100, lineOpacity: 0.6, pointOpacity: 0.5, lineWidth: 2, dashed: true, pointSize: 6, nightDim: false },
+            { id: 'graticule', builtIn: 'graticule', visible: true, color: 0xffffff, field: 'type', overrides: { '5': 0x101010 }, lineOpacity: 0.2, lineWidth: 1.5 },
+        ]));
+        storage.set('globe.geojsonLayers.v1.data.old', collection(features));
+        const layers = GeoJsonLayerUtil.load();
+        const points = layers.find(l => l.fileName === 'old.geojson (points)')!;
+        const polygons = layers.find(l => l.fileName === 'old.geojson (polygons)')!;
+        expect(points).toMatchObject({ field: 'k', nightDim: false, opacity: 1, overrides: { b: { color: 0xff0000 } }, symbol: { type: 'point', color: 0x112233, opacity: 0.5, size: 6 } });
+        expect(polygons.symbol).toEqual({
+            type: 'fill', color: 0x112233, opacity: 0.4, bandOpacity: 0.7, bandWidth: 100,
+            outline: { color: GeoJsonLayerUtil.toOutlineColor(0x112233), opacity: 0.6, width: 2, dashed: true },
+            outlineFromFill: true,
+        });
+        expect([points.id, polygons.id]).not.toContain('old');
+        expect(layers.find(l => l.id === 'graticule')).toMatchObject({ overrides: { '5': { color: 0x101010 } }, symbol: { type: 'line', opacity: 0.2, width: 1.5, dashed: false } });
+        // stored apart, the mixed data removed
+        GeoJsonLayerUtil.save(layers);
+        expect(storage.has('globe.geojsonLayers.v1.data.old')).toBe(false);
+        expect(storage.has(`globe.geojsonLayers.v1.data.${points.id}`)).toBe(true);
+        expect(GeoJsonLayerUtil.load().filter(l => l.fileName.startsWith('old.geojson')).map(l => l.id).sort()).toEqual([points.id, polygons.id].sort());
     });
 
     it('skips invalid features, rejects files without usable geometry', () => {
-        const { layer, skipped } = GeoJsonLayerUtil.parse(collection([pointFeature(1, 2, {}), { type: 'Feature', geometry: { type: 'Point', coordinates: ['a'] }, properties: {} }]), 'a.geojson', 0xffffff);
+        const { layer, skipped } = parseOne(collection([pointFeature(1, 2, {}), { type: 'Feature', geometry: { type: 'Point', coordinates: ['a'] }, properties: {} }]), 'a.geojson', 0xffffff);
         expect(layer.features).toHaveLength(1);
         expect(skipped).toBe(1);
-        expect(() => GeoJsonLayerUtil.parse('{', 'a.geojson', 0)).toThrow('not valid json');
-        expect(() => GeoJsonLayerUtil.parse(collection([]), 'a.geojson', 0)).toThrow('no points, lines or polygons');
+        expect(() => GeoJsonLayerUtil.parse('{', 'a.geojson')).toThrow('not valid json');
+        expect(() => GeoJsonLayerUtil.parse(collection([]), 'a.geojson')).toThrow('no points, lines or polygons');
     });
 
     it('rejects projected coordinates', () => {
-        expect(() => GeoJsonLayerUtil.parse(collection([pointFeature(1822000, 6141000, {})]), 'a.geojson', 0)).toThrow('WGS84');
+        expect(() => GeoJsonLayerUtil.parse(collection([pointFeature(1822000, 6141000, {})]), 'a.geojson')).toThrow('WGS84');
     });
 
     it('colors distinct values from the scheme in sorted order, with overrides', () => {
-        const { layer } = GeoJsonLayerUtil.parse(collection([
+        const { layer } = parseOne(collection([
             pointFeature(0, 0, { kind: 'b', n: 10 }),
             pointFeature(0, 0, { kind: 'a', n: 2 }),
             pointFeature(0, 0, { kind: 'b', n: 2 }),
@@ -153,8 +191,28 @@ describe('GeoJsonLayerUtil', () => {
         // numbers in numeric order (10 after 2)
         expect(GeoJsonLayerUtil.distinctValues({ ...layer, field: 'n' }).map(v => v.key)).toEqual(['2', '10', '']);
 
-        const overridden = { ...byKind, overrides: { b: 0xff0000 } };
+        const overridden = { ...byKind, overrides: { b: { color: 0xff0000 } } };
         expect(GeoJsonLayerUtil.featureColors(overridden)).toEqual([0xff0000, scheme[0], 0xff0000, scheme[2]]);
+    });
+
+    it('draws every value with the base symbol, its color from the scheme, and what it overrides, all faded by the layer opacity', () => {
+        const { layer } = parseOne(collection([pointFeature(0, 0, { k: 'a' }), pointFeature(0, 0, { k: 'b' })]), 'a.geojson', 0x123456);
+        const scheme = GeoJsonLayerUtil.SCHEMES.bold;
+        const byK: IGeoJsonLayer = { ...layer, field: 'k', symbol: { type: 'point', color: 0x123456, opacity: 0.8, size: 5 }, overrides: { b: { size: 9 } }, opacity: 0.5 };
+        expect(GeoJsonLayerUtil.featureSymbols(byK)).toEqual([
+            { type: 'point', color: scheme[0], opacity: 0.4, size: 5 },
+            { type: 'point', color: scheme[1], opacity: 0.4, size: 9 },
+        ]);
+        // without a field the overrides do not count
+        expect(GeoJsonLayerUtil.featureSymbols({ ...byK, field: undefined })[1]).toEqual({ type: 'point', color: 0x123456, opacity: 0.4, size: 5 });
+
+        // a fill's outline follows each value's fill color, unless set for the value, or the base symbol has an outline color of its own
+        const fill = GeoJsonLayerUtil.defaultSymbol('polygon', 0x123456);
+        const outlineOf = (symbol: typeof fill, override = {}) => (GeoJsonLayerUtil.resolveSymbol(symbol, override, 0x204060) as any).outline.color;
+        expect(outlineOf(fill)).toBe(GeoJsonLayerUtil.toOutlineColor(0x204060));
+        expect(outlineOf(fill, { color: 0x000000 })).toBe(0x808080);
+        expect(outlineOf(fill, { outline: { color: 0x0000ff } })).toBe(0x0000ff);
+        expect(outlineOf({ ...fill, outlineFromFill: false } as any)).toBe((fill as any).outline.color);
     });
 
     it('interpolates continuous ramps', () => {
@@ -175,7 +233,7 @@ describe('GeoJsonLayerUtil', () => {
 
         // time zones: -12 and +12 are neighbours at the date line, +14 is the clock time of -10
         const zones = [-12, -10, 0, 5.5, 12, 14];
-        const { layer } = GeoJsonLayerUtil.parse(collection(zones.map(zone => pointFeature(0, 0, { zone }))), 'tz.geojson', 0);
+        const { layer } = parseOne(collection(zones.map(zone => pointFeature(0, 0, { zone }))), 'tz.geojson', 0);
         const byZone = { ...layer, field: 'zone', scheme: 'dusk' as const, period: 24 };
         const colors = GeoJsonLayerUtil.featureColors(byZone);
         expect(colors[4]).toBe(colors[0]);
@@ -186,12 +244,12 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.cyclePeriodOf({ ...byZone, period: undefined })).toBe(26);
 
         // text values spread over the full turn, the last does not get the color of the first
-        const { layer: textLayer } = GeoJsonLayerUtil.parse(collection(['a', 'b', 'c', 'd'].map(k => pointFeature(0, 0, { k }))), 'a.geojson', 0);
+        const { layer: textLayer } = parseOne(collection(['a', 'b', 'c', 'd'].map(k => pointFeature(0, 0, { k }))), 'a.geojson', 0);
         expect(GeoJsonLayerUtil.featureColors({ ...textLayer, field: 'k', scheme: 'hue-wheel' })).toEqual([0, 0.25, 0.5, 0.75].map(t => GeoJsonLayerUtil.rampColor('hue-wheel', t)));
     });
 
     it('colors numeric fields by value and text fields by order along a continuous ramp', () => {
-        const { layer } = GeoJsonLayerUtil.parse(collection([
+        const { layer } = parseOne(collection([
             pointFeature(0, 0, { n: 0, kind: 'c' }),
             pointFeature(0, 0, { n: 10, kind: 'a' }),
             pointFeature(0, 0, { n: 2.5, kind: 'b' }),
