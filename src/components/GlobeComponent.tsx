@@ -134,6 +134,10 @@ function GlobeComponent(props: IGlobeProps) {
      * the wash of the color image (see BaseStyleShaderUtil), uniforms only, a change does not recompile
      */
     const baseStyleUniforms = useMemo(() => BaseStyleShaderUtil.createUniforms(), []);
+    /**
+     * how dark the washed base is, the gloss is softened on a dark one (see GlossUtil)
+     */
+    const washDarkness = BaseStyleShaderUtil.toDarkness(wash, washColor);
     const groundLand = useMemo(() => ({
         ...atmosphereLand,
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
@@ -392,10 +396,10 @@ function GlobeComponent(props: IGlobeProps) {
                         specularIntensity={0.00}
                         roughness={0.55}
                         // the gloss, a clear coat reflecting the environment only (see GlossUtil), without it as before (switching recompiles the material)
-                        clearcoat={gloss && glossEnvironment ? GlossUtil.CLEARCOAT : 0}
-                        clearcoatRoughness={GlossUtil.CLEARCOAT_ROUGHNESS}
+                        clearcoat={gloss && glossEnvironment ? GlossUtil.toClearcoat(washDarkness) : 0}
+                        clearcoatRoughness={GlossUtil.toClearcoatRoughness(washDarkness)}
                         envMap={gloss && glossEnvironment ? glossEnvironment : null}
-                        envMapIntensity={GlossUtil.ENVIRONMENT_INTENSITY}
+                        envMapIntensity={GlossUtil.toEnvironmentIntensity(washDarkness)}
                         reflectivity={0.75}
                         wireframe={false}
                         // scaled around sea level, so the coasts stay where they are (see GeoUtil.toTerrainHeight)

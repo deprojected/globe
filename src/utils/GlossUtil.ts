@@ -25,6 +25,26 @@ export class GlossUtil {
      * share of their brightness the studio's walls and boxes keep (their color), its light panels stay as they are
      */
     static readonly ROOM_DARKEN = 0.12;
+    /**
+     * on a dark base (see BaseStyleShaderUtil.toDarkness) the highlights stand out much more than on a bright one, they are softened there:
+     * the coat gets rougher, so the light panels and the light's highlight spread into a wider, dimmer sheen (they are far brighter than white, dimming alone leaves them white), the coat gets thinner and the room dimmer
+     * the added roughness, the share of the coat and the share of the room's brightness taken away on a fully dark base
+     */
+    static readonly DARK_ROUGHNESS = 0.3;
+    static readonly DARK_THIN = 0.7;
+    static readonly DARK_DIM = 0.4;
+
+    static toClearcoat(darkness: number): number {
+        return GlossUtil.CLEARCOAT * (1 - GlossUtil.DARK_THIN * darkness);
+    }
+
+    static toClearcoatRoughness(darkness: number): number {
+        return GlossUtil.CLEARCOAT_ROUGHNESS + GlossUtil.DARK_ROUGHNESS * darkness;
+    }
+
+    static toEnvironmentIntensity(darkness: number): number {
+        return GlossUtil.ENVIRONMENT_INTENSITY * (1 - GlossUtil.DARK_DIM * darkness);
+    }
 
     /**
      * the environment as a prefiltered map (PMREM), created once per renderer, the room's geometry is disposed after

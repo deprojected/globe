@@ -37,6 +37,15 @@ export const DISPLACEMENT_FRAGMENT_PARS = /* glsl */`
  */
 export class BaseStyleShaderUtil {
 
+    /**
+     * 0..1, how dark the washed base is: 0 without wash or with a white wash color, 1 for a black one at full wash (the gloss is softened by it, see GlossUtil)
+     * how far the wash goes (wash, 0..1) times how dark its color is (1 - its perceived luma, from the srgb components)
+     */
+    static toDarkness(wash: number, washColor: number): number {
+        const luma = (0.2126 * ((washColor >> 16) & 0xff) + 0.7152 * ((washColor >> 8) & 0xff) + 0.0722 * (washColor & 0xff)) / 255;
+        return Math.max(0, Math.min(1, wash)) * (1 - luma);
+    }
+
     static createUniforms(): IBaseStyleUniforms {
         return {
             uWash: { value: 0 },
