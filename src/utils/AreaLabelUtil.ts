@@ -193,9 +193,9 @@ export class AreaLabelUtil {
      */
     static readonly FULL_SIZE_AREA_KM2 = 4e6;
     /**
-     * how far a name may reach past its polygon, as a share of the polygon's width along the name
+     * how wide a name may be, as a share of its polygon's width along the name (1: no farther than the polygon, except into the water, see WATER_REACH_SHARE)
      */
-    static readonly FIT_SHARE = 1.5;
+    static readonly FIT_SHARE = 1.0;
     /**
      * how far a name may reach into the water on either side of its polygon, as a share of the polygon's width (up to the next coast)
      */
