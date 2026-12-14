@@ -10,6 +10,8 @@ import { DayNightColorUtil } from "../utils/DayNightColorUtil";
 import { GeoJsonLayerGeometryUtil, IGeoJsonLayerGeometry, IGeoJsonVertexData } from "../utils/GeoJsonLayerGeometryUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GeoUtil } from "../utils/GeoUtil";
+import { IPlacedName } from "../utils/GroundNameUtil";
+import { LineGapUtil } from "../utils/LineGapUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { IGeoJsonLayer, TSymbol } from "./types/IGeoJsonLayer";
 
@@ -33,6 +35,10 @@ export interface IGeoJsonLayerProps {
      * false without day and night, the lines and points are then not darkened on the night side (see ILayerSettings.dayNight)
      */
     dayNight: boolean;
+    /**
+     * the layer's names on the ground, a line layer leaves a gap in its lines under them (see LineGapUtil)
+     */
+    names?: IPlacedName[];
 }
 
 /**
@@ -236,7 +242,7 @@ const getPointTexture = (): Texture => {
  */
 function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
-    const { layer, instant, degS, stencilRef, orderOffset, reliefHeight, dayNight } = props;
+    const { layer, instant, degS, stencilRef, orderOffset, reliefHeight, dayNight, names } = props;
     const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
     const { features, symbol, field, scheme, reversed, period, overrides, opacity, nightDim } = layer;
     const isPoint = symbol.type === 'point';
@@ -281,7 +287,10 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const partition = useMemo(() => grouping, [grouping.signature]);
 
-    const vertexData = isPoint ? geometry?.points : geometry?.lines;
+    // the lines of a line layer with gaps under its names (polygon outlines run past the names of their areas)
+    const isLine = GeoJsonLayerUtil.kindOf(layer) === 'line';
+    const lines = useMemo(() => geometry && LineGapUtil.cut(geometry.lines, isLine ? names : undefined), [geometry, isLine, names]);
+    const vertexData = isPoint ? geometry?.points : lines;
     const buffers = useMemo(
         () => vertexData ? partition.groups.map((_, group) => toVertexBuffers(filterVertexData(vertexData, partition.groupOf, group), rendering.waterDim)) : [],
         [vertexData, partition, rendering]

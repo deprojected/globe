@@ -136,6 +136,43 @@ describe('GroundNameUtil', () => {
         expect(lengthKm).toBeCloseTo(5 * size + GroundNameUtil.PAD_PX * 2 * size / GroundNameUtil.FONT_PX, 0);
     });
 
+    it('lays a name on its line, or below it, by the offset', () => {
+        const size = 50;
+        const feature = line('River', [0, 0], [18, 0]);
+        const middleLat = (offset: number) => {
+            const [candidate] = GroundNameUtil.toLineCandidates([feature], 'name', size, measure, undefined, undefined, offset);
+            const { nx, ny, lats } = candidate.placements[0].toGrid();
+            return (lats[0] + lats[ny * (nx + 1)]) / 2 * KM_PER_DEG;
+        };
+        expect(middleLat(GroundNameUtil.LINE_OFFSET_SHARE)).toBeCloseTo(size * GroundNameUtil.LINE_OFFSET_SHARE, 0);
+        expect(middleLat(0)).toBeCloseTo(0, 0);
+        expect(middleLat(-1)).toBeCloseTo(-size, 0);
+    });
+
+    it('names a line at each of its label positions, also next to where a closed line starts, and not at all with none', () => {
+        const size = 50;
+        const middle = (candidate: INameCandidate) => {
+            const { nx, lons } = candidate.placements[0].toGrid();
+            return (lons[0] + lons[nx]) / 2;
+        };
+        // a parallel as a closed circle, starting at the antimeridian, named every 90°
+        const parallel = { ...line('30°N', [-180, 30], [-90, 30], [0, 30], [90, 30], [180, 30]), labelAt: [[2.5, 30], [92.5, 30], [-177.5, 30], [-87.5, 30]] };
+        const candidates = GroundNameUtil.toLineCandidates([parallel], 'name', size, measure);
+        expect(candidates).toHaveLength(4);
+        candidates.forEach(c => expect(c.placements).toHaveLength(1));
+        candidates.forEach((c, i) => expect(((middle(c) + 540) % 360) - 180).toBeCloseTo(parallel.labelAt[i][0], 0));
+        // the ends of a meridian without a name, its middle part named on the equator
+        const meridian = [
+            { ...line('30°E', [30, -85], [30, -75]), labelAt: [] },
+            { ...line('30°E', [30, -75], [30, 75]), labelAt: [[30, 2.5]] },
+            { ...line('30°E', [30, 75], [30, 85]), labelAt: [] },
+        ];
+        const [named, ...rest] = GroundNameUtil.toLineCandidates(meridian, 'name', size, measure);
+        expect(rest).toEqual([]);
+        const { nx, lats } = named.placements[0].toGrid();
+        expect((lats[0] + lats[nx]) / 2).toBeCloseTo(2.5, 1);
+    });
+
     it('leaves out names longer than their line, and stretches bent too much', () => {
         const size = 50;
         expect(GroundNameUtil.toLineCandidates([line('River', [0, 0], [1, 0])], 'name', size, measure)).toEqual([]);

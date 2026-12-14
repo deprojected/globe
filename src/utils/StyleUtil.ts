@@ -155,7 +155,7 @@ export class StyleUtil {
                         },
                         field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
                         // names on the ground, dark and faint like print
-                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.55, size: 250 },
+                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
                     },
                 },
             }),

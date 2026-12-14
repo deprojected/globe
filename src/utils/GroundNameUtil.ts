@@ -164,6 +164,27 @@ const planarAt = (line: IPlanarLine, a: number): [number, number] => {
 };
 
 /**
+ * a closed path (ending where it starts, or a full turn east or west of it) started over at the opposite side of the given distance, which then lies at half its length, so a name there runs past no end
+ * other paths as they are, at the same distance
+ */
+const toCentered = (path: IPathPoint[], s: number): { path: IPathPoint[], s: number } => {
+    const first = path[0];
+    const last = path[path.length - 1];
+    const turn = last.lon - first.lon;
+    const closed = last.s > 0 && Math.abs(last.lat - first.lat) < 1e-9 && Math.abs(turn - Math.round(turn / 360) * 360) < 1e-9;
+    if (!closed) {
+        return { path, s };
+    }
+    const start = (s + last.s / 2) % last.s;
+    const coordinates: Position[] = [pathAt(path, start)];
+    path.filter(p => p.s > start).forEach(p => coordinates.push([p.lon, p.lat]));
+    path.filter(p => p.s > 0 && p.s < start).forEach(p => coordinates.push([p.lon + turn, p.lat]));
+    const [lon, lat] = pathAt(path, start);
+    coordinates.push([lon + turn, lat]);
+    return { path: toPath(coordinates), s: last.s / 2 };
+};
+
+/**
  * moving average over the given number of points on either side (fewer at the ends)
  */
 const smooth = (values: number[], radius: number): number[] => values.map((_, i) => {
@@ -330,9 +351,9 @@ export class GroundNameUtil {
      */
     static readonly POINT_GAP_SHARE = 0.4;
     /**
-     * space between a line and its name, as a share of the height of the letters
+     * how far the middle of a line's name is from the line by default, in letter heights (the name just clear of the line, see IAreaLabelSymbol.offset)
      */
-    static readonly LINE_GAP_SHARE = 0.15;
+    static readonly LINE_OFFSET_SHARE = 0.75;
     /**
      * a curved name bends no more than this, in degrees along its length
      */
@@ -672,18 +693,24 @@ export class GroundNameUtil {
 
     /**
      * the names of lines, one per text (the parts of all features with that name together), in the order of the rank (the best value among the features with the name), else (and among equal ranks) the names of longer lines first
-     * each beside its line, above it as the name is read, following a smoothed stretch of it, the straighter stretches tried first
+     * each beside its line, above it as the name is read (by offsetShare, see IAreaLabelSymbol.offset), following a smoothed stretch of it, the straighter stretches tried first
      * with a coverage, the stretches with less of the polygons under them first (i.e. a circle of latitude named over the sea), and stretches along the whole line
      * stretches too short for the name or bent too much are left out
+     * a feature with label positions (labelAt) gets a name at each of them instead, see toFixedLineCandidates
      */
-    static toLineCandidates(features: IGeoJsonLayerFeature[], labelField: string, size: number, measure: TNameMeasure, covered?: TCoverage, rank?: ILabelRank): INameCandidate[] {
+    static toLineCandidates(features: IGeoJsonLayerFeature[], labelField: string, size: number, measure: TNameMeasure, covered?: TCoverage, rank?: ILabelRank, offsetShare = GroundNameUtil.LINE_OFFSET_SHARE): INameCandidate[] {
         const byName = new Map<string, IPathPoint[][]>();
         const rankByName = new Map<string, number>();
+        const candidates: { candidate: INameCandidate, lengthKm: number, rankValue?: number }[] = [];
         for (const feature of features) {
             const { geometry } = feature;
             const parts = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : [];
             const name = nameOf(feature, labelField);
             if (name === undefined) {
+                continue;
+            }
+            if (feature.labelAt) {
+                candidates.push(...GroundNameUtil.toFixedLineCandidates(parts.map(toPath).filter(path => path.length >= 2), feature.labelAt, name, size, measure, offsetShare, rank ? rankValueOf(feature, rank) : undefined));
                 continue;
             }
             const paths = byName.get(name) ?? [];
@@ -694,7 +721,6 @@ export class GroundNameUtil {
                 rankByName.set(name, Math.min(value, rankByName.get(name) ?? Infinity));
             }
         }
-        const candidates: { candidate: INameCandidate, lengthKm: number, rankValue?: number }[] = [];
         byName.forEach((paths, name) => {
             const text = measure('line', name);
             if (!text || paths.length === 0) {
@@ -723,7 +749,7 @@ export class GroundNameUtil {
                         continue;
                     }
                     centers.push(center);
-                    const stretch = GroundNameUtil.toLineStretch(path, center, block.widthKm, block.heightKm, size, covered);
+                    const stretch = GroundNameUtil.toLineStretch(path, center, block.widthKm, block.heightKm, size, offsetShare, covered);
                     if (stretch) {
                         stretches.push(stretch);
                     }
@@ -740,13 +766,52 @@ export class GroundNameUtil {
     }
 
     /**
+     * a name at each of the given positions, centered at the nearest point of the line's parts, the name's only placement, left out if it is taken or the line is too short there
+     * one candidate per position, so a name repeats along a long line (i.e. a parallel named every 90°)
+     * an empty list of positions: no name on that feature (i.e. on the ends of a meridian whose name is on its middle part)
+     */
+    private static toFixedLineCandidates(paths: IPathPoint[][], positions: Position[], name: string, size: number, measure: TNameMeasure, offsetShare: number, rankValue?: number): { candidate: INameCandidate, lengthKm: number, rankValue?: number }[] {
+        const text = measure('line', name);
+        if (!text || paths.length === 0) {
+            return [];
+        }
+        const block = GroundNameUtil.toBlockKm(text, size);
+        const lengthKm = paths.reduce((sum, path) => sum + path[path.length - 1].s, 0);
+        const candidates: { candidate: INameCandidate, lengthKm: number, rankValue?: number }[] = [];
+        for (const [lon, lat] of positions) {
+            // the nearest vertex of a densified path (lons compared across the antimeridian)
+            let best: { path: IPathPoint[], s: number, d: number } | undefined;
+            for (const path of paths) {
+                const total = path[path.length - 1].s;
+                const count = Math.max(1, Math.ceil(total / (GroundNameUtil.GRID_DEG * KM_PER_DEG)));
+                for (let i = 0; i <= count; i++) {
+                    const s = total * i / count;
+                    const [pLon, pLat] = pathAt(path, s);
+                    const dLon = ((pLon - lon) % 360 + 540) % 360 - 180;
+                    const d = Math.hypot(dLon * Math.cos(lat * DEG_TO_RAD), pLat - lat);
+                    if (!best || d < best.d) {
+                        best = { path, s, d };
+                    }
+                }
+            }
+            const centered = best && toCentered(best.path, best.s);
+            const stretch = centered && GroundNameUtil.toLineStretch(centered.path, centered.s, block.widthKm, block.heightKm, size, offsetShare);
+            if (stretch) {
+                candidates.push({ candidate: { text, placements: [stretch.placement] }, lengthKm, rankValue });
+            }
+        }
+        return candidates;
+    }
+
+    /**
      * a name centered at a distance along a line, following the line smoothed, undefined if the stretch is too short or bends too much
      * @param widthKm length of the name's block along the line
      * @param heightKm height of the name's block
      * @param letterKm height of the letters
+     * @param offsetShare how far the name's middle is from the line, in letter heights, to its left as the name is read (negative to its right)
      * @param covered where polygons are, to tell how much of the name lies over them (coverShare, the share of its vertices, 0 without)
      */
-    static toLineStretch(path: IPathPoint[], center: number, widthKm: number, heightKm: number, letterKm: number, covered?: TCoverage): { placement: INamePlacement, turnDeg: number, coverShare: number } | undefined {
+    static toLineStretch(path: IPathPoint[], center: number, widthKm: number, heightKm: number, letterKm: number, offsetShare: number, covered?: TCoverage): { placement: INamePlacement, turnDeg: number, coverShare: number } | undefined {
         const total = path[path.length - 1].s;
         const smoothKm = letterKm * GroundNameUtil.LINE_SMOOTH_SHARE;
         const ds = Math.min(letterKm / 2, GroundNameUtil.GRID_DEG * KM_PER_DEG);
@@ -809,8 +874,8 @@ export class GroundNameUtil {
             return undefined;
         }
 
-        // the block's middle beside the line, to its left as it is read (above it, going east)
-        const offset = heightKm / 2 + letterKm * GroundNameUtil.LINE_GAP_SHARE;
+        // the block's middle beside the line, to its left as it is read (above it, going east), or on it
+        const offset = letterKm * offsetShare;
         const ny = Math.max(1, Math.ceil(heightKm / (GroundNameUtil.GRID_DEG * KM_PER_DEG)));
         const xsGrid: number[] = [];
         const ysGrid: number[] = [];

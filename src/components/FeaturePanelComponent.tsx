@@ -286,6 +286,8 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                         anchor={namesAnchor}
                         title={`${layer.fileName}: names`}
                         symbol={layer.areaLabels}
+                        // only the names of lines are beside something they can be moved off
+                        hidden={kind === 'line' ? undefined : ['offset']}
                         onChange={(prop, value) => onChange({ areaLabels: SymbolUtil.set(layer.areaLabels, prop, value) })}
                         onClose={() => setNamesAnchor(undefined)}
                     />

@@ -124,7 +124,7 @@ function SceneComponent(props: ISceneProps) {
                     {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
-                                <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+                                <GeoJsonLayerComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                                 <GroundNameComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))

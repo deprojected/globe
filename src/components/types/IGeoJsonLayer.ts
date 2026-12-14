@@ -1,4 +1,4 @@
-import { LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon } from "geojson";
+import { LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, Position } from "geojson";
 
 /**
  * geometry types shown from uploaded geojson (geometry collections are split into their parts)
@@ -13,6 +13,11 @@ export type TGeoJsonValue = string | number | boolean | null;
 export interface IGeoJsonLayerFeature {
     geometry: TGeoJsonLayerGeometry;
     properties: Record<string, TGeoJsonValue>;
+    /**
+     * where the name of a line goes, a copy of it centered at each of these positions on the line (or the nearest point of it), in place of the search along the line
+     * only set by generated layers (i.e. the graticule), not by uploads, not stored
+     */
+    labelAt?: Position[];
 }
 
 /**
@@ -125,6 +130,10 @@ export interface IAreaLabelSymbol {
      * height of the letters on the ground, in km, for polygons of the largest names, smaller polygons get smaller letters (down to AreaLabelUtil.MIN_SIZE_SHARE of it)
      */
     size: number;
+    /**
+     * for lines: how far the middle of a name is from its line, in letter heights, to the left of the line as the name is read (above it, going east), negative to the right, 0 on the line
+     */
+    offset: number;
 }
 export type TSymbolType = TSymbol['type'];
 

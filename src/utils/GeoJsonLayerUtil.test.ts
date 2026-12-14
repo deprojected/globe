@@ -53,7 +53,8 @@ describe('GeoJsonLayerUtil', () => {
 
         const layers = GeoJsonLayerUtil.load();
         expect(layers.find(l => l.id === 'countries')?.labelField).toBe('short');
-        expect(layers.find(l => l.id === 'graticule')?.labelField).toBeUndefined();
+        expect(layers.find(l => l.id === 'graticule')).toMatchObject({ labelField: 'name', labelRank: { field: 'step', descending: true }, areaLabels: { offset: 0 } });
+        expect(layers.find(l => l.id === 'rivers')?.areaLabels.offset).toBe(0.75);
         // none chosen for the countries is kept, not replaced by their default
         GeoJsonLayerUtil.save(layers.map(l => l.id === 'countries' ? { ...l, labelField: undefined } : l).concat(upload));
         expect(JSON.parse(storage.get('globe.geojsonLayers.v1')!).find((l: { id: string }) => l.id === 'countries').labelField).toBeNull();
@@ -95,6 +96,18 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.sortByKind([polygonsA, lines, linesB, points, polygonsB]).map(l => l.fileName)).toEqual(['d', 'b', 'c', 'a', 'e']);
         // built-in layers know their kind before their features are loaded
         expect(GeoJsonLayerUtil.kindOf(GeoJsonLayerUtil.createBuiltIn('countries', true))).toBe('polygon');
+    });
+
+    it('names the graticule stored before its lines had names, unless its names are shown', () => {
+        const stored = (shown: boolean) => ({ id: 'graticule', builtIn: 'graticule', visible: true, labelField: null, labelRank: null, areaLabels: { shown, size: 60 } });
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([stored(false)]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')).toMatchObject({ labelField: 'name', labelRank: { field: 'step' } });
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([stored(true)]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')).toMatchObject({ labelField: undefined, labelRank: undefined });
+        // names stored before they had an offset take the layer's default, a stored one is kept within its limits
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.offset).toBe(0);
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, offset: -9 } }]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.offset).toBe(-3);
     });
 
     it('generates the graticule, colored by line type, at sea level over the clouds', async () => {

@@ -163,6 +163,8 @@ const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol): IAreaLabelS
     color: toColor(value?.color, defaults.color),
     opacity: toOpacity(value?.opacity, defaults.opacity),
     size: isFiniteNumber(value?.size) ? Math.max(10, Math.min(2000, value.size)) : defaults.size,
+    // missing in names stored before they could be moved
+    offset: isFiniteNumber(value?.offset) ? Math.max(-3, Math.min(3, value.offset)) : defaults.offset,
 });
 
 /**
@@ -447,7 +449,8 @@ const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[], kind: TGeoJ
         features,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         // stored style over the defaults, for a built-in layer over its own defaults
-        ...sanitizeStyle(value, GeoJsonLayerUtil.defaultStyle(builtIn, kind)),
+        // the graticule was stored without names (null) before its lines had any, while its names are off it starts from its default names and rank
+        ...sanitizeStyle(builtIn === 'graticule' && value.labelField === null && value.labelRank === null && value.areaLabels?.shown !== true ? { ...value, labelField: undefined, labelRank: undefined } : value, GeoJsonLayerUtil.defaultStyle(builtIn, kind)),
     };
 };
 
@@ -473,7 +476,7 @@ export class GeoJsonLayerUtil {
     /**
      * the names on the ground of every layer, off until turned on: light and faint, the largest letters about 250 km high (see LABEL_SIZES for points and lines)
      */
-    static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, color: 0xffffff, opacity: 0.5, size: 250 };
+    static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, color: 0xffffff, opacity: 0.5, size: 250, offset: 0.75 };
     /**
      * the height of the letters of the names on the ground of a new layer, by its kind, in km: the largest names of polygons, all names of points and lines
      */
@@ -515,6 +518,7 @@ export class GeoJsonLayerUtil {
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
         // as the earlier graticule: white at 15%, the 5° lines at 15% brightness (in linear color, 0x6c6c6c as displayed), at sea level, over the clouds
+        // named by latitude and longitude, the 15° lines first, the names on their lines
         graticule: {
             label: 'graticule',
             kind: 'line',
@@ -523,6 +527,9 @@ export class GeoJsonLayerUtil {
                 symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
                 field: GraticuleUtil.TYPE_FIELD,
                 overrides: { [GraticuleUtil.toTypeValue(15)]: { color: 0xffffff }, [GraticuleUtil.toTypeValue(5)]: { color: 0x6c6c6c } },
+                labelField: GraticuleUtil.NAME_FIELD,
+                labelRank: { field: GraticuleUtil.STEP_FIELD, descending: true },
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, size: GeoJsonLayerUtil.LABEL_SIZES.line, offset: 0 },
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },

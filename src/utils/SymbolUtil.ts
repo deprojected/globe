@@ -12,7 +12,7 @@ export type TAnySymbolType = TAnySymbol['type'];
  * a property of a symbol, those of a fill's outline prefixed with "outline."
  */
 export type TSymbolProp = 'color' | 'opacity' | 'size' | 'width' | 'dashed' | 'bandOpacity' | 'bandWidth' | 'outline.color' | 'outline.opacity' | 'outline.width' | 'outline.dashed'
-    | 'haloColor' | 'haloOpacity' | 'haloWidth' | 'dotSize';
+    | 'haloColor' | 'haloOpacity' | 'haloWidth' | 'dotSize' | 'offset';
 
 /**
  * what a single value (or a single label) changes on a base symbol: some of its properties, a fill's outline nested
@@ -43,7 +43,7 @@ export class SymbolUtil {
         text: ['color', 'opacity', 'size', 'haloColor', 'haloOpacity', 'haloWidth'],
         leader: ['color', 'opacity', 'width', 'dashed', 'dotSize'],
         route: ['color', 'opacity', 'width', 'dashed'],
-        areaText: ['color', 'opacity', 'size'],
+        areaText: ['color', 'opacity', 'size', 'offset'],
     };
 
     static get(symbol: TAnySymbol, prop: TSymbolProp): TSymbolValue | undefined {

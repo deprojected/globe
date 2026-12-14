@@ -264,6 +264,7 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
                 { prop: 'color', label: 'color', kind: 'color', title: 'color of the names' },
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the names' },
                 { prop: 'size', label: 'size', kind: 'number', min: 10, max: 2000, step: 10, unit: 'km', title: 'height of the letters on the ground; for polygons of the largest names, smaller areas get smaller letters (down to 25 %), names that would get smaller are left out; names that would overlap one of a layer higher in the list, or a larger one, are left out' },
+                { prop: 'offset', label: 'offset', kind: 'number', min: -3, max: 3, step: 0.25, unit: '×', title: 'how far the middle of a name is from its line, in letter heights: above the line as the name is read, below it when negative, 0 on the line' },
             ],
         },
     ],
@@ -338,6 +339,10 @@ export interface ISymbolDialogProps {
     colorNote?: string;
     onChange: (prop: TSymbolProp, value: TSymbolValue) => void;
     derivedColor?: IDerivedColor;
+    /**
+     * properties not offered here (i.e. the offset of names, for layers other than lines)
+     */
+    hidden?: TSymbolProp[];
     onClose: () => void;
 }
 
@@ -347,7 +352,7 @@ export interface ISymbolDialogProps {
  */
 export function SymbolDialog(props: ISymbolDialogProps) {
 
-    const { anchor, title, symbol, value, colorsFromScheme, colorNote, derivedColor, onChange, onClose } = props;
+    const { anchor, title, symbol, value, colorsFromScheme, colorNote, derivedColor, hidden, onChange, onClose } = props;
     const noun = value?.noun ?? 'value';
 
     const dialogRef = useRef<HTMLDivElement>(null);
@@ -473,7 +478,7 @@ export function SymbolDialog(props: ISymbolDialogProps) {
             {SECTIONS[symbol.type].map((section, index) => (
                 <div key={section.title ?? index} style={SECTION_STYLE}>
                     {section.title ? <div style={{ opacity: 0.6 }}>{section.title}</div> : null}
-                    {section.rows.map(row => (
+                    {section.rows.filter(row => !hidden?.includes(row.prop)).map(row => (
                         <div key={row.prop} style={ROW_STYLE}>
                             <span style={{ ...rowTitleStyle, color: isOverridden(row.prop) ? ACCENT : undefined, opacity: isOverridden(row.prop) ? 1 : 0.6 }} title={isOverridden(row.prop) ? `set for this ${noun}` : value ? 'from the base symbol' : undefined}>{row.label}</span>
                             {renderControl(row)}
