@@ -1,6 +1,8 @@
 import { Position } from "geojson";
 import { IGeoJsonLayerFeature, ILabelRank, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { AreaLabelUtil, IAreaAnchor } from "./AreaLabelUtil";
+import { IRasterData } from "../raster/IRasterData";
+import { GeoUtil } from "./GeoUtil";
 import { TerrainUtil } from "./TerrainUtil";
 
 const KM_PER_DEG = 111.32;
@@ -55,7 +57,7 @@ export interface INamePlacement {
 }
 
 /**
- * true where a position is covered by a polygon (see GroundNameUtil.toCoverage)
+ * true where a position is land (see GroundNameUtil.toLandCoverage)
  */
 export type TCoverage = (lon: number, lat: number) => boolean;
 
@@ -388,70 +390,15 @@ export class GroundNameUtil {
      */
     static readonly LINE_MAX_STEPS = 40;
     /**
-     * stretches with polygons under this much more of the name than another come after it (the straighter first among those about equal)
+     * stretches with land under this much more of the name than another come after it (the straighter first among those about equal)
      */
     static readonly LINE_COVER_STEP = 0.1;
     /**
-     * the cells of a coverage, in degrees
+     * where the land is by the elevation raster, as the globe renders it (see TerrainUtil.toSurfaceValue): at or above sea level, the ice of Antarctica and Greenland too
+     * the coasts as the terrain shows them, whatever polygon layers there are
      */
-    static readonly COVERAGE_CELL_DEG = 0.5;
-
-    /**
-     * where the given polygons are, in cells of COVERAGE_CELL_DEG (filled by their rings, even-odd per ring, so holes are left open)
-     */
-    static toCoverage(features: IGeoJsonLayerFeature[]): TCoverage {
-        const cell = GroundNameUtil.COVERAGE_CELL_DEG;
-        const cols = Math.round(360 / cell);
-        const rows = Math.round(180 / cell);
-        const cells = new Uint8Array(cols * rows);
-        // rings by the rows they reach, so each row looks at those only
-        const rings: Position[][] = [];
-        for (const { geometry } of features) {
-            const polygons: Position[][][] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
-            polygons.forEach(polygon => polygon.forEach(ring => rings.push(ring)));
-        }
-        const ringRows = rings.map(ring => {
-            let min = Infinity;
-            let max = -Infinity;
-            ring.forEach(([, lat]) => {
-                min = Math.min(min, lat);
-                max = Math.max(max, lat);
-            });
-            return [min, max];
-        });
-        const crossings: number[] = [];
-        for (let r = 0; r < rows; r++) {
-            const lat = -90 + (r + 0.5) * cell;
-            rings.forEach((ring, index) => {
-                if (lat < ringRows[index][0] || lat > ringRows[index][1]) {
-                    return;
-                }
-                crossings.length = 0;
-                for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-                    const a = ring[i];
-                    const b = ring[j];
-                    if ((a[1] > lat) !== (b[1] > lat)) {
-                        crossings.push(a[0] + (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1]));
-                    }
-                }
-                if (crossings.length % 2 !== 0) {
-                    return;
-                }
-                crossings.sort((x, y) => x - y);
-                for (let k = 0; k + 1 < crossings.length; k += 2) {
-                    const c0 = Math.max(0, Math.round((crossings[k] + 180) / cell));
-                    const c1 = Math.min(cols, Math.round((crossings[k + 1] + 180) / cell));
-                    for (let c = c0; c < c1; c++) {
-                        cells[r * cols + c] ^= 1;
-                    }
-                }
-            });
-        }
-        return (lon, lat) => {
-            const r = Math.min(rows - 1, Math.max(0, Math.floor((lat + 90) / cell)));
-            const c = ((Math.floor((lon + 180) / cell) % cols) + cols) % cols;
-            return cells[r * cols + c] === 1;
-        };
+    static toLandCoverage(rasterData: IRasterData): TCoverage {
+        return (lon, lat) => TerrainUtil.toSurfaceValue(((lon + 540) % 360) - 180, Math.max(-90, Math.min(90, lat)), rasterData) >= GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
     }
 
     /**
@@ -694,7 +641,7 @@ export class GroundNameUtil {
     /**
      * the names of lines, one per text (the parts of all features with that name together), in the order of the rank (the best value among the features with the name), else (and among equal ranks) the names of longer lines first
      * each beside its line, above it as the name is read (by offsetShare, see IAreaLabelSymbol.offset), following a smoothed stretch of it, the straighter stretches tried first
-     * with a coverage, the stretches with less of the polygons under them first (i.e. a circle of latitude named over the sea), and stretches along the whole line
+     * with a coverage, the stretches with less land under them first (i.e. a circle of latitude named over the sea), and stretches along the whole line
      * stretches too short for the name or bent too much are left out
      * a feature with label positions (labelAt) gets a name at each of them instead, see toFixedLineCandidates
      */
@@ -809,7 +756,7 @@ export class GroundNameUtil {
      * @param heightKm height of the name's block
      * @param letterKm height of the letters
      * @param offsetShare how far the name's middle is from the line, in letter heights, to its left as the name is read (negative to its right)
-     * @param covered where polygons are, to tell how much of the name lies over them (coverShare, the share of its vertices, 0 without)
+     * @param covered where the land is, to tell how much of the name lies over it (coverShare, the share of its vertices, 0 without)
      */
     static toLineStretch(path: IPathPoint[], center: number, widthKm: number, heightKm: number, letterKm: number, offsetShare: number, covered?: TCoverage): { placement: INamePlacement, turnDeg: number, coverShare: number } | undefined {
         const total = path[path.length - 1].s;

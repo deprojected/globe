@@ -37,7 +37,7 @@ const CELL_DEG = 5;
 const BISECTIONS = 10;
 
 /**
- * gaps in lines under their names: a line is not drawn where one of its own names lies on it, so the name reads clear of it
+ * gaps in lines under their names: a line or polygon outline is not drawn where one of its layer's names lies on it (i.e. a country's name reaching over its coast), so the name reads clear of it
  *
  * @author deprojected
  * @since 14.12.2026
@@ -106,7 +106,7 @@ export class LineGapUtil {
     }
 
     /**
-     * the segments of the lines (pairs of vertices) with the parts under the names left out, segments partly under a name shortened to where it starts
+     * the segments of the lines or outlines (pairs of vertices) with the parts under the names left out, segments partly under a name shortened to where it starts
      * the lines as they are without names
      */
     static cut(lines: TLineData, names: IPlacedName[] | undefined): TLineData {

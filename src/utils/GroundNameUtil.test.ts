@@ -189,23 +189,10 @@ describe('GroundNameUtil', () => {
         expect(GroundNameUtil.toLineCandidates([line('Longer river name', ...hairpin)], 'name', size, measure)).toEqual([]);
     });
 
-    it('finds where polygons are, with holes and across the antimeridian', () => {
-        const covered = GroundNameUtil.toCoverage([
-            { geometry: { type: 'Polygon', coordinates: [[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]], [[5, 5], [15, 5], [15, 15], [5, 15], [5, 5]]] }, properties: {} },
-            { geometry: { type: 'MultiPolygon', coordinates: [[[[170, -10], [180, -10], [180, 10], [170, 10], [170, -10]]], [[[-180, -10], [-170, -10], [-170, 10], [-180, 10], [-180, -10]]]] }, properties: {} },
-        ]);
-        expect(covered(2, 2)).toBe(true);
-        expect(covered(10, 10)).toBe(false);
-        expect(covered(25, 10)).toBe(false);
-        expect(covered(179.9, 0)).toBe(true);
-        expect(covered(-179.9, 0)).toBe(true);
-        expect(covered(-165, 0)).toBe(false);
-    });
-
-    it('names a line where no polygon is under it, if it can', () => {
+    it('names a line where there is no land under it, if it can', () => {
         const size = 50;
         // along the equator, land from 0 to 30
-        const covered = GroundNameUtil.toCoverage([{ geometry: { type: 'Polygon', coordinates: [[[-1, -5], [30, -5], [30, 5], [-1, 5], [-1, -5]]] }, properties: {} }]);
+        const covered = (lon: number, lat: number) => lon >= -1 && lon <= 30 && Math.abs(lat) <= 5;
         const feature = line('Equator', [0, 0], [60, 0]);
         const [plain] = GroundNameUtil.toLineCandidates([feature], 'name', size, measure);
         const [overWater] = GroundNameUtil.toLineCandidates([feature], 'name', size, measure, covered);

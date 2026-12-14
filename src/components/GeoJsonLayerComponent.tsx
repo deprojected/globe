@@ -36,7 +36,7 @@ export interface IGeoJsonLayerProps {
      */
     dayNight: boolean;
     /**
-     * the layer's names on the ground, a line layer leaves a gap in its lines under them (see LineGapUtil)
+     * the layer's names on the ground, its lines and polygon outlines leave a gap under them (see LineGapUtil)
      */
     names?: IPlacedName[];
 }
@@ -287,9 +287,8 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const partition = useMemo(() => grouping, [grouping.signature]);
 
-    // the lines of a line layer with gaps under its names (polygon outlines run past the names of their areas)
-    const isLine = GeoJsonLayerUtil.kindOf(layer) === 'line';
-    const lines = useMemo(() => geometry && LineGapUtil.cut(geometry.lines, isLine ? names : undefined), [geometry, isLine, names]);
+    // the lines and polygon outlines with gaps under the layer's names
+    const lines = useMemo(() => geometry && LineGapUtil.cut(geometry.lines, names), [geometry, names]);
     const vertexData = isPoint ? geometry?.points : lines;
     const buffers = useMemo(
         () => vertexData ? partition.groups.map((_, group) => toVertexBuffers(filterVertexData(vertexData, partition.groupOf, group), rendering.waterDim)) : [],
