@@ -1,5 +1,5 @@
 import { HUD_FONT_FAMILY } from "./FontUtil";
-import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
+import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
 import { MOON_DISC_RADIUS, MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
@@ -81,16 +81,14 @@ const TITLE_DATE_GAP = 14;
 const PROGRESS_MIN_WIDTH = 160;
 
 /**
- * the compass tape in the top right: degrees shown to either side of the current azimuth, pixels per degree, minor and labelled ticks
+ * long titles end this far left of the polar scale, clear of its labels and its readout
  */
-const TAPE_HALF_RANGE = 45;
-const TAPE_PX_PER_DEG = 4;
-const TAPE_MINOR = 5;
+const TITLE_CLEARANCE = 120;
+
 /**
- * the tape sits in the top right, its right end this far left of the polar scale, the two scales meet in the corner
+ * the azimuth dial right of the curvature gauge, this far from the gauge's end to the dial's circle
  */
-const TAPE_GAP = 30;
-const TAPE_MAJOR = 15;
+const DIAL_GAP = 48;
 
 /**
  * the polar scale along the moon's track (see MoonPhaseUtil.toTrack): space to the disc, minor and labelled ticks
@@ -194,9 +192,9 @@ export class FrameInfoUtil {
         context.lineJoin = 'round';
 
         FrameInfoUtil.drawTitle(context, info, width, height);
-        FrameInfoUtil.drawCompass(context, view.azimuth * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawPolarScale(context, view.polar * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawCurvature(context, info.degS, height);
+        FrameInfoUtil.drawAzimuth(context, view.azimuth * RAD_TO_DEG, height);
         FrameInfoUtil.drawTime(context, info.instant, height);
 
         // the signature like a caption, on the baseline of the time
@@ -265,7 +263,7 @@ export class FrameInfoUtil {
     /**
      * title in the top left corner, the caption below, and in between the progress of an animation: a thin track, filled from the left up to the current frame, closed by a tick at the end
      * no bar outside an animation, the caption keeps its place
-     * long titles are narrowed to keep clear of the compass tape
+     * long titles are narrowed to keep clear of the polar scale
      * nothing at all without a title
      */
     private static drawTitle(context: CanvasRenderingContext2D, info: IFrameInfo, width: number, height: number): void {
@@ -275,7 +273,7 @@ export class FrameInfoUtil {
             return;
         }
         const { title, date, caption } = entered;
-        const maxWidth = FrameInfoUtil.toTapeCenter(width, height) - TAPE_HALF_RANGE * TAPE_PX_PER_DEG - MARGIN_X - 24;
+        const maxWidth = FrameInfoUtil.toPolarScaleX(width, height) - TITLE_CLEARANCE - MARGIN_X;
 
         // the date of a followed path after the name, as the date at the bottom, both on one baseline
         context.font = `${DATE_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
@@ -338,77 +336,11 @@ export class FrameInfoUtil {
     }
 
     /**
-     * x of the compass tape's center
-     */
-    private static toTapeCenter(width: number, height: number): number {
-        return FrameInfoUtil.toPolarScaleX(width, height) - TAPE_GAP - TAPE_HALF_RANGE * TAPE_PX_PER_DEG;
-    }
-
-    /**
      * x of the polar scale's line, left of the moon's track
      */
     private static toPolarScaleX(width: number, height: number): number {
         const { x, radius } = MoonPhaseUtil.toTrack(width, height);
         return Math.round(x - radius - POLAR_GAP) + 0.5;
-    }
-
-    /**
-     * a compass tape in the top right for the azimuth, fading out to both sides, with the value below its center mark
-     */
-    private static drawCompass(context: CanvasRenderingContext2D, azimuth: number, width: number, height: number): void {
-
-        const cx = FrameInfoUtil.toTapeCenter(width, height);
-        const halfWidth = TAPE_HALF_RANGE * TAPE_PX_PER_DEG;
-        const labelY = MARGIN_Y;
-        const baseY = Math.round(HUD_SCALE_LINE_Y) + 0.5;
-
-        // the base line, fading out at its ends
-        const gradient = context.createLinearGradient(cx - halfWidth, 0, cx + halfWidth, 0);
-        gradient.addColorStop(0, 'rgba(230, 230, 230, 0)');
-        gradient.addColorStop(0.5, HUD_COLOR);
-        gradient.addColorStop(1, 'rgba(230, 230, 230, 0)');
-        context.save();
-        context.strokeStyle = gradient;
-        context.globalAlpha = HUD_DIM_ALPHA;
-        context.lineWidth = TICK_WIDTH;
-        context.beginPath();
-        context.moveTo(cx - halfWidth, baseY);
-        context.lineTo(cx + halfWidth, baseY);
-        context.stroke();
-        context.restore();
-
-        context.font = `${SCALE_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
-        context.textAlign = 'center';
-        context.textBaseline = 'top';
-        context.lineWidth = TICK_WIDTH;
-        const first = Math.ceil((azimuth - TAPE_HALF_RANGE) / TAPE_MINOR) * TAPE_MINOR;
-        for (let value = first; value <= azimuth + TAPE_HALF_RANGE; value += TAPE_MINOR) {
-            const offset = value - azimuth;
-            const x = Math.round(cx + offset * TAPE_PX_PER_DEG) + 0.5;
-            const fade = 1 - Math.pow(Math.abs(offset) / TAPE_HALF_RANGE, 2);
-            const major = ((value % TAPE_MAJOR) + TAPE_MAJOR) % TAPE_MAJOR === 0;
-            context.globalAlpha = HUD_DIM_ALPHA * fade;
-            context.beginPath();
-            context.moveTo(x, baseY);
-            context.lineTo(x, baseY + (major ? 9 : 5));
-            context.stroke();
-            if (major) {
-                // the labels wrap at ±180°, as the view panel shows the azimuth
-                const wrapped = ((value + 180) % 360 + 360) % 360 - 180;
-                context.fillText((wrapped === -180 ? 180 : wrapped).toString(), x, labelY);
-            }
-        }
-
-        // the center mark across the tape
-        context.globalAlpha = HUD_ALPHA;
-        context.lineWidth = LINE_WIDTH;
-        context.beginPath();
-        context.moveTo(cx, baseY - 4);
-        context.lineTo(cx, baseY + 14);
-        context.stroke();
-
-        FrameInfoUtil.drawReadout(context, 'AZM', formatAngle(azimuth, true), cx, baseY + 30, 'center');
-
     }
 
     /**
@@ -446,7 +378,7 @@ export class FrameInfoUtil {
 
         context.font = `${CAPTION_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         context.textAlign = 'center';
-        // below the scale, the compass tape takes the place above it
+        // below the scale
         context.textBaseline = 'top';
         setLetterSpacing(context, 1);
         context.fillText('POL', x, bottom + 16);
@@ -473,9 +405,8 @@ export class FrameInfoUtil {
 
         const left = MARGIN_X;
         const cx = left + CURVE_LENGTH / 2;
-        // the full circle (the globe) ends above the time
         const diameter = CURVE_LENGTH / Math.PI;
-        const y = Math.round(height - MARGIN_Y - TIME_FONT_SIZE - 18 - diameter) + 0.5;
+        const y = FrameInfoUtil.toGaugeTop(height);
 
         context.globalAlpha = HUD_DIM_ALPHA * 0.6;
         context.lineWidth = TICK_WIDTH;
@@ -503,7 +434,7 @@ export class FrameInfoUtil {
             context.arc(cx, y + r, r, -Math.PI / 2 - half, -Math.PI / 2 + half);
         }
         context.stroke();
-        // the center mark across the flat line, where the profile touches it, as the compass tape's (mirrored, the readout is above)
+        // the center mark across the flat line, where the profile touches it, the readout above
         context.beginPath();
         context.moveTo(cx, y + 4);
         context.lineTo(cx, y - 14);
@@ -513,6 +444,64 @@ export class FrameInfoUtil {
 
         // the shape of the surface in the middle of the full circle, as the moon's lit fraction
         MoonPhaseUtil.drawDiscLabel(context, FrameInfoUtil.toShape(degS), cx, y + diameter / 2);
+
+    }
+
+    /**
+     * y of the top of the curvature gauge's full circle and of the azimuth dial, both end above the time
+     */
+    private static toGaugeTop(height: number): number {
+        return Math.round(height - MARGIN_Y - TIME_FONT_SIZE - 18 - 2 * MOON_DISC_RADIUS) + 0.5;
+    }
+
+    /**
+     * a dial for the azimuth right of the curvature gauge, as large as its full circle: a dashed circle with ticks every 90° (0° at the top),
+     * a solid arc from 0° to the azimuth (clockwise for positive values), a mark across the circle where it ends, the value above
+     */
+    private static drawAzimuth(context: CanvasRenderingContext2D, azimuth: number, height: number): void {
+
+        const radius = MOON_DISC_RADIUS;
+        const cx = MARGIN_X + CURVE_LENGTH + DIAL_GAP + radius;
+        const top = FrameInfoUtil.toGaugeTop(height);
+        const cy = top + radius;
+        // canvas angles grow clockwise (y down), 0° of the azimuth at the top
+        const toAngle = (degrees: number) => (degrees - 90) / RAD_TO_DEG;
+
+        context.globalAlpha = HUD_DIM_ALPHA * 0.6;
+        context.lineWidth = TICK_WIDTH;
+        context.setLineDash([3, 4]);
+        context.beginPath();
+        context.arc(cx, cy, radius, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+
+        // ticks inwards every 90°, the one at 0° longer
+        context.globalAlpha = HUD_DIM_ALPHA;
+        context.beginPath();
+        for (let value = 0; value < 360; value += 90) {
+            const angle = toAngle(value);
+            const inner = radius - (value === 0 ? 9 : 5);
+            context.moveTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+            context.lineTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner);
+        }
+        context.stroke();
+
+        const end = toAngle(azimuth);
+        context.globalAlpha = HUD_ALPHA;
+        context.lineWidth = LINE_WIDTH;
+        if (Math.abs(azimuth) > 1e-3) {
+            context.beginPath();
+            context.arc(cx, cy, radius, toAngle(0), end, azimuth < 0);
+            context.stroke();
+        }
+        // the mark across the circle at the azimuth
+        context.beginPath();
+        context.moveTo(cx + Math.cos(end) * (radius - 6), cy + Math.sin(end) * (radius - 6));
+        context.lineTo(cx + Math.cos(end) * (radius + 6), cy + Math.sin(end) * (radius + 6));
+        context.stroke();
+
+        // at the height of the curvature's readout
+        FrameInfoUtil.drawReadout(context, 'AZM', formatAngle(azimuth, true), cx, top - 30, 'center');
 
     }
 

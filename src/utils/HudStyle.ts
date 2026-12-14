@@ -22,7 +22,7 @@ export const HUD_DIM_ALPHA = 0.6;
 export const HUD_MARGIN_X = 28;
 export const HUD_MARGIN_Y = 28;
 /**
- * height of the compass tape's line at the top (below its labels), the polar scale starts there too, so the two scales meet in the top right corner
+ * where the polar scale and the moon's track start at the top, a little below the top margin (the space of the former compass tape's labels)
  */
 export const HUD_SCALE_LINE_Y = HUD_MARGIN_Y + 18;
 

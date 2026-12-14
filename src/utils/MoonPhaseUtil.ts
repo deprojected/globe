@@ -224,7 +224,7 @@ export class MoonPhaseUtil {
 
     /**
      * the line the disc's center moves along, from polar 0° (top) to 180° (bottom), and the disc's radius, in output pixels
-     * from the height of the compass tape's line (see HUD_SCALE_LINE_Y), clear of the signature in the bottom right corner
+     * from HUD_SCALE_LINE_Y near the top, clear of the signature in the bottom right corner
      * the polar scale of the frame info runs alongside (see FrameInfoUtil)
      */
     static toTrack(width: number, height: number): { x: number, top: number, bottom: number, radius: number } {
