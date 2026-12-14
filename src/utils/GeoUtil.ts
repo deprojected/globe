@@ -129,12 +129,12 @@ export class GeoUtil {
 
         degS = GeoUtil.toGeoDegS(degS);
         const radS = degS * Math.PI / 180;
-        let radius = radS !== 0 ? Math.PI / radS : Number.NaN;
-        let height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
+        const radius = radS !== 0 ? Math.PI / radS : Number.NaN;
+        const height = radS !== 0 ? radius * (1 - Math.cos(radS)) : 0; // the height of the geoemtry, 2 for a full sphere (2 * unit radius), 0 for a flat plane
 
         // correct measures, so the cap has the same area that the sphere would have
-        let areaS = 4 * Math.PI; // radius is 1 for the sphere
-        let areaC = Math.PI * height * (4 * radius - height);
+        const areaS = 4 * Math.PI; // radius is 1 for the sphere
+        const areaC = Math.PI * height * (4 * radius - height);
         return (areaS / areaC) ** 0.5; //square root
 
     }
@@ -168,19 +168,19 @@ export class GeoUtil {
 
     static vertIntersectPlanes = (p1: Plane, p2: Plane, p3: Plane) => {
 
-        let n1 = p1.normal, n2 = p2.normal, n3 = p3.normal;
+        const n1 = p1.normal, n2 = p2.normal, n3 = p3.normal;
 
-        let x1 = p1.coplanarPoint(new Vector3());
-        let x2 = p2.coplanarPoint(new Vector3());
-        let x3 = p3.coplanarPoint(new Vector3());
+        const x1 = p1.coplanarPoint(new Vector3());
+        const x2 = p2.coplanarPoint(new Vector3());
+        const x3 = p3.coplanarPoint(new Vector3());
 
-        let f1 = new Vector3().crossVectors(n2, n3).multiplyScalar(x1.dot(n1));
-        let f2 = new Vector3().crossVectors(n3, n1).multiplyScalar(x2.dot(n2));
-        let f3 = new Vector3().crossVectors(n1, n2).multiplyScalar(x3.dot(n3));
+        const f1 = new Vector3().crossVectors(n2, n3).multiplyScalar(x1.dot(n1));
+        const f2 = new Vector3().crossVectors(n3, n1).multiplyScalar(x2.dot(n2));
+        const f3 = new Vector3().crossVectors(n1, n2).multiplyScalar(x3.dot(n3));
 
-        let det = new Matrix3().set(n1.x, n1.y, n1.z, n2.x, n2.y, n2.z, n3.x, n3.y, n3.z).determinant();
-        let vectorSum = new Vector3().add(f1).add(f2).add(f3);
-        let planeIntersection = new Vector3(vectorSum.x / det, vectorSum.y / det, vectorSum.z / det);
+        const det = new Matrix3().set(n1.x, n1.y, n1.z, n2.x, n2.y, n2.z, n3.x, n3.y, n3.z).determinant();
+        const vectorSum = new Vector3().add(f1).add(f2).add(f3);
+        const planeIntersection = new Vector3(vectorSum.x / det, vectorSum.y / det, vectorSum.z / det);
 
         return planeIntersection;
 

@@ -1,11 +1,10 @@
-import { invalidate, useFrame, useThree } from '@react-three/fiber';
+import { invalidate, useFrame } from '@react-three/fiber';
 import { JSX, useEffect, useRef, useState } from 'react';
-import { ArrowHelper, BufferGeometry, CanvasTexture, Color, FrontSide, Group, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshPhysicalMaterial, Object3D, Plane, PlaneHelper, Texture, Vector3 } from 'three';
+import { BufferGeometry, Color, Group, Mesh, MeshPhysicalMaterial, Object3D, Vector3 } from 'three';
 import { Collada, ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js'
 import { ISphereCapGeo } from '../utils/ISphereCapGeo';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ObjectUtil } from '../utils/ObjectUtil';
-import SphereCapComponent from './SphereCapComponent';
 import { IObject3DProps } from './types/IObject3DProps';
 
 
@@ -13,7 +12,6 @@ const Object3DComponent = (props: IObject3DProps) => {
 
   const { url, instant, degS, offH, degLat, degLon, rotZ, color } = { ...props };
 
-  const { scene } = useThree();
 
   const [object3d, setObject3d] = useState<Object3D>();
   const [lineSegments, setLineSegments] = useState<JSX.Element>();
@@ -21,15 +19,15 @@ const Object3DComponent = (props: IObject3DProps) => {
   const groupRef = useRef<Group>(null);
   const sphereCapGeoRef = useRef<ISphereCapGeo>(undefined);
 
-  const findRecursive = (children: any[], type: string) => {
+  const findRecursive = <T extends Object3D>(children: Object3D[], type: string): T[] => {
 
-    const meshes = [];
+    const meshes: T[] = [];
     for (let childIndex = 0; childIndex < children.length; childIndex++) {
       const child = children[childIndex];
       if (child.type === type) {
-        meshes.push(child);
+        meshes.push(child as T);
       }
-      meshes.push(...findRecursive(child.children, type));
+      meshes.push(...findRecursive<T>(child.children, type));
 
     }
     return meshes;
@@ -55,13 +53,13 @@ const Object3DComponent = (props: IObject3DProps) => {
           clearcoat: 1.00
         }) : undefined;
 
-        const allGroups: Group[] = findRecursive(object.scene.children, 'Group');
+        const allGroups = findRecursive<Group>(object.scene.children, 'Group');
         allGroups.forEach(mesh => {
           mesh.castShadow = true;
           mesh.receiveShadow = true;
         });
 
-        const allMeshes: Mesh[] = findRecursive(object.scene.children, 'Mesh');
+        const allMeshes = findRecursive<Mesh>(object.scene.children, 'Mesh');
         allMeshes.forEach(mesh => {
           mesh.castShadow = true;
           mesh.receiveShadow = true;
@@ -103,8 +101,6 @@ const Object3DComponent = (props: IObject3DProps) => {
       // dragon.position.set(dragonPos.x, dragonPos.y, dragonPos.z);
       // // dragon.rotation.set(0, 0, 0);
       // dragon.lookAt(dragonPos.clone().add(dragonDir));
-
-      const mInst = instant / (1000 * 60 * 60 * 15);
 
       object3d.rotation.set(0, 0, 0);
       object3d.position.set(0.00, 0.00, -0.035);

@@ -45,7 +45,7 @@ function FlightMarkerComponent(props: IFlightMarkerProps) {
 
     const { flight, instant, degS, offH, size } = props;
 
-    const geometry = useMemo(createDartGeometry, []);
+    const geometry = useMemo(() => createDartGeometry(), []);
     useEffect(() => () => geometry.dispose(), [geometry]);
 
     // last valid heading, kept when the heading can not be derived (i.e. a track standing still)

@@ -113,7 +113,7 @@ export class ThemeUtil {
                         }
                     }
                 },
-                // @ts-ignore
+                // @ts-expect-error MuiPickersDay is not part of the material theme's components
                 MuiPickersDay: {
                     styleOverrides: {
                         root: {
@@ -142,7 +142,6 @@ export class ThemeUtil {
                         //   color: 'rgba(193, 193, 170, 0.33)',
                         // },
 
-                        // @ts-ignore
                         fontSizeMedium: {
                             width: '20px',
                             height: '20px'

@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IAreaLabelSymbol, IBand, IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
+import { IAreaLabelSymbol, IBand, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";

@@ -14,6 +14,7 @@ function SphereCapComponent(props: ISphereCapProps) {
     const geomRef = useRef<three.BufferGeometry>(new three.BufferGeometry());
 
     // the buffers are sized once, segW, segH, latA and latB are expected to stay the same for the lifetime of the component
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const grid = useMemo(() => SphereCapUtil.toGrid(segW, segH, latA, latB), []);
     const index = useMemo(() => SphereCapUtil.createIndex(grid), [grid]);
     const uvs = useMemo(() => SphereCapUtil.createUvs(grid), [grid]);

@@ -138,7 +138,8 @@ function MoonComponent(props: IMoonProps) {
     }, [instant, degS]);
 
     const flatShare = 1 - globeShare;
-    const track = useMemo(() => lineVisible && flatShare > 0 ? toTrack(instant, degS) : undefined, [instant, degS, lineVisible, flatShare > 0]);
+    const flatVisible = flatShare > 0;
+    const track = useMemo(() => lineVisible && flatVisible ? toTrack(instant, degS) : undefined, [instant, degS, lineVisible, flatVisible]);
 
     // the canvas renders on demand
     useEffect(() => {

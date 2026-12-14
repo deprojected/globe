@@ -142,7 +142,6 @@ function EclipsePathComponent(props: IEclipsePathProps) {
     }, [solar, eclipse.peak, instant, toPoints]);
 
     // the label's anchor on the center line as drawn (the track keys follow reaches beyond it), at the given percentage of its length
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     const centerTrack = useMemo(() => solar ? EclipsePathUtil.toCenterTrack(eclipse.id, '', eclipse.peak) : undefined, [solar, eclipse.id, eclipse.peak]);
     const anchor = useMemo(() => {
         if (!centerTrack || centerTrack.coordinates.length < 2) {

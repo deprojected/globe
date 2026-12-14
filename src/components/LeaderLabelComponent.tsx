@@ -148,6 +148,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const { color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
     const textImage = useMemo(
         () => createTextTexture(text, { type: 'text', color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
         [text, fontLoaded, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
     );
     useEffect(() => () => textImage.texture.dispose(), [textImage]);

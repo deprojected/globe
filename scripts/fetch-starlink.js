@@ -71,7 +71,7 @@ async function main() {
     try {
         records = JSON.parse(text);
     } catch (e) {
-        throw new Error(`response is not json: ${text.slice(0, 200)}`);
+        throw new Error(`response is not json: ${text.slice(0, 200)}`, { cause: e });
     }
     if (!Array.isArray(records) || records.length === 0) {
         throw new Error('response contains no records');

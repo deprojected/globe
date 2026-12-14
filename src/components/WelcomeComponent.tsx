@@ -2,28 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { ACCENT, BUTTON_STYLE, ICON_BUTTON_STYLE } from "./panelStyles";
-
-const STORAGE_KEY = 'globe.welcome.v1';
-
-
-/**
- * true if the welcome was dismissed before (in this browser)
- */
-export const isWelcomeDismissed = (): boolean => {
-    try {
-        return window.localStorage.getItem(STORAGE_KEY) === 'dismissed';
-    } catch {
-        return false;
-    }
-};
-
-export const storeWelcomeDismissed = (): void => {
-    try {
-        window.localStorage.setItem(STORAGE_KEY, 'dismissed');
-    } catch {
-        // storage unavailable (i.e. private mode), the welcome shows again on the next visit
-    }
-};
+import { WelcomeStorageUtil } from "../utils/WelcomeStorageUtil";
 
 export interface IWelcomeProps {
     open: boolean;
@@ -97,7 +76,7 @@ function WelcomeComponent(props: IWelcomeProps) {
     }
 
     const dismiss = (action?: () => void) => {
-        storeWelcomeDismissed();
+        WelcomeStorageUtil.storeDismissed();
         onClose();
         action?.();
     };

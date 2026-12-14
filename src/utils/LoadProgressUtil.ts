@@ -126,7 +126,7 @@ export class LoadProgressUtil {
         } catch (e) {
             const message = `failed to load ${url}: ${e instanceof Error ? e.message : e}`;
             LoadProgressUtil.set({ id: url, loaded: 0, total: 0, done: true, error: message });
-            throw new Error(message);
+            throw new Error(message, { cause: e });
         }
 
     }

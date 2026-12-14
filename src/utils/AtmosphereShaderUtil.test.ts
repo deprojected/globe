@@ -5,7 +5,7 @@ import { AtmosphereShaderUtil } from './AtmosphereShaderUtil';
  * the ray starts on the outer sphere (radius r) at (0, r) and runs along (sin, -cos) of the angle to the inward normal
  */
 const referencePath = (mu: number, radius: number, height: number) => {
-    const dx = Math.sqrt(1 - mu * mu), dy = mu; // mu is the cosine to the outward normal (0, 1)
+    const dy = mu; // mu is the cosine to the outward normal (0, 1), the x component sqrt(1 - mu²) is not needed
     const oy = radius;
     // |o + t d|² = rr  =>  t² + 2 (o·d) t + |o|² - rr = 0
     const b = oy * dy, inner = radius - height;

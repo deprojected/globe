@@ -25,6 +25,7 @@ import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { RouteSymbolUtil } from "../utils/RouteSymbolUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { EclipseUtil } from "../utils/EclipseUtil";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
 
 export const ID_CANVAS = 'dashcanvas';
@@ -35,6 +36,7 @@ export const ID_CANVAS = 'dashcanvas';
  */
 const SUN_VIRTUAL_OBSERVER_COUNT = 180;
 const GOLDEN_ANGLE_DEG = 180 * (3 - Math.sqrt(5));
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used by the commented out sun virtual components in the scene
 const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ length: SUN_VIRTUAL_OBSERVER_COUNT }, (_v, i) => ({
     lat: Math.asin(1 - 2 * (i + 0.5) / SUN_VIRTUAL_OBSERVER_COUNT) * 180 / Math.PI,
     lon: ((i * GOLDEN_ANGLE_DEG) % 360) - 180,

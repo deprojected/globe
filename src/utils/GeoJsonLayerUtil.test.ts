@@ -1,4 +1,4 @@
-import { IGeoJsonLayer } from '../components/types/IGeoJsonLayer';
+import { IFillSymbol, IGeoJsonLayer } from '../components/types/IGeoJsonLayer';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 
 const collection = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
@@ -23,14 +23,14 @@ const useMemoryStorage = (entries: Record<string, string> = {}) => {
         setItem: (key: string, value: string) => { map.set(key, value); },
         removeItem: (key: string) => { map.delete(key); },
     };
-    (globalThis as any).window = { localStorage: storage };
+    (globalThis as { window?: unknown }).window = { localStorage: storage };
     return map;
 };
 
 describe('GeoJsonLayerUtil', () => {
 
     afterEach(() => {
-        delete (globalThis as any).window;
+        delete (globalThis as { window?: unknown }).window;
     });
 
     it('lists the built-in layers by kind (points, lines, polygons), hidden if their earlier view panel toggle was off', () => {
@@ -56,7 +56,7 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers.find(l => l.id === 'graticule')?.labelField).toBeUndefined();
         // none chosen for the countries is kept, not replaced by their default
         GeoJsonLayerUtil.save(layers.map(l => l.id === 'countries' ? { ...l, labelField: undefined } : l).concat(upload));
-        expect(JSON.parse(storage.get('globe.geojsonLayers.v1')!).find((l: any) => l.id === 'countries').labelField).toBeNull();
+        expect(JSON.parse(storage.get('globe.geojsonLayers.v1')!).find((l: { id: string }) => l.id === 'countries').labelField).toBeNull();
         const restored = GeoJsonLayerUtil.load();
         expect(restored.find(l => l.id === 'countries')?.labelField).toBeUndefined();
         expect(restored.find(l => l.id === 'cities')?.labelField).toBe('name');
@@ -208,12 +208,12 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.featureSymbols({ ...byK, field: undefined })[1]).toEqual({ type: 'point', color: 0x123456, opacity: 0.4, size: 5, bandOpacity: 0.3, bandWidth: 50 });
 
         // a fill's outline follows each value's fill color, unless set for the value, or the base symbol has an outline color of its own
-        const fill = GeoJsonLayerUtil.defaultSymbol('polygon', 0x123456);
-        const outlineOf = (symbol: typeof fill, override = {}) => (GeoJsonLayerUtil.resolveSymbol(symbol, override, 0x204060) as any).outline.color;
+        const fill = GeoJsonLayerUtil.defaultSymbol('polygon', 0x123456) as IFillSymbol;
+        const outlineOf = (symbol: IFillSymbol, override = {}) => (GeoJsonLayerUtil.resolveSymbol(symbol, override, 0x204060) as IFillSymbol).outline.color;
         expect(outlineOf(fill)).toBe(GeoJsonLayerUtil.toOutlineColor(0x204060));
         expect(outlineOf(fill, { color: 0x000000 })).toBe(0x404040);
         expect(outlineOf(fill, { outline: { color: 0x0000ff } })).toBe(0x0000ff);
-        expect(outlineOf({ ...fill, outlineFromFill: false } as any)).toBe((fill as any).outline.color);
+        expect(outlineOf({ ...fill, outlineFromFill: false })).toBe(fill.outline.color);
     });
 
     it('interpolates continuous ramps', () => {

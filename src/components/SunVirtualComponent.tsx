@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber';
 import { JSX, useEffect, useState } from 'react';
-import { BufferGeometry, PlaneHelper, Vector3, Plane, CubicBezierCurve3 } from 'three';
+import { BufferGeometry, Vector3, Plane, CubicBezierCurve3 } from 'three';
 import { GeoUtil, SUN_POSITION } from '../utils/GeoUtil';
 import { ObjectUtil } from '../utils/ObjectUtil';
 import { ISunVirtualProps } from './types/ISunVirtualProps';
@@ -135,15 +135,6 @@ function SunVirtualComponent(props: ISunVirtualProps) {
 
         }
 
-        if (true) {
-
-
-
-        } else {
-
-
-
-        }
 
         // fade in with the sun's altitude, eased at both ends, so the lines appear and disappear smoothly at the terminator
         const t = Math.max(0, Math.min(1, sunVirtualPosition.altiDeg / FADE_ALTITUDE_DEG));

@@ -1,8 +1,9 @@
 import { LinearProgress, Slider } from "@mui/material";
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { IKeyframe, IKeyframeSample, IKeyframeTrack, TKeyframeMode, TVec3 } from "../utils/IKeyframe";
+import { IKeyframe, IKeyframeSample, IKeyframeTrack, TKeyframeMode } from "../utils/IKeyframe";
 import { FlightUtil, TFlightCameraMode } from "../utils/FlightUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
+import { KeyframeStorageUtil } from "../utils/KeyframeStorageUtil";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { IFlightTrack } from "./types/IFlightTrack";
@@ -13,8 +14,6 @@ import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
 import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, FIELD_BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
-
-const STORAGE_KEY = 'globe.keyframes.v1';
 
 /**
  * a camera drawn with lines in the color of the text, for the screenshot button
@@ -41,7 +40,6 @@ const isRenderNoticeSkipped = (): boolean => {
 const formatMegabytes = (bytes: number): string => bytes >= 1024 * 1024 * 1024
     ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
     : `${Math.max(1, Math.round(bytes / 1024 / 1024))} MB`;
-const DEFAULT_FRAMES = 120;
 const PREVIEW_FPS = KeyframeUtil.FPS;
 /**
  * the chosen output of rendered sequences
@@ -62,6 +60,10 @@ export interface IKeyframeRenderProgress {
      * wall clock time the render started, in milliseconds
      */
     startedAt: number;
+    /**
+     * wall clock time of the last change of the progress (a frame, the end of the video or the stop), in milliseconds
+     */
+    updatedAt: number;
     /**
      * why the render stopped, if it did
      */
@@ -145,30 +147,6 @@ const formatDuration = (ms: number): string => {
     return m > 0 ? `${m}m ${s.toString().padStart(2, '0')}s` : `${s}s`;
 };
 
-const isVec3 = (value: unknown): value is TVec3 => Array.isArray(value) && value.length === 3 && value.every(v => typeof v === 'number' && Number.isFinite(v));
-
-/**
- * validate keys from storage or an imported file, invalid entries are dropped
- */
-const sanitizeKeys = (value: unknown): IKeyframe[] => {
-    if (!Array.isArray(value)) {
-        return [];
-    }
-    return value.filter(k => k && Number.isFinite(k.instant) && Number.isFinite(k.degS) && isVec3(k.position) && isVec3(k.target)).map(k => ({
-        id: typeof k.id === 'string' ? k.id : ObjectUtil.createId(),
-        instant: k.instant,
-        degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, k.degS)),
-        position: k.position,
-        target: k.target,
-        framesToNext: Math.max(1, Math.round(Number(k.framesToNext) || DEFAULT_FRAMES)),
-        mode: k.mode === 'stop' ? 'stop' : 'smooth',
-        flight: typeof k.flight === 'string' ? k.flight : undefined,
-        pathDate: Number.isFinite(k.pathDate) ? k.pathDate : undefined,
-        // keys stored before great circles and eclipses could be followed name it flightId
-        pathId: typeof k.pathId === 'string' ? k.pathId : typeof k.flightId === 'string' ? k.flightId : undefined,
-    }));
-};
-
 const NO_FLIGHTS: IFlightTrack[] = [];
 const NO_CIRCLES: IGreatCircle[] = [];
 const NO_ECLIPSES: IEclipseItem[] = [];
@@ -188,17 +166,6 @@ const isKeyOfPath = (key: IKeyframe, path: IKeyPath, remainingFlights: IFlightTr
     }
     const flight = removedFlights.find(f => f.id === path.id);
     return !!flight && key.flight === flight.name && !remainingFlights.some(f => f.name === flight.name);
-};
-
-/**
- * the keys stored in local storage, invalid entries are dropped
- */
-export const loadKeys = (): IKeyframe[] => {
-    try {
-        return sanitizeKeys(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]'));
-    } catch {
-        return [];
-    }
 };
 
 const panelStyle: React.CSSProperties = {
@@ -221,8 +188,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange, subtitle, onSubtitleChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
-    const [keys, setKeys] = useState<IKeyframe[]>(loadKeys);
-    const [defaultFrames, setDefaultFrames] = useState<number>(DEFAULT_FRAMES);
+    const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
+    const [defaultFrames, setDefaultFrames] = useState<number>(KeyframeStorageUtil.DEFAULT_FRAMES);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('keyframes');
     /**
@@ -295,7 +262,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
     useEffect(() => {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(keys));
+            KeyframeStorageUtil.save(keys);
         } catch (error) {
             // i.e. the storage quota is exceeded, the keys stay usable until reload
             NotificationUtil.warning('keyframes could not be saved in the browser, export them to keep them', error);
@@ -399,7 +366,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             } catch {
                 throw new Error('not a valid JSON file');
             }
-            const imported = sanitizeKeys(parsed);
+            const imported = KeyframeStorageUtil.sanitize(parsed);
             if (imported.length === 0) {
                 throw new Error('no usable keyframes found');
             }
@@ -442,11 +409,12 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         if (!renderProgress) {
             return null;
         }
-        const { frame, totalFrames, startedAt, stopReason, fileNamePrefix, output, finishing, encoder } = renderProgress;
+        const { frame, totalFrames, startedAt, updatedAt, stopReason, fileNamePrefix, output, finishing, encoder } = renderProgress;
         const video = output === 'mp4';
         const ffmpegCommand = fileNamePrefix && !video ? ScreenshotUtil.toFfmpegCommand(fileNamePrefix, PREVIEW_FPS) : undefined;
         const percent = totalFrames > 0 ? Math.min(100, frame / totalFrames * 100) : 0;
-        const elapsed = Date.now() - startedAt;
+        // up to the last change, so the time shown after a stop does not grow with every render of the panel
+        const elapsed = updatedAt - startedAt;
         const remaining = frame > 0 ? elapsed / frame * (totalFrames - frame) : undefined;
         const status = renderActive
             ? finishing ? 'completing video' : `${remaining !== undefined ? `~${formatDuration(remaining)} left` : 'starting'}`

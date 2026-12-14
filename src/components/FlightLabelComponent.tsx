@@ -31,6 +31,7 @@ function FlightLabelComponent(props: IFlightLabelProps) {
     const { visible, position: percent, length } = label;
 
     // the anchor on the route, at the given percentage of its length
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const anchorInstant = useMemo(() => FlightUtil.instantAtDistance(flight, percent / 100), [flight.coordinates, flight.times, percent]);
     const { anchor, up } = useMemo(() => {
         const sample = FlightUtil.sample(flight, anchorInstant);
@@ -38,6 +39,7 @@ function FlightLabelComponent(props: IFlightLabelProps) {
             anchor: FlightUtil.toScenePosition(sample, degS, offH),
             up: GeoUtil.degToSphereCapNrm(sample.lon - 180, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize(),
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [flight.coordinates, flight.times, anchorInstant, degS, offH]);
 
     return (

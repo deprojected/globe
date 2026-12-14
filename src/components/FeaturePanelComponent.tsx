@@ -12,7 +12,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
@@ -164,7 +164,9 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
      */
     const [namesAnchor, setNamesAnchor] = useState<DOMRect>();
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const counts = useMemo(() => GeoJsonLayerUtil.countGeometries(layer), [layer.features]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const fields = useMemo(() => GeoJsonLayerUtil.fieldsOf(layer), [layer.features]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const values = useMemo(() => GeoJsonLayerUtil.distinctValues(layer), [layer.features, layer.symbol, layer.field, layer.scheme, layer.reversed, layer.period, layer.overrides]);

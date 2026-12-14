@@ -11,7 +11,7 @@ const upload = (fileName: string): IGeoJsonLayer => GeoJsonLayerUtil.create(file
  */
 const useMemoryStorage = () => {
     const map = new Map<string, string>();
-    (globalThis as any).window = {
+    (globalThis as { window?: unknown }).window = {
         localStorage: {
             getItem: (key: string) => map.get(key) ?? null,
             setItem: (key: string, value: string) => { map.set(key, value); },
@@ -23,7 +23,7 @@ const useMemoryStorage = () => {
 describe('StyleUtil', () => {
 
     afterEach(() => {
-        delete (globalThis as any).window;
+        delete (globalThis as { window?: unknown }).window;
     });
 
     it('captures the display settings (not the rotation) and the look of the layers (not their data or label field)', () => {
@@ -77,7 +77,7 @@ describe('StyleUtil', () => {
         const mine = StyleUtil.capture('mine', DEFAULT_LAYER_SETTINGS, builtIns());
         expect(StyleUtil.save([...StyleUtil.BUILT_IN, mine])).toBe(true);
         const stored = JSON.parse(storage.get('globe.styles.v1')!);
-        expect(stored.map((s: any) => s.name)).toEqual(['mine']);
+        expect(stored.map((s: { name: string }) => s.name)).toEqual(['mine']);
         storage.set('globe.styles.v1', JSON.stringify([...stored, { name: '' }, { name: 'bad', display: { wash: 7, axis: 'yes', washColor: 0x1000000 }, layers: [{ builtIn: 'nope' }, { builtIn: 'countries', look: { fillOpacity: 2 } }, { fileName: 'old.geojson', look: { color: 0x123456, pointSize: 3, lineWidth: 4 } }] }]));
         const loaded = StyleUtil.load();
         expect(loaded.map(s => s.name)).toEqual(['mine', 'bad']);

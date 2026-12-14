@@ -89,9 +89,11 @@ function AxisComponent(props: IAxisProps) {
 
     const globeShare = GeoUtil.toGlobeShare(degS);
     const flatShare = 1 - globeShare;
+    const globeVisible = globeShare > 0;
+    const flatVisible = flatShare > 0;
 
     const globe = useMemo(() => {
-        if (globeShare <= 0) {
+        if (!globeVisible) {
             return undefined;
         }
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0);
@@ -113,10 +115,11 @@ function AxisComponent(props: IAxisProps) {
 
         // the letters are placed beyond the ends of the axis every frame (see below)
         return { axis: [bottom, top], north: top, south: bottom, ring, sunLine };
-    }, [instant, degS, globeShare > 0]);
+    }, [instant, degS, globeVisible]);
 
     // canvas text does not wait for the font, the letters are drawn again once it is there
     const fontLoaded = useHudFont();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const letters = useMemo(() => ({ north: createLetterTexture('N'), south: createLetterTexture('S') }), [fontLoaded]);
     useEffect(() => () => {
         letters.north.dispose();
@@ -154,7 +157,7 @@ function AxisComponent(props: IAxisProps) {
     });
 
     const flat = useMemo(() => {
-        if (flatShare <= 0) {
+        if (!flatVisible) {
             return undefined;
         }
         const sun = GeoUtil.toSunFePosition(instant, degS);
@@ -185,7 +188,7 @@ function AxisComponent(props: IAxisProps) {
             path.push(new Vector3(Math.cos(a) * pathRadius, sun.y, Math.sin(a) * pathRadius));
         }
         return { path, arrow, pathRadius };
-    }, [instant, degS, flatShare > 0]);
+    }, [instant, degS, flatVisible]);
 
     // the canvas renders on demand
     useEffect(() => {

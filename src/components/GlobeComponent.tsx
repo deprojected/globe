@@ -80,7 +80,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
             URL.revokeObjectURL(objectUrl);
         }
     } catch (e) {
-        throw new Error(`failed to load elevation ${url}: ${e instanceof Error ? e.message : e}`);
+        throw new Error(`failed to load elevation ${url}: ${e instanceof Error ? e.message : e}`, { cause: e });
     }
 };
 
@@ -100,6 +100,7 @@ function GlobeComponent(props: IGlobeProps) {
     const meshRefClouds = useRef<Mesh>(null); // clouds
     const meshRefWall = useRef<Mesh>(null); // wall
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the setter is used by the commented out loader of colorMapGroundC
     const [colorMapGroundC, setColorMapGroundC] = useState<Texture>();
 
     const [sourceMaps, setSourceMaps] = useState<ISourceMaps>();
@@ -107,6 +108,7 @@ function GlobeComponent(props: IGlobeProps) {
     /**
      * day / night shading and the darkening of solar eclipses are computed in the shaders from the sun and the moon, a change of instant only updates these uniforms
      */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(instant), []);
     const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights', 'glow'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);

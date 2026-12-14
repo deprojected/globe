@@ -275,7 +275,6 @@ function AreaLabelComponent(props: IAreaLabelProps) {
 
     // where the names go, only when the features change (and once they are shown)
     const anchors = useMemo(() => active ? AreaLabelUtil.toAnchors(features) : undefined,
-        // eslint-disable-next-line react-hooks/exhaustive-deps
         [features, active]);
 
     const canvas = useMemo(() => document.createElement('canvas'), []);

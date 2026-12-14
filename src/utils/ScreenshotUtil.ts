@@ -281,8 +281,8 @@ export class ScreenshotUtil {
                     NotificationUtil.error('the screenshot could not be created');
                     return;
                 }
-                var a = document.createElement('a');
-                var url = URL.createObjectURL(blob!);
+                const a = document.createElement('a');
+                const url = URL.createObjectURL(blob!);
                 a.href = url;
                 a.download = `canvas_3d_${this.counter.toString().padStart(3, '0')}.png`;
                 a.click();

@@ -1,4 +1,3 @@
-import { Vector3 } from "three";
 import { IControlsProps } from "./IControlsProps";
 import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";

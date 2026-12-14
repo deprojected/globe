@@ -12,7 +12,7 @@ const deflate = async (data: Uint8Array): Promise<Uint8Array> => {
  * read a file of the project, node:fs is imported untyped, since the project has no node types
  */
 const readProjectFile = async (path: string): Promise<ArrayBuffer> => {
-    const fs: any = await import(/* @vite-ignore */ ['node', 'fs'].join(':'));
+    const fs: { readFileSync: (path: string) => Uint8Array<ArrayBuffer> } = await import(/* @vite-ignore */ ['node', 'fs'].join(':'));
     const file = fs.readFileSync(path);
     return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
 };

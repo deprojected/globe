@@ -3,7 +3,6 @@ import { JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { BufferGeometry, Color, DirectionalLight, DoubleSide, MeshPhysicalMaterial, Object3D, PointLight, PointLightHelper, Sprite, Vector3 } from 'three';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
-import { ObjectUtil } from '../utils/ObjectUtil';
 import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
 
 
@@ -62,9 +61,11 @@ const SunCompoment = (props: ISunProps) => {
 
   const geomRefA = useRef<BufferGeometry>(new BufferGeometry());
   const materialRefA = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial());
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the setter is used by the commented out line segments
   const [lineSegments, setLineSegments] = useState<JSX.Element>();
 
   const vertexCount = 360 * 3 / 1;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const posCurr = useMemo(() => new Float32Array(vertexCount * 3), []);
 
   const lightRef = useRef<PointLight>(new PointLight());
@@ -166,7 +167,7 @@ const SunCompoment = (props: ISunProps) => {
       ySum /= pointsT0.length * 0.5;
       zSum /= pointsT0.length * 0.5;
 
-      let gCenterA = new Vector3(xSum, ySum, zSum);
+      const gCenterA = new Vector3(xSum, ySum, zSum);
       const gDirA = gCenterA.clone().sub(spriteRefS.current?.position).multiplyScalar(-0.75);
       const gCenterB = gCenterA.clone().add(gDirA);
 

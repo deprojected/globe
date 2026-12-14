@@ -49,7 +49,7 @@ export class SatelliteUtil {
                 if (satRec.error === 0) {
                     satRecs.push(satRec);
                 }
-            } catch (e) {
+            } catch {
                 // skip malformed records
             }
         });

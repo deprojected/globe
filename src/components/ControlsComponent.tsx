@@ -102,6 +102,7 @@ function ControlsComponent(props: IControlsProps) {
             viewApiRef.current = undefined;
         };
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [camera, gl, scene, invalidate, viewApiRef]);
 
 

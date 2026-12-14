@@ -6,7 +6,7 @@ import { EclipseUtil } from './EclipseUtil';
 describe('RouteSymbolUtil', () => {
 
     afterEach(() => {
-        delete (globalThis as any).window;
+        delete (globalThis as { window?: unknown }).window;
     });
 
     it('resolves a route in its own color, with what it changes on the default', () => {
@@ -24,14 +24,14 @@ describe('RouteSymbolUtil', () => {
         const circle = GreatCircleUtil.sanitize({ id: 'c', from: { text: 'a', lon: 0, lat: 0 }, to: { text: 'b', lon: 10, lat: 10 }, routeSymbol: { width: 2 } });
         expect(circle?.routeSymbol).toEqual({ width: 2 });
         const map = new Map<string, string>();
-        (globalThis as any).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
+        (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
         FlightStorageUtil.save([{ id: 'f', fileName: 'f.kml', name: 'F1', coordinates: [[0, 0, 0], [1, 1, 0]], times: [0, 1], start: 0, end: 1, color: 0xff0000, routeSymbol: { dashed: true } }]);
         expect(FlightStorageUtil.load()[0].routeSymbol).toEqual({ dashed: true });
     });
 
     it('keeps the color and the override of a stored eclipse, the color by the body where not set', () => {
         const map = new Map<string, string>();
-        (globalThis as any).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
+        (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
         const base = { body: 'solar', kind: 'total', peak: 1, visible: true, label: { visible: true, position: 50, length: 50 } };
         EclipseUtil.save([{ ...base, id: 'a', color: 0x00ff00, routeSymbol: { width: 4 } } as any, { ...base, id: 'b' } as any]);
         const [a, b] = EclipseUtil.load();

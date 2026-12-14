@@ -6,7 +6,7 @@ import { SymbolUtil } from './SymbolUtil';
 describe('LabelSymbolUtil', () => {
 
     afterEach(() => {
-        delete (globalThis as any).window;
+        delete (globalThis as { window?: unknown }).window;
     });
 
     it('has the same text for every kind, a dot on the ground and at great circles, the owner color for flights and eclipses', () => {
@@ -39,7 +39,7 @@ describe('LabelSymbolUtil', () => {
 
     it('keeps overrides with stored labels and great circles', () => {
         const map = new Map<string, string>();
-        (globalThis as any).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
+        (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
         GroundLabelUtil.save([{ id: 'a', text: 't', lon: 1, lat: 2, visible: true, length: 50, labelSymbol: { text: { color: 0xff0000, bogus: 1 } as any } }]);
         expect(GroundLabelUtil.load()[0].labelSymbol).toEqual({ text: { color: 0xff0000 } });
         const circle = GreatCircleUtil.sanitize({ id: 'c', from: { text: 'a', lon: 0, lat: 0 }, to: { text: 'b', lon: 10, lat: 10 }, labelSymbol: { leader: { width: 2 } } });

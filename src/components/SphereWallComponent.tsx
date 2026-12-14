@@ -12,8 +12,11 @@ function SphereWallComponent(props: ISphereCapProps) {
 
     const vertexCount = segW * segH * 6; // actually too many vertices
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const posCurr = useMemo(() => new Float32Array(vertexCount * 3), []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const nrmCurr = useMemo(() => new Float32Array(vertexCount * 3), []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const uv_Curr = useMemo(() => new Float32Array(vertexCount * 2), []);
 
     const useZIdxs = useRef<number[]>([]);

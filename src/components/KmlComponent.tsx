@@ -1,12 +1,7 @@
-import { invalidate } from "@react-three/fiber";
 import { JSX, useEffect, useRef, useState } from "react";
 import { BufferGeometry, Group, Vector3 } from "three";
-import { IRasterData } from "../raster/IRasterData";
-import { RasterUtil } from "../raster/RasterUtil";
 import { GeoUtil } from "../utils/GeoUtil";
-import { JsonLoader } from "../utils/JsonLoader";
 import { ObjectUtil } from "../utils/ObjectUtil";
-import { Line2, LineGeometry, LineMaterial } from 'three/examples/jsm/Addons.js';
 import { IKmlProps } from "./types/IKmlProps";
 import { LineString, Position } from "geojson";
 import { KmlUtil } from "../utils/KmlUtil";
@@ -34,7 +29,7 @@ function KmlComponent(props: IKmlProps) {
     const rebuildLines = (geometry: LineString) => {
 
         let _linePoints: Vector3[] = [];
-        let _segmPoints: Vector3[] = [];
+        const _segmPoints: Vector3[] = [];
 
         const _lines: JSX.Element[] = [];
         const _lineSegments: JSX.Element[] = [];
@@ -205,7 +200,6 @@ function KmlComponent(props: IKmlProps) {
 
         console.log('⚙ updating kml component (lines)', lines);
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [lines]);
 
     return (

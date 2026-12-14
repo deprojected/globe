@@ -88,6 +88,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
     const saved = active && !active.builtIn ? active : undefined;
     useEffect(() => {
         setName(saved ? saved.name : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [saved?.id, saved?.name]);
     const trimmed = name.trim();
     const updating = !!saved && trimmed === saved.name;

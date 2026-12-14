@@ -17,9 +17,11 @@ import ToolbarComponent from "./ToolbarComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
-import WelcomeComponent, { isWelcomeDismissed, storeWelcomeDismissed } from "./WelcomeComponent";
+import WelcomeComponent from "./WelcomeComponent";
+import { WelcomeStorageUtil } from "../utils/WelcomeStorageUtil";
 import FeaturePanelComponent from "./FeaturePanelComponent";
-import KeyframePanelComponent, { IKeyframeRenderProgress, loadKeys } from "./KeyframePanelComponent";
+import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
+import { KeyframeStorageUtil } from "../utils/KeyframeStorageUtil";
 import SceneComponent from "./SceneComponent";
 import ViewPanelComponent from "./ViewPanelComponent";
 import { IViewApi, IViewState } from "./types/IControlsProps";
@@ -118,7 +120,7 @@ interface IInitialState {
  * the first stored key if there is one, otherwise the last view (curvature and camera) at the current time, otherwise the defaults
  */
 const loadInitialState = (): IInitialState => {
-  const firstKey = loadKeys()[0];
+  const firstKey = KeyframeStorageUtil.load()[0];
   if (firstKey) {
     return {
       instant: firstKey.instant,
@@ -185,11 +187,11 @@ function UserInterfaceComponent() {
    * visibility of the welcome card, shown until dismissed once (remembered in local storage)
    * mirrored to a ref for the keyboard handler (registered once)
    */
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !isWelcomeDismissed());
+  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !WelcomeStorageUtil.isDismissed());
   const welcomeOpenRef = useRef<boolean>(welcomeOpen);
   welcomeOpenRef.current = welcomeOpen;
   const closeWelcome = () => {
-    storeWelcomeDismissed();
+    WelcomeStorageUtil.storeDismissed();
     setWelcomeOpen(false);
   };
   // opening the help (button or key) also counts as having seen the welcome
@@ -290,7 +292,7 @@ function UserInterfaceComponent() {
       viewApiRef.current?.setInteractive(true);
       console.log(`⏹ keyframe render stopped (${reason})`);
     }
-    setRenderProgress(prev => prev ? { ...prev, active: false, stopReason: reason } : prev);
+    setRenderProgress(prev => prev ? { ...prev, active: false, stopReason: reason, updatedAt: Date.now() } : prev);
   };
 
   const handleScreenshotCompleted = () => {
@@ -338,7 +340,6 @@ function UserInterfaceComponent() {
       unsubscribe?.();
       window.clearTimeout(viewSaveTimeoutRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -394,11 +395,12 @@ function UserInterfaceComponent() {
 
     const generation = renderGenerationRef.current;
     const isCurrent = () => generation === renderGenerationRef.current;
+    // eslint-disable-next-line react-hooks/purity -- renderKeyframes runs from the render button, not during render
     const startedAt = Date.now();
     console.log(`▶ keyframe render started (${track.totalFrames} frames, ${output})`);
 
     if (output === 'mp4') {
-      setRenderProgress({ active: true, frame: 0, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output });
+      setRenderProgress({ active: true, frame: 0, totalFrames: track.totalFrames, startedAt, updatedAt: startedAt, fileNamePrefix, output });
       try {
         await screenshotUtil.startVideo(KeyframeUtil.FPS);
       } catch (error) {
@@ -416,7 +418,8 @@ function UserInterfaceComponent() {
 
       const sample = track.sample(frame);
       applyState(sample, frame / (track.totalFrames - 1));
-      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
+      // eslint-disable-next-line react-hooks/purity -- renderKeyframes runs from the render button, not during render
+      setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, updatedAt: Date.now(), fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
 
       await waitForFrames(SETTLE_FRAMES);
       if (!isCurrent()) {
@@ -430,7 +433,7 @@ function UserInterfaceComponent() {
 
     }
 
-    setRenderProgress(prev => ({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt, fileNamePrefix, output, encoder: prev?.encoder, finishing: output === 'mp4' }));
+    setRenderProgress(prev => ({ active: true, frame: track.totalFrames, totalFrames: track.totalFrames, startedAt, updatedAt: Date.now(), fileNamePrefix, output, encoder: prev?.encoder, finishing: output === 'mp4' }));
     if (output === 'mp4') {
       try {
         const fileName = await screenshotUtil.finishVideo();
@@ -768,7 +771,6 @@ function UserInterfaceComponent() {
       cancelPending();
     };
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

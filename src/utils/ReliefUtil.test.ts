@@ -32,7 +32,7 @@ describe('ReliefUtil.toNormals', () => {
     });
 
     it('leans toward -u where the terrain rises toward +u (east)', () => {
-        const normals = ReliefUtil.toNormals(imageOf((x, y) => 30000 + (x - 180) * 100), 3.5);
+        const normals = ReliefUtil.toNormals(imageOf((x) => 30000 + (x - 180) * 100), 3.5);
         const [nx, ny, nz] = normalAt(normals, 180, 90);
         expect(nx).toBeLessThan(-0.05);
         expect(ny).toBeCloseTo(0, 2);
