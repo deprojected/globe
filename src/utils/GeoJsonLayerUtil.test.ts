@@ -63,6 +63,21 @@ describe('GeoJsonLayerUtil', () => {
         expect(restored.find(l => l.id === upload.id)?.labelField).toBe('Name');
     });
 
+    it('ranks the names of cities by population and of rivers by scale rank, keeps none when chosen, none for uploads', () => {
+        const storage = useMemoryStorage();
+        const { layer: upload } = parseOne(collection([pointFeature(1, 2, { Name: 'x', pop: 3 })]), 'a.geojson', 0x123456);
+        expect(upload.labelRank).toBeUndefined();
+        const layers = GeoJsonLayerUtil.load();
+        expect(layers.find(l => l.id === 'cities')?.labelRank).toEqual({ field: 'pop', descending: true });
+        expect(layers.find(l => l.id === 'rivers')?.labelRank).toEqual({ field: 'scalerank', descending: false });
+        GeoJsonLayerUtil.save(layers.map(l => l.id === 'cities' ? { ...l, labelRank: undefined } : l.id === 'rivers' ? { ...l, labelRank: { field: 'scalerank', descending: true } } : l).concat(upload));
+        expect(JSON.parse(storage.get('globe.geojsonLayers.v1')!).find((l: { id: string }) => l.id === 'cities').labelRank).toBeNull();
+        const restored = GeoJsonLayerUtil.load();
+        expect(restored.find(l => l.id === 'cities')?.labelRank).toBeUndefined();
+        expect(restored.find(l => l.id === 'rivers')?.labelRank).toEqual({ field: 'scalerank', descending: true });
+        expect(restored.find(l => l.id === upload.id)?.labelRank).toBeUndefined();
+    });
+
     it('sorts layers points first, then lines, then polygons, keeping their order within a kind', () => {
         const feature = (type: string) => ({
             type: 'Feature',

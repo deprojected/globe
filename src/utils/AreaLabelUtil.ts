@@ -42,16 +42,6 @@ export interface IAreaAnchor {
 }
 
 /**
- * the block a name takes on the ground, centered on its anchor
- */
-export interface IAreaLabelBlock {
-    lon: number;
-    lat: number;
-    widthKm: number;
-    heightKm: number;
-}
-
-/**
  * signed area of a ring (positive counterclockwise)
  */
 const ringArea = (ring: TPlanar[]): number => {
@@ -290,14 +280,24 @@ export class AreaLabelUtil {
     }
 
     /**
-     * where the name of a feature goes: deep inside its largest polygon, undefined for a feature that is not a polygon
+     * other places a name may go when the deepest is taken (see toAnchorSets): points this far inside, as a share of the deepest point's room to the outline
+     * at most ALTERNATIVE_COUNT places in all (the deepest among them), at least ALTERNATIVE_SPACING_SHARE of the deepest point's room apart, searched on a grid of ALTERNATIVE_GRID cells along the longer side
+     * they are not balanced (see BALANCE_KEEP_SHARE), that would draw them together
+     */
+    static readonly ALTERNATIVE_KEEP_SHARE = 0.3;
+    static readonly ALTERNATIVE_COUNT = 10;
+    static readonly ALTERNATIVE_GRID = 16;
+    static readonly ALTERNATIVE_SPACING_SHARE = 0.5;
+
+    /**
+     * the largest polygon of a feature in a plane (see TPlanar), undefined for a feature that is not a polygon
      * the rings are unwrapped across the antimeridian (see GeoJsonLayerGeometryUtil.toRing), so Russia's or Fiji's polygons stay whole
      */
-    static toAnchor(feature: IGeoJsonLayerFeature): IAreaAnchor | undefined {
+    private static toLargestPolygon(feature: IGeoJsonLayerFeature): { planar: TPlanar[][], areaKm2: number, cosRef: number } | undefined {
         const { geometry } = feature;
         const polygons: Position[][][] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
-        let largest: { rings: [number, number][][], areaKm2: number, cosRef: number, index: number } | undefined;
-        for (const [index, polygon] of polygons.entries()) {
+        let largest: { planar: TPlanar[][], areaKm2: number, cosRef: number } | undefined;
+        for (const polygon of polygons) {
             if (polygon.length === 0) {
                 continue;
             }
@@ -312,25 +312,23 @@ export class AreaLabelUtil {
             const planar = rings.map(ring => ring.map(([lon, lat]): TPlanar => [lon * cosRef, lat]));
             const areaKm2 = Math.abs(planar.reduce((sum, ring) => sum + ringArea(ring) * (ring === planar[0] ? 1 : -1), 0)) * KM_PER_DEG * KM_PER_DEG;
             if (!largest || areaKm2 > largest.areaKm2) {
-                largest = { rings, areaKm2, cosRef, index };
+                largest = { planar, areaKm2, cosRef };
             }
         }
-        if (!largest) {
-            return undefined;
-        }
-        const { rings, areaKm2, cosRef } = largest;
-        const planar = rings.map(ring => ring.map(([lon, lat]): TPlanar => [lon * cosRef, lat]));
-        const lats = rings[0].map(([, lat]) => lat);
-        const precision = Math.max(0.01, (Math.max(...lats) - Math.min(...lats)) / 100);
-        const deepest = AreaLabelUtil.polylabel(planar, precision);
-        const y = deepest.y;
-        const span = spanOf(deepest.x, y, planar) ?? [deepest.x, deepest.x];
-        // along the parallel towards the middle of the polygon's width there, as far as the name keeps enough room above and below
+        return largest;
+    }
+
+    /**
+     * the anchor of a point inside a polygon, moved along the parallel towards the middle of the polygon's width there, as far as the name keeps enough room above and below
+     * @param distance the point's room to the outline, undefined to keep the point where it is
+     */
+    private static toBalancedAnchor(planar: TPlanar[][], cosRef: number, areaKm2: number, px: number, y: number, distance?: number): IAreaAnchor {
+        const span = spanOf(px, y, planar) ?? [px, px];
         const middle = (span[0] + span[1]) / 2;
-        let x = deepest.x;
-        for (let step = 0; step < AreaLabelUtil.BALANCE_STEPS; step++) {
-            const candidate = middle + (deepest.x - middle) * step / AreaLabelUtil.BALANCE_STEPS;
-            if (pointToPolygonDistance(candidate, y, planar) >= deepest.distance * AreaLabelUtil.BALANCE_KEEP_SHARE) {
+        let x = px;
+        for (let step = 0; distance !== undefined && step < AreaLabelUtil.BALANCE_STEPS; step++) {
+            const candidate = middle + (px - middle) * step / AreaLabelUtil.BALANCE_STEPS;
+            if (pointToPolygonDistance(candidate, y, planar) >= distance * AreaLabelUtil.BALANCE_KEEP_SHARE) {
                 x = candidate;
                 break;
             }
@@ -343,75 +341,126 @@ export class AreaLabelUtil {
     }
 
     /**
-     * the anchors of all features (see toAnchor), with the room in the water beside each polygon (see IAreaAnchor.waterKm)
+     * the places the name of a feature may go, the best first: deep inside its largest polygon (see toAnchor), then other points well inside it, spread apart, the deeper first
+     * empty for a feature that is not a polygon
+     */
+    static toAnchorCandidates(feature: IGeoJsonLayerFeature): IAreaAnchor[] {
+        const largest = AreaLabelUtil.toLargestPolygon(feature);
+        if (!largest) {
+            return [];
+        }
+        const { planar, areaKm2, cosRef } = largest;
+        const outer = planar[0];
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const [x, y] of outer) {
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+        }
+        const precision = Math.max(0.01, (maxY - minY) / 100);
+        const deepest = AreaLabelUtil.polylabel(planar, precision);
+        const anchors = [AreaLabelUtil.toBalancedAnchor(planar, cosRef, areaKm2, deepest.x, deepest.y, deepest.distance)];
+        if (deepest.distance <= 0 || AreaLabelUtil.ALTERNATIVE_COUNT <= 1) {
+            return anchors;
+        }
+        // points on a grid, deep enough inside, the deeper first
+        const step = Math.max(maxX - minX, maxY - minY) / AreaLabelUtil.ALTERNATIVE_GRID;
+        const points: { x: number, y: number, d: number }[] = [];
+        for (let x = minX + step / 2; x < maxX; x += step) {
+            for (let y = minY + step / 2; y < maxY; y += step) {
+                const d = pointToPolygonDistance(x, y, planar);
+                if (d >= deepest.distance * AreaLabelUtil.ALTERNATIVE_KEEP_SHARE) {
+                    points.push({ x, y, d });
+                }
+            }
+        }
+        points.sort((a, b) => b.d - a.d);
+        const taken: TPlanar[] = [[deepest.x, deepest.y]];
+        for (const { x, y } of points) {
+            if (taken.length >= AreaLabelUtil.ALTERNATIVE_COUNT) {
+                break;
+            }
+            if (taken.every(([tx, ty]) => Math.hypot(x - tx, y - ty) >= deepest.distance * AreaLabelUtil.ALTERNATIVE_SPACING_SHARE)) {
+                taken.push([x, y]);
+                anchors.push(AreaLabelUtil.toBalancedAnchor(planar, cosRef, areaKm2, x, y));
+            }
+        }
+        return anchors;
+    }
+
+    /**
+     * where the name of a feature goes: deep inside its largest polygon, undefined for a feature that is not a polygon
+     * the rings are unwrapped across the antimeridian (see GeoJsonLayerGeometryUtil.toRing), so Russia's or Fiji's polygons stay whole
+     */
+    static toAnchor(feature: IGeoJsonLayerFeature): IAreaAnchor | undefined {
+        const largest = AreaLabelUtil.toLargestPolygon(feature);
+        if (!largest) {
+            return undefined;
+        }
+        const { planar, areaKm2, cosRef } = largest;
+        const lats = planar[0].map(([, lat]) => lat);
+        const precision = Math.max(0.01, (Math.max(...lats) - Math.min(...lats)) / 100);
+        const deepest = AreaLabelUtil.polylabel(planar, precision);
+        return AreaLabelUtil.toBalancedAnchor(planar, cosRef, areaKm2, deepest.x, deepest.y, deepest.distance);
+    }
+
+    /**
+     * an anchor with the room in the water beside its polygon (see IAreaAnchor.waterKm)
      * along the parallel through the anchor, beyond each end of the polygon: the way to the next outline crossing that parallel (of any feature, the polygon itself across a bay too)
      * none where another polygon's outline is at the end (a shared border), at most WATER_REACH_SHARE of the polygon's width
+     */
+    static withWater(anchor: IAreaAnchor, features: IGeoJsonLayerFeature[]): IAreaAnchor {
+        if (anchor.widthKm <= 0) {
+            return anchor;
+        }
+        // the polygon's own two crossings at its ends are left out, by their distance
+        const crossings = crossingsAt(features, anchor.lat);
+        const spanDeg = anchor.eastLon - anchor.westLon;
+        const capDeg = spanDeg * AreaLabelUtil.WATER_REACH_SHARE;
+        const tolerance = AreaLabelUtil.BORDER_TOLERANCE_DEG;
+        /**
+         * way from an end of the polygon to the nearest crossing in one direction (1 east, -1 west), degrees around the globe
+         */
+        const reach = (endLon: number, direction: 1 | -1): number => {
+            let nearest = Infinity;
+            let own = false;
+            for (const c of crossings) {
+                const d = (((direction * (c - endLon)) % 360) + 360) % 360;
+                if (d < 1e-6 || d > 360 - 1e-6) {
+                    // the end itself, once
+                    if (!own) {
+                        own = true;
+                        continue;
+                    }
+                    return 0;
+                }
+                nearest = Math.min(nearest, d);
+            }
+            return nearest <= tolerance ? 0 : Math.min(nearest, capDeg);
+        };
+        const waterDeg = reach(anchor.westLon, -1) + reach(anchor.eastLon, 1);
+        return { ...anchor, waterKm: waterDeg * Math.cos(anchor.lat * DEG_TO_RAD) * KM_PER_DEG };
+    }
+
+    /**
+     * the anchors of all features (see toAnchor), with the room in the water beside each polygon (see withWater)
      */
     static toAnchors(features: IGeoJsonLayerFeature[]): (IAreaAnchor | undefined)[] {
         return features.map(feature => {
             const anchor = AreaLabelUtil.toAnchor(feature);
-            if (!anchor || anchor.widthKm <= 0) {
-                return anchor;
-            }
-            // the polygon's own two crossings at its ends are left out, by their distance
-            const crossings = crossingsAt(features, anchor.lat);
-            const spanDeg = anchor.eastLon - anchor.westLon;
-            const capDeg = spanDeg * AreaLabelUtil.WATER_REACH_SHARE;
-            const tolerance = AreaLabelUtil.BORDER_TOLERANCE_DEG;
-            /**
-             * way from an end of the polygon to the nearest crossing in one direction (1 east, -1 west), degrees around the globe
-             */
-            const reach = (endLon: number, direction: 1 | -1): number => {
-                let nearest = Infinity;
-                let own = false;
-                for (const c of crossings) {
-                    const d = (((direction * (c - endLon)) % 360) + 360) % 360;
-                    if (d < 1e-6 || d > 360 - 1e-6) {
-                        // the end itself, once
-                        if (!own) {
-                            own = true;
-                            continue;
-                        }
-                        return 0;
-                    }
-                    nearest = Math.min(nearest, d);
-                }
-                return nearest <= tolerance ? 0 : Math.min(nearest, capDeg);
-            };
-            const waterDeg = reach(anchor.westLon, -1) + reach(anchor.eastLon, 1);
-            return { ...anchor, waterKm: waterDeg * Math.cos(anchor.lat * DEG_TO_RAD) * KM_PER_DEG };
+            return anchor ? AreaLabelUtil.withWater(anchor, features) : undefined;
         });
     }
 
     /**
-     * space kept free around a name, as a share of its block's height
+     * the places the names of all features may go (see toAnchorCandidates), with the room in the water beside each (see withWater), empty for features that are not polygons
      */
-    static readonly MARGIN_SHARE = 0.15;
-
-    /**
-     * the indices of the blocks that do not overlap one taken before them, in the given order (the more important first)
-     * blocks are compared as rectangles along the parallels and meridians, their widths at their mean latitude, across the antimeridian too
-     */
-    static toUnhidden(blocks: IAreaLabelBlock[]): number[] {
-        const taken: IAreaLabelBlock[] = [];
-        const indices: number[] = [];
-        blocks.forEach((block, index) => {
-            const overlaps = taken.some(other => {
-                const margin = Math.max(block.heightKm, other.heightKm) * AreaLabelUtil.MARGIN_SHARE;
-                const dLatKm = Math.abs(block.lat - other.lat) * KM_PER_DEG;
-                if (dLatKm >= (block.heightKm + other.heightKm) / 2 + margin) {
-                    return false;
-                }
-                const dLon = Math.abs(((((block.lon - other.lon) + 180) % 360) + 360) % 360 - 180);
-                const dLonKm = dLon * KM_PER_DEG * Math.cos((block.lat + other.lat) / 2 * DEG_TO_RAD);
-                return dLonKm < (block.widthKm + other.widthKm) / 2 + margin;
-            });
-            if (!overlaps) {
-                taken.push(block);
-                indices.push(index);
-            }
-        });
-        return indices;
+    static toAnchorSets(features: IGeoJsonLayerFeature[]): IAreaAnchor[][] {
+        return features.map(feature => AreaLabelUtil.toAnchorCandidates(feature).map(anchor => AreaLabelUtil.withWater(anchor, features)));
     }
 
     /**

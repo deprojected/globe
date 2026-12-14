@@ -109,8 +109,9 @@ export interface IFillSymbol extends IBand {
 export type TSymbol = IPointSymbol | ILineSymbol | IFillSymbol;
 
 /**
- * the names of a polygon layer's features lying on the ground, like printed on a globe, from the layer's label field (see AreaLabelUtil)
- * every name in capitals along the parallel through a point deep inside the feature's largest polygon, its letters sized by that polygon's area, names that would reach far past their polygon are left out
+ * the names of a layer's features lying on the ground, like printed on a globe, from the layer's label field (see GroundNameUtil)
+ * points: beside the point, lines: in italics along the line, polygons: in capitals along the parallel through a point deep inside the feature's largest polygon, its letters sized by that polygon's area (see AreaLabelUtil)
+ * the names of all layers are placed together, names that would overlap one placed before are left out
  */
 export interface IAreaLabelSymbol {
     type: 'areaText';
@@ -121,11 +122,22 @@ export interface IAreaLabelSymbol {
      */
     opacity: number;
     /**
-     * height of the letters of the largest names on the ground, in km, smaller polygons get smaller letters (down to AreaLabelUtil.MIN_SIZE_SHARE of it)
+     * height of the letters on the ground, in km, for polygons of the largest names, smaller polygons get smaller letters (down to AreaLabelUtil.MIN_SIZE_SHARE of it)
      */
     size: number;
 }
 export type TSymbolType = TSymbol['type'];
+
+/**
+ * the order of the names of a layer by a numeric field, features without a number in it come last
+ */
+export interface ILabelRank {
+    field: string;
+    /**
+     * true: the highest value first (i.e. population), false: the lowest first (i.e. a scale rank)
+     */
+    descending: boolean;
+}
 
 /**
  * what a single value of the field changes on the layer's base symbol, everything left out comes from the base symbol (the color from the scheme)
@@ -177,7 +189,12 @@ export interface IGeoJsonLayer {
      */
     labelField?: string;
     /**
-     * the names of the features on the ground, for polygon layers (see IAreaLabelSymbol), part of the layer's look
+     * the order in which the names of points and lines are placed on the ground, by a numeric field (i.e. the population of cities), undefined for the order of the features (points) or their length (lines)
+     * like the label field, it belongs to the layer's data, not to its look
+     */
+    labelRank?: ILabelRank;
+    /**
+     * the names of the features on the ground (see IAreaLabelSymbol), part of the layer's look
      */
     areaLabels: IAreaLabelSymbol;
     scheme: TColorScheme;

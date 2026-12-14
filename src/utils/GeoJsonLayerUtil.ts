@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { IAreaLabelSymbol, IBand, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
+import { IAreaLabelSymbol, IBand, ILabelRank, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
@@ -155,15 +155,28 @@ const toBoolean = (value: unknown, fallback: boolean): boolean => typeof value =
 const toColor = (value: unknown, fallback: number): number => isFiniteNumber(value) && value >= 0 && value <= 0xffffff ? Math.round(value) : fallback;
 
 /**
- * the names on the ground, sizes between 50 and 2000 km
+ * the names on the ground, sizes between 10 and 2000 km
  */
 const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol): IAreaLabelSymbol => ({
     type: 'areaText',
     shown: toBoolean(value?.shown, defaults.shown),
     color: toColor(value?.color, defaults.color),
     opacity: toOpacity(value?.opacity, defaults.opacity),
-    size: isFiniteNumber(value?.size) ? Math.max(50, Math.min(2000, value.size)) : defaults.size,
+    size: isFiniteNumber(value?.size) ? Math.max(10, Math.min(2000, value.size)) : defaults.size,
 });
+
+/**
+ * the order of the names, undefined for none (stored as null, so a built-in layer's default does not come back)
+ */
+const sanitizeLabelRank = (value: any, defaults: ILabelRank | undefined): ILabelRank | undefined => {
+    if (value === null) {
+        return undefined;
+    }
+    if (typeof value?.field === 'string' && value.field !== '') {
+        return { field: value.field, descending: toBoolean(value.descending, true) };
+    }
+    return defaults;
+};
 
 const sanitizeStroke = (value: any, defaults: ILineStroke): ILineStroke => ({
     color: toColor(value?.color, defaults.color),
@@ -405,6 +418,7 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
         field: typeof value?.field === 'string' ? value.field : undefined,
         // stored as null when none was chosen, missing in layers stored before there was a label field
         labelField: typeof value?.labelField === 'string' ? value.labelField : value?.labelField === null ? undefined : defaults.labelField,
+        labelRank: sanitizeLabelRank(value?.labelRank, defaults.labelRank),
         scheme: typeof value?.scheme === 'string' && GeoJsonLayerUtil.isScheme(value.scheme) ? value.scheme : defaults.scheme,
         reversed: typeof value?.reversed === 'boolean' ? value.reversed : false,
         period: isFiniteNumber(value?.period) && value.period > 0 ? value.period : undefined,
@@ -412,7 +426,8 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
         opacity: toOpacity(value?.opacity, defaults.opacity),
         nightDim: toBoolean(value?.nightDim, defaults.nightDim),
         // missing in layers and styles stored before there were names on the ground
-        areaLabels: sanitizeAreaLabels(value?.areaLabels, defaults.areaLabels),
+        // points and lines were stored with the size of polygons' names before they could show names, they start from their own size
+        areaLabels: sanitizeAreaLabels(defaults.symbol.type !== 'fill' && value?.areaLabels?.size === GeoJsonLayerUtil.AREA_LABELS.size && value?.areaLabels?.shown !== true ? { ...value.areaLabels, size: defaults.areaLabels.size } : value?.areaLabels, defaults.areaLabels),
     };
 };
 
@@ -456,9 +471,13 @@ export class GeoJsonLayerUtil {
     static readonly MAX_FILE_BYTES = 2 * 1024 * 1024;
 
     /**
-     * the names on the ground of every layer, off until turned on (only polygon layers show them): light and faint, the largest letters about 250 km high
+     * the names on the ground of every layer, off until turned on: light and faint, the largest letters about 250 km high (see LABEL_SIZES for points and lines)
      */
     static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, color: 0xffffff, opacity: 0.5, size: 250 };
+    /**
+     * the height of the letters of the names on the ground of a new layer, by its kind, in km: the largest names of polygons, all names of points and lines
+     */
+    static readonly LABEL_SIZES: Record<TGeoJsonLayerKind, number> = { point: 60, line: 60, polygon: 250 };
 
     /**
      * layers that come with the app, in the order they are listed and drawn (before uploads)
@@ -475,12 +494,12 @@ export class GeoJsonLayerUtil {
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
-        // points of about 1900 cities (property name), small and yellow, on the terrain
+        // points of about 1100 cities (properties name, pop, pop_rank: 1 over 5 million .. 7 under 50000, 0 unknown), small and yellow, on the terrain, their names by population
         cities: {
             label: 'cities',
             kind: 'point',
             path: 'images/cities.json',
-            style: { labelField: 'name', symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4, bandOpacity: 0.5, bandWidth: 0 } },
+            style: { labelField: 'name', labelRank: { field: 'pop', descending: true }, symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4, bandOpacity: 0.5, bandWidth: 0 } },
         },
         // dashed tropics (white) and polar circles (light gray), in grays like the graticule, at the obliquity of the date the app loads, at sea level over the clouds like the graticule, above it in the list
         circles: {
@@ -512,7 +531,7 @@ export class GeoJsonLayerUtil {
             label: 'rivers',
             kind: 'line',
             path: 'images/rivers.json',
-            style: { labelField: 'name', symbol: { type: 'line', color: 0x204865, opacity: 0.5, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
+            style: { labelField: 'name', labelRank: { field: 'scalerank', descending: false }, symbol: { type: 'line', color: 0x204865, opacity: 0.5, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
         },
     };
 
@@ -648,12 +667,13 @@ export class GeoJsonLayerUtil {
             symbol: GeoJsonLayerUtil.defaultSymbol(kind, color),
             field: undefined,
             labelField: nameField,
+            labelRank: undefined,
             scheme: 'bold',
             reversed: false,
             overrides: {},
             opacity: 1,
             nightDim: true,
-            areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS },
+            areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, size: GeoJsonLayerUtil.LABEL_SIZES[kind] },
         };
     }
 
@@ -1101,8 +1121,8 @@ export class GeoJsonLayerUtil {
                 }
             }
             // only layers with stored (or built-in) features are listed, the others could not be restored anyway
-            // labelField null: none chosen, so it does not fall back to the default of a built-in layer when loaded
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => ({ ...style, labelField: style.labelField ?? null }))));
+            // labelField and labelRank null: none chosen, so they do not fall back to the defaults of a built-in layer when loaded
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => ({ ...style, labelField: style.labelField ?? null, labelRank: style.labelRank ?? null }))));
             return complete;
         } catch (error) {
             console.warn('failed to store geojson layers', error);

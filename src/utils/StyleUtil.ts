@@ -11,9 +11,9 @@ export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 
 /**
- * how a layer looks: its style without the label field (which names features, it does not change how they are drawn)
+ * how a layer looks: its style without the label field and the order of the names (which belong to its data, they do not change how features are drawn)
  */
-export type TLayerLook = Omit<TGeoJsonLayerStyle, 'labelField'>;
+export type TLayerLook = Omit<TGeoJsonLayerStyle, 'labelField' | 'labelRank'>;
 
 /**
  * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name and kind (applied when a layer of that name and kind is loaded)
@@ -55,7 +55,7 @@ const FILE_TYPE = 'globe-style';
 const FILE_VERSION = 1;
 
 const toLook = (style: TGeoJsonLayerStyle): TLayerLook => {
-    const { labelField, ...look } = style;
+    const { labelField, labelRank, ...look } = style;
     return look;
 };
 
@@ -173,7 +173,7 @@ export class StyleUtil {
             name,
             display: { ...ObjectUtil.pick(layers, STYLE_DISPLAY_KEYS) },
             layers: geoJsonLayers.map(layer => {
-                const { id, fileName, builtIn, features, visible, labelField, ...look } = layer;
+                const { id, fileName, builtIn, features, visible, labelField, labelRank, ...look } = layer;
                 return builtIn ? { builtIn, visible, look } : { fileName, kind: GeoJsonLayerUtil.kindOf(layer), visible, look };
             }),
         };

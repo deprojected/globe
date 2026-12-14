@@ -263,7 +263,7 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
             rows: [
                 { prop: 'color', label: 'color', kind: 'color', title: 'color of the names' },
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the names' },
-                { prop: 'size', label: 'size', kind: 'number', min: 50, max: 2000, step: 25, unit: 'km', title: 'height of the letters of the largest names on the ground, smaller areas get smaller letters (down to 25 %), names that would get smaller or reach far past their area (beyond the water beside it) are left out' },
+                { prop: 'size', label: 'size', kind: 'number', min: 10, max: 2000, step: 10, unit: 'km', title: 'height of the letters on the ground; for polygons of the largest names, smaller areas get smaller letters (down to 25 %), names that would get smaller are left out; names that would overlap one of a layer higher in the list, or a larger one, are left out' },
             ],
         },
     ],

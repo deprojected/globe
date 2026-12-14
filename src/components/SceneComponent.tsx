@@ -9,7 +9,7 @@ import ControlsComponent from "./ControlsComponent";
 import FlightLabelComponent from './FlightLabelComponent';
 import FlightMarkerComponent from './FlightMarkerComponent';
 import GeoJsonLayerComponent from './GeoJsonLayerComponent';
-import AreaLabelComponent from './AreaLabelComponent';
+import GroundNameComponent from './GroundNameComponent';
 import ViewLightComponent from './ViewLightComponent';
 import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
@@ -25,6 +25,7 @@ import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { RouteSymbolUtil } from "../utils/RouteSymbolUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { EclipseUtil } from "../utils/EclipseUtil";
+import { useGroundNames } from "../utils/useGroundNames";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
 
@@ -51,6 +52,10 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
 function SceneComponent(props: ISceneProps) {
 
     const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
+
+    // the names on the ground of all layers, placed together so they do not overlap
+    const groundNames = useGroundNames(geoJsonLayers);
+
     const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(flight.routeSymbol, flight.color);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
@@ -120,7 +125,7 @@ function SceneComponent(props: ISceneProps) {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
                                 <GeoJsonLayerComponent layer={layer} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
-                                <AreaLabelComponent layer={layer} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+                                <GroundNameComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
                     }

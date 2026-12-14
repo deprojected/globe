@@ -81,20 +81,19 @@ describe('AreaLabelUtil', () => {
         expect(AreaLabelUtil.toLines('  ')).toEqual([]);
     });
 
-    it('leaves out names that would overlap one taken before', () => {
-        const blocks = [
-            { lon: 0, lat: 0, widthKm: 1000, heightKm: 200 },
-            // overlapping the first: left out
-            { lon: 5, lat: 1, widthKm: 600, heightKm: 150 },
-            // beside it, clear of its margin
-            { lon: 10, lat: 0, widthKm: 600, heightKm: 150 },
-            // above it
-            { lon: 0, lat: 4, widthKm: 1000, heightKm: 200 },
-            // across the antimeridian from one another
-            { lon: 179, lat: 30, widthKm: 400, heightKm: 100 },
-            { lon: -179, lat: 30, widthKm: 400, heightKm: 100 },
-        ];
-        expect(AreaLabelUtil.toUnhidden(blocks)).toEqual([0, 2, 3, 4]);
+    it('finds other places well inside a polygon, spread apart, the deepest first', () => {
+        // a wide rectangle: the middle first, others along it
+        const anchors = AreaLabelUtil.toAnchorCandidates(polygon([[0, 0], [40, 0], [40, 10], [0, 10], [0, 0]]));
+        expect(anchors[0].lon).toBeCloseTo(20, 0);
+        expect(anchors.length).toBeGreaterThan(1);
+        expect(anchors.length).toBeLessThanOrEqual(AreaLabelUtil.ALTERNATIVE_COUNT);
+        anchors.slice(1).forEach(anchor => {
+            expect(anchor.lat).toBeGreaterThan(0);
+            expect(anchor.lat).toBeLessThan(10);
+            expect(anchor.widthKm).toBeGreaterThan(0);
+        });
+        expect(new Set(anchors.map(anchor => `${anchor.lon.toFixed(1)},${anchor.lat.toFixed(1)}`)).size).toBe(anchors.length);
+        expect(AreaLabelUtil.toAnchorCandidates({ geometry: { type: 'Point', coordinates: [1, 2] }, properties: {} })).toEqual([]);
     });
 
     it('sizes letters by area, fits them to the width, and leaves out names that would get too small', () => {

@@ -169,6 +169,9 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const fields = useMemo(() => GeoJsonLayerUtil.fieldsOf(layer), [layer.features]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    const numericFields = useMemo(() => fields.filter(field => layer.features.some(f => typeof f.properties[field] === 'number')), [fields]);
+    const kind = GeoJsonLayerUtil.kindOf(layer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     const values = useMemo(() => GeoJsonLayerUtil.distinctValues(layer), [layer.features, layer.symbol, layer.field, layer.scheme, layer.reversed, layer.period, layer.overrides]);
     /**
      * the base symbol as drawn without a field (a fill's outline color resolved)
@@ -263,35 +266,54 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                     {/* a built-in layer's field is listed before its features are loaded */}
                     {(layer.labelField && !fields.includes(layer.labelField) ? [layer.labelField, ...fields] : fields).map(field => <option key={field} value={field}>{field}</option>)}
                 </select>
-                {layer.symbol.type === 'fill' ? (
-                    // the names of the polygons on the ground, from the label field
-                    <>
-                        <input
-                            type="checkbox"
-                            style={CHECKBOX_STYLE}
-                            checked={layer.areaLabels.shown}
-                            disabled={!layer.labelField}
-                            title={layer.labelField ? `show the names (${layer.labelField}) on the ground, like printed on a globe` : 'choose a label field to show names on the ground'}
-                            onChange={e => onChange({ areaLabels: { ...layer.areaLabels, shown: e.target.checked } })}
-                        />
-                        <SymbolSwatch
-                            symbol={layer.areaLabels}
-                            active={!!namesAnchor}
-                            title="the names on the ground"
-                            onClick={anchor => setNamesAnchor(current => current ? undefined : anchor)}
-                        />
-                        {namesAnchor ? (
-                            <SymbolDialog
-                                anchor={namesAnchor}
-                                title={`${layer.fileName}: names`}
-                                symbol={layer.areaLabels}
-                                onChange={(prop, value) => onChange({ areaLabels: SymbolUtil.set(layer.areaLabels, prop, value) })}
-                                onClose={() => setNamesAnchor(undefined)}
-                            />
-                        ) : null}
-                    </>
+                {/* the names of the features on the ground, from the label field */}
+                <input
+                    type="checkbox"
+                    style={CHECKBOX_STYLE}
+                    checked={layer.areaLabels.shown}
+                    disabled={!layer.labelField}
+                    title={layer.labelField ? `show the names (${layer.labelField}) on the ground, like printed on a globe (names that would overlap one of a layer higher in the list are left out)` : 'choose a label field to show names on the ground'}
+                    onChange={e => onChange({ areaLabels: { ...layer.areaLabels, shown: e.target.checked } })}
+                />
+                <SymbolSwatch
+                    symbol={layer.areaLabels}
+                    active={!!namesAnchor}
+                    title="the names on the ground"
+                    onClick={anchor => setNamesAnchor(current => current ? undefined : anchor)}
+                />
+                {namesAnchor ? (
+                    <SymbolDialog
+                        anchor={namesAnchor}
+                        title={`${layer.fileName}: names`}
+                        symbol={layer.areaLabels}
+                        onChange={(prop, value) => onChange({ areaLabels: SymbolUtil.set(layer.areaLabels, prop, value) })}
+                        onClose={() => setNamesAnchor(undefined)}
+                    />
                 ) : null}
             </div>
+
+            {kind !== 'polygon' ? (
+                // the order the names are placed in (polygons go by their area)
+                <div style={ROW_STYLE}>
+                    <span style={styleLabelStyle}>rank</span>
+                    <select
+                        style={GROW_INPUT_STYLE}
+                        value={layer.labelRank?.field ?? ''}
+                        title={`the numeric field whose values decide which names are placed first, where they would overlap (none: ${kind === 'point' ? 'in the order of the features' : 'the longer lines first'})`}
+                        onChange={e => onChange({ labelRank: e.target.value ? { field: e.target.value, descending: layer.labelRank?.descending ?? true } : undefined })}
+                    >
+                        <option value="">none</option>
+                        {/* a built-in layer's field is listed before its features are loaded */}
+                        {(layer.labelRank && !numericFields.includes(layer.labelRank.field) ? [layer.labelRank.field, ...numericFields] : numericFields).map(field => <option key={field} value={field}>{field}</option>)}
+                    </select>
+                    <button
+                        style={ICON_BUTTON_STYLE}
+                        disabled={!layer.labelRank}
+                        title={layer.labelRank?.descending === false ? 'the lowest values first (i.e. a scale rank), click for the highest first' : 'the highest values first (i.e. a population), click for the lowest first'}
+                        onClick={() => layer.labelRank && onChange({ labelRank: { ...layer.labelRank, descending: !layer.labelRank.descending } })}
+                    >{layer.labelRank?.descending === false ? '↑' : '↓'}</button>
+                </div>
+            ) : null}
 
             <div style={ROW_STYLE}>
                 <span style={styleLabelStyle}>symbol</span>
