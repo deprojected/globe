@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdditiveBlending, CanvasTexture, Color, DataTexture, FrontSide, IUniform, Mesh, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
+import { AddEquation, AdditiveBlending, CanvasTexture, CustomBlending, Color, DataTexture, FrontSide, IUniform, Mesh, OneFactor, OneMinusDstColorFactor, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, TextureLoader, Vector2 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import SphereCapComponent from "./SphereCapComponent";
 import SphereWallComponent from "./SphereWallComponent";
@@ -147,9 +147,8 @@ function GlobeComponent(props: IGlobeProps) {
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
             // after the ground fill, so its code runs before the fills
             BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
-            GlossUtil.patchTerrainShader(shader);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-gloss`,
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle`,
     }), [atmosphereLand, groundFillUniform, baseStyleUniforms]);
 
     /**
@@ -397,11 +396,6 @@ function GlobeComponent(props: IGlobeProps) {
                         // no specular reflection: where there is water this surface is the seafloor, the glint is drawn by the water surface below
                         specularIntensity={0.00}
                         roughness={0.55}
-                        // the gloss, a clear coat reflecting the environment only (see GlossUtil), without it as before (switching recompiles the material)
-                        clearcoat={gloss && glossEnvironment ? GlossUtil.toClearcoat(washDarkness) : 0}
-                        clearcoatRoughness={GlossUtil.toClearcoatRoughness(washDarkness)}
-                        envMap={gloss && glossEnvironment ? glossEnvironment : null}
-                        envMapIntensity={GlossUtil.toEnvironmentIntensity(washDarkness)}
                         reflectivity={0.75}
                         wireframe={false}
                         // scaled around sea level, so the coasts stay where they are (see GeoUtil.toTerrainHeight)
@@ -447,6 +441,33 @@ function GlobeComponent(props: IGlobeProps) {
                 </mesh> : null
             }
 
+
+            {
+                // the gloss, a clear coat at sea level reflecting the environment (see GlossUtil), black, so it only adds its highlights
+                // drawn after the ground, its lines and names, so the highlights lie over them too
+                // screen blending (below + coat * (1 - below)): the coat is tone mapped on its own, simply added its highlights would be far too bright on a bright base, screened they add less the brighter it is and never exceed white
+                drawLandSea && gloss && glossEnvironment ? <mesh renderOrder={GlossUtil.RENDER_ORDER} castShadow={false} receiveShadow={false} frustumCulled={false}>
+                    <SphereCapComponent degS={degS} segW={360} segH={180} offH={WATER_OFF_H} latA={90} latB={-90} />
+                    <meshPhysicalMaterial
+                        onBeforeCompile={GlossUtil.patchCoatShader}
+                        transparent={true}
+                        blending={CustomBlending}
+                        blendEquation={AddEquation}
+                        blendSrc={OneMinusDstColorFactor}
+                        blendDst={OneFactor}
+                        depthTest={true}
+                        depthWrite={false}
+                        side={FrontSide}
+                        color={new Color(0x000000)}
+                        specularIntensity={0.00}
+                        roughness={1.00}
+                        clearcoat={GlossUtil.toClearcoat(washDarkness)}
+                        clearcoatRoughness={GlossUtil.toClearcoatRoughness(washDarkness)}
+                        envMap={glossEnvironment}
+                        envMapIntensity={GlossUtil.toEnvironmentIntensity(washDarkness)}
+                    />
+                </mesh> : null
+            }
 
             {
                 colorMapGroundC ? <mesh ref={meshRefClouds} renderOrder={4} castShadow={false} receiveShadow={false} frustumCulled={false}>

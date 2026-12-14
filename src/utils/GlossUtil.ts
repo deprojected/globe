@@ -5,7 +5,9 @@ import { TwilightShaderUtil } from "./TwilightShaderUtil";
 /**
  * a glossy coat over the globe, like the varnish of a globe on a desk: a clear coat reflecting the standard studio environment of three.js (RoomEnvironment), darkened
  * its walls and boxes are made dark, its light panels kept, so the coat shows bright highlights without veiling the colors (and the lines on the globe keep their contrast)
- * the environment only shows in the coat's reflection, it adds no light to the surface below (see patchTerrainShader), so the colors stay as the lights give them
+ * the coat is a shell of its own at sea level, black and screened onto what is below (see GlobeComponent), drawn after the ground and all that lies on it (lines, names on the ground, flight markers),
+ * so the highlights lie over these too, like varnish over the printed map; the leader labels float above it
+ * the coat only adds its reflection (see patchCoatShader), the colors below stay as the lights give them
  *
  * @author deprojected
  * @since 12.12.2026
@@ -26,6 +28,10 @@ export class GlossUtil {
      */
     static readonly ROOM_DARKEN = 0.12;
     /**
+     * blur of the room (sigma, radians) before it is prefiltered, softens the edges of its walls, boxes and light panels in the coat's reflection
+     */
+    static readonly ENVIRONMENT_BLUR = 0.04;
+    /**
      * on a dark base (see BaseStyleShaderUtil.toDarkness) the highlights stand out much more than on a bright one, they are softened there:
      * the coat gets rougher, so the light panels and the light's highlight spread into a wider, dimmer sheen (they are far brighter than white, dimming alone leaves them white), the coat gets thinner and the room dimmer
      * the added roughness, the share of the coat and the share of the room's brightness taken away on a fully dark base
@@ -33,6 +39,15 @@ export class GlossUtil {
     static readonly DARK_ROUGHNESS = 0.3;
     static readonly DARK_THIN = 0.7;
     static readonly DARK_DIM = 0.4;
+    /**
+     * render order of the coat: after the ground, its lines, names, points and the flight markers (up to ~5.1), before the leader labels (10)
+     */
+    static readonly RENDER_ORDER = 6;
+    /**
+     * how far (scene units, the globe's radius is 1) the coat's depth is moved towards the camera, so it passes the depth test over everything on the ground, mountains and their lines included
+     * its shape on screen stays that of the sea level shell, things farther above the globe (the moon) still hide it
+     */
+    static readonly DEPTH_LIFT = 0.06;
 
     static toClearcoat(darkness: number): number {
         return GlossUtil.CLEARCOAT * (1 - GlossUtil.DARK_THIN * darkness);
@@ -60,21 +75,29 @@ export class GlossUtil {
                 darkened.add(object.material);
             }
         });
-        const target = generator.fromScene(room, 0.04);
+        const target = generator.fromScene(room, GlossUtil.ENVIRONMENT_BLUR);
         room.dispose();
         generator.dispose();
         return target.texture;
     }
 
     /**
-     * the environment lights neither the surface (diffuse) nor its base reflection (the land has no specular reflection, see GlobeComponent), only the clear coat reflects it
+     * the environment lights neither the coat's (black) surface nor its base reflection, only the clear coat reflects it
+     * its depth is lifted towards the camera (see DEPTH_LIFT), so lines and names on the ground do not hide it
      */
-    static patchTerrainShader(shader: WebGLProgramParametersWithUniforms): void {
+    static patchCoatShader(shader: WebGLProgramParametersWithUniforms): void {
+        shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>
+${VERTEX_MAIN}`);
         shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 ${FRAGMENT_MAIN}`);
     }
 
 }
+
+const VERTEX_MAIN = /* glsl */`
+    vec4 glossLifted = projectionMatrix * vec4( mvPosition.xy, mvPosition.z + ${GlossUtil.DEPTH_LIFT.toFixed(4)}, 1.0 );
+    gl_Position.z = glossLifted.z / glossLifted.w * gl_Position.w;
+`;
 
 const FRAGMENT_MAIN = /* glsl */`
 #ifdef USE_ENVMAP
