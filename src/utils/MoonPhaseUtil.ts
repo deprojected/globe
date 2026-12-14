@@ -1,7 +1,7 @@
 import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-engine';
 import { Camera, CanvasTexture, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
 import { HUD_FONT_FAMILY } from "./FontUtil";
-import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_SCALE_LINE_Y, SIGNATURE_SPACE, applyHudShadow } from "./HudStyle";
+import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_GAUGE_SPACE, HUD_SCALE_LINE_Y, applyHudShadow } from "./HudStyle";
 
 /**
  * the moon's phase at an instant
@@ -84,6 +84,10 @@ export const MOON_DISC_RADIUS = 26;
 const RADIUS = MOON_DISC_RADIUS;
 const MARGIN_X = HUD_MARGIN_X;
 const MARGIN_Y = HUD_MARGIN_Y;
+/**
+ * space between the disc at the bottom of its track and the azimuth dial below
+ */
+const DIAL_GAP = 10;
 /**
  * the lit fraction in the middle of the disc
  */
@@ -224,14 +228,26 @@ export class MoonPhaseUtil {
 
     /**
      * the line the disc's center moves along, from polar 0° (top) to 180° (bottom), and the disc's radius, in output pixels
-     * from HUD_SCALE_LINE_Y near the top, clear of the signature in the bottom right corner
+     * from HUD_SCALE_LINE_Y near the top, the disc at its lowest clear of the azimuth dial below (see toDial)
      * the polar scale of the frame info runs alongside (see FrameInfoUtil)
      */
     static toTrack(width: number, height: number): { x: number, top: number, bottom: number, radius: number } {
+        const dial = MoonPhaseUtil.toDial(width, height);
+        return {
+            x: dial.x,
+            top: HUD_SCALE_LINE_Y,
+            bottom: dial.y - dial.radius - DIAL_GAP - RADIUS,
+            radius: RADIUS,
+        };
+    }
+
+    /**
+     * the center and the radius of the frame info's azimuth dial (see FrameInfoUtil), as large as the disc, below the disc's track in the same column, level with the curvature gauge's circle
+     */
+    static toDial(width: number, height: number): { x: number, y: number, radius: number } {
         return {
             x: width - MARGIN_X - RADIUS,
-            top: HUD_SCALE_LINE_Y,
-            bottom: height - MARGIN_Y - SIGNATURE_SPACE - RADIUS,
+            y: height - MARGIN_Y - HUD_GAUGE_SPACE - RADIUS,
             radius: RADIUS,
         };
     }

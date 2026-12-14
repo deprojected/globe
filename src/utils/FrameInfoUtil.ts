@@ -1,5 +1,5 @@
 import { HUD_FONT_FAMILY } from "./FontUtil";
-import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
+import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_GAUGE_SPACE, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
 import { MOON_DISC_RADIUS, MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
@@ -85,10 +85,6 @@ const PROGRESS_MIN_WIDTH = 160;
  */
 const TITLE_CLEARANCE = 120;
 
-/**
- * the azimuth dial right of the curvature gauge, this far from the gauge's end to the dial's circle
- */
-const DIAL_GAP = 48;
 
 /**
  * the polar scale along the moon's track (see MoonPhaseUtil.toTrack): space to the disc, minor and labelled ticks
@@ -194,7 +190,7 @@ export class FrameInfoUtil {
         FrameInfoUtil.drawTitle(context, info, width, height);
         FrameInfoUtil.drawPolarScale(context, view.polar * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawCurvature(context, info.degS, height);
-        FrameInfoUtil.drawAzimuth(context, view.azimuth * RAD_TO_DEG, height);
+        FrameInfoUtil.drawAzimuth(context, view.azimuth * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawTime(context, info.instant, height);
 
         // the signature like a caption, on the baseline of the time
@@ -378,10 +374,10 @@ export class FrameInfoUtil {
 
         context.font = `${CAPTION_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
         context.textAlign = 'center';
-        // below the scale
-        context.textBaseline = 'top';
+        // above the scale, the azimuth dial takes the place below it
+        context.textBaseline = 'alphabetic';
         setLetterSpacing(context, 1);
-        context.fillText('POL', x, bottom + 16);
+        context.fillText('POL', x, top - 8);
         setLetterSpacing(context, 0);
 
         // the pointer, its tip on the scale
@@ -405,8 +401,9 @@ export class FrameInfoUtil {
 
         const left = MARGIN_X;
         const cx = left + CURVE_LENGTH / 2;
+        // the full circle (the globe) ends above the time, level with the azimuth dial
         const diameter = CURVE_LENGTH / Math.PI;
-        const y = FrameInfoUtil.toGaugeTop(height);
+        const y = Math.round(height - MARGIN_Y - HUD_GAUGE_SPACE - diameter) + 0.5;
 
         context.globalAlpha = HUD_DIM_ALPHA * 0.6;
         context.lineWidth = TICK_WIDTH;
@@ -448,22 +445,12 @@ export class FrameInfoUtil {
     }
 
     /**
-     * y of the top of the curvature gauge's full circle and of the azimuth dial, both end above the time
+     * a dial for the azimuth below the moon's track, in the moon's column and as large as its disc (see MoonPhaseUtil.toDial): a dashed circle with ticks every 90° (0° at the top),
+     * a solid arc from 0° to the azimuth (clockwise for positive values), a mark across the circle where it ends, the value to the left, ending where the polar angle's does
      */
-    private static toGaugeTop(height: number): number {
-        return Math.round(height - MARGIN_Y - TIME_FONT_SIZE - 18 - 2 * MOON_DISC_RADIUS) + 0.5;
-    }
+    private static drawAzimuth(context: CanvasRenderingContext2D, azimuth: number, width: number, height: number): void {
 
-    /**
-     * a dial for the azimuth right of the curvature gauge, as large as its full circle: a dashed circle with ticks every 90° (0° at the top),
-     * a solid arc from 0° to the azimuth (clockwise for positive values), a mark across the circle where it ends, the value above
-     */
-    private static drawAzimuth(context: CanvasRenderingContext2D, azimuth: number, height: number): void {
-
-        const radius = MOON_DISC_RADIUS;
-        const cx = MARGIN_X + CURVE_LENGTH + DIAL_GAP + radius;
-        const top = FrameInfoUtil.toGaugeTop(height);
-        const cy = top + radius;
+        const { x: cx, y: cy, radius } = MoonPhaseUtil.toDial(width, height);
         // canvas angles grow clockwise (y down), 0° of the azimuth at the top
         const toAngle = (degrees: number) => (degrees - 90) / RAD_TO_DEG;
 
@@ -500,8 +487,7 @@ export class FrameInfoUtil {
         context.lineTo(cx + Math.cos(end) * (radius + 6), cy + Math.sin(end) * (radius + 6));
         context.stroke();
 
-        // at the height of the curvature's readout
-        FrameInfoUtil.drawReadout(context, 'AZM', formatAngle(azimuth, true), cx, top - 30, 'center');
+        FrameInfoUtil.drawReadout(context, 'AZM', formatAngle(azimuth, true), FrameInfoUtil.toPolarScaleX(width, height) - 14, cy, 'right');
 
     }
 

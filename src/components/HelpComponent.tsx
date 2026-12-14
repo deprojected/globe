@@ -270,7 +270,7 @@ function HelpComponent(props: IHelpProps) {
                         ]} />
                         <P>
                             Exported images and videos show the entered title and subtitle, if any (while a key follows a path, i.e. a flight, the title with its date of departure), the time, a progress bar under the title (how far the current frame, or else the current time, is through its keys),
-                            and instruments for the view: the polar angle on a scale along the moon's track, the curvature as a profile of the surface (a straight line when flat, a circle as a globe), its value above it and FLAT or GLOBE inside the circle, and next to it the azimuth on a dial, an arc from 0° at the top to the current value.
+                            and instruments for the view: the polar angle on a scale along the moon's track, below it the azimuth on a dial (an arc from 0° at the top to the current value), and the curvature as a profile of the surface (a straight line when flat, a circle as a globe), its value above it and FLAT or GLOBE inside the circle.
                             The dashed capture frame marks the area that ends up in exported images, the overlay inside it previews them.
                             "export" and "import" save and load the keys as a JSON file.
                         </P>
