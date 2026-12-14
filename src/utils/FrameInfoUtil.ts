@@ -114,9 +114,9 @@ const RAD_TO_DEG = 180 / Math.PI;
 /**
  * an angle with one decimal and a fixed number of digits, i.e. "062.5°", or signed "+034.2°" / "-120.0°"
  */
-const formatAngle = (degrees: number, signed: boolean): string => {
+const formatAngle = (degrees: number, signed: boolean, integerDigits = 3): string => {
     const rounded = Math.round(degrees * 10) / 10;
-    const digits = Math.abs(rounded).toFixed(1).padStart(5, '0');
+    const digits = Math.abs(rounded).toFixed(1).padStart(integerDigits + 2, '0');
     return signed ? `${rounded < 0 ? '-' : '+'}${digits}°` : `${digits}°`;
 };
 
@@ -341,6 +341,7 @@ export class FrameInfoUtil {
 
     /**
      * a vertical scale for the polar angle alongside the moon's track (the disc slides along it with the polar angle), a pointer between scale and disc, the value to the left
+     * labelled as the elevation, the camera's height above the scene's horizontal plane (the ecliptic on the globe, the equator on the flat disc): 90 at the top (polar 0°, looking straight down), 0 level, -90 at the bottom (polar 180°, looking straight up)
      */
     private static drawPolarScale(context: CanvasRenderingContext2D, polar: number, width: number, height: number): void {
 
@@ -368,7 +369,7 @@ export class FrameInfoUtil {
             const y = toY(value);
             // the readout takes the place of labels close to the current value
             if (Math.abs(y - currentY) > 16) {
-                context.fillText(value.toString(), x - 14, y + 1);
+                context.fillText((90 - value).toString(), x - 14, y + 1);
             }
         }
 
@@ -377,7 +378,7 @@ export class FrameInfoUtil {
         // above the scale, the azimuth dial takes the place below it
         context.textBaseline = 'alphabetic';
         setLetterSpacing(context, 1);
-        context.fillText('POL', x, top - 8);
+        context.fillText('ELV', x, top - 8);
         setLetterSpacing(context, 0);
 
         // the pointer, its tip on the scale
@@ -389,7 +390,7 @@ export class FrameInfoUtil {
         context.closePath();
         context.fill();
 
-        FrameInfoUtil.drawReadout(context, '', formatAngle(polar, false), x - 14, currentY, 'right');
+        FrameInfoUtil.drawReadout(context, '', formatAngle(90 - polar, true, 2), x - 14, currentY, 'right');
 
     }
 

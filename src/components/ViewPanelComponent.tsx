@@ -30,6 +30,14 @@ const DEG_TO_RAD = Math.PI / 180;
  */
 const POLAR_MIN_DEG = 0.1;
 const POLAR_MAX_DEG = 179.9;
+/**
+ * the polar angle is shown as an elevation, the camera's height above the scene's horizontal plane: 90 looking straight down, 0 level, -90 looking straight up (as on the frame info's scale, see FrameInfoUtil)
+ * the horizontal plane is the ecliptic on the globe (see EclipticTiltUtil), the equator on the flat disc, so this is not a geographic latitude
+ */
+const ELEVATION_MIN_DEG = 90 - POLAR_MAX_DEG;
+const ELEVATION_MAX_DEG = 90 - POLAR_MIN_DEG;
+const toElevation = (polar: number) => 90 - polar;
+const toPolar = (elevation: number) => 90 - elevation;
 
 /**
  * the display checkboxes, the rotation is not among them: it changes how the globe moves rather than what is drawn, its checkbox has a row of its own
@@ -178,7 +186,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
     // camera angles around the target, kept in sync with the camera (mouse, keys, preview, render)
     const [angles, setAngles] = useState<IOrbitAngles>({ azimuth: 0, polar: 90 });
     const [azimuthInput, setAzimuthInput] = useState<string>('0.0');
-    const [polarInput, setPolarInput] = useState<string>('90.0');
+    const [elevationInput, setElevationInput] = useState<string>('0.0');
     const anglesEditingRef = useRef<boolean>(false);
 
     const readAngles = (): IOrbitAngles | undefined => {
@@ -200,7 +208,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 setAngles(current);
                 if (!anglesEditingRef.current) {
                     setAzimuthInput(current.azimuth.toFixed(DECIMALS));
-                    setPolarInput(current.polar.toFixed(DECIMALS));
+                    setElevationInput(toElevation(current.polar).toFixed(DECIMALS));
                 }
             }
         };
@@ -413,36 +421,36 @@ function ViewPanelComponent(props: IViewPanelProps) {
                 />
             </div>
             <div style={ROW_STYLE}>
-                <span style={labelStyle}>polar</span>
+                <span style={labelStyle} title="the camera's height above the scene's horizontal plane: 90° looking straight down, 0° level, -90° looking straight up; on the globe the horizontal plane is the ecliptic (the earth's axis leans by about 23.4°), on the flat disc it is the equator">elevation</span>
                 <Slider
                     size="small"
                     sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
-                    min={POLAR_MIN_DEG}
-                    max={POLAR_MAX_DEG}
+                    min={ELEVATION_MIN_DEG}
+                    max={ELEVATION_MAX_DEG}
                     step={0.1}
-                    value={angles.polar}
+                    value={toElevation(angles.polar)}
                     disabled={renderActive}
-                    onChange={(_e, value) => applyAngles({ polar: value as number })}
+                    onChange={(_e, value) => applyAngles({ polar: toPolar(value as number) })}
                 />
                 <input
                     type="number"
                     style={NUMBER_INPUT_STYLE}
-                    min={POLAR_MIN_DEG}
-                    max={POLAR_MAX_DEG}
+                    min={ELEVATION_MIN_DEG}
+                    max={ELEVATION_MAX_DEG}
                     step={0.1}
-                    value={polarInput}
+                    value={elevationInput}
                     disabled={renderActive}
                     onFocus={() => anglesEditingRef.current = true}
-                    onChange={e => setPolarInput(e.target.value)}
+                    onChange={e => setElevationInput(e.target.value)}
                     onBlur={() => {
                         anglesEditingRef.current = false;
-                        const value = parseFloat(polarInput);
+                        const value = parseFloat(elevationInput);
                         if (Number.isFinite(value)) {
-                            const polar = Math.max(POLAR_MIN_DEG, Math.min(POLAR_MAX_DEG, roundDecimals(value)));
-                            applyAngles({ polar });
-                            setPolarInput(polar.toFixed(DECIMALS));
+                            const elevation = Math.max(ELEVATION_MIN_DEG, Math.min(ELEVATION_MAX_DEG, roundDecimals(value)));
+                            applyAngles({ polar: toPolar(elevation) });
+                            setElevationInput(elevation.toFixed(DECIMALS));
                         } else {
-                            setPolarInput(angles.polar.toFixed(DECIMALS));
+                            setElevationInput(toElevation(angles.polar).toFixed(DECIMALS));
                         }
                     }}
                     onKeyDown={blurOnEnter}

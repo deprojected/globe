@@ -27,7 +27,7 @@ export const HUD_MARGIN_Y = 28;
 export const HUD_SCALE_LINE_Y = HUD_MARGIN_Y + 18;
 
 /**
- * the signature in the bottom right corner, set like the captions (POL, AZM, FOLLOW), the moon keeps clear of it
+ * the signature in the bottom right corner, set like the captions (ELV, AZM, FOLLOW), the moon keeps clear of it
  */
 export const SIGNATURE = '@deprojected';
 /**
