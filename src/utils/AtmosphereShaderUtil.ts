@@ -1,4 +1,4 @@
-import { AdditiveBlending, AlwaysStencilFunc, FrontSide, IUniform, NotEqualStencilFunc, ReplaceStencilOp, ShaderMaterialParameters, StencilFunc, StencilOp, Vector3, WebGLProgramParametersWithUniforms } from "three";
+import { AdditiveBlending, AlwaysStencilFunc, Color, FrontSide, IUniform, NotEqualStencilFunc, ReplaceStencilOp, ShaderMaterialParameters, StencilFunc, StencilOp, Vector3, WebGLProgramParametersWithUniforms } from "three";
 import { GLSL_ECLIPSE, ITwilightMaterialProps, ITwilightUniforms, TwilightShaderUtil } from "./TwilightShaderUtil";
 
 /**
@@ -30,6 +30,11 @@ export interface IAtmosphereUniforms {
      * 1 when the atmosphere layer is shown, 0 when hidden, switches the haze the terrain adds to itself
      */
     uAtmosphere: IUniform<number>;
+    /**
+     * colors (linear) of the daylight air and of the air near the terminator, COLOR_DAY and COLOR_DUSK turned towards the wash color (see toAirColors)
+     */
+    uDayColor: IUniform<Vector3>;
+    uDuskColor: IUniform<Vector3>;
 }
 
 /**
@@ -55,6 +60,7 @@ export interface ITerrainMaterialProps extends ITwilightMaterialProps {
  * the haze grows with that length: faint seen from above, strong at the globe's rim and, on the flat version, toward a low horizon
  * the length is computed for a sphere of any radius in a form that stays accurate when the radius gets very large (flat version)
  * the air is lit by the sun at each pixel: blue in daylight, a muted warm tone near the terminator (additive, it never darkens)
+ * with the color image washed out, the air takes on the wash color as far as the wash goes, so it matches the base (see toAirColors)
  * under a solar eclipse the sunlit air dims like the land below it (see TwilightShaderUtil.toEclipseDim)
  * at night the air near the ground stays dark, only a thin glowing band at the top of the layer remains (like the airglow seen from orbit)
  * seen at the rim the band's path is longest just above its own lower boundary, so it shows as a faint thin line above a dark gap
@@ -192,6 +198,25 @@ export class AtmosphereShaderUtil {
         return (-mu - r * cosT) / invRadius;
     }
 
+    /**
+     * the colors of the daylight and the dusk air for a wash of the color image (see BaseStyleShaderUtil): COLOR_DAY and COLOR_DUSK mixed towards the wash color by the wash (0..1)
+     * the wash color at the brightness of the day color (its luminance), so the haze keeps its strength, a dark wash color gives air of its hue (black: grey air), not none
+     * without wash the colors as they are
+     */
+    static toAirColors(wash: number, washColor: number): { day: Vector3, dusk: Vector3 } {
+        const share = Math.max(0, Math.min(1, wash));
+        const { r, g, b } = new Color().setHex(washColor);
+        const luminance = (x: number, y: number, z: number) => 0.2126 * x + 0.7152 * y + 0.0722 * z;
+        const dayLuminance = luminance(AtmosphereShaderUtil.COLOR_DAY.x, AtmosphereShaderUtil.COLOR_DAY.y, AtmosphereShaderUtil.COLOR_DAY.z);
+        const washLuminance = luminance(r, g, b);
+        const target = washLuminance > 1e-4 ? new Vector3(r, g, b).multiplyScalar(dayLuminance / washLuminance) : new Vector3(dayLuminance, dayLuminance, dayLuminance);
+        const duskLuminance = luminance(AtmosphereShaderUtil.COLOR_DUSK.x, AtmosphereShaderUtil.COLOR_DUSK.y, AtmosphereShaderUtil.COLOR_DUSK.z);
+        return {
+            day: AtmosphereShaderUtil.COLOR_DAY.clone().lerp(target, share),
+            dusk: AtmosphereShaderUtil.COLOR_DUSK.clone().lerp(target.clone().multiplyScalar(duskLuminance / dayLuminance), share),
+        };
+    }
+
     static toEdgeFade(degS: number): number {
         return Math.min(1, Math.max(0, (180 - degS) / AtmosphereShaderUtil.EDGE_FADE_DEG_S));
     }
@@ -208,6 +233,8 @@ export class AtmosphereShaderUtil {
             uEdgeFade: { value: 0 },
             uArcToEdge: { value: Math.PI },
             uAtmosphere: { value: 1 },
+            uDayColor: { value: AtmosphereShaderUtil.COLOR_DAY.clone() },
+            uDuskColor: { value: AtmosphereShaderUtil.COLOR_DUSK.clone() },
         };
     }
 
@@ -225,6 +252,8 @@ export class AtmosphereShaderUtil {
                 shader.uniforms.uEdgeFade = uniforms.uEdgeFade;
                 shader.uniforms.uArcToEdge = uniforms.uArcToEdge;
                 shader.uniforms.uAtmosphere = uniforms.uAtmosphere;
+                shader.uniforms.uDayColor = uniforms.uDayColor;
+                shader.uniforms.uDuskColor = uniforms.uDuskColor;
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${TERRAIN_VERTEX_PARS}`);
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <project_vertex>', `#include <project_vertex>\n${TERRAIN_VERTEX_MAIN}`);
                 // before main, after all declarations (the twilight term declares uSunDir and geoDirection() after <common>)
@@ -283,6 +312,8 @@ const GLSL_ATMOSPHERE_PARS = /* glsl */`
 uniform float uInvRadius;
 uniform float uEdgeFade;
 uniform float uArcToEdge;
+uniform vec3 uDayColor;
+uniform vec3 uDuskColor;
 // path from the outer surface down to the depth h, or through the shell if it never gets that deep, see toPathLength
 float atmospherePath(float mu, float h) {
     if (mu >= 0.0) {
@@ -306,9 +337,9 @@ vec3 atmosphereLight(float path, float pathGlow, vec2 uv) {
     float haze = 1.0 - exp(-${f(AtmosphereShaderUtil.DENSITY)} * path / ${f(AtmosphereShaderUtil.HEIGHT)});
     float glow = 1.0 - exp(-${f(AtmosphereShaderUtil.GLOW_DENSITY)} * pathGlow / ${f(AtmosphereShaderUtil.GLOW_HEIGHT)});
 
-    // sun height at this point: blue air in daylight, a muted warm tone near the terminator, the glowing band at night
+    // sun height at this point: blue air in daylight (or the wash color), a muted warm tone near the terminator, the glowing band at night
     float sinElevation = dot(geoDirection(uv), uSunDir);
-    vec3 color = mix(${v(AtmosphereShaderUtil.COLOR_DUSK)}, ${v(AtmosphereShaderUtil.COLOR_DAY)}, smoothstep(-0.02, ${f(AtmosphereShaderUtil.DUSK_TO_DAY)}, sinElevation));
+    vec3 color = mix(uDuskColor, uDayColor, smoothstep(-0.02, ${f(AtmosphereShaderUtil.DUSK_TO_DAY)}, sinElevation));
     float light = smoothstep(-0.15, 0.05, sinElevation);
     vec3 sunlit = color * haze * ${f(AtmosphereShaderUtil.INTENSITY)} * eclipseDim(uv);
     vec3 night = ${v(AtmosphereShaderUtil.COLOR_NIGHT)} * glow;

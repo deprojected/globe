@@ -168,9 +168,13 @@ function GlobeComponent(props: IGlobeProps) {
     useEffect(() => {
         baseStyleUniforms.uWash.value = wash;
         baseStyleUniforms.uWashColor.value.setHex(washColor);
+        // the air takes on the wash color as far as the wash goes
+        const airColors = AtmosphereShaderUtil.toAirColors(wash, washColor);
+        atmosphereUniforms.uDayColor.value.copy(airColors.day);
+        atmosphereUniforms.uDuskColor.value.copy(airColors.dusk);
         invalidate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [wash, washColor]);
+    }, [wash, washColor, atmosphereUniforms]);
 
     /**
      * the fills are drawn again only when this changes (see GroundFillUtil.toDrawKey), the layers drawn are the latest

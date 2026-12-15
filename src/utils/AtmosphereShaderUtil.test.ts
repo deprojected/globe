@@ -127,3 +127,30 @@ describe('AtmosphereShaderUtil terrain', () => {
     });
 
 });
+
+describe('AtmosphereShaderUtil air colors', () => {
+
+    const luminance = (c: { x: number, y: number, z: number }) => 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z;
+
+    it('keeps the blue day and warm dusk air without wash', () => {
+        const { day, dusk } = AtmosphereShaderUtil.toAirColors(0, 0xffffff);
+        expect(day.equals(AtmosphereShaderUtil.COLOR_DAY)).toBe(true);
+        expect(dusk.equals(AtmosphereShaderUtil.COLOR_DUSK)).toBe(true);
+    });
+
+    it('turns the air towards the wash color by the wash, at the brightness of the day air', () => {
+        // white wash, all the way: grey air as bright as the blue
+        const white = AtmosphereShaderUtil.toAirColors(1, 0xffffff);
+        expect(white.day.x).toBeCloseTo(white.day.z, 6);
+        expect(luminance(white.day)).toBeCloseTo(luminance(AtmosphereShaderUtil.COLOR_DAY), 6);
+        expect(luminance(white.dusk)).toBeCloseTo(luminance(AtmosphereShaderUtil.COLOR_DUSK), 6);
+        // a warm parchment, most of the way: warmer than blue
+        const parchment = AtmosphereShaderUtil.toAirColors(0.9, 0xf0e2c0);
+        expect(parchment.day.x).toBeGreaterThan(parchment.day.z);
+        // black: grey air, not none
+        const black = AtmosphereShaderUtil.toAirColors(1, 0x000000);
+        expect(luminance(black.day)).toBeCloseTo(luminance(AtmosphereShaderUtil.COLOR_DAY), 6);
+        expect(black.day.x).toBeCloseTo(black.day.y, 6);
+    });
+
+});
