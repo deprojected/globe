@@ -497,6 +497,16 @@ export class GeoJsonLayerUtil {
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
+        // 10 oceans and seas (property name), coarse polygons whose coasts do not follow the land, so the fill and the outline start transparent: there for their names, below the countries
+        oceans: {
+            label: 'oceans',
+            kind: 'polygon',
+            path: 'images/oceans.json',
+            style: {
+                labelField: 'name',
+                symbol: { type: 'fill', color: 0x4a7fa8, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x4a7fa8, opacity: 0, width: 1, dashed: false }, outlineFromFill: false },
+            },
+        },
         // points of about 1100 cities (properties name, pop, pop_rank: 1 over 5 million .. 7 under 50000, 0 unknown), small and yellow, on the terrain, their names by population
         cities: {
             label: 'cities',

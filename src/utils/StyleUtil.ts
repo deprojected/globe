@@ -93,7 +93,7 @@ export class StyleUtil {
     /**
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders and their names on the ground, dark cities, rivers in dark blue by rank
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines)
      */
     static readonly BUILT_IN: IStyle[] = [
         {
@@ -111,8 +111,9 @@ export class StyleUtil {
             layers: builtInLayers({
                 cities: {
                     look: {
-                        symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 2, bandOpacity: 0.75, bandWidth: 20 },
+                        symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 4, bandOpacity: 0.75, bandWidth: 20 },
                         scheme: 'bold', reversed: false, overrides: {}, opacity: 1, nightDim: true,
+                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
                     },
                 },
                 circles: {
@@ -121,6 +122,7 @@ export class StyleUtil {
                         field: 'type', scheme: 'bold', reversed: false,
                         overrides: { 'tropic': { color: 0xffffff }, 'polar circle': { color: 0xa0a0a0 } },
                         opacity: 1, nightDim: true,
+                        areaLabels: { type: 'areaText', shown: true, color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
                     },
                 },
                 graticule: {
@@ -129,6 +131,7 @@ export class StyleUtil {
                         field: 'type', scheme: 'bold', reversed: false,
                         overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.1 } },
                         opacity: 1, nightDim: true,
+                        areaLabels: { type: 'areaText', shown: true, color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
                     },
                 },
                 rivers: {
@@ -144,18 +147,26 @@ export class StyleUtil {
                             '5': { color: 0x2d3976, opacity: 0.25 },
                         },
                         opacity: 0.5, nightDim: true,
+                        // on their lines, dark blue
+                        areaLabels: { type: 'areaText', shown: true, color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
                     },
                 },
                 countries: {
                     look: {
                         symbol: {
-                            type: 'fill', color: 0xaaaaaa, opacity: 0.25, bandOpacity: 0.5, bandWidth: 150,
-                            outline: { color: GeoJsonLayerUtil.toOutlineColor(0xaaaaaa), opacity: 0.5, width: 1, dashed: false },
+                            type: 'fill', color: 0xaaaaaa, opacity: 0.33, bandOpacity: 0.75, bandWidth: 200,
+                            outline: { color: 0xbfbfbf, opacity: 0.33, width: 1, dashed: false },
                             outlineFromFill: true,
                         },
                         field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
                         // names on the ground, dark and faint like print
                         areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
+                    },
+                },
+                oceans: {
+                    look: {
+                        // only the names, in dark blue
+                        areaLabels: { type: 'areaText', shown: true, color: 0x1b2246, opacity: 0.5, size: 250, offset: 0.75 },
                     },
                 },
             }),
