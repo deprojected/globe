@@ -13,7 +13,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, WARNING_COLOR, COLOR_INPUT_STYLE, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, WARNING_COLOR, COLOR_INPUT_STYLE, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
@@ -151,6 +151,110 @@ const styleLabelStyle = toRowTitleStyle('42px');
 const LEGEND_ROWS_COLLAPSED = 8;
 const LEGEND_ROWS_MAX = 200;
 
+/**
+ * the visibility of an element, before its name in a section's dropdown: shown, shown without its label(s), hidden
+ */
+const SHOWN = '☑';
+const SHOWN_WITHOUT_LABEL = '–';
+const HIDDEN = '☐';
+const toVisibilityPrefix = (visible: boolean, labelVisible: boolean = true): string => !visible ? HIDDEN : labelVisible ? SHOWN : SHOWN_WITHOUT_LABEL;
+
+interface ISectionOption {
+    value: string;
+    label: string;
+}
+
+interface ISectionRowProps {
+    /**
+     * the section's name, shown alone while it has no elements, else as the dropdown's empty entry, with the count
+     */
+    title: string;
+    /**
+     * after the title in the dropdown's empty entry, i.e. "3" or "2 shown"
+     */
+    count: string;
+    /**
+     * explains how to get elements, shown while there are none
+     */
+    hint?: string;
+    /**
+     * shown in place of the hint or the dropdown, i.e. while a label is placed on the globe
+     */
+    status?: string;
+    options: ISectionOption[];
+    /**
+     * the selected element, empty for none
+     */
+    value: string;
+    onChange: (value: string) => void;
+    /**
+     * tooltip of the dropdown
+     */
+    tooltip?: string;
+    /**
+     * buttons at the end of the row (add, go, ...)
+     */
+    children?: React.ReactNode;
+}
+
+/**
+ * the first row of a section: its title and a hint while it has no elements, a dropdown of its elements otherwise, the selected one is edited below it
+ */
+function SectionRow(props: ISectionRowProps) {
+    const { title, count, hint, status, options, value, onChange, tooltip, children } = props;
+    return (
+        <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
+            {status ? (
+                <>
+                    <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</span>
+                    <span style={{ color: ACCENT, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{status}</span>
+                </>
+            ) : options.length === 0 ? (
+                <>
+                    <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</span>
+                    {hint ? <span style={{ opacity: 0.6, marginLeft: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={hint}>{hint}</span> : null}
+                </>
+            ) : (
+                <select
+                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
+                    value={options.some(o => o.value === value) ? value : ''}
+                    title={tooltip}
+                    onChange={e => onChange(e.target.value)}
+                >
+                    <option value="">{title} ({count})</option>
+                    {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+            )}
+            {children}
+        </div>
+    );
+}
+
+/**
+ * the element selected in a section's dropdown, by id, empty for none
+ * an element that appears (dropped, placed on the globe) is selected, unless autoSelect says otherwise, one that is removed falls back to none
+ */
+const useSelection = <T,>(items: T[], idOf: (item: T) => string, autoSelect: (item: T) => boolean = () => true): [string, (id: string) => void] => {
+    const [id, setId] = useState<string>('');
+    const previous = useRef<Set<string>>(new Set(items.map(idOf)));
+    useEffect(() => {
+        const added = items.filter(item => !previous.current.has(idOf(item)) && autoSelect(item));
+        previous.current = new Set(items.map(idOf));
+        if (added.length > 0) {
+            setId(idOf(added[added.length - 1]));
+        }
+    }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [items.some(item => idOf(item) === id) ? id : '', setId];
+};
+
+/**
+ * the add button of labels and great circles, pressed while their place is picked on the globe, a click then stops picking
+ */
+const toAddButtonStyle = (active: boolean): React.CSSProperties => ({
+    ...ICON_BUTTON_STYLE,
+    ...(active ? { color: ACCENT, borderColor: ACCENT } : {}),
+});
+
 interface IGeoJsonLayerItemProps {
     layer: IGeoJsonLayer;
     onChange: (change: Partial<IGeoJsonLayer>) => void;
@@ -274,7 +378,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
                 <select
                     style={GROW_INPUT_STYLE}
                     value={layer.labelField ?? ''}
-                    title={'the field that names a feature when "add label" is clicked on it, none to leave the layer out (layers are searched top down, the first feature within a few pixels gives the label)'}
+                    title={'the field that names a feature when a label (+ in labels) is placed on it, none to leave the layer out (layers are searched top down, the first feature within a few pixels gives the label)'}
                     onChange={e => onChange({ labelField: e.target.value || undefined })}
                 >
                     <option value="">none</option>
@@ -501,10 +605,28 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         };
     }, []);
 
-    // eclipses to add, around today, searched once (a few milliseconds per eclipse)
-    const eclipseOptions = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
-    // nothing chosen at first, the dropdown then shows the section's title
+    // the element selected in each section, the newest one when added
+    const [flightId, setFlightId] = useSelection(flights, f => f.id);
+    // built-in layers come with the app, only dropped ones are selected when they appear
+    const [layerId, setLayerId] = useSelection(geoJsonLayers, l => l.id, l => !l.builtIn);
+    const [labelId, setLabelId] = useSelection(labels, l => l.id);
+    const [circleId, setCircleId] = useSelection(greatCircles, c => c.id);
+
+    // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
+    const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
+    const eclipseOptions = useMemo(() => {
+        const listed = new Map<string, IEclipse | IEclipseItem>(eclipseCatalog.map(e => [toEclipseKey(e), e]));
+        eclipses.forEach(e => listed.set(toEclipseKey(e), e));
+        return Array.from(listed.values()).sort((a, b) => a.peak - b.peak);
+    }, [eclipseCatalog, eclipses]);
     const [eclipseKey, setEclipseKey] = useState<string>('');
+    const storedEclipse = eclipses.find(e => toEclipseKey(e) === eclipseKey);
+    // an eclipse not stored yet is hidden, it is stored once it is changed (i.e. shown), so its path is only built then
+    const defaultEclipse = useMemo(() => {
+        const listed = eclipseCatalog.find(e => toEclipseKey(e) === eclipseKey);
+        return listed ? { ...EclipseUtil.createItem(listed), visible: false } : undefined;
+    }, [eclipseCatalog, eclipseKey]);
+    const selectedEclipse = storedEclipse ?? defaultEclipse;
 
     // the wind's ranges, where wind was fetched locally (see WindUtil), the one chosen shows its style
     const windIndex = useWindIndex();
@@ -519,16 +641,22 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         const key = WindUtil.toStyleKey(windRange, windStyles);
         onWindStylesChange({ ...windStyles, [key]: WindUtil.toSanitizedStyle({ ...windStyles[key], ...change }) });
     };
-    const selectedEclipse = eclipseOptions.find(e => toEclipseKey(e) === eclipseKey);
-    const isEclipseAdded = (eclipse: IEclipse) => eclipses.some(item => item.body === eclipse.body && item.peak === eclipse.peak);
-    const addEclipse = () => {
-        if (selectedEclipse && !isEclipseAdded(selectedEclipse)) {
-            onEclipsesChange([...eclipses, EclipseUtil.createItem(selectedEclipse)].sort((a, b) => a.peak - b.peak));
-            setEclipseKey('');
+    /**
+     * change an eclipse, one not stored yet is stored with the change
+     */
+    const changeEclipse = (id: string, change: Partial<IEclipseItem>) => {
+        if (eclipses.some(e => e.id === id)) {
+            onEclipsesChange(eclipses.map(e => e.id === id ? { ...e, ...change } : e));
+        } else if (defaultEclipse && defaultEclipse.id === id) {
+            onEclipsesChange([...eclipses, { ...defaultEclipse, ...change }].sort((a, b) => a.peak - b.peak));
         }
     };
-    const changeEclipse = (id: string, change: Partial<IEclipseItem>) => {
-        onEclipsesChange(eclipses.map(e => e.id === id ? { ...e, ...change } : e));
+    /**
+     * an eclipse's visibility in its dropdown: shown with or without its label, or hidden (also where it is not stored)
+     */
+    const eclipsePrefix = (eclipse: IEclipse | IEclipseItem): string => {
+        const item = eclipses.find(e => toEclipseKey(e) === toEclipseKey(eclipse));
+        return item ? toVisibilityPrefix(item.visible, item.body === 'lunar' || item.label.visible) : HIDDEN;
     };
 
     const addFiles = async (files: File[]) => {
@@ -666,16 +794,21 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </div>
 
-            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <span style={{ opacity: 0.6 }}>flights</span>
-                {flights.length === 0 ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a FlightAware .kml above</span> : null}
-            </div>
+            <SectionRow
+                title="flights"
+                count={String(flights.length)}
+                hint="drop a FlightAware .kml above"
+                options={flights.map(f => ({ value: f.id, label: `${toVisibilityPrefix(f.visible !== false, FlightUtil.labelOf(f).visible)} ${FlightUtil.toLabelText(f)} ${f.route ?? ''}`.trim() }))}
+                value={flightId}
+                onChange={setFlightId}
+                tooltip="the flights dropped above, choose one to edit it"
+            />
 
             {!stored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, flights will be lost on reload</div>
             ) : null}
 
-            {flights.map(flight => (
+            {flights.filter(f => f.id === flightId).map(flight => (
                 <div key={flight.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={flight.visible !== false} title="show the route, the marker and the label" onChange={e => changeFlight(flight, { visible: e.target.checked })} />
@@ -728,16 +861,21 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* geojson layers */}
-            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <span style={{ opacity: 0.6 }}>geodata</span>
-                {geoJsonLayers.every(l => l.builtIn) ? <span style={{ opacity: 0.6, marginLeft: 'auto' }}>drop a .geojson above</span> : null}
-            </div>
+            <SectionRow
+                title="geodata"
+                count={`${geoJsonLayers.filter(l => l.visible).length} shown`}
+                hint="drop a .geojson above"
+                options={geoJsonLayers.map(l => ({ value: l.id, label: `${toVisibilityPrefix(l.visible)} ${l.fileName}` }))}
+                value={layerId}
+                onChange={setLayerId}
+                tooltip="the layers that come with the app and those dropped above, listed as drawn (a layer higher in the list over those below it), choose one to edit it"
+            />
 
             {!geoJsonLayersStored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, layers will be lost on reload</div>
             ) : null}
 
-            {geoJsonLayers.map(layer => (
+            {geoJsonLayers.filter(l => l.id === layerId).map(layer => (
                 <GeoJsonLayerItem
                     key={layer.id}
                     layer={layer}
@@ -747,23 +885,29 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* labels on the ground */}
-            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <span style={{ opacity: 0.6 }}>labels</span>
-                {picking === 'label' ? (
-                    <>
-                        <span style={{ color: ACCENT, marginLeft: 'auto' }}>click on the globe</span>
-                        <button style={BUTTON_STYLE} title="stop placing a label [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
-                    </>
-                ) : (
-                    <button style={{ ...ADD_BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="place a label: click this, then click on the globe" onClick={() => onPickingChange('label')}>add label</button>
-                )}
-            </div>
+            <SectionRow
+                title="labels"
+                count={String(labels.length)}
+                hint="+ then click on the globe"
+                status={picking === 'label' ? 'click on the globe' : undefined}
+                options={labels.map(l => ({ value: l.id, label: `${toVisibilityPrefix(l.visible)} ${l.text || GroundLabelUtil.formatCoordinates(l.lon, l.lat)}` }))}
+                value={labelId}
+                onChange={setLabelId}
+                tooltip="the labels placed on the globe, choose one to edit it"
+            >
+                <button
+                    style={toAddButtonStyle(picking === 'label')}
+                    disabled={renderActive}
+                    title={picking === 'label' ? 'stop placing a label [esc]' : 'place a label: click this, then click on the globe'}
+                    onClick={() => onPickingChange(picking === 'label' ? undefined : 'label')}
+                >+</button>
+            </SectionRow>
 
             {!labelsStored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, labels will be lost on reload</div>
             ) : null}
 
-            {labels.map(label => (
+            {labels.filter(l => l.id === labelId).map(label => (
                 <div key={label.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
                         <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title="show the label">
@@ -826,23 +970,29 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
 
             {/* great circles */}
-            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>great circles</span>
-                {picking === 'circleFrom' || picking === 'circleTo' ? (
-                    <>
-                        <span style={{ color: ACCENT, marginLeft: 'auto' }}>click the {picking === 'circleFrom' ? 'start' : 'end'}</span>
-                        <button style={BUTTON_STYLE} title="stop placing a great circle [esc]" onClick={() => onPickingChange(undefined)}>cancel</button>
-                    </>
-                ) : (
-                    <button style={{ ...ADD_BUTTON_STYLE, marginLeft: 'auto' }} disabled={renderActive} title="place a great circle: click this, then click its start and its end on the globe" onClick={() => onPickingChange('circleFrom')}>add great circle</button>
-                )}
-            </div>
+            <SectionRow
+                title="great circles"
+                count={String(greatCircles.length)}
+                hint="+ then click its start and end"
+                status={picking === 'circleFrom' ? 'click the start' : picking === 'circleTo' ? 'click the end' : undefined}
+                options={greatCircles.map(c => ({ value: c.id, label: `${toVisibilityPrefix(c.visible, c.labelsVisible)} ${c.from.text} – ${c.to.text}` }))}
+                value={circleId}
+                onChange={setCircleId}
+                tooltip="the great circles placed on the globe, choose one to edit it"
+            >
+                <button
+                    style={toAddButtonStyle(picking === 'circleFrom' || picking === 'circleTo')}
+                    disabled={renderActive}
+                    title={picking === 'circleFrom' || picking === 'circleTo' ? 'stop placing a great circle [esc]' : 'place a great circle: click this, then click its start and its end on the globe'}
+                    onClick={() => onPickingChange(picking === 'circleFrom' || picking === 'circleTo' ? undefined : 'circleFrom')}
+                >+</button>
+            </SectionRow>
 
             {!greatCirclesStored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, great circles will be lost on reload</div>
             ) : null}
 
-            {greatCircles.map(circle => (
+            {greatCircles.filter(c => c.id === circleId).map(circle => (
                 <div key={circle.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={circle.visible} title="show the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { visible: e.target.checked })} />
@@ -905,34 +1055,21 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 </div>
             ))}
 
-            {/* solar and lunar eclipses, the dropdown is the section's title until an eclipse is chosen */}
-            <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                <select
-                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
-                    value={selectedEclipse ? eclipseKey : ''}
-                    title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead`}
-                    onChange={e => setEclipseKey(e.target.value)}
-                >
-                    <option value="">eclipses</option>
-                    {eclipseOptions.map(eclipse => (
-                        <option key={toEclipseKey(eclipse)} value={toEclipseKey(eclipse)}>
-                            {formatInstant(eclipse.peak).substring(0, 10)} {EclipseUtil.toLabel(eclipse)}{isEclipseAdded(eclipse) ? ' (added)' : ''}
-                        </option>
-                    ))}
-                </select>
-                <button
-                    style={ADD_BUTTON_STYLE}
-                    disabled={!selectedEclipse || isEclipseAdded(selectedEclipse)}
-                    title={!selectedEclipse ? 'choose an eclipse in the list first' : isEclipseAdded(selectedEclipse) ? 'this eclipse is already added' : 'add the chosen eclipse'}
-                    onClick={addEclipse}
-                >add eclipse</button>
-            </div>
+            {/* solar and lunar eclipses, all listed, hidden until shown */}
+            <SectionRow
+                title="eclipses"
+                count={`${eclipses.filter(e => e.visible).length} shown`}
+                options={eclipseOptions.map(e => ({ value: toEclipseKey(e), label: `${eclipsePrefix(e)} ${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}` }))}
+                value={selectedEclipse ? eclipseKey : ''}
+                onChange={setEclipseKey}
+                tooltip={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead, and those changed before, choose one to show or edit it`}
+            />
 
             {!eclipsesStored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, eclipses will be lost on reload</div>
             ) : null}
 
-            {eclipses.map(eclipse => (
+            {(selectedEclipse ? [selectedEclipse] : []).map(eclipse => (
                 <div key={eclipse.id} style={ITEM_STYLE}>
                     <div style={ROW_STYLE}>
                         {eclipse.body === 'solar' ? (
@@ -966,9 +1103,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <button style={BUTTON_STYLE} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipse.peak })}>go</button>
                         <button
                             style={ICON_BUTTON_STYLE}
-                            title="remove this eclipse and its keyframes"
+                            disabled={!eclipses.some(e => e.id === eclipse.id)}
+                            title="set this eclipse back to its defaults (hidden) and remove its keyframes"
                             onClick={() => onEclipsesChange(eclipses.filter(e => e.id !== eclipse.id))}
-                        >✕</button>
+                        >↻</button>
                     </div>
                     {eclipse.body === 'solar' ? (
                         <div style={ROW_STYLE}>
@@ -1016,27 +1154,21 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
             {/* the wind's ranges, the dropdown is the section's title until a range is chosen, then its style shows below */}
             {windRanges.length > 0 ? (
-                <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-                    <select
-                        style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
-                        value={windRange ? windKey : ''}
-                        title="the time ranges wind was fetched for (npm run fetch:wind), choose one to set how its particles look"
-                        onChange={e => setWindKey(e.target.value)}
-                    >
-                        <option value="">wind</option>
-                        {windRanges.map(range => (
-                            <option key={range.key} value={range.key}>
-                                {formatInstant(range.start).substring(0, 16)} – {formatInstant(range.end)} ({range.steps} {range.steps === 1 ? 'step' : 'steps'})
-                            </option>
-                        ))}
-                    </select>
+                <SectionRow
+                    title="wind"
+                    count={String(windRanges.length)}
+                    options={windRanges.map(range => ({ value: range.key, label: `${formatInstant(range.start).substring(0, 16)} – ${formatInstant(range.end)} (${range.steps} ${range.steps === 1 ? 'step' : 'steps'})` }))}
+                    value={windRange ? windKey : ''}
+                    onChange={setWindKey}
+                    tooltip="the time ranges wind was fetched for (npm run fetch:wind), choose one to set how its particles look"
+                >
                     <button
                         style={BUTTON_STYLE}
                         disabled={!windRange || renderActive}
                         title={windRange ? 'set the instant to the start of the range' : 'choose a range in the list first'}
                         onClick={() => windRange && onApply({ instant: windRange.start })}
                     >go</button>
-                </div>
+                </SectionRow>
             ) : null}
 
             {windRange ? (

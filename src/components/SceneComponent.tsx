@@ -166,9 +166,9 @@ function SceneComponent(props: ISceneProps) {
                         greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve('circle', circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
-                    {/* eclipses added through the layers panel */}
+                    {/* eclipses shown through the layers panel, their paths are built when they are first shown */}
                     {
-                        eclipses?.map((eclipse, index) => <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        eclipses?.map((eclipse, index) => eclipse.visible && <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
                     }
 
                     <group visible={layers.axis}>
