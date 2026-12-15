@@ -1,3 +1,4 @@
+import { Slider } from "@mui/material";
 import { ChangeEvent, DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FlightUtil } from "../utils/FlightUtil";
 import { KmlUtil } from "../utils/KmlUtil";
@@ -12,13 +13,14 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
+import { IWindStyle, TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -74,7 +76,16 @@ export interface IFeaturePanelProps {
      */
     eclipsesStored?: boolean;
     /**
-     * set the scene's instant ("go" to an eclipse's peak)
+     * the styles of the wind's ranges, by range (see WindUtil.toStyleKey)
+     */
+    windStyles: TWindStyles;
+    onWindStylesChange: (styles: TWindStyles) => void;
+    /**
+     * false if the wind styles could not be stored (they are lost on reload)
+     */
+    windStylesStored?: boolean;
+    /**
+     * set the scene's instant ("go" to an eclipse's peak, to the start of a wind range)
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
     /**
@@ -469,7 +480,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -490,6 +501,20 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const eclipseOptions = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
     // nothing chosen at first, the dropdown then shows the section's title
     const [eclipseKey, setEclipseKey] = useState<string>('');
+
+    // the wind's ranges, where wind was fetched locally (see WindUtil), the one chosen shows its style
+    const windIndex = useWindIndex();
+    const windRanges = useMemo(() => WindUtil.toRanges(windIndex), [windIndex]);
+    const [windKey, setWindKey] = useState<string>('');
+    const windRange = windRanges.find(r => r.key === windKey);
+    const windStyle = WindUtil.toStyle(windRange, windStyles);
+    const changeWindStyle = (change: Partial<IWindStyle>) => {
+        if (!windRange) {
+            return;
+        }
+        const key = WindUtil.toStyleKey(windRange, windStyles);
+        onWindStylesChange({ ...windStyles, [key]: WindUtil.toSanitizedStyle({ ...windStyles[key], ...change }) });
+    };
     const selectedEclipse = eclipseOptions.find(e => toEclipseKey(e) === eclipseKey);
     const isEclipseAdded = (eclipse: IEclipse) => eclipses.some(item => item.body === eclipse.body && item.peak === eclipse.peak);
     const addEclipse = () => {
@@ -984,6 +1009,76 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     )}
                 </div>
             ))}
+
+            {/* the wind's ranges, the dropdown is the section's title until a range is chosen, then its style shows below */}
+            {windRanges.length > 0 ? (
+                <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
+                    <select
+                        style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
+                        value={windRange ? windKey : ''}
+                        title="the time ranges wind was fetched for (npm run fetch:wind), choose one to set how its particles look"
+                        onChange={e => setWindKey(e.target.value)}
+                    >
+                        <option value="">wind</option>
+                        {windRanges.map(range => (
+                            <option key={range.key} value={range.key}>
+                                {formatInstant(range.start).substring(0, 16)} – {formatInstant(range.end)} ({range.steps} {range.steps === 1 ? 'step' : 'steps'})
+                            </option>
+                        ))}
+                    </select>
+                    <button
+                        style={BUTTON_STYLE}
+                        disabled={!windRange || renderActive}
+                        title={windRange ? 'set the instant to the start of the range' : 'choose a range in the list first'}
+                        onClick={() => windRange && onApply({ instant: windRange.start })}
+                    >go</button>
+                </div>
+            ) : null}
+
+            {windRange ? (
+                <div style={ITEM_STYLE}>
+                    <div style={ROW_STYLE}>
+                        <span style={styleLabelStyle}>opacity</span>
+                        <NumberField
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={Math.round(windStyle.opacity * 100)}
+                            title="opacity of the particles and their trails"
+                            onChange={value => changeWindStyle({ opacity: value / 100 })}
+                        />
+                        <span style={{ opacity: 0.6 }}>%</span>
+                        <span style={{ ...styleLabelStyle, marginLeft: '8px' }}>advance</span>
+                        <NumberField
+                            min={WindUtil.ADVANCE_MIN * 100}
+                            max={WindUtil.ADVANCE_MAX * 100}
+                            step={10}
+                            value={Math.round(windStyle.advance * 100)}
+                            title="how far the particles move per step, 100 % as by default; more gives longer trails and faster motion in videos"
+                            onChange={value => changeWindStyle({ advance: value / 100 })}
+                        />
+                        <span style={{ opacity: 0.6 }}>%</span>
+                    </div>
+                    <div style={ROW_STYLE}>
+                        <span style={styleLabelStyle}>count</span>
+                        <Slider
+                            size="small"
+                            sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+                            min={WindUtil.PARTICLES_MIN}
+                            max={WindUtil.PARTICLES_MAX}
+                            step={WindUtil.PARTICLES_MIN}
+                            value={windStyle.particles}
+                            title="the number of particles"
+                            onChange={(_e, value) => changeWindStyle({ particles: value as number })}
+                        />
+                        <span style={{ opacity: 0.6, minWidth: '36px', textAlign: 'right' }}>{Math.round(windStyle.particles / 1024)}k</span>
+                    </div>
+                </div>
+            ) : null}
+
+            {!windStylesStored ? (
+                <div style={{ color: WARNING_COLOR }}>browser storage full, wind styles will be lost on reload</div>
+            ) : null}
 
         </div>
     );

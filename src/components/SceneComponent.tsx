@@ -29,10 +29,12 @@ import { useGroundNames } from "../utils/useGroundNames";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
 import WindComponent from './WindComponent';
-import { useWindIndex } from "../utils/WindUtil";
+import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
 import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
+
+const NO_WIND_STYLES: TWindStyles = {};
 
 /**
  * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
@@ -54,7 +56,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windStyles = NO_WIND_STYLES } = { ...props };
 
     // the names on the ground of all layers, placed together so they do not overlap
     const groundNames = useGroundNames(geoJsonLayers);
@@ -65,6 +67,8 @@ function SceneComponent(props: ISceneProps) {
 
     // the wind, where it was fetched locally (see WindUtil)
     const windIndex = useWindIndex();
+    const windRanges = useMemo(() => WindUtil.toRanges(windIndex), [windIndex]);
+    const windStyle = WindUtil.toStyle(WindUtil.toRangeAt(windRanges, instant), windStyles);
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
@@ -124,7 +128,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
                     {
-                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} /> : null
+                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={windStyle} /> : null
                     }
 
                     {/* data from "npm run fetch:starlink" */}

@@ -67,6 +67,45 @@ describe('WindUtil', () => {
         expect(first.every(v => v >= 0 && v < 1)).toBe(true);
     });
 
+    describe('ranges and styles', () => {
+
+        const winds = index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z', '2025-01-15T06:00:00Z', '2026-12-14T00:00:00Z', '2026-12-14T03:00:00Z');
+        const ranges = WindUtil.toRanges(winds);
+
+        it('splits the steps into ranges at gaps longer than MAX_GAP_MS', () => {
+            expect(ranges).toEqual([
+                { key: '2025-01-15T00:00:00Z', start: Date.parse('2025-01-15T00:00:00Z'), end: Date.parse('2025-01-15T06:00:00Z'), steps: 3 },
+                { key: '2026-12-14T00:00:00Z', start: Date.parse('2026-12-14T00:00:00Z'), end: Date.parse('2026-12-14T03:00:00Z'), steps: 2 },
+            ]);
+            expect(WindUtil.toRanges(undefined)).toEqual([]);
+        });
+
+        it('finds the range shown at an instant, as far as the wind is held', () => {
+            expect(WindUtil.toRangeAt(ranges, Date.parse('2025-01-15T04:00:00Z'))).toBe(ranges[0]);
+            expect(WindUtil.toRangeAt(ranges, Date.parse('2025-01-15T11:00:00Z'))).toBe(ranges[0]);
+            expect(WindUtil.toRangeAt(ranges, Date.parse('2026-12-13T19:00:00Z'))).toBe(ranges[1]);
+            expect(WindUtil.toRangeAt(ranges, Date.parse('2025-06-01T00:00:00Z'))).toBeUndefined();
+        });
+
+        it('keeps the style of a range that grew by a later fetch', () => {
+            const styles = { '2026-12-14T00:00:00Z': { opacity: 0.5 } };
+            const grown = WindUtil.toRanges(index('2026-12-13T21:00:00Z', '2026-12-14T00:00:00Z', '2026-12-14T03:00:00Z'))[0];
+            expect(grown.key).toBe('2026-12-13T21:00:00Z');
+            expect(WindUtil.toStyleKey(grown, styles)).toBe('2026-12-14T00:00:00Z');
+            expect(WindUtil.toStyle(grown, styles)).toEqual({ ...WindUtil.DEFAULT_STYLE, opacity: 0.5 });
+            expect(WindUtil.toStyle(ranges[0], styles)).toEqual(WindUtil.DEFAULT_STYLE);
+            expect(WindUtil.toStyle(undefined, styles)).toEqual(WindUtil.DEFAULT_STYLE);
+        });
+
+        it('keeps the style in its bounds, the particles in whole rows', () => {
+            expect(WindUtil.toSanitizedStyle({ opacity: 2, advance: 0, particles: 50000 })).toEqual({ opacity: 1, advance: WindUtil.ADVANCE_MIN, particles: 49920 });
+            expect(WindUtil.toSanitizedStyle({ particles: 1e9 })).toEqual({ particles: WindUtil.PARTICLES_MAX });
+            expect(WindUtil.toSanitizedStyle({ opacity: 'x' })).toEqual({});
+            expect(WindUtil.DEFAULT_STYLE.particles % WindUtil.PARTICLE_ROW).toBe(0);
+        });
+
+    });
+
     it('draws dark trails on a bright base, white ones otherwise', () => {
         expect(WindUtil.toTrailColor(0.9, 0xffffff)).not.toBe(0xffffff);
         expect(WindUtil.toTrailColor(0, 0xffffff)).toBe(0xffffff);

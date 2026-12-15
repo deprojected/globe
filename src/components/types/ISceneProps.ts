@@ -3,6 +3,7 @@ import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
+import { TWindStyles } from "../../utils/WindUtil";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
 
@@ -52,6 +53,10 @@ export interface ISceneProps {
      * eclipses added through the layers panel
      */
     eclipses?: IEclipseItem[];
+    /**
+     * the styles of the wind's ranges, set in the layers panel (see WindUtil.toStyle)
+     */
+    windStyles?: TWindStyles;
 
     style?: React.CSSProperties;
 

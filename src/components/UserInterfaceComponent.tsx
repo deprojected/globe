@@ -32,6 +32,7 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
+import { TWindStyles, WindUtil } from "../utils/WindUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
@@ -532,6 +533,15 @@ function UserInterfaceComponent() {
   }, [eclipses]);
 
   /**
+   * the styles of the wind's ranges, set through the layers panel
+   */
+  const [windStyles, setWindStyles] = useState<TWindStyles>(WindUtil.loadStyles);
+  const [windStylesStored, setWindStylesStored] = useState<boolean>(true);
+  useEffect(() => {
+    setWindStylesStored(WindUtil.saveStyles(windStyles));
+  }, [windStyles]);
+
+  /**
    * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
    */
   const [picking, setPicking] = useState<TPickMode>();
@@ -779,7 +789,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windStyles={windStyles} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -818,6 +828,9 @@ function UserInterfaceComponent() {
         eclipses={eclipses}
         onEclipsesChange={setEclipses}
         eclipsesStored={eclipsesStored}
+        windStyles={windStyles}
+        onWindStylesChange={setWindStyles}
+        windStylesStored={windStylesStored}
         onApply={applyState}
         renderActive={!!renderProgress?.active}
       />

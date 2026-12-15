@@ -44,7 +44,53 @@ export interface IWindSpan {
     mix: number;
 }
 
+/**
+ * a run of steps without a gap longer than WindUtil.MAX_GAP_MS, i.e. what one call of the fetch script brought
+ */
+export interface IWindRange {
+    /**
+     * the time of the first step, identifies the range in the panel
+     */
+    key: string;
+    /**
+     * first and last step, epoch milliseconds
+     */
+    start: number;
+    end: number;
+    /**
+     * the number of steps
+     */
+    steps: number;
+}
+
+/**
+ * how the particles of a range look and move
+ */
+export interface IWindStyle {
+    /**
+     * 0..1
+     */
+    opacity: number;
+    /**
+     * how far the particles move per step, 1 as by default (see WindComponent), larger gives longer trails
+     */
+    advance: number;
+    /**
+     * the number of particles, a multiple of WindUtil.PARTICLE_ROW
+     */
+    particles: number;
+}
+
+/**
+ * the styles of the ranges, by the time of a step inside the range (the first step when stored)
+ * a range that grows by a later fetch keeps its style as long as the step stored for it is still inside
+ */
+export type TWindStyles = Record<string, Partial<IWindStyle>>;
+
 const INDEX_PATH = 'wind/index.json';
+const STORAGE_KEY = 'globe.wind.v1';
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 let indexPromise: Promise<IWindIndex | undefined> | undefined;
 
@@ -60,6 +106,103 @@ export class WindUtil {
      * the longest gap between two steps the wind is interpolated across, and how far beyond the first and last step it is still shown (held), in milliseconds
      */
     static readonly MAX_GAP_MS = 6 * 3600000;
+
+    /**
+     * the particles are kept in a texture this many wide (one texel each), their number grows by whole rows
+     */
+    static readonly PARTICLE_ROW = 256;
+    static readonly PARTICLES_MIN = 4096;
+    static readonly PARTICLES_MAX = 131072;
+    static readonly ADVANCE_MIN = 0.1;
+    static readonly ADVANCE_MAX = 4;
+
+    static readonly DEFAULT_STYLE: IWindStyle = { opacity: 1, advance: 1, particles: 49152 };
+
+    /**
+     * the runs of steps, see IWindRange
+     */
+    static toRanges(index: IWindIndex | undefined): IWindRange[] {
+        const ranges: IWindRange[] = [];
+        for (const step of index?.steps ?? []) {
+            const time = Date.parse(step.time);
+            const last = ranges[ranges.length - 1];
+            if (last && time - last.end <= WindUtil.MAX_GAP_MS) {
+                last.end = time;
+                last.steps++;
+            } else {
+                ranges.push({ key: step.time, start: time, end: time, steps: 1 });
+            }
+        }
+        return ranges;
+    }
+
+    /**
+     * the range shown at an instant (see toSpan, which holds the ends of a range for MAX_GAP_MS), undefined if none is
+     */
+    static toRangeAt(ranges: IWindRange[], instant: number): IWindRange | undefined {
+        return ranges.find(r => instant >= r.start - WindUtil.MAX_GAP_MS && instant <= r.end + WindUtil.MAX_GAP_MS);
+    }
+
+    /**
+     * the key the style of a range is stored with: its own, or of a stored one that lies inside it (the range grew by a later fetch)
+     */
+    static toStyleKey(range: IWindRange, styles: TWindStyles): string {
+        return Object.keys(styles).find(key => {
+            const time = Date.parse(key);
+            return time >= range.start && time <= range.end;
+        }) ?? range.key;
+    }
+
+    /**
+     * the style of a range, defaults where not set
+     */
+    static toStyle(range: IWindRange | undefined, styles: TWindStyles): IWindStyle {
+        return { ...WindUtil.DEFAULT_STYLE, ...(range ? styles[WindUtil.toStyleKey(range, styles)] : undefined) };
+    }
+
+    /**
+     * a style with each value in its bounds, the particles rounded to whole rows
+     */
+    static toSanitizedStyle(value: any): Partial<IWindStyle> {
+        const style: Partial<IWindStyle> = {};
+        if (isFiniteNumber(value?.opacity)) {
+            style.opacity = Math.max(0, Math.min(1, value.opacity));
+        }
+        if (isFiniteNumber(value?.advance)) {
+            style.advance = Math.max(WindUtil.ADVANCE_MIN, Math.min(WindUtil.ADVANCE_MAX, value.advance));
+        }
+        if (isFiniteNumber(value?.particles)) {
+            const rows = Math.round(value.particles / WindUtil.PARTICLE_ROW);
+            style.particles = Math.max(WindUtil.PARTICLES_MIN, Math.min(WindUtil.PARTICLES_MAX, rows * WindUtil.PARTICLE_ROW));
+        }
+        return style;
+    }
+
+    static loadStyles(): TWindStyles {
+        try {
+            const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}');
+            const styles: TWindStyles = {};
+            if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+                Object.entries(stored).filter(([key]) => Number.isFinite(Date.parse(key))).forEach(([key, value]) => styles[key] = WindUtil.toSanitizedStyle(value));
+            }
+            return styles;
+        } catch {
+            return {};
+        }
+    }
+
+    /**
+     * false if the styles could not be stored
+     */
+    static saveStyles(styles: TWindStyles): boolean {
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(styles));
+            return true;
+        } catch (error) {
+            console.warn('failed to store wind styles', error);
+            return false;
+        }
+    }
 
     /**
      * elevation in meters of the highest raster value (1), taken as the highest peak

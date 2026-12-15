@@ -2,7 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CustomBlending, FloatType, LinearFilter, LinearMipmapLinearFilter, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, Texture, TextureLoader, UnsignedByteType, WebGLRenderTarget } from "three";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
-import { IWindIndex, IWindStep, WindUtil } from "../utils/WindUtil";
+import { IWindIndex, IWindStep, IWindStyle, WindUtil } from "../utils/WindUtil";
 import SphereCapComponent from "./SphereCapComponent";
 
 export interface IWindProps {
@@ -19,6 +19,10 @@ export interface IWindProps {
     reliefHeight: number;
     wash: number;
     washColor: number;
+    /**
+     * opacity, advance and number of the particles, of the range shown (see WindUtil.toStyle)
+     */
+    style: IWindStyle;
 }
 
 /**
@@ -32,17 +36,17 @@ interface IWindPair {
 }
 
 /**
- * the state texture, one texel per particle (49152 particles)
+ * the state texture, one texel per particle, as many rows as the style's number of particles takes
  */
-const STATE_WIDTH = 256;
-const STATE_HEIGHT = 192;
+const STATE_WIDTH = WindUtil.PARTICLE_ROW;
 /**
  * width of the trail texture (equirectangular, half as high), at most the largest texture the gpu takes, lines are one texel wide
- * about two texels per pixel on screen at the usual zoom, so the trails stay sharp when zoomed in (the number of particles and OPACITY make up for the thinner lines at the usual zoom)
+ * about two texels per pixel on screen at the usual zoom, so the trails stay sharp when zoomed in (the number of particles and the opacity make up for the thinner lines at the usual zoom)
  */
 const TRAIL_WIDTH = 4096;
 /**
  * degrees per second a particle moves per m/s of wind (along a meridian, wider along a parallel towards the poles), a jet of 50 m/s crosses 12.5° per second
+ * times the style's advance
  */
 const SPEED = 0.25;
 /**
@@ -62,7 +66,6 @@ const LIFE_RANGE = 3.0;
  * the wind (m/s) at which particles are fully opaque, slower ones fainter
  */
 const SPEED_FULL = 50;
-const OPACITY = 1.0;
 /**
  * render order of the shell: after the ground, its lines, names and the flight markers, before the gloss (see GlossUtil.RENDER_ORDER)
  */
@@ -111,6 +114,7 @@ uniform sampler2D uState;
 uniform float uDt;
 uniform float uSeed;
 uniform float uInit;
+uniform float uAdvance;
 varying vec2 vUv;
 ${WIND_PARS}
 float random( vec2 co ) {
@@ -129,8 +133,9 @@ void main() {
         return;
     }
     vec2 wind = windAt( state.xy );
-    float lat = state.y + wind.y * ${SPEED.toFixed(4)} * uDt;
-    float lon = state.x + wind.x * ${SPEED.toFixed(4)} * uDt / max( cos( radians( state.y ) ), 0.1 );
+    float move = ${SPEED.toFixed(4)} * uAdvance * uDt;
+    float lat = state.y + wind.y * move;
+    float lon = state.x + wind.x * move / max( cos( radians( state.y ) ), 0.1 );
     lon = mod( lon + 180.0, 360.0 ) - 180.0;
     gl_FragColor = vec4( lon, lat, state.z + uDt, state.w );
 }
@@ -208,7 +213,9 @@ const loadWindTexture = (url: string): Promise<Texture> => new TextureLoader().l
  */
 function WindComponent(props: IWindProps) {
 
-    const { index, instant, frame, degS, reliefHeight, wash, washColor } = props;
+    const { index, instant, frame, degS, reliefHeight, wash, washColor, style } = props;
+    const { opacity, advance, particles } = style;
+    const stateHeight = Math.max(1, Math.round(particles / STATE_WIDTH));
 
     const { gl, invalidate } = useThree();
 
@@ -262,7 +269,7 @@ function WindComponent(props: IWindProps) {
             uWindOffset: { value: index.offset },
         };
 
-        const stateTargets = [0, 1].map(() => new WebGLRenderTarget(STATE_WIDTH, STATE_HEIGHT, {
+        const stateTargets = [0, 1].map(() => new WebGLRenderTarget(STATE_WIDTH, stateHeight, {
             type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, generateMipmaps: false,
         }));
         // smaller where the gpu does not take textures that large
@@ -278,7 +285,7 @@ function WindComponent(props: IWindProps) {
 
         const quad = new PlaneGeometry(2, 2);
         const updateMaterial = new ShaderMaterial({
-            uniforms: { ...windUniforms, uState: { value: null }, uDt: { value: 0 }, uSeed: { value: 0 }, uInit: { value: 1 } },
+            uniforms: { ...windUniforms, uState: { value: null }, uDt: { value: 0 }, uSeed: { value: 0 }, uInit: { value: 1 }, uAdvance: { value: 1 } },
             vertexShader: QUAD_VERTEX,
             fragmentShader: UPDATE_FRAGMENT,
             blending: NoBlending,
@@ -298,13 +305,13 @@ function WindComponent(props: IWindProps) {
         const fadeScene = new Scene().add(new Mesh(quad, fadeMaterial));
 
         // two segments per particle (as is and a full turn over, see PARTICLE_VERTEX) of two vertices, all refer to the particle's texel in the state textures
-        const count = STATE_WIDTH * STATE_HEIGHT;
+        const count = STATE_WIDTH * stateHeight;
         const refs = new Float32Array(count * 8);
         const ends = new Float32Array(count * 4);
         const copies = new Float32Array(count * 4);
         for (let i = 0; i < count; i++) {
             const u = (i % STATE_WIDTH + 0.5) / STATE_WIDTH;
-            const v = (Math.floor(i / STATE_WIDTH) + 0.5) / STATE_HEIGHT;
+            const v = (Math.floor(i / STATE_WIDTH) + 0.5) / stateHeight;
             refs.set([u, v, u, v, u, v, u, v], i * 8);
             ends.set([0, 1, 0, 1], i * 4);
             copies.set([0, 0, 1, 1], i * 4);
@@ -315,7 +322,7 @@ function WindComponent(props: IWindProps) {
         particleGeometry.setAttribute('isEnd', new BufferAttribute(ends, 1));
         particleGeometry.setAttribute('isCopy', new BufferAttribute(copies, 1));
         const particleMaterial = new ShaderMaterial({
-            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: OPACITY } },
+            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 } },
             vertexShader: PARTICLE_VERTEX,
             fragmentShader: PARTICLE_FRAGMENT,
             transparent: true,
@@ -332,7 +339,7 @@ function WindComponent(props: IWindProps) {
 
         return { camera, windUniforms, stateTargets, trailTargets, updateMaterial, updateScene, fadeMaterial, fadeScene, particleMaterial, particleScene, quad, particleGeometry, current: 0 };
 
-    }, [gl, index]);
+    }, [gl, index, stateHeight]);
 
     useEffect(() => {
         return () => {
@@ -362,10 +369,20 @@ function WindComponent(props: IWindProps) {
 
     useEffect(() => {
         gpu.particleMaterial.uniforms.uColor.value.setHex(WindUtil.toTrailColor(wash, washColor));
-        // the color is in the trails, they are drawn anew
+        // the color is in the trails, they are drawn anew, so are new particles (a new gpu)
         pending.current.settle = true;
         invalidate();
     }, [gpu, wash, washColor, invalidate]);
+
+    useEffect(() => {
+        gpu.particleMaterial.uniforms.uOpacity.value = opacity;
+        gpu.updateMaterial.uniforms.uAdvance.value = advance;
+        // within a key sequence (entering another range) the trails take the new style as they go, otherwise the still is drawn again with it
+        if (lastFrame.current === undefined) {
+            pending.current.settle = true;
+        }
+        invalidate();
+    }, [gpu, opacity, advance, invalidate]);
 
     useEffect(() => {
         gpu.windUniforms.uWindA.value = pair?.a ?? null;
