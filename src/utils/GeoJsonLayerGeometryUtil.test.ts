@@ -18,4 +18,12 @@ describe('GeoJsonLayerGeometryUtil', () => {
         expect(Math.min(...ring.map(([, lat]) => lat))).toBe(-72);
     });
 
+    it('takes a ring cut along the antimeridian as it is, also with its long edges in pieces', () => {
+        // the southern ocean as natural earth has it: 60°S in two long edges (no single one all the way around), the coast below it
+        const band = [[-100, -72], [-180, -72], [-180, -60], [-60, -60], [-45, -61], [180, -60], [180, -72], [90, -68], [0, -70], [-100, -72]];
+        const { ring, poleClosed } = GeoJsonLayerGeometryUtil.toRing(band);
+        expect(poleClosed).toBe(false);
+        expect(ring).toEqual(band.slice(0, -1));
+    });
+
 });

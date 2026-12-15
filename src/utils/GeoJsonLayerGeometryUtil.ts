@@ -101,25 +101,21 @@ const isCutEdge = ([lonA, latA]: [number, number], [lonB, latB]: [number, number
 };
 
 /**
- * true if a ring is a plain polygon in -180..180 already: it runs along the antimeridian (an edge on it, between two latitudes) to an edge from -180 to 180 (or back), straight in lon/lat as RFC 7946 has it, along a parallel all the way around
- * i.e. a band around a pole like the Southern Ocean (60°S all the way around, down the antimeridian to the coast), or Antarctica closed along the pole by the dataset, such a ring is not unwrapped
+ * true if a ring is a plain polygon in -180..180 already: the dataset cut it along the antimeridian (an edge on it, between two latitudes), its edges are straight in lon/lat as RFC 7946 has it, also those longer than half a turn
+ * i.e. a band around a pole like the Southern Ocean (60°S along parallels, in one edge all the way around or in pieces, down the antimeridian to the coast), or Antarctica closed along the pole by the dataset, such a ring is not unwrapped
  * a ring around a pole without legs along the antimeridian only steps from 180 to -180 where its coast crosses it, it is closed along the pole (see toRing)
  */
 const isPlainRing = (coordinates: Position[]): boolean => {
-    let around = false;
-    let leg = false;
-    coordinates.forEach((position, i) => {
+    return coordinates.some((position, i) => {
         const previous = coordinates[(i + coordinates.length - 1) % coordinates.length];
-        around ||= Math.abs(Math.abs(position[0] - previous[0]) - 360) < 1e-9;
-        leg ||= isOnAntimeridian(position[0]) && position[0] === previous[0] && position[1] !== previous[1];
+        return isOnAntimeridian(position[0]) && position[0] === previous[0] && position[1] !== previous[1];
     });
-    return around && leg;
 };
 
 /**
  * a polygon ring in unwrapped lon/lat, without the closing point
  * a ring around a pole (its unwrapped longitudes end a full turn away from the start, i.e. Antarctica in some datasets) is closed along the pole (two points added at its end, poleClosed)
- * a ring with an edge all the way around reached along the antimeridian (see isPlainRing) is taken as it is, it is closed already (the Southern Ocean would otherwise be closed along the pole, turning it into Antarctica)
+ * a ring cut along the antimeridian (see isPlainRing) is taken as it is, it is closed already (the Southern Ocean would otherwise be closed along the pole, turning it into Antarctica)
  * @param refLon the ring is shifted by full turns to be closest to this longitude (holes to their outer ring)
  */
 const toRing = (coordinates: Position[], refLon?: number): { ring: [number, number][], poleClosed: boolean } => {

@@ -497,7 +497,7 @@ export class GeoJsonLayerUtil {
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
-        // 10 oceans and seas (property name), coarse polygons whose coasts do not follow the land, so the fill and the outline start transparent: there for their names, below the countries
+        // about 115 oceans, seas, gulfs and straits from natural earth (properties name, scalerank: 0 the oceans .. 4 small bays and straits), the fill and the outline start transparent: there for their names, below the countries
         oceans: {
             label: 'oceans',
             kind: 'polygon',
