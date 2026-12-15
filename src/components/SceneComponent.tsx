@@ -147,7 +147,7 @@ function SceneComponent(props: ISceneProps) {
                             <group key={flight.id} visible={flight.visible !== false}>
                                 <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightRoute(flight).opacity} width={flightRoute(flight).width} dashed={flightRoute(flight).dashed} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
                                 <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
-                                <FlightLabelComponent flight={flight} label={FlightUtil.labelOf(flight, flights)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
+                                <FlightLabelComponent flight={flight} instant={instant} label={FlightUtil.labelOf(flight)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
                             </group>
                         ))
                     }

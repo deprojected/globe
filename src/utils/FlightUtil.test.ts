@@ -44,25 +44,6 @@ describe('FlightUtil.labelOf', () => {
         expect(FlightUtil.labelOf(flight)).toEqual({ ...FlightUtil.DEFAULT_LABEL, length: 135 });
     });
 
-    it('spreads the labels of flights with the same number along the route, in order of departure', () => {
-        const day = 86400000;
-        const create = (id: string, name: string, start: number) => ({ ...createFlight([[0, 0, 0], [1, 0, 0]], [start, start + 3600000]), id, name });
-        const second = create('b', 'TEST1', day);
-        const first = create('a', 'TEST1', 0);
-        const third = create('c', 'TEST1', 2 * day);
-        const other = create('d', 'OTHER', day);
-        const flights = [second, other, third, first];
-        expect([first, second, third].map(f => FlightUtil.labelOf(f, flights).position)).toEqual([25, 50, 75]);
-        expect(FlightUtil.labelOf(other, flights).position).toBe(50);
-    });
-
-    it('keeps a position that was set', () => {
-        const a = { ...createFlight([[0, 0, 0], [1, 0, 0]], [0, 1]), id: 'a', label: { position: 10 } };
-        const b = { ...createFlight([[0, 0, 0], [1, 0, 0]], [5, 6]), id: 'b' };
-        expect(FlightUtil.labelOf(a, [a, b]).position).toBe(10);
-        expect(FlightUtil.labelOf(b, [a, b]).position).toBe(67);
-    });
-
 });
 
 describe('FlightUtil.createKeyframes on the tilted globe', () => {

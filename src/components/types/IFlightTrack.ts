@@ -8,7 +8,7 @@ import { IRouteOverride } from "./IRouteSymbol";
 export interface IFlightLabel {
     visible: boolean;
     /**
-     * where the leader line attaches, in percent of the route's length (0 departure, 100 arrival)
+     * where the leader line attaches, in percent of the route's length (0 departure, 100 arrival), used by eclipse paths, flights follow their marker instead
      */
     position: number;
     /**

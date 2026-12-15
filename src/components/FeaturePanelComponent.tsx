@@ -564,7 +564,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     };
 
     // a label is drawn while its owner and the label itself are shown
-    const flightLabelShown = (flight: IFlightTrack) => flight.visible !== false && FlightUtil.labelOf(flight, flights).visible;
+    const flightLabelShown = (flight: IFlightTrack) => flight.visible !== false && FlightUtil.labelOf(flight).visible;
     const circleLabelsShown = (circle: IGreatCircle) => circle.visible && circle.labelsVisible;
     const eclipseLabelShown = (eclipse: IEclipseItem) => eclipse.visible && eclipse.label.visible;
 
@@ -670,20 +670,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     <div style={ROW_STYLE}><span style={styleLabelStyle}>dep</span><span>{formatInstant(flight.start)}</span></div>
                     <div style={ROW_STYLE}><span style={styleLabelStyle}>arr</span><span>{formatInstant(flight.end)}</span><span style={{ opacity: 0.6, marginLeft: 'auto' }}>{formatDuration(flight.end - flight.start)}</span></div>
                     {(() => {
-                        const label = FlightUtil.labelOf(flight, flights);
+                        const label = FlightUtil.labelOf(flight);
                         return (
                             <div style={ROW_STYLE}>
                                 <span style={styleLabelStyle}>label</span>
-                                <NumberField
-                                    min={0}
-                                    max={100}
-                                    step={1}
-                                    value={label.position}
-                                    disabled={!flightLabelShown(flight)}
-                                    title="where the leader line attaches, in percent of the route's length"
-                                    onChange={value => changeLabel(flight, { position: value })}
-                                />
-                                <span style={{ opacity: 0.6 }}>%</span>
                                 <NumberField
                                     min={0}
                                     step={10}

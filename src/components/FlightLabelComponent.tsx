@@ -1,12 +1,15 @@
 import { useMemo } from "react";
 import { FlightUtil } from "../utils/FlightUtil";
-import { GeoUtil } from "../utils/GeoUtil";
 import LeaderLabelComponent from "./LeaderLabelComponent";
 import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
 import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IFlightLabelProps {
     flight: IFlightTrack;
+    /**
+     * the label sits at the flight's position at this instant, like the marker (see FlightMarkerComponent)
+     */
+    instant: number;
     /**
      * the flight's label settings with defaults applied (FlightUtil.labelOf)
      */
@@ -20,27 +23,22 @@ export interface IFlightLabelProps {
 }
 
 /**
- * label of a flight (flight number and departure date), attached to the route by a leader line
+ * label of a flight (flight number and departure date), attached by a leader line to the flight's marker, which it follows along the route
  *
  * @author deprojected
  * @since 06.12.2026
  */
 function FlightLabelComponent(props: IFlightLabelProps) {
 
-    const { flight, label, symbols, degS, offH } = props;
-    const { visible, position: percent, length } = label;
+    const { flight, instant, label, symbols, degS, offH } = props;
+    const { visible, length } = label;
 
-    // the anchor on the route, at the given percentage of its length
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const anchorInstant = useMemo(() => FlightUtil.instantAtDistance(flight, percent / 100), [flight.coordinates, flight.times, percent]);
+    // the anchor is the marker's position, at the departure before takeoff and at the arrival after landing
     const { anchor, up } = useMemo(() => {
-        const sample = FlightUtil.sample(flight, anchorInstant);
-        return {
-            anchor: FlightUtil.toScenePosition(sample, degS, offH),
-            up: GeoUtil.degToSphereCapNrm(sample.lon - 180, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize(),
-        };
+        const { position, up } = FlightUtil.toSceneFrame(flight, instant, degS, offH);
+        return { anchor: position, up };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [flight.coordinates, flight.times, anchorInstant, degS, offH]);
+    }, [flight.coordinates, flight.times, instant, degS, offH]);
 
     return (
         <LeaderLabelComponent

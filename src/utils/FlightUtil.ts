@@ -131,15 +131,10 @@ export class FlightUtil {
 
     /**
      * the label settings of a flight, defaults where not set
-     * flights with the same flight number (i.e. several days of one route) would put their labels at the same place,
-     * without an own position they are spread evenly along the route in order of departure: 50% for one, 33% and 67% for two, 25%, 50%, 75% for three, ...
+     * the position is not used for flights, their label follows the marker (see FlightLabelComponent), a stored one is kept but ignored
      */
-    static labelOf(flight: IFlightTrack, flights: IFlightTrack[] = [flight]): IFlightLabel {
-        const sameNumber = flights.filter(f => f.name === flight.name).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
-        const index = Math.max(0, sameNumber.findIndex(f => f.id === flight.id));
-        const count = Math.max(1, sameNumber.length);
-        const position = Math.round((index + 1) / (count + 1) * 100);
-        return { ...FlightUtil.DEFAULT_LABEL, position, ...flight.label };
+    static labelOf(flight: IFlightTrack): IFlightLabel {
+        return { ...FlightUtil.DEFAULT_LABEL, ...flight.label };
     }
 
     /**
