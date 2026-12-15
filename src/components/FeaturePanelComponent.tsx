@@ -13,7 +13,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, WARNING_COLOR, COLOR_INPUT_STYLE, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
@@ -84,6 +84,10 @@ export interface IFeaturePanelProps {
      * false if the wind styles could not be stored (they are lost on reload)
      */
     windStylesStored?: boolean;
+    /**
+     * the color of the particles where a range sets none, by the base (see WindUtil.toTrailColor)
+     */
+    windAutoColor: number;
     /**
      * set the scene's instant ("go" to an eclipse's peak, to the start of a wind range)
      */
@@ -480,7 +484,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, windAutoColor, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -1058,6 +1062,20 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             onChange={value => changeWindStyle({ advance: value / 100 })}
                         />
                         <span style={{ opacity: 0.6 }}>%</span>
+                    </div>
+                    <div style={ROW_STYLE}>
+                        <span style={styleLabelStyle}>color</span>
+                        <input
+                            type="color"
+                            style={COLOR_INPUT_STYLE}
+                            title={windStyle.color === undefined ? 'color of the particles, now chosen by the base (dark on bright, white on dark)' : 'color of the particles'}
+                            aria-label="wind color"
+                            value={`#${(windStyle.color ?? windAutoColor).toString(16).padStart(6, '0')}`}
+                            onChange={e => changeWindStyle({ color: parseInt(e.target.value.substring(1), 16) })}
+                        />
+                        {windStyle.color === undefined ? <span style={{ opacity: 0.6 }}>by the base</span> : (
+                            <button style={ICON_BUTTON_STYLE} title="back to the color chosen by the base" onClick={() => changeWindStyle({ color: undefined })}>↻</button>
+                        )}
                     </div>
                     <div style={ROW_STYLE}>
                         <span style={styleLabelStyle}>count</span>

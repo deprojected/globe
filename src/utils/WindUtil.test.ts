@@ -101,9 +101,18 @@ describe('WindUtil', () => {
             expect(WindUtil.toSanitizedStyle({ opacity: 2, advance: 0, particles: 50000 })).toEqual({ opacity: 1, advance: WindUtil.ADVANCE_MIN, particles: 49920 });
             expect(WindUtil.toSanitizedStyle({ particles: 1e9 })).toEqual({ particles: WindUtil.PARTICLES_MAX });
             expect(WindUtil.toSanitizedStyle({ opacity: 'x' })).toEqual({});
+            expect(WindUtil.toSanitizedStyle({ color: 0xff8800 })).toEqual({ color: 0xff8800 });
+            expect(WindUtil.toSanitizedStyle({ color: 0x1000000 })).toEqual({});
+            expect(WindUtil.toSanitizedStyle({ color: undefined, opacity: 0.5 })).toEqual({ opacity: 0.5 });
             expect(WindUtil.DEFAULT_STYLE.particles % WindUtil.PARTICLE_ROW).toBe(0);
         });
 
+    });
+
+    it('draws light trails fainter than dark ones', () => {
+        expect(WindUtil.toOpacityWeight(0xffffff)).toBeCloseTo(1 - WindUtil.LIGHT_DAMPING, 9);
+        expect(WindUtil.toOpacityWeight(0x000000)).toBe(1);
+        expect(WindUtil.toOpacityWeight(WindUtil.DARK_TRAIL_COLOR)).toBeGreaterThan(0.95);
     });
 
     it('draws dark trails on a bright base, white ones otherwise', () => {

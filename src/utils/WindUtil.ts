@@ -79,6 +79,10 @@ export interface IWindStyle {
      * the number of particles, a multiple of WindUtil.PARTICLE_ROW
      */
     particles: number;
+    /**
+     * the color of the particles (0xrrggbb), dark or white by the base where not set (see WindUtil.toTrailColor)
+     */
+    color?: number;
 }
 
 /**
@@ -170,6 +174,9 @@ export class WindUtil {
         }
         if (isFiniteNumber(value?.advance)) {
             style.advance = Math.max(WindUtil.ADVANCE_MIN, Math.min(WindUtil.ADVANCE_MAX, value.advance));
+        }
+        if (Number.isInteger(value?.color) && value.color >= 0 && value.color <= 0xffffff) {
+            style.color = value.color;
         }
         if (isFiniteNumber(value?.particles)) {
             const rows = Math.round(value.particles / WindUtil.PARTICLE_ROW);
@@ -271,11 +278,35 @@ export class WindUtil {
     }
 
     /**
+     * how much fainter the lightest particles are drawn than the darkest (see toOpacityWeight)
+     */
+    static readonly LIGHT_DAMPING = 0.5;
+
+    /**
+     * the share of the opacity a particle color is drawn with: light trails on a dark base look much heavier than dark ones on a bright base
+     * (light spreads into the dark around it, and the trails' overlaps add up towards a glare), so they are drawn fainter by their brightness, white at half, the dark default near full
+     */
+    static toOpacityWeight(color: number): number {
+        return 1 - WindUtil.LIGHT_DAMPING * WindUtil.toLuma(color);
+    }
+
+    /**
+     * brightness of a color (0xrrggbb), 0..1
+     */
+    static toLuma(color: number): number {
+        return (0.2126 * ((color >> 16) & 0xff) + 0.7152 * ((color >> 8) & 0xff) + 0.0722 * (color & 0xff)) / 255;
+    }
+
+    /**
+     * the particles on a bright base, a deep navy, darker than the atlas style's names (0x1a2247), so the thin trails hold up against the light ground
+     */
+    static readonly DARK_TRAIL_COLOR = 0x0a0f2e;
+
+    /**
      * the color of the particles: dark on a bright base (washed out towards a light color, i.e. the atlas style), white on a dark one or on the color image
      */
     static toTrailColor(wash: number, washColor: number): number {
-        const luma = (0.2126 * ((washColor >> 16) & 0xff) + 0.7152 * ((washColor >> 8) & 0xff) + 0.0722 * (washColor & 0xff)) / 255;
-        return wash * luma > 0.5 ? 0x1a2247 : 0xffffff;
+        return wash * WindUtil.toLuma(washColor) > 0.5 ? WindUtil.DARK_TRAIL_COLOR : 0xffffff;
     }
 
     /**

@@ -243,7 +243,7 @@ function HelpComponent(props: IHelpProps) {
                             Solar eclipses are drawn in orange, lunar eclipses in grey. "go" next to the time of the greatest eclipse sets the instant to it, ✕ removes the eclipse and its keyframes. Eclipses are remembered in this browser.
                         </P>
                         <P>
-                            Wind: only where wind was fetched locally (see "wind" in the view panel). The list holds the time ranges fetched, choose one to set how its particles look whenever the instant lies in it: "opacity" of the particles and their trails, "advance" how far they move per step (100 % as by default, more gives longer trails and faster motion in videos), "count" the number of particles. "go" sets the instant to the start of the range. The styles are remembered in this browser.
+                            Wind: only where wind was fetched locally (see "wind" in the view panel). The list holds the time ranges fetched, choose one to set how its particles look whenever the instant lies in it: "opacity" of the particles and their trails, "advance" how far they move per step (100 % as by default, more gives longer trails and faster motion in videos), "color" of the particles (chosen by the base until set: dark on a bright base, white otherwise, ↻ goes back to that), "count" the number of particles. "go" sets the instant to the start of the range. The styles are remembered in this browser.
                         </P>
                     </Section>
 

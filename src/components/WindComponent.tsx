@@ -214,7 +214,7 @@ const loadWindTexture = (url: string): Promise<Texture> => new TextureLoader().l
 function WindComponent(props: IWindProps) {
 
     const { index, instant, frame, degS, reliefHeight, wash, washColor, style } = props;
-    const { opacity, advance, particles } = style;
+    const { opacity, advance, particles, color } = style;
     const stateHeight = Math.max(1, Math.round(particles / STATE_WIDTH));
 
     const { gl, invalidate } = useThree();
@@ -367,22 +367,24 @@ function WindComponent(props: IWindProps) {
         invalidate();
     }, [instant, frame, invalidate]);
 
-    useEffect(() => {
-        gpu.particleMaterial.uniforms.uColor.value.setHex(WindUtil.toTrailColor(wash, washColor));
-        // the color is in the trails, they are drawn anew, so are new particles (a new gpu)
-        pending.current.settle = true;
-        invalidate();
-    }, [gpu, wash, washColor, invalidate]);
+    const trailColor = color ?? WindUtil.toTrailColor(wash, washColor);
 
     useEffect(() => {
-        gpu.particleMaterial.uniforms.uOpacity.value = opacity;
+        // new particles start anew
+        pending.current.settle = true;
+        invalidate();
+    }, [gpu, invalidate]);
+
+    useEffect(() => {
+        gpu.particleMaterial.uniforms.uColor.value.setHex(trailColor);
+        gpu.particleMaterial.uniforms.uOpacity.value = opacity * WindUtil.toOpacityWeight(trailColor);
         gpu.updateMaterial.uniforms.uAdvance.value = advance;
         // within a key sequence (entering another range) the trails take the new style as they go, otherwise the still is drawn again with it
         if (lastFrame.current === undefined) {
             pending.current.settle = true;
         }
         invalidate();
-    }, [gpu, opacity, advance, invalidate]);
+    }, [gpu, trailColor, opacity, advance, invalidate]);
 
     useEffect(() => {
         gpu.windUniforms.uWindA.value = pair?.a ?? null;

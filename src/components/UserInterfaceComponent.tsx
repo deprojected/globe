@@ -831,6 +831,7 @@ function UserInterfaceComponent() {
         windStyles={windStyles}
         onWindStylesChange={setWindStyles}
         windStylesStored={windStylesStored}
+        windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
         onApply={applyState}
         renderActive={!!renderProgress?.active}
       />
