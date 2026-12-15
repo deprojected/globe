@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AssetUtil } from "./AssetUtil";
 import { FlightUtil } from "./FlightUtil";
+import { GeoUtil } from "./GeoUtil";
 
 /**
  * the wind fetched by "npm run fetch:wind" (see scripts/fetch-wind.js), public/wind/index.json
@@ -61,10 +62,20 @@ export class WindUtil {
     static readonly MAX_GAP_MS = 6 * 3600000;
 
     /**
-     * the height of the shell the particles move on, at the altitude of the level in the standard atmosphere, on the scale of the flight routes (see FlightUtil.ROUTE_OFF_H, KmlComponent), so the wind lies at the flights' cruising height
+     * elevation in meters of the highest raster value (1), taken as the highest peak
      */
-    static toOffH(level: number): number {
-        return FlightUtil.ROUTE_OFF_H + WindUtil.toAltitude(level) * 0.000001;
+    static readonly TERRAIN_TOP_M = 8849;
+
+    /**
+     * the height of the shell the particles move on, at the altitude of the level in the standard atmosphere
+     * on the terrain's scale (see GeoUtil.toTerrainHeight), so it keeps above the mountains as the relief grows: at full relief 250 hPa lies about 0.0182 above sea level, the highest peak about 0.0155
+     * never lower than on the scale of the flight routes (see FlightUtil.ROUTE_OFF_H, KmlComponent), which holds while the relief is low
+     */
+    static toOffH(level: number, reliefHeight = 1): number {
+        const altitude = WindUtil.toAltitude(level);
+        const onTerrain = altitude / WindUtil.TERRAIN_TOP_M * (GeoUtil.toTerrainHeight(1, reliefHeight) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE, reliefHeight));
+        const onRoutes = FlightUtil.ROUTE_OFF_H + altitude * 0.000001;
+        return Math.max(onTerrain, onRoutes);
     }
 
     /**

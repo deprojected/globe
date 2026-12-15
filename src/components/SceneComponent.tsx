@@ -124,7 +124,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
                     {
-                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} wash={layers.wash} washColor={layers.washColor} /> : null
+                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} /> : null
                     }
 
                     {/* data from "npm run fetch:starlink" */}

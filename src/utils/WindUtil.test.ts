@@ -1,4 +1,5 @@
 import { FlightUtil } from './FlightUtil';
+import { GeoUtil } from './GeoUtil';
 import { IWindIndex, WindUtil } from './WindUtil';
 
 const index = (...times: string[]): IWindIndex => ({
@@ -36,9 +37,17 @@ describe('WindUtil', () => {
         expect(WindUtil.toSpan(winds, Date.parse('2025-02-01T00:00:00Z'))).toBeUndefined();
     });
 
-    it('puts 250 hPa at about 10.4 km, on the scale of the flight routes', () => {
+    it('puts 250 hPa at about 10.4 km, on the scale of the terrain at full relief', () => {
         expect(WindUtil.toAltitude(250)).toBeCloseTo(10363, -1);
-        expect(WindUtil.toOffH(250)).toBeCloseTo(FlightUtil.ROUTE_OFF_H + 0.010363, 4);
+        const peak = GeoUtil.toTerrainHeight(1) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE);
+        expect(WindUtil.toOffH(250, 1)).toBeCloseTo(peak * 10363 / 8849, 4);
+        expect(WindUtil.toOffH(250, 1)).toBeGreaterThan(peak);
+    });
+
+    it('keeps the wind on the scale of the flight routes while the relief is low', () => {
+        expect(WindUtil.toOffH(250, 0)).toBeCloseTo(FlightUtil.ROUTE_OFF_H + 0.010363, 4);
+        expect(WindUtil.toOffH(250, 0.15)).toBeCloseTo(FlightUtil.ROUTE_OFF_H + 0.010363, 4);
+        expect(WindUtil.toOffH(250, 0.8)).toBeGreaterThan(WindUtil.toOffH(250, 0.15));
     });
 
     it('mixes by the instant between two times, clamped', () => {

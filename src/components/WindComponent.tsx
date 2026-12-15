@@ -13,6 +13,10 @@ export interface IWindProps {
      */
     frame?: number;
     degS: number;
+    /**
+     * share of the terrain's relief, the particles keep above it (see WindUtil.toOffH)
+     */
+    reliefHeight: number;
     wash: number;
     washColor: number;
 }
@@ -204,7 +208,7 @@ const loadWindTexture = (url: string): Promise<Texture> => new TextureLoader().l
  */
 function WindComponent(props: IWindProps) {
 
-    const { index, instant, frame, degS, wash, washColor } = props;
+    const { index, instant, frame, degS, reliefHeight, wash, washColor } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -466,7 +470,7 @@ function WindComponent(props: IWindProps) {
 
     return (
         <mesh ref={shellRef} visible={shown} renderOrder={RENDER_ORDER} castShadow={false} receiveShadow={false} frustumCulled={false}>
-            <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffH(index.level)} latA={90} latB={-90} />
+            <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffH(index.level, reliefHeight)} latA={90} latB={-90} />
             <meshBasicMaterial
                 map={gpu.trailTargets[gpu.current].texture}
                 transparent={true}
