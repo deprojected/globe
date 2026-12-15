@@ -21,7 +21,7 @@ export interface ILayerSettings {
      */
     wind: boolean;
     /**
-     * show the earth rotating under a resting sun instead of the sun circling a resting earth (see EclipticTiltUtil.toQuaternion)
+     * show the earth rotating under a resting sun instead of the sun circling a resting, tilted globe (see EclipticTiltUtil.toQuaternion)
      */
     rotation: boolean;
     /**

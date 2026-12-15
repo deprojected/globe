@@ -283,7 +283,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
     /**
      * switch a display setting
-     * switching the rotation turns the globe around the vertical (see EclipticTiltUtil.toQuaternion), the camera is turned along, so the view looks the same
+     * switching the rotation turns the globe (see EclipticTiltUtil.toQuaternion), the camera is turned along, so the view looks the same apart from a slight roll of the horizon
      * the camera moves before the scene updates, both are drawn in the same next frame
      */
     const changeLayer = (key: TLayerKey, value: boolean) => {

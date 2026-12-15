@@ -39,13 +39,22 @@ export class EclipticTiltUtil {
     static readonly SUN_AZIMUTH = -Math.PI / 2;
 
     /**
+     * the horizontal direction the north end of the axis leans to on the resting globe (see toQuaternion)
+     * to the right in the initial view (see ControlsComponent), like on a desk globe
+     */
+    static readonly RESTING_LEAN = new Vector3(-2.0413587367693737, 0, 2.992298147113632).normalize();
+
+    /**
      * rotation from the geographic frame (the group holding globe, sun and layers) to the scene
-     * the earth is fixed in the geographic frame, so with the tilt alone the sun circles the globe once a day and the tilted axis swings with it
-     * rotating additionally turns the content around the vertical so the sun stays at SUN_AZIMUTH: the earth then spins under a resting sun, its axis only moves with the seasons
+     * resting (not rotating) tilts the axis by the obliquity towards RESTING_LEAN, independent of the time of day: the globe holds still and the sun and the terminator move around it
+     * the obliquity barely changes over centuries, so the globe stays put over any range of time, on the flat disc it is upright and the sun circles above it
+     * rotating turns the ecliptic pole up and the content around the vertical so the sun stays at SUN_AZIMUTH: the earth then spins under a resting sun, its axis only moves with the seasons
      * the turn around the vertical keeps the ecliptic horizontal, on the flat disc it turns the disc under the sun's daily circle
      */
     static toQuaternion(instant: number, degS: number, rotating: boolean = false, target: Quaternion = new Quaternion()): Quaternion {
-        const full = new Quaternion().setFromUnitVectors(GeoUtil.getEclipticPole(instant), UP);
+        const full = rotating
+            ? new Quaternion().setFromUnitVectors(GeoUtil.getEclipticPole(instant), UP)
+            : new Quaternion().setFromUnitVectors(UP, EclipticTiltUtil.toRestingAxis(instant));
         target.copy(IDENTITY).slerp(full, EclipticTiltUtil.toWeight(degS));
         if (rotating) {
             // the sun is at most about 47 degrees above or below the horizontal here (declination and partial tilt), so its azimuth is always defined
@@ -54,6 +63,14 @@ export class EclipticTiltUtil {
             target.premultiply(spin);
         }
         return target;
+    }
+
+    /**
+     * the earth's axis on the resting full globe, tilted from the vertical by the obliquity towards RESTING_LEAN
+     */
+    static toRestingAxis(instant: number): Vector3 {
+        const obliquity = GeoUtil.getEclipticPole(instant).angleTo(UP);
+        return UP.clone().multiplyScalar(Math.cos(obliquity)).addScaledVector(EclipticTiltUtil.RESTING_LEAN, Math.sin(obliquity));
     }
 
     /**
