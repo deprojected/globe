@@ -345,8 +345,9 @@ function UserInterfaceComponent() {
   /**
    * apply (parts of) a state to the scene without capturing
    * the camera is set synchronously, instant and degS go through the scene props
+   * @param frame the frame of the key sequence the state was sampled for, while rendering or previewing keys (see ISceneProps.frame)
    */
-  const applyState = (state: Partial<IKeyframeSample>, progress?: number) => {
+  const applyState = (state: Partial<IKeyframeSample>, progress?: number, frame?: number) => {
 
     if (state.instant !== undefined) {
       instantRef.current = state.instant;
@@ -367,6 +368,7 @@ function UserInterfaceComponent() {
       ...prev,
       instant: instantRef.current,
       degS: degSRef.current,
+      frame,
       controlsProps: {
         ...prev.controlsProps,
         instant: instantRef.current,
@@ -417,7 +419,7 @@ function UserInterfaceComponent() {
     for (let frame = 0; frame < track.totalFrames; frame++) {
 
       const sample = track.sample(frame);
-      applyState(sample, frame / (track.totalFrames - 1));
+      applyState(sample, frame / (track.totalFrames - 1), frame);
       // eslint-disable-next-line react-hooks/purity -- renderKeyframes runs from the render button, not during render
       setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, updatedAt: Date.now(), fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
 

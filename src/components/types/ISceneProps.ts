@@ -16,6 +16,11 @@ export interface ISceneProps {
 
     instant: number;
     degS: number;
+    /**
+     * the frame of the key sequence the state was sampled for (rendering or previewing keys), undefined when it was set otherwise
+     * the wind moves on by one step from one frame to the next, otherwise it is drawn as a still for the instant (see WindComponent)
+     */
+    frame?: number;
 
     controlsProps: IControlsProps;
 

@@ -17,6 +17,10 @@ export interface ILayerSettings {
      */
     axis: boolean;
     /**
+     * particles moving with the wind, where wind was fetched locally (see WindUtil, scripts/fetch-wind.js), not part of styles, off until turned on
+     */
+    wind: boolean;
+    /**
      * show the earth rotating under a resting sun instead of the sun circling a resting earth (see EclipticTiltUtil.toQuaternion)
      */
     rotation: boolean;
@@ -58,6 +62,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     dayNight: true,
     atmosphere: true,
     axis: false,
+    wind: false,
     rotation: true,
     reliefHeight: 1,
     reliefShading: 1,

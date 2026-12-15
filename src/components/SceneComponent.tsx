@@ -28,6 +28,9 @@ import { EclipseUtil } from "../utils/EclipseUtil";
 import { useGroundNames } from "../utils/useGroundNames";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
+import WindComponent from './WindComponent';
+import { useWindIndex } from "../utils/WindUtil";
+import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
 
@@ -51,7 +54,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses } = { ...props };
 
     // the names on the ground of all layers, placed together so they do not overlap
     const groundNames = useGroundNames(geoJsonLayers);
@@ -59,6 +62,9 @@ function SceneComponent(props: ISceneProps) {
     const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(flight.routeSymbol, flight.color);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
+
+    // the wind, where it was fetched locally (see WindUtil)
+    const windIndex = useWindIndex();
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
@@ -115,6 +121,11 @@ function SceneComponent(props: ISceneProps) {
                     <group visible={layers.terminator}>
                         <TerminatorComponent instant={instant} degS={degS} opacity={0.1} offH={0.008} />
                     </group>
+
+                    {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
+                    {
+                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} wash={layers.wash} washColor={layers.washColor} /> : null
+                    }
 
                     {/* data from "npm run fetch:starlink" */}
                     {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
@@ -179,7 +190,7 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* <axesHelper /> */}
                 {/* <gridHelper /> */}
-                {/* <Stats /> */}
+                <Stats />
 
             </Canvas>
         </>

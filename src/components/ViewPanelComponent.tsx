@@ -6,6 +6,7 @@ import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
+import { useWindIndex } from "../utils/WindUtil";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IStyle } from "../utils/StyleUtil";
 import StyleSectionComponent from "./StyleSectionComponent";
@@ -47,6 +48,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
+    { key: 'wind', label: 'wind' },
 ];
 
 /**
@@ -172,6 +174,9 @@ function PercentField(props: { value: number, onChange: (value: number) => void 
 function ViewPanelComponent(props: IViewPanelProps) {
 
     const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, geoJsonLayers, onApplyStyle } = props;
+
+    // the wind can only be switched where it was fetched locally (see WindUtil)
+    const windIndex = useWindIndex();
 
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('view');
 
@@ -479,7 +484,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0, marginLeft: CHECKBOX_INSET }}>
-                        {LAYER_LABELS.map(({ key, label }) => (
+                        {LAYER_LABELS.filter(({ key }) => key !== 'wind' || windIndex).map(({ key, label }) => (
                             <label key={key} style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }}>
                                 <input
                                     type="checkbox"

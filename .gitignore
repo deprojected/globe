@@ -28,3 +28,6 @@ bak/
 # editor
 /.vscode/*
 !/.vscode/settings.json
+
+# wind fetched locally for the instants at hand (see scripts/fetch-wind.js), not part of the live version
+/public/wind/
