@@ -107,7 +107,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: false, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
             layers: builtInLayers({
                 cities: {
                     look: {
