@@ -158,8 +158,8 @@ function MoonComponent(props: IMoonProps) {
                 </group> : null
             }
             {
-                <sprite ref={spriteRef} renderOrder={5} position={position} scale={[SPRITE_SCALE, SPRITE_SCALE, SPRITE_SCALE]}>
-                    <spriteMaterial transparent={true} opacity={1} map={texture} />
+                <sprite ref={spriteRef} renderOrder={MoonPhaseUtil.SPRITE_RENDER_ORDER} position={position} scale={[SPRITE_SCALE, SPRITE_SCALE, SPRITE_SCALE]}>
+                    <spriteMaterial transparent={true} depthWrite={false} opacity={1} map={texture} />
                 </sprite>
             }
         </group>

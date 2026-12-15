@@ -343,6 +343,11 @@ export class MoonPhaseUtil {
      */
     static readonly SPRITE_SCALE = 0.1;
     /**
+     * render order of the sprites: after the gloss coat (see GlossUtil.RENDER_ORDER), so they lie over the varnish, before the leader labels (10)
+     * they write no depth, the transparent corners of their squares would otherwise keep the coat from being drawn around them (on the flat disc, where they hang just above the map)
+     */
+    static readonly SPRITE_RENDER_ORDER = 7;
+    /**
      * the sprites do not get smaller on screen than this share of the view's height, so they stay readable when zoomed out (see toSpriteScale)
      */
     static readonly SPRITE_MIN_VIEW_SHARE = 0.045;

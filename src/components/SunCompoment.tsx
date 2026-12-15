@@ -302,13 +302,14 @@ const SunCompoment = (props: ISunProps) => {
     <directionalLight ref={dirLightRef} />
     {
       <sprite
-        renderOrder={5}
+        renderOrder={MoonPhaseUtil.SPRITE_RENDER_ORDER}
         ref={spriteRefS}
         scale={[MoonPhaseUtil.SPRITE_SCALE, MoonPhaseUtil.SPRITE_SCALE, MoonPhaseUtil.SPRITE_SCALE]}
       >
         <spriteMaterial
           visible={true}
           transparent={true}
+          depthWrite={false}
           opacity={1}
           map={colorMapS}
         />
