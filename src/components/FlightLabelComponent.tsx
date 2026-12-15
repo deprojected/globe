@@ -20,6 +20,10 @@ export interface IFlightLabelProps {
     symbols: ILabelSymbols;
     degS: number;
     offH: number;
+    /**
+     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -30,7 +34,7 @@ export interface IFlightLabelProps {
  */
 function FlightLabelComponent(props: IFlightLabelProps) {
 
-    const { flight, instant, label, symbols, degS, offH } = props;
+    const { flight, instant, label, symbols, degS, offH, onSelect } = props;
     const { visible, length } = label;
 
     // the anchor is the marker's position, at the departure before takeoff and at the arrival after landing
@@ -49,6 +53,7 @@ function FlightLabelComponent(props: IFlightLabelProps) {
             leaderSymbol={symbols.leader}
             visible={visible}
             length={length}
+            onSelect={onSelect}
         />
     );
 

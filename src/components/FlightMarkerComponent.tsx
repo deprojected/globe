@@ -2,6 +2,7 @@ import { invalidate } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Matrix4, Quaternion, Vector3 } from "three";
 import { FlightUtil } from "../utils/FlightUtil";
+import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { IFlightTrack } from "./types/IFlightTrack";
 
 export interface IFlightMarkerProps {
@@ -13,6 +14,10 @@ export interface IFlightMarkerProps {
      * edge length of the marker in scene units
      */
     size: number;
+    /**
+     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -43,7 +48,8 @@ const createDartGeometry = (): BufferGeometry => {
  */
 function FlightMarkerComponent(props: IFlightMarkerProps) {
 
-    const { flight, instant, degS, offH, size } = props;
+    const { flight, instant, degS, offH, size, onSelect } = props;
+    const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const geometry = useMemo(() => createDartGeometry(), []);
     useEffect(() => () => geometry.dispose(), [geometry]);
@@ -84,6 +90,7 @@ function FlightMarkerComponent(props: IFlightMarkerProps) {
             castShadow={true}
             frustumCulled={false}
             renderOrder={4}
+            {...selectHandlers}
         >
             {/* emissive, so the marker stays visible on the night side */}
             <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.35} flatShading={true} side={DoubleSide} />

@@ -21,6 +21,7 @@ import { IKeyframeSample } from "../utils/IKeyframe";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { IWindStyle, TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
+import { ISceneSelection } from "../utils/SceneSelectUtil";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -88,6 +89,10 @@ export interface IFeaturePanelProps {
      * the color of the particles where a range sets none, by the base (see WindUtil.toTrailColor)
      */
     windAutoColor: number;
+    /**
+     * the element last clicked on the globe, selected in its section (the panel opens if it is collapsed), a new count selects again
+     */
+    selectRequest?: ISceneSelection & { count: number };
     /**
      * set the scene's instant ("go" to an eclipse's peak, to the start of a wind range)
      */
@@ -252,7 +257,7 @@ const useSelection = <T,>(items: T[], idOf: (item: T) => string, autoSelect: (it
  */
 const toAddButtonStyle = (active: boolean): React.CSSProperties => ({
     ...ICON_BUTTON_STYLE,
-    ...(active ? { color: ACCENT, borderColor: ACCENT } : {}),
+    ...(active ? { color: ACCENT, border: `1px solid ${ACCENT}` } : {}),
 });
 
 interface IGeoJsonLayerItemProps {
@@ -588,7 +593,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, windAutoColor, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, windAutoColor, selectRequest, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -627,6 +632,30 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return listed ? { ...EclipseUtil.createItem(listed), visible: false } : undefined;
     }, [eclipseCatalog, eclipseKey]);
     const selectedEclipse = storedEclipse ?? defaultEclipse;
+
+    // an element clicked on the globe is selected in its section
+    useEffect(() => {
+        if (!selectRequest) {
+            return;
+        }
+        const { kind, id } = selectRequest;
+        if (kind === 'flight') {
+            setFlightId(id);
+        } else if (kind === 'label') {
+            setLabelId(id);
+        } else if (kind === 'circle') {
+            setCircleId(id);
+        } else {
+            const eclipse = eclipses.find(e => e.id === id);
+            if (eclipse) {
+                setEclipseKey(toEclipseKey(eclipse));
+            }
+        }
+        setCollapsed(false);
+        // once its editor is there, it is scrolled into the panel's view
+        const frame = requestAnimationFrame(() => document.querySelector(`[data-select="${kind}"]`)?.scrollIntoView({ block: 'nearest' }));
+        return () => cancelAnimationFrame(frame);
+    }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // the wind's ranges, where wind was fetched locally (see WindUtil), the one chosen shows its style
     const windIndex = useWindIndex();
@@ -809,7 +838,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ) : null}
 
             {flights.filter(f => f.id === flightId).map(flight => (
-                <div key={flight.id} style={ITEM_STYLE}>
+                <div key={flight.id} style={ITEM_STYLE} data-select="flight">
                     <div style={ROW_STYLE}>
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={flight.visible !== false} title="show the route, the marker and the label" onChange={e => changeFlight(flight, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold' }}>{flight.name}</span>
@@ -908,7 +937,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ) : null}
 
             {labels.filter(l => l.id === labelId).map(label => (
-                <div key={label.id} style={ITEM_STYLE}>
+                <div key={label.id} style={ITEM_STYLE} data-select="label">
                     <div style={ROW_STYLE}>
                         <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title="show the label">
                             <input
@@ -993,7 +1022,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ) : null}
 
             {greatCircles.filter(c => c.id === circleId).map(circle => (
-                <div key={circle.id} style={ITEM_STYLE}>
+                <div key={circle.id} style={ITEM_STYLE} data-select="circle">
                     <div style={ROW_STYLE}>
                         <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={circle.visible} title="show the great circle and its labels" onChange={e => changeGreatCircle(circle.id, { visible: e.target.checked })} />
                         <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
@@ -1070,7 +1099,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ) : null}
 
             {(selectedEclipse ? [selectedEclipse] : []).map(eclipse => (
-                <div key={eclipse.id} style={ITEM_STYLE}>
+                <div key={eclipse.id} style={ITEM_STYLE} data-select="eclipse">
                     <div style={ROW_STYLE}>
                         {eclipse.body === 'solar' ? (
                             <input

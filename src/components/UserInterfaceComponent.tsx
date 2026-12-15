@@ -33,6 +33,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { TWindStyles, WindUtil } from "../utils/WindUtil";
+import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
@@ -701,6 +702,13 @@ function UserInterfaceComponent() {
       setPickHover(undefined);
     };
   }, [picking, circleFrom]);
+  /**
+   * the element last clicked on the globe, the layers panel selects it (counted, so clicking the same element again selects it again)
+   */
+  const [selectRequest, setSelectRequest] = useState<ISceneSelection & { count: number }>();
+  const handleSelectElement = useCallback((selection: ISceneSelection) => {
+    setSelectRequest(previous => ({ ...selection, count: (previous?.count ?? 0) + 1 }));
+  }, []);
   // a render takes over the view, placing a label or great circle stops
   useEffect(() => {
     if (renderProgress?.active) {
@@ -789,7 +797,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windStyles={windStyles} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windStyles={windStyles} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -832,6 +840,7 @@ function UserInterfaceComponent() {
         onWindStylesChange={setWindStyles}
         windStylesStored={windStylesStored}
         windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
+        selectRequest={selectRequest}
         onApply={applyState}
         renderActive={!!renderProgress?.active}
       />

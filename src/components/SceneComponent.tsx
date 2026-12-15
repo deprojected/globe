@@ -30,6 +30,7 @@ import { useGroundNames } from "../utils/useGroundNames";
 import SunVirtualComponent from './SunVirtualComponent';
 import WindComponent from './WindComponent';
 import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
+import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
@@ -56,7 +57,10 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windStyles = NO_WIND_STYLES } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windStyles = NO_WIND_STYLES, onSelectElement } = { ...props };
+
+    // clicking an element on the globe selects it in the layers panel (see SceneSelectUtil)
+    const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
 
     // the names on the ground of all layers, placed together so they do not overlap
     const groundNames = useGroundNames(geoJsonLayers);
@@ -150,25 +154,25 @@ function SceneComponent(props: ISceneProps) {
                         flights?.map((flight, index) => (
                             <group key={flight.id} visible={flight.visible !== false}>
                                 <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightRoute(flight).opacity} width={flightRoute(flight).width} dashed={flightRoute(flight).dashed} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
-                                <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} />
-                                <FlightLabelComponent flight={flight} instant={instant} label={FlightUtil.labelOf(flight)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} />
+                                <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} onSelect={selectOf('flight', flight.id)} />
+                                <FlightLabelComponent flight={flight} instant={instant} label={FlightUtil.labelOf(flight)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} onSelect={selectOf('flight', flight.id)} />
                             </group>
                         ))
                     }
 
                     {/* labels placed on the ground through the layers panel */}
                     {
-                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve('ground', label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve('ground', label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('label', label.id)} />)
                     }
 
                     {/* great circles placed through the layers panel */}
                     {
-                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve('circle', circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve('circle', circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('circle', circle.id)} />)
                     }
 
                     {/* eclipses shown through the layers panel, their paths are built when they are first shown */}
                     {
-                        eclipses?.map((eclipse, index) => eclipse.visible && <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} />)
+                        eclipses?.map((eclipse, index) => eclipse.visible && <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('eclipse', eclipse.id)} />)
                     }
 
                     <group visible={layers.axis}>

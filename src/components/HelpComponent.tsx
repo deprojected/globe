@@ -195,6 +195,7 @@ function HelpComponent(props: IHelpProps) {
                         <P>
                             Each section (flights, geodata, labels, great circles, eclipses, wind) shows its name and a hint while it is empty, else a dropdown of its elements: choose one to edit it below, the empty entry at the top (with the count) closes it again.
                             In the dropdown ☑ marks an element as shown, – as shown without its label, ☐ as hidden. An element just dropped or placed is chosen at once.
+                            Clicking an element on the globe chooses it too (the pointer turns into a hand over it): a flight's marker or label, a label, a great circle's line or labels, a solar eclipse's label.
                         </P>
                         <P>
                             Flights: drop a KML flight track onto the panel, or click it to choose files.

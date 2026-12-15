@@ -17,6 +17,10 @@ export interface IGroundLabelProps {
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
+    /**
+     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -27,7 +31,7 @@ export interface IGroundLabelProps {
  */
 function GroundLabelComponent(props: IGroundLabelProps) {
 
-    const { label, symbols, degS, reliefHeight } = props;
+    const { label, symbols, degS, reliefHeight, onSelect } = props;
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
@@ -50,6 +54,7 @@ function GroundLabelComponent(props: IGroundLabelProps) {
             leaderSymbol={symbols.leader}
             visible={label.visible && label.text.trim().length > 0}
             length={label.length}
+            onSelect={onSelect}
         />
     );
 

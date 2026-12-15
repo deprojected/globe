@@ -4,6 +4,7 @@ import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, Per
 import { GeoUtil } from "../utils/GeoUtil";
 import { HUD_FONT_FAMILY, useHudFont } from "../utils/FontUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
 
 export interface ILeaderLabelProps {
@@ -26,6 +27,10 @@ export interface ILeaderLabelProps {
      * length of the leader line in output pixels, seen from the side (it points away from the surface, so it gets shorter when seen from above)
      */
     length: number;
+    /**
+     * called on a click on the text or the dot, which selects it in the layers panel (see SceneSelectUtil), none while it can not be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -134,7 +139,8 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
-    const { anchor, up, text, textSymbol, leaderSymbol, visible, length } = props;
+    const { anchor, up, text, textSymbol, leaderSymbol, visible, length, onSelect } = props;
+    const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
     const lineRef = useRef<Mesh>(null);
@@ -242,7 +248,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     return (
         <group ref={groupRef} frustumCulled={false}>
             {dotSize > 0 ? (
-                <mesh renderOrder={10} frustumCulled={false}>
+                <mesh renderOrder={10} frustumCulled={false} {...selectHandlers}>
                     <circleGeometry args={[dotSize / 2, 24]} />
                     <meshBasicMaterial ref={dotMaterialRef} color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
                 </mesh>
@@ -252,7 +258,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
                 <planeGeometry args={[1, 1]} />
                 <meshBasicMaterial key={dashTexture ? 'dashed' : 'solid'} ref={lineMaterialRef} map={dashTexture} color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />
             </mesh>
-            <mesh ref={boxRef} renderOrder={10} frustumCulled={false}>
+            <mesh ref={boxRef} renderOrder={10} frustumCulled={false} {...selectHandlers}>
                 <planeGeometry args={[textImage.width, textImage.height]} />
                 <meshBasicMaterial ref={boxMaterialRef} map={textImage.texture} transparent={true} depthTest={false} depthWrite={false} toneMapped={false} />
             </mesh>

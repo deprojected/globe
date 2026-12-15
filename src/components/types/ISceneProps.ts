@@ -4,6 +4,7 @@ import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
 import { TWindStyles } from "../../utils/WindUtil";
+import { ISceneSelection } from "../../utils/SceneSelectUtil";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
 
@@ -57,6 +58,10 @@ export interface ISceneProps {
      * the styles of the wind's ranges, set in the layers panel (see WindUtil.toStyle)
      */
     windStyles?: TWindStyles;
+    /**
+     * called when a flight, label, great circle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
+     */
+    onSelectElement?: (selection: ISceneSelection) => void;
 
     style?: React.CSSProperties;
 

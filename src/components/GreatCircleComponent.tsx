@@ -6,6 +6,7 @@ import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import GroundLabelComponent from "./GroundLabelComponent";
 import { IGreatCircle } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
@@ -31,6 +32,10 @@ export interface IGreatCircleProps {
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
+    /**
+     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -51,7 +56,8 @@ const REST_WIDTH_SHARE = 1 / 3;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, labelSymbols, stencilRef, routeSymbol, degS, reliefHeight } = props;
+    const { circle, labelSymbols, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
+    const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
     const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
     const stencil = LineStencilUtil.toProps(stencilRef);
     const { from, to, visible, labelsVisible, length } = circle;
@@ -82,13 +88,13 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         <group frustumCulled={false}>
             <group visible={visible}>
                 {arc.map((points, index) => (
-                    <Line key={`arc-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                    <Line key={`arc-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
                 {rest.map((points, index) => (
-                    <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * REST_WIDTH_SHARE)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} />
+                    <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * REST_WIDTH_SHARE)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
             </group>
-            {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} />)}
+            {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
         </group>
     );
 

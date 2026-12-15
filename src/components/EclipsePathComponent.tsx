@@ -36,6 +36,10 @@ export interface IEclipsePathProps {
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
+    /**
+     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     */
+    onSelect?: () => void;
 }
 
 /**
@@ -81,7 +85,7 @@ const LUNAR_OPACITY = CENTER_OPACITY;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, labelSymbols, stencilRef, routeSymbol, instant, degS, reliefHeight } = props;
+    const { eclipse, labelSymbols, stencilRef, routeSymbol, instant, degS, reliefHeight, onSelect } = props;
     const stencil = LineStencilUtil.toProps(stencilRef);
     const { label } = eclipse;
     const { color } = routeSymbol;
@@ -178,6 +182,7 @@ function EclipsePathComponent(props: IEclipsePathProps) {
                     leaderSymbol={labelSymbols.leader}
                     visible={eclipse.visible && label.visible}
                     length={label.length}
+                    onSelect={onSelect}
                 />
             ) : null}
         </group>
