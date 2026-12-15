@@ -308,7 +308,8 @@ export class AreaLabelUtil {
             const refLon = outer.reduce((sum, [lon]) => sum + lon, 0) / outer.length;
             const rings = [outer, ...polygon.slice(1).map(ring => GeoJsonLayerGeometryUtil.toRing(ring, refLon).ring).filter(ring => ring.length >= 3)];
             const lats = outer.map(([, lat]) => lat);
-            const cosRef = Math.max(0.05, Math.cos((Math.min(...lats) + Math.max(...lats)) / 2 * DEG_TO_RAD));
+            // the plane shrinks longitudes as the middle latitude does, so small polygons near a pole (i.e. the squares of the mgrs grid) keep their area
+            const cosRef = Math.max(1e-3, Math.cos((Math.min(...lats) + Math.max(...lats)) / 2 * DEG_TO_RAD));
             const planar = rings.map(ring => ring.map(([lon, lat]): TPlanar => [lon * cosRef, lat]));
             const areaKm2 = Math.abs(planar.reduce((sum, ring) => sum + ringArea(ring) * (ring === planar[0] ? 1 : -1), 0)) * KM_PER_DEG * KM_PER_DEG;
             if (!largest || areaKm2 > largest.areaKm2) {

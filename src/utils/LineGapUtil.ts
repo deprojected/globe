@@ -54,7 +54,8 @@ export class LineGapUtil {
         const mid = Math.floor(ny / 2) * (nx + 1) + Math.floor(nx / 2);
         const lon0 = lons[mid];
         const lat0 = lats[mid];
-        const cos = Math.max(0.1, Math.cos(lat0 * DEG_TO_RAD));
+        // as the grid lies on the ground (also where it is squeezed near a pole, see GroundNameUtil.toParallelGrid)
+        const cos = Math.max(1e-3, Math.cos(lat0 * DEG_TO_RAD));
         const toX = (lon: number) => wrapLon(lon - lon0) * cos;
         // the rows' ends pushed outwards along the rows
         const ext = name.heightKm * LineGapUtil.END_SHARE / KM_PER_DEG;

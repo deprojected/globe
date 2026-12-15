@@ -67,5 +67,10 @@ export interface IControlsProps {
      * filled by the controls component once mounted
      */
     viewApiRef?: RefObject<IViewApi | undefined>;
+    /**
+     * the curvature of the globe and the scale of its relief, the camera is kept above the surface they give (see CameraHeightUtil)
+     */
+    degS?: number;
+    reliefHeight?: number;
 
 }

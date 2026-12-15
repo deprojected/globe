@@ -3,7 +3,7 @@ import { DEFAULT_LAYER_SETTINGS } from '../components/types/ILayerSettings';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { StyleUtil } from './StyleUtil';
 
-const builtIns = (): IGeoJsonLayer[] => (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(b => GeoJsonLayerUtil.createBuiltIn(b, true));
+const builtIns = (): IGeoJsonLayer[] => (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(b => GeoJsonLayerUtil.createBuiltIn(b, GeoJsonLayerUtil.BUILT_IN[b].visible ?? true));
 const upload = (fileName: string): IGeoJsonLayer => GeoJsonLayerUtil.create(fileName, [{ geometry: { type: 'Point', coordinates: [1, 2] }, properties: { name: 'a' } }], 0x123456);
 
 /**
@@ -30,11 +30,11 @@ describe('StyleUtil', () => {
         const layers = [...builtIns(), upload('cables.geojson')];
         const style = StyleUtil.capture('mine', { ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers);
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
-        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
-        expect(style.layers[6].look).not.toHaveProperty('features');
-        expect(style.layers[6].look).not.toHaveProperty('labelField');
-        expect(style.layers[6]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
-        expect(style.layers[6].look.symbol.color).toBe(0x123456);
+        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
+        expect(style.layers[7].look).not.toHaveProperty('features');
+        expect(style.layers[7].look).not.toHaveProperty('labelField');
+        expect(style.layers[7]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
+        expect(style.layers[7].look.symbol.color).toBe(0x123456);
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data, label field and rotation', () => {

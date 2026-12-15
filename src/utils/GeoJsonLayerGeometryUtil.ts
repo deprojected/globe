@@ -92,12 +92,13 @@ const isOnAntimeridian = (lon: number): boolean => {
 };
 
 /**
- * true for an outline edge where a dataset cut a polygon, not a real boundary: along the antimeridian (i.e. Russia, Fiji, Antarctica) or along a pole (Antarctica)
+ * true for an outline edge where a dataset cut a polygon, not a real boundary: along the antimeridian (i.e. Russia, Fiji, Antarctica) or along a pole (Antarctica, along a parallel beyond POLE_EDGE_LAT)
+ * edges near a pole that cross the parallels are real (i.e. the polar squares of the mgrs grid)
  * the fill is closed there, the outline is left out, it would draw a line across the land or to the pole
  * an edge from one side of the antimeridian to the other runs along a parallel all the way around (i.e. the Southern Ocean's at 60°S), it is a real boundary
  */
 const isCutEdge = ([lonA, latA]: [number, number], [lonB, latB]: [number, number]): boolean => {
-    return (isOnAntimeridian(lonA) && Math.abs(lonA - lonB) < 1e-9) || (Math.abs(latA) >= POLE_EDGE_LAT && Math.abs(latB) >= POLE_EDGE_LAT);
+    return (isOnAntimeridian(lonA) && Math.abs(lonA - lonB) < 1e-9) || (Math.abs(latA) >= POLE_EDGE_LAT && Math.abs(latA - latB) < 1e-9);
 };
 
 /**

@@ -5,6 +5,7 @@ import { IGeoJsonLayer, IGeoJsonLayerFeature, ILabelRank, TGeoJsonLayerKind } fr
 import { AreaLabelUtil, IAreaAnchor } from "./AreaLabelUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GroundNameTextUtil } from "./GroundNameTextUtil";
+import { MgrsUtil } from "./MgrsUtil";
 import { GroundNameUtil, INameCandidate, IPlacedName, TCoverage } from "./GroundNameUtil";
 
 /**
@@ -60,7 +61,7 @@ const candidatesOf = (features: IGeoJsonLayerFeature[], kind: TGeoJsonLayerKind,
                 anchors = AreaLabelUtil.toAnchorSets(features);
                 anchorCache.set(features, anchors);
             }
-            candidates = GroundNameUtil.toAreaCandidates(features, anchors, labelField, size, measure);
+            candidates = GroundNameUtil.toAreaCandidates(features, anchors, labelField, size, measure, MgrsUtil.toAreaCandidateOptions(features));
         }
         byKey.set(key, candidates);
     }

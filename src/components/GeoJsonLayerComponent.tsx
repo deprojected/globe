@@ -12,6 +12,7 @@ import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { IPlacedName } from "../utils/GroundNameUtil";
 import { LineGapUtil } from "../utils/LineGapUtil";
+import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { IGeoJsonLayer, TSymbol } from "./types/IGeoJsonLayer";
 
@@ -254,6 +255,8 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
     // build the geometry on the terrain when the features change
     useEffect(() => {
         let cancelled = false;
+        // a rendered frame waits for the geometry (see SceneWorkUtil)
+        const done = SceneWorkUtil.begin();
         RasterUtil.getRasterData(AssetUtil.url('images/elev_merge.jpg')).then(rasterData => {
             if (cancelled) {
                 return;
@@ -265,9 +268,10 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         }).catch(error => {
             // a failed download is already listed by the loading indicator
             console.error(`failed to build geojson layer ${layer.fileName}`, error);
-        });
+        }).finally(done);
         return () => {
             cancelled = true;
+            done();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [features]);

@@ -1,4 +1,5 @@
 import { Position } from "geojson";
+import { MgrsUtil } from "./MgrsUtil";
 import { IAreaLabelSymbol, IBand, ILabelRank, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
@@ -62,6 +63,14 @@ interface IBuiltInLayerDefinition {
      */
     path?: string;
     generate?: () => IGeoJsonLayerFeature[];
+    /**
+     * whether the layer is shown before it is changed, true where not set
+     */
+    visible?: boolean;
+    /**
+     * the features depend on the view and are made for it (see MgrsViewUtil), none until then
+     */
+    viewDependent?: boolean;
     rendering?: Partial<IGeoJsonLayerRendering>;
     /**
      * style differing from the defaults of uploaded layers
@@ -487,6 +496,21 @@ export class GeoJsonLayerUtil {
      * countries: outlines like the earlier borders layer (gray, 33%), the fill starts transparent, it is only built once made visible
      */
     static readonly BUILT_IN: Record<TBuiltInLayer, IBuiltInLayerDefinition> = {
+        // the military grid reference system, made for the view when the camera comes to rest: the grid zones, the 100 km or the 10 km squares, whichever are readable (see MgrsViewUtil)
+        // hidden at first, thin white outlines without fill, the cells named inside, at sea level over the clouds like the graticule, above all other layers in the list
+        mgrs: {
+            label: 'mgrs grid',
+            kind: 'polygon',
+            generate: () => [],
+            visible: false,
+            viewDependent: true,
+            style: {
+                labelField: MgrsUtil.ID_FIELD,
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, opacity: 0.6, size: 600 },
+                symbol: { type: 'fill', color: 0xffffff, opacity: 0, bandOpacity: 0.5, bandWidth: 0, outline: { color: 0xffffff, opacity: 0.5, width: 1, dashed: false }, outlineFromFill: false },
+            },
+            rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
+        },
         countries: {
             label: 'countries',
             kind: 'polygon',
@@ -1006,7 +1030,7 @@ export class GeoJsonLayerUtil {
     static load(): IGeoJsonLayer[] {
         const uploads = GeoJsonLayerUtil.loadStored();
         const builtIns = (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn =>
-            uploads.find(l => l.builtIn === builtIn) ?? GeoJsonLayerUtil.createBuiltIn(builtIn, GeoJsonLayerUtil.legacyVisible(builtIn))
+            uploads.find(l => l.builtIn === builtIn) ?? GeoJsonLayerUtil.createBuiltIn(builtIn, GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? GeoJsonLayerUtil.legacyVisible(builtIn))
         );
         return GeoJsonLayerUtil.sortByKind([...builtIns, ...uploads.filter(l => !l.builtIn)]);
     }

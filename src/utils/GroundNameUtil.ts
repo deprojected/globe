@@ -202,6 +202,25 @@ const smooth = (values: number[], radius: number): number[] => values.map((_, i)
 /**
  * names of the features of a layer by the label field, empty values left out
  */
+/**
+ * how the names of polygons are placed (see GroundNameUtil.toAreaCandidates)
+ */
+export interface IAreaCandidateOptions {
+    /**
+     * letters sized as if the polygons were this much larger, then scaled back (i.e. 1/6 to name 100 km squares as large as grid zones), default 1
+     */
+    scale?: number;
+    /**
+     * a name on every polygon, also where several share it (i.e. the square letters of mgrs), default false: one per name, on the largest
+     */
+    everyFeature?: boolean;
+    /**
+     * the most of its parallel a name may sweep (radians), places where it would sweep more are left out: near the poles the parallels are small circles, a name along one bends into a wedge; default no limit
+     * with a limit, names keep their width right up to the poles, without one they are squeezed beyond about 84° (see toParallelGrid)
+     */
+    maxSweep?: number;
+}
+
 const nameOf = (feature: IGeoJsonLayerFeature, labelField: string): string | undefined => {
     const value = feature.properties[labelField];
     return value === null || value === undefined || String(value).trim() === '' ? undefined : String(value).trim();
@@ -498,11 +517,11 @@ export class GroundNameUtil {
     /**
      * a grid along the parallel through lon, lat, centered on it
      */
-    static toParallelGrid(lon: number, lat: number, widthKm: number, heightKm: number): INameGrid {
+    static toParallelGrid(lon: number, lat: number, widthKm: number, heightKm: number, minCos = 0.1): INameGrid {
         const widthDeg = widthKm / KM_PER_DEG;
         const heightDeg = heightKm / KM_PER_DEG;
-        // a degree of longitude is shorter away from the equator
-        const lonScale = 1 / Math.max(0.1, Math.cos(lat * DEG_TO_RAD));
+        // a degree of longitude is shorter away from the equator (up to a limit, beyond it names are squeezed rather than wrapped around the pole)
+        const lonScale = 1 / Math.max(minCos, Math.cos(lat * DEG_TO_RAD));
         const nx = Math.max(2, Math.ceil(widthDeg * lonScale / GroundNameUtil.GRID_DEG));
         const ny = Math.max(1, Math.ceil(heightDeg / GroundNameUtil.GRID_DEG));
         const lons: number[] = [];
@@ -531,29 +550,41 @@ export class GroundNameUtil {
      * each at the places of its polygon in their order (see AreaLabelUtil.toAnchorCandidates), in the size its area gives there (see AreaLabelUtil.toLetterHeight)
      * then, with every place taken, at all places again with smaller letters (see AREA_SHRINK_SHARES), places where the name would get too small are left out
      * @param anchorSets the places per feature, the first the best (see AreaLabelUtil.toAnchorSets)
+     * @param options see IAreaCandidateOptions
      */
-    static toAreaCandidates(features: IGeoJsonLayerFeature[], anchorSets: IAreaAnchor[][], labelField: string, size: number, measure: TNameMeasure): INameCandidate[] {
-        const byName = new Map<string, IAreaAnchor[]>();
+    static toAreaCandidates(features: IGeoJsonLayerFeature[], anchorSets: IAreaAnchor[][], labelField: string, size: number, measure: TNameMeasure, options: IAreaCandidateOptions = {}): INameCandidate[] {
+        const scale = options.scale ?? 1;
+        const byName = new Map<string, { name: string, anchors: IAreaAnchor[] }>();
         features.forEach((feature, index) => {
             const anchors = anchorSets[index] ?? [];
             const name = nameOf(feature, labelField);
             if (anchors.length === 0 || name === undefined) {
                 return;
             }
-            const previous = byName.get(name);
-            if (!previous || anchors[0].areaKm2 > previous[0].areaKm2) {
-                byName.set(name, anchors);
+            const key = options.everyFeature ? `${index}` : name;
+            const previous = byName.get(key);
+            if (!previous || anchors[0].areaKm2 > previous.anchors[0].areaKm2) {
+                byName.set(key, { name, anchors });
             }
         });
-        const min = size * AreaLabelUtil.MIN_SIZE_SHARE - 1e-9;
+        const min = size * AreaLabelUtil.MIN_SIZE_SHARE * scale - 1e-9;
+        // names kept from sweeping far along their parallel keep their width also near the poles
+        const minCos = options.maxSweep !== undefined ? 1e-3 : undefined;
+        const toLetterHeight = (anchor: IAreaAnchor, aspect: number): number | undefined => {
+            if (scale === 1) {
+                return AreaLabelUtil.toLetterHeight(anchor, size, aspect);
+            }
+            const height = AreaLabelUtil.toLetterHeight({ ...anchor, areaKm2: anchor.areaKm2 / (scale * scale), widthKm: anchor.widthKm / scale, waterKm: anchor.waterKm / scale }, size, aspect);
+            return height === undefined ? undefined : height * scale;
+        };
         const candidates: { candidate: INameCandidate, areaKm2: number }[] = [];
-        byName.forEach((anchors, name) => {
+        byName.forEach(({ name, anchors }) => {
             const text = measure('polygon', name);
             if (!text) {
                 return;
             }
             const aspect = (text.w - GroundNameUtil.PAD_PX * 2) / GroundNameUtil.FONT_PX;
-            const fitted = anchors.map(anchor => ({ anchor, heightKm: AreaLabelUtil.toLetterHeight(anchor, size, aspect) }));
+            const fitted = anchors.map(anchor => ({ anchor, heightKm: toLetterHeight(anchor, aspect) }));
             const placements: INamePlacement[] = [];
             for (const share of GroundNameUtil.AREA_SHRINK_SHARES) {
                 for (const { anchor, heightKm: fullKm } of fitted) {
@@ -562,10 +593,13 @@ export class GroundNameUtil {
                     }
                     const heightKm = fullKm * share;
                     const block = GroundNameUtil.toBlockKm(text, heightKm);
+                    if (options.maxSweep !== undefined && block.widthKm > options.maxSweep * GeoUtil.EARTH_RADIUS_KM * Math.cos(anchor.lat * Math.PI / 180)) {
+                        continue;
+                    }
                     placements.push({
                         heightKm,
                         boxes: [{ lon: anchor.lon, lat: anchor.lat, widthKm: block.innerWidthKm, heightKm: block.innerHeightKm, marginKm: block.innerHeightKm * GroundNameUtil.MARGIN_SHARE }],
-                        toGrid: () => GroundNameUtil.toParallelGrid(anchor.lon, anchor.lat, block.widthKm, block.heightKm),
+                        toGrid: () => GroundNameUtil.toParallelGrid(anchor.lon, anchor.lat, block.widthKm, block.heightKm, minCos),
                     });
                 }
             }

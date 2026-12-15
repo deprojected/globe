@@ -2,6 +2,20 @@ import { GeoJsonLayerGeometryUtil } from './GeoJsonLayerGeometryUtil';
 
 describe('GeoJsonLayerGeometryUtil', () => {
 
+    it('leaves out outline edges along a pole, keeps those near it that cross the parallels', () => {
+        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        const outlineLats = (ring: number[][]) => {
+            const { lines } = GeoJsonLayerGeometryUtil.build([{ geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} }], raster);
+            return Array.from(lines.lats);
+        };
+        // a square touching the north pole (as the polar squares of mgrs): its edges toward the pole are kept, the edge along the pole is not drawn
+        const nearPole = outlineLats([[-180, 89.6], [-135, 89.4], [-90, 89.6], [-90, 90], [-180, 90], [-180, 89.6]]);
+        expect(Math.max(...nearPole)).toBeGreaterThan(89.9);
+        // antarctica closed along the pole, the edge along -90 is not drawn
+        const closed = outlineLats([[-180, -84], [0, -70], [180, -84], [180, -90], [-180, -90], [-180, -84]]);
+        expect(Math.min(...closed)).toBeGreaterThan(-90 + 1e-6);
+    });
+
     it('closes a ring running around a pole along the pole', () => {
         // a coast around the south pole, crossing the antimeridian
         const { ring, poleClosed } = GeoJsonLayerGeometryUtil.toRing([[170, -70], [-170, -70], [-90, -72], [0, -70], [90, -68], [170, -70]]);

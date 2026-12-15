@@ -351,7 +351,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
         counts.polygons > 0 ? `${counts.polygons} polygons` : '',
         counts.lines > 0 ? `${counts.lines} lines` : '',
         counts.points > 0 ? `${counts.points} points` : '',
-    ].filter(text => text.length > 0).join(' · ') || (layer.builtIn ? 'loading…' : '');
+    ].filter(text => text.length > 0).join(' · ') || (layer.builtIn === 'mgrs' ? 'made for the view' : layer.builtIn ? 'loading…' : '');
 
     const shownValues = values.slice(0, legendExpanded ? LEGEND_ROWS_MAX : LEGEND_ROWS_COLLAPSED);
     const symbolName = { point: 'marker', line: 'line', fill: 'fill' }[layer.symbol.type];

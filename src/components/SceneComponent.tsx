@@ -194,7 +194,7 @@ function SceneComponent(props: ISceneProps) {
 
 
 
-                <ControlsComponent {...controlsProps} />
+                <ControlsComponent {...controlsProps} degS={degS} reliefHeight={layers.reliefHeight} />
 
                 {/* <axesHelper /> */}
                 {/* <gridHelper /> */}

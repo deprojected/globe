@@ -34,6 +34,8 @@ import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { TWindStyles, WindUtil } from "../utils/WindUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
+import { MgrsViewUtil } from "../utils/MgrsViewUtil";
+import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
@@ -52,6 +54,11 @@ import { ISceneProps } from "./types/ISceneProps";
  * the next frame starts as soon as the png has been encoded and handed to the browser (no fixed delay)
  */
 const SETTLE_FRAMES = 3;
+
+/**
+ * the longest a rendered frame waits for the scene's work (i.e. a layer's lines for a new mgrs grid), see SceneWorkUtil
+ */
+const SCENE_WORK_MAX_MS = 10000;
 
 const LAYERS_STORAGE_KEY = 'globe.layers.v1';
 const TITLE_STORAGE_KEY = 'globe.title.v1';
@@ -144,6 +151,10 @@ const loadInitialState = (): IInitialState => {
  * delay before the view is written to local storage, so dragging the camera does not write on every frame
  */
 const VIEW_SAVE_DELAY_MS = 500;
+/**
+ * how long the camera rests before the mgrs grid is made for the view
+ */
+const MGRS_DELAY_MS = 250;
 
 function UserInterfaceComponent() {
 
@@ -426,6 +437,17 @@ function UserInterfaceComponent() {
       setRenderProgress({ active: true, frame, totalFrames: track.totalFrames, startedAt, updatedAt: Date.now(), fileNamePrefix, output, encoder: screenshotUtil.getVideoEncoderDescription() });
 
       await waitForFrames(SETTLE_FRAMES);
+      if (!isCurrent()) {
+        return;
+      }
+      // the mgrs grid for this frame's view (with its instant and curvature committed), and the layer's lines built for it, before the capture
+      if (mgrsUpdateRef.current?.()) {
+        await waitForFrames(SETTLE_FRAMES);
+      }
+      if (!SceneWorkUtil.isIdle()) {
+        await SceneWorkUtil.whenIdle(SCENE_WORK_MAX_MS);
+        await waitForFrames(SETTLE_FRAMES);
+      }
       if (!isCurrent()) {
         return;
       }
@@ -730,6 +752,63 @@ function UserInterfaceComponent() {
       viewApiRef
     }
   });
+
+  /**
+   * the mgrs grid is made for the view while it is shown, once the camera has come to rest (and when the curvature changes)
+   */
+  const mgrsShown = geoJsonLayers.some(l => l.builtIn === 'mgrs' && l.visible);
+  const mgrsKeyRef = useRef<string>('');
+  /**
+   * make the mgrs grid for the view now (while it is shown), true if it changed; a rendered frame calls it rather than waiting for the camera to rest (see renderKeyframes)
+   */
+  const mgrsUpdateRef = useRef<() => boolean>(undefined);
+  useEffect(() => {
+    if (!mgrsShown) {
+      mgrsKeyRef.current = '';
+      return;
+    }
+    let timeout: number | undefined;
+    let frame = 0;
+    let unsubscribe: (() => void) | undefined;
+    const update = (): boolean => {
+      window.clearTimeout(timeout);
+      const viewApi = viewApiRef.current;
+      if (!viewApi) {
+        return false;
+      }
+      const started = performance.now();
+      const grid = MgrsViewUtil.toGrid(viewApi, degSRef.current, mgrsKeyRef.current);
+      const key = grid?.key ?? '';
+      if (key === mgrsKeyRef.current) {
+        return false;
+      }
+      mgrsKeyRef.current = key;
+      console.log(`▦ mgrs grid ${key || 'none'} (${grid?.features?.length ?? 0} cells, ${Math.round(performance.now() - started)} ms)`);
+      setGeoJsonLayers(prev => prev.map(l => l.builtIn === 'mgrs' ? { ...l, features: grid?.features ?? [] } : l));
+      return true;
+    };
+    mgrsUpdateRef.current = update;
+    const schedule = () => {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(update, MGRS_DELAY_MS);
+    };
+    const attach = () => {
+      const viewApi = viewApiRef.current;
+      if (!viewApi) {
+        frame = requestAnimationFrame(attach);
+        return;
+      }
+      unsubscribe = viewApi.subscribe(schedule);
+      schedule();
+    };
+    attach();
+    return () => {
+      cancelAnimationFrame(frame);
+      unsubscribe?.();
+      window.clearTimeout(timeout);
+      mgrsUpdateRef.current = undefined;
+    };
+  }, [mgrsShown, sceneProps.degS]);
 
   /**
    * information drawn onto captured frames (and onto the capture preview), always on

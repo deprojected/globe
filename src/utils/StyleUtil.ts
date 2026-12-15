@@ -62,7 +62,7 @@ const toLook = (style: TGeoJsonLayerStyle): TLayerLook => {
 const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: boolean, look?: Partial<TLayerLook> }>> = {}): IStyleLayer[] =>
     (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn => ({
         builtIn,
-        visible: overrides[builtIn]?.visible ?? true,
+        visible: overrides[builtIn]?.visible ?? GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? true,
         look: { ...toLook(GeoJsonLayerUtil.builtInStyle(builtIn)), ...overrides[builtIn]?.look },
     }));
 

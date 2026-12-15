@@ -55,6 +55,27 @@ describe('GroundNameUtil', () => {
         expect(Math.min(...placed[0].grid.lats)).toBeGreaterThan(15);
     });
 
+    it('names every polygon sharing a name and scales the letters with the polygons, when asked to', () => {
+        const size = 200;
+        const anchor = (lon: number, areaKm2: number, widthKm: number) => ({ lon, lat: 0, areaKm2, widthKm, waterKm: 0, westLon: lon - 1, eastLon: lon + 1 });
+        const feature = { geometry: { type: 'Polygon' as const, coordinates: [] }, properties: { name: 'Abc' } };
+        const large = [[anchor(0, 1e8, 5000)], [anchor(40, 1e8, 5000)]];
+        expect(GroundNameUtil.toAreaCandidates([feature, feature], large, 'name', size, measure)).toHaveLength(1);
+        expect(GroundNameUtil.toAreaCandidates([feature, feature], large, 'name', size, measure, { everyFeature: true })).toHaveLength(2);
+        // a polygon a tenth as wide: too small for names of full size, named as the large one with a tenth of the size when scaled
+        const small = [[anchor(0, 1e6, 500)]];
+        expect(GroundNameUtil.toAreaCandidates([feature], small, 'name', size, measure)[0]?.placements[0].heightKm ?? 0).toBeLessThan(size);
+        const [scaled] = GroundNameUtil.toAreaCandidates([feature], small, 'name', size, measure, { scale: 0.1 });
+        expect(scaled.placements[0].heightKm).toBeCloseTo(size * 0.1);
+    });
+
+    it('leaves out area names that would sweep too much of their parallel, when asked to', () => {
+        const feature = { geometry: { type: 'Polygon' as const, coordinates: [] }, properties: { name: 'Abc' } };
+        const nearPole = [[{ lon: 0, lat: 89.5, areaKm2: 1e8, widthKm: 5000, waterKm: 0, westLon: -20, eastLon: 20 }]];
+        expect(GroundNameUtil.toAreaCandidates([feature], nearPole, 'name', 200, measure)).toHaveLength(1);
+        expect(GroundNameUtil.toAreaCandidates([feature], nearPole, 'name', 200, measure, { maxSweep: 0.35 })).toHaveLength(0);
+    });
+
     it('places the names of large areas before those of all layers', () => {
         const city = fixed([box(0, 0, 300, 60)]);
         const country = { ...fixed([box(0, 0, 1500, 250)]), major: true };
