@@ -55,13 +55,11 @@ const FADE_FLOOR_MIN = 0.6 / 255;
 const LIFE_MIN = 1.5;
 const LIFE_RANGE = 3.0;
 /**
- * the wind (m/s) at which particles are fully opaque, slower ones fainter
- */
-const SPEED_FULL = 50;
-/**
  * render order of the shell: after the ground, its lines, names and the flight markers, before the gloss (see GlossUtil.RENDER_ORDER)
+ * a level above the storms after them (see StormComponent), one below them before them
  */
 const RENDER_ORDER = 5.5;
+const RENDER_ORDER_BELOW_STORMS = 5.3;
 /**
  * one step of the particles: one frame of a rendered video
  */
@@ -139,6 +137,8 @@ attribute float isEnd;
 attribute float isCopy;
 uniform sampler2D uOld;
 uniform sampler2D uNew;
+// the wind (m/s) at which particles are fully opaque, slower ones fainter, by the level (see WindUtil.toSpeedFull)
+uniform float uSpeedFull;
 varying float vAlpha;
 ${WIND_PARS}
 void main() {
@@ -153,7 +153,7 @@ void main() {
     float speed = length( windAt( b.xy ) );
     // faded in and out over the first and last fifth of its life
     float life = clamp( min( b.z, b.w - b.z ) / ( 0.2 * b.w ), 0.0, 1.0 );
-    vAlpha = valid * life * clamp( speed / ${SPEED_FULL.toFixed(1)}, 0.1, 1.0 );
+    vAlpha = valid * life * clamp( speed / uSpeedFull, 0.1, 1.0 );
     gl_Position = vec4( s.x / 180.0, s.y / 90.0, 0.0, 1.0 );
 }
 `;
@@ -248,7 +248,7 @@ function WindComponent(props: IWindProps) {
         particleGeometry.setAttribute('isEnd', new BufferAttribute(ends, 1));
         particleGeometry.setAttribute('isCopy', new BufferAttribute(copies, 1));
         const particleMaterial = new ShaderMaterial({
-            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uTimeScale: { value: 1 } },
+            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uTimeScale: { value: 1 }, uSpeedFull: { value: WindUtil.toSpeedFull(index.level) } },
             vertexShader: PARTICLE_VERTEX,
             fragmentShader: PARTICLE_FRAGMENT,
             transparent: true,
@@ -412,7 +412,8 @@ function WindComponent(props: IWindProps) {
         if (!settle && steps === 0) {
             return;
         }
-        const random = WindUtil.createRandom(instant + (frame ?? 0));
+        // the levels seeded apart, so their particles do not start at the same places
+        const random = WindUtil.createRandom(instant + (frame ?? 0) + index.level);
         if (settle) {
             simulate(SETTLE_STEPS, true, random);
         } else {
@@ -423,7 +424,7 @@ function WindComponent(props: IWindProps) {
     });
 
     return (
-        <mesh ref={shellRef} visible={shown} renderOrder={RENDER_ORDER} castShadow={false} receiveShadow={false} frustumCulled={false}>
+        <mesh ref={shellRef} visible={shown} renderOrder={WindUtil.toAltitude(index.level) > WindUtil.STORM_ALTITUDE ? RENDER_ORDER : RENDER_ORDER_BELOW_STORMS} castShadow={false} receiveShadow={false} frustumCulled={false}>
             <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffH(index.level, reliefHeight)} latA={90} latB={-90} />
             <meshBasicMaterial
                 map={gpu.trailTargets[gpu.current].texture}

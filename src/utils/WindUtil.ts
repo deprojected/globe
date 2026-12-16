@@ -26,6 +26,10 @@ export interface IWindIndex {
      */
     refcScale?: number;
     steps: IWindStep[];
+    /**
+     * the folder of the index and its images, set when loaded: "wind" for the main level, "wind/<level>" for further ones (see WindUtil.loadLevels)
+     */
+    dir?: string;
 }
 
 export interface IWindStep {
@@ -99,12 +103,38 @@ export interface IWindStyle {
  */
 export type TWindStyles = Record<string, Partial<IWindStyle>>;
 
-const INDEX_PATH = 'wind/index.json';
+/**
+ * the wind of every level fetched: the styles of its ranges and whether it is shown, by level (hPa)
+ */
+export interface IWindSettings {
+    styles: Record<string, TWindStyles>;
+    /**
+     * the main level is shown unless set, further levels are not (see WindUtil.isShown)
+     */
+    shown: Record<string, boolean>;
+}
+
+const MAIN_DIR = 'wind';
+const INDEX_PATH = `${MAIN_DIR}/index.json`;
+/**
+ * the further levels fetched (a list of levels in hPa), written by the fetch script
+ */
+const LEVELS_PATH = `${MAIN_DIR}/levels.json`;
+/**
+ * the styles of the main level's ranges before there were further levels
+ */
 const STORAGE_KEY = 'globe.wind.v1';
+const SETTINGS_KEY = 'globe.windLevels.v1';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 let indexPromise: Promise<IWindIndex | undefined> | undefined;
+let levelsPromise: Promise<IWindIndex[]> | undefined;
+
+const loadIndexAt = (dir: string): Promise<IWindIndex | undefined> => fetch(AssetUtil.url(`${dir}/index.json`))
+    .then(response => response.ok ? response.json() : undefined)
+    .then(index => Array.isArray(index?.steps) && index.steps.length > 0 ? { ...index, dir } as IWindIndex : undefined)
+    .catch(() => undefined);
 
 /**
  * wind particles moving over the ground, from the wind at one pressure level, where it was fetched locally (it is not part of the live version)
@@ -159,6 +189,68 @@ export class WindUtil {
     }
 
     static readonly DEFAULT_STYLE: IWindStyle = { opacity: 1, advance: 1, particles: 49152 };
+    /**
+     * further levels, i.e. the low wind at 850 hPa below the jets, start a little fainter, with fewer particles, moving further per step (the winds there are slower, their trails would be short)
+     */
+    static readonly FURTHER_STYLE: IWindStyle = { opacity: 0.7, advance: 2, particles: 32768 };
+
+    /**
+     * the wind (m/s) at which particles are fully opaque, slower ones fainter: near the ground, at the altitude of 850 hPa, and at the altitude of 250 hPa (the jets), in between by the altitude
+     */
+    static readonly SPEED_FULL_LOW = 17;
+    static readonly SPEED_FULL_HIGH = 50;
+
+    static toSpeedFull(level: number): number {
+        const share = Math.max(0, Math.min(1, (WindUtil.toAltitude(level) - WindUtil.toAltitude(850)) / (WindUtil.toAltitude(250) - WindUtil.toAltitude(850))));
+        return WindUtil.SPEED_FULL_LOW + share * (WindUtil.SPEED_FULL_HIGH - WindUtil.SPEED_FULL_LOW);
+    }
+
+    /**
+     * the range of another level that overlaps a range (the first of them), undefined if none does, to keep a range chosen when the level changes
+     */
+    static toOverlappingRange(ranges: IWindRange[], range: IWindRange | undefined): IWindRange | undefined {
+        return range ? ranges.find(r => r.start <= range.end && r.end >= range.start) : undefined;
+    }
+
+    /**
+     * the altitude of the storms (see StormComponent), just above the highest peak and below the wind at cruising levels, levels below it are drawn before the storms
+     */
+    static readonly STORM_ALTITUDE = 9000;
+
+    /**
+     * whether an index is the main level's (public/wind), which holds the storms
+     */
+    static isMain(index: IWindIndex): boolean {
+        return (index.dir ?? MAIN_DIR) === MAIN_DIR;
+    }
+
+    /**
+     * the defaults of a level's ranges
+     */
+    static toDefaultStyle(index: IWindIndex): IWindStyle {
+        return WindUtil.isMain(index) ? WindUtil.DEFAULT_STYLE : WindUtil.FURTHER_STYLE;
+    }
+
+    /**
+     * whether a level is shown (while the wind is, see ILayerSettings.wind): the main level unless switched off, further levels once switched on
+     */
+    static isShown(settings: IWindSettings, index: IWindIndex): boolean {
+        return settings.shown[String(index.level)] ?? WindUtil.isMain(index);
+    }
+
+    /**
+     * the style of a level at an instant: of the range shown then (see toRangeAt), the level's defaults where not set
+     */
+    static toLevelStyle(settings: IWindSettings, index: IWindIndex, instant: number): IWindStyle {
+        return WindUtil.toStyle(WindUtil.toRangeAt(WindUtil.toRanges(index), instant), settings.styles[String(index.level)] ?? {}, WindUtil.toDefaultStyle(index));
+    }
+
+    /**
+     * a level's name, i.e. "250 hPa · 10.4 km"
+     */
+    static toLevelLabel(level: number): string {
+        return `${level} hPa · ${(WindUtil.toAltitude(level) / 1000).toFixed(1)} km`;
+    }
 
     /**
      * the runs of steps, see IWindRange
@@ -198,8 +290,8 @@ export class WindUtil {
     /**
      * the style of a range, defaults where not set
      */
-    static toStyle(range: IWindRange | undefined, styles: TWindStyles): IWindStyle {
-        return { ...WindUtil.DEFAULT_STYLE, ...(range ? styles[WindUtil.toStyleKey(range, styles)] : undefined) };
+    static toStyle(range: IWindRange | undefined, styles: TWindStyles, defaults: IWindStyle = WindUtil.DEFAULT_STYLE): IWindStyle {
+        return { ...defaults, ...(range ? styles[WindUtil.toStyleKey(range, styles)] : undefined) };
     }
 
     /**
@@ -223,28 +315,56 @@ export class WindUtil {
         return style;
     }
 
-    static loadStyles(): TWindStyles {
+    /**
+     * the styles of one level's ranges as stored, those with a key that is no time left out
+     */
+    static toSanitizedStyles(stored: unknown): TWindStyles {
+        const styles: TWindStyles = {};
+        if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+            Object.entries(stored).filter(([key]) => Number.isFinite(Date.parse(key))).forEach(([key, value]) => styles[key] = WindUtil.toSanitizedStyle(value));
+        }
+        return styles;
+    }
+
+    /**
+     * settings as stored, the levels' keys being numbers
+     */
+    static toSanitizedSettings(stored: any): IWindSettings {
+        const settings: IWindSettings = { styles: {}, shown: {} };
+        const isLevel = (key: string) => Number.isFinite(Number(key)) && Number(key) > 0;
+        if (stored?.styles && typeof stored.styles === 'object') {
+            Object.entries(stored.styles).filter(([level]) => isLevel(level)).forEach(([level, styles]) => settings.styles[level] = WindUtil.toSanitizedStyles(styles));
+        }
+        if (stored?.shown && typeof stored.shown === 'object') {
+            Object.entries(stored.shown).filter(([level, shown]) => isLevel(level) && typeof shown === 'boolean').forEach(([level, shown]) => settings.shown[level] = shown as boolean);
+        }
+        return settings;
+    }
+
+    /**
+     * the stored settings, before there were further levels the styles of the ranges at 250 hPa (the only level then)
+     */
+    static loadSettings(): IWindSettings {
         try {
-            const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}');
-            const styles: TWindStyles = {};
-            if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
-                Object.entries(stored).filter(([key]) => Number.isFinite(Date.parse(key))).forEach(([key, value]) => styles[key] = WindUtil.toSanitizedStyle(value));
+            const stored = window.localStorage.getItem(SETTINGS_KEY);
+            if (stored !== null) {
+                return WindUtil.toSanitizedSettings(JSON.parse(stored));
             }
-            return styles;
+            return { styles: { '250': WindUtil.toSanitizedStyles(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')) }, shown: {} };
         } catch {
-            return {};
+            return { styles: {}, shown: {} };
         }
     }
 
     /**
-     * false if the styles could not be stored
+     * false if the settings could not be stored
      */
-    static saveStyles(styles: TWindStyles): boolean {
+    static saveSettings(settings: IWindSettings): boolean {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(styles));
+            window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
             return true;
         } catch (error) {
-            console.warn('failed to store wind styles', error);
+            console.warn('failed to store wind settings', error);
             return false;
         }
     }
@@ -357,19 +477,34 @@ export class WindUtil {
      * the index, loaded once, undefined if there is none (no wind fetched)
      */
     static loadIndex(): Promise<IWindIndex | undefined> {
-        indexPromise ??= fetch(AssetUtil.url(INDEX_PATH))
-            .then(response => response.ok ? response.json() : undefined)
-            .then(index => Array.isArray(index?.steps) && index.steps.length > 0 ? index as IWindIndex : undefined)
-            .catch(() => undefined);
+        indexPromise ??= loadIndexAt(MAIN_DIR);
         return indexPromise;
     }
 
     /**
-     * the credit for the wind and the storms (see IFrameInfo.credit), while either is shown at the instant, undefined otherwise
+     * the indexes of every level fetched, loaded once: the main level first (public/wind), then the further ones (public/wind/<level>, listed in levels.json) from the highest down
      */
-    static toCredit(index: IWindIndex | undefined, instant: number, wind: boolean, storms: boolean): string | undefined {
-        const shown = wind || (storms && WindUtil.hasStorms(index));
-        return shown && WindUtil.toSpan(index, instant) ? WindUtil.CREDIT : undefined;
+    static loadLevels(): Promise<IWindIndex[]> {
+        levelsPromise ??= Promise.all([
+            WindUtil.loadIndex(),
+            fetch(AssetUtil.url(LEVELS_PATH))
+                .then(response => response.ok ? response.json() : [])
+                .then(levels => Array.isArray(levels) ? levels.filter(level => Number.isFinite(level) && level > 0) as number[] : [])
+                .catch(() => [] as number[])
+                .then(levels => Promise.all([...new Set(levels)].sort((a, b) => a - b).map(level => loadIndexAt(`${MAIN_DIR}/${level}`)))),
+        ]).then(([main, further]) => [main, ...further].filter((index): index is IWindIndex => !!index));
+        return levelsPromise;
+    }
+
+    /**
+     * the credit for the wind and the storms (see IFrameInfo.credit), while either is shown at the instant, undefined otherwise
+     * @param shownLevels the levels of the wind shown (none while the wind is off)
+     * @param storms whether the storms are shown, they come with the main level
+     */
+    static toCredit(shownLevels: IWindIndex[], main: IWindIndex | undefined, instant: number, storms: boolean): string | undefined {
+        const wind = shownLevels.some(index => WindUtil.toSpan(index, instant));
+        const stormy = storms && WindUtil.hasStorms(main) && !!WindUtil.toSpan(main, instant);
+        return wind || stormy ? WindUtil.CREDIT : undefined;
     }
 
     static readonly CREDIT = 'WIND NOAA GFS';
@@ -381,8 +516,8 @@ export class WindUtil {
         return !!index?.refcScale && index.steps.some(step => step.refc);
     }
 
-    static toUrl(step: IWindStep): string {
-        return AssetUtil.url(`wind/${step.file}`);
+    static toUrl(index: IWindIndex, step: IWindStep): string {
+        return AssetUtil.url(`${index.dir ?? MAIN_DIR}/${step.file}`);
     }
 
 }
@@ -400,4 +535,19 @@ export const useWindIndex = (): IWindIndex | undefined => {
         };
     }, []);
     return index;
+};
+
+/**
+ * the indexes of every level fetched once loaded (see WindUtil.loadLevels), empty while loading or if there are none
+ */
+export const useWindLevels = (): IWindIndex[] => {
+    const [levels, setLevels] = useState<IWindIndex[]>([]);
+    useEffect(() => {
+        let cancelled = false;
+        WindUtil.loadLevels().then(l => !cancelled && setLevels(l));
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+    return levels;
 };

@@ -64,17 +64,74 @@ describe('WindUtil', () => {
         expect(WindUtil.hasStorms({ ...winds, refcScale: 4, steps: [winds.steps[0], { ...winds.steps[1], refc: true }] })).toBe(true);
     });
 
-    it('credits the data while the wind or the storms are shown at the instant', () => {
+    it('credits the data while a level of the wind or the storms are shown at the instant', () => {
         const winds = index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z');
         const stormy = { ...winds, refcScale: 4, steps: winds.steps.map(step => ({ ...step, refc: true })) };
+        const low = { ...winds, level: 850, dir: 'wind/850' };
         const inside = Date.parse('2025-01-15T01:00:00Z');
-        expect(WindUtil.toCredit(winds, inside, true, false)).toBe(WindUtil.CREDIT);
-        expect(WindUtil.toCredit(stormy, inside, false, true)).toBe(WindUtil.CREDIT);
+        expect(WindUtil.toCredit([winds], winds, inside, false)).toBe(WindUtil.CREDIT);
+        expect(WindUtil.toCredit([low], winds, inside, false)).toBe(WindUtil.CREDIT);
+        expect(WindUtil.toCredit([], stormy, inside, true)).toBe(WindUtil.CREDIT);
         // the storms are not shown without the reflectivity, nothing is shown far from the steps or while both are off
-        expect(WindUtil.toCredit(winds, inside, false, true)).toBeUndefined();
-        expect(WindUtil.toCredit(stormy, Date.parse('2025-02-01T00:00:00Z'), true, true)).toBeUndefined();
-        expect(WindUtil.toCredit(stormy, inside, false, false)).toBeUndefined();
-        expect(WindUtil.toCredit(undefined, inside, true, true)).toBeUndefined();
+        expect(WindUtil.toCredit([], winds, inside, true)).toBeUndefined();
+        expect(WindUtil.toCredit([stormy], stormy, Date.parse('2025-02-01T00:00:00Z'), true)).toBeUndefined();
+        expect(WindUtil.toCredit([], stormy, inside, false)).toBeUndefined();
+        expect(WindUtil.toCredit([], undefined, inside, true)).toBeUndefined();
+    });
+
+    it('shows the main level unless switched off, further levels once switched on, each with its own styles and defaults', () => {
+        const main = { ...index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z'), dir: 'wind' };
+        const low = { ...main, level: 850, dir: 'wind/850' };
+        const none = { styles: {}, shown: {} };
+        expect(WindUtil.isMain(main)).toBe(true);
+        expect(WindUtil.isMain(low)).toBe(false);
+        expect(WindUtil.isShown(none, main)).toBe(true);
+        expect(WindUtil.isShown(none, low)).toBe(false);
+        expect(WindUtil.isShown({ styles: {}, shown: { '250': false, '850': true } }, main)).toBe(false);
+        expect(WindUtil.isShown({ styles: {}, shown: { '250': false, '850': true } }, low)).toBe(true);
+        const inside = Date.parse('2025-01-15T01:00:00Z');
+        expect(WindUtil.toLevelStyle(none, main, inside)).toEqual(WindUtil.DEFAULT_STYLE);
+        expect(WindUtil.toLevelStyle(none, low, inside)).toEqual(WindUtil.FURTHER_STYLE);
+        const settings = { styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 0.2 } } }, shown: {} };
+        expect(WindUtil.toLevelStyle(settings, low, inside)).toEqual({ ...WindUtil.FURTHER_STYLE, opacity: 0.2 });
+        expect(WindUtil.toLevelStyle(settings, main, inside)).toEqual(WindUtil.DEFAULT_STYLE);
+        expect(WindUtil.toUrl(low, low.steps[0])).toContain('wind/850/2025-01-15T00:00:00Z.png');
+    });
+
+    it('keeps valid stored settings only', () => {
+        expect(WindUtil.toSanitizedSettings({
+            styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 3 }, 'nope': { opacity: 0.5 } }, 'x': {} },
+            shown: { '850': true, '250': 'yes', 'y': false },
+        })).toEqual({ styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 1 } } }, shown: { '850': true } });
+        expect(WindUtil.toSanitizedSettings(null)).toEqual({ styles: {}, shown: {} });
+    });
+
+    it('makes the particles of slower levels fully opaque at slower winds', () => {
+        expect(WindUtil.toSpeedFull(250)).toBeCloseTo(WindUtil.SPEED_FULL_HIGH);
+        expect(WindUtil.toSpeedFull(850)).toBeCloseTo(WindUtil.SPEED_FULL_LOW);
+        expect(WindUtil.toSpeedFull(500)).toBeGreaterThan(WindUtil.SPEED_FULL_LOW);
+        expect(WindUtil.toSpeedFull(500)).toBeLessThan(WindUtil.SPEED_FULL_HIGH);
+        expect(WindUtil.toSpeedFull(1000)).toBe(WindUtil.SPEED_FULL_LOW);
+        expect(WindUtil.toSpeedFull(100)).toBe(WindUtil.SPEED_FULL_HIGH);
+    });
+
+    it('keeps a range chosen across levels by the range overlapping it', () => {
+        const high = WindUtil.toRanges(index('2026-12-01T00:00:00Z', '2026-12-01T03:00:00Z', '2026-12-01T06:00:00Z', '2026-12-13T00:00:00Z', '2026-12-13T03:00:00Z'));
+        const low = WindUtil.toRanges(index('2026-12-13T03:00:00Z', '2026-12-13T06:00:00Z'));
+        expect(WindUtil.toOverlappingRange(low, high[1])).toBe(low[0]);
+        expect(WindUtil.toOverlappingRange(high, low[0])).toBe(high[1]);
+        expect(WindUtil.toOverlappingRange(low, high[0])).toBeUndefined();
+        expect(WindUtil.toOverlappingRange(low, undefined)).toBeUndefined();
+    });
+
+    it('names a level by its pressure and altitude', () => {
+        expect(WindUtil.toLevelLabel(250)).toBe('250 hPa · 10.4 km');
+        expect(WindUtil.toLevelLabel(850)).toBe('850 hPa · 1.5 km');
+    });
+
+    it('draws the levels below the storms before them', () => {
+        expect(WindUtil.toAltitude(250)).toBeGreaterThan(WindUtil.STORM_ALTITUDE);
+        expect(WindUtil.toAltitude(850)).toBeLessThan(WindUtil.STORM_ALTITUDE);
     });
 
     it('slows the particles in a video by the time per frame, between a still and the real wind', () => {

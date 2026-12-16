@@ -18,9 +18,9 @@ export interface IStormProps {
 /**
  * the altitude of the shell in meters, just above the highest peak and below the wind at cruising levels, so the storms lie under the flight routes
  */
-const ALTITUDE = 9000;
+const ALTITUDE = WindUtil.STORM_ALTITUDE;
 /**
- * render order of the shell: just before the wind (see WindComponent), after the ground, its lines and names
+ * render order of the shell: after the wind below it and before the wind above it (see WindComponent), after the ground, its lines and names
  */
 const RENDER_ORDER = 5.4;
 /**

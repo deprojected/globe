@@ -83,7 +83,7 @@ export const useWindPair = (index: IWindIndex, span: IWindSpan | undefined): IWi
         const load = (step: IWindStep) => {
             let promise = textures.current.get(step.file);
             if (!promise) {
-                promise = loadWindTexture(WindUtil.toUrl(step));
+                promise = loadWindTexture(WindUtil.toUrl(index, step));
                 textures.current.set(step.file, promise);
             }
             return promise;

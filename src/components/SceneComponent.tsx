@@ -30,13 +30,13 @@ import { useGroundNames } from "../utils/useGroundNames";
 import SunVirtualComponent from './SunVirtualComponent';
 import StormComponent from './StormComponent';
 import WindComponent from './WindComponent';
-import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
+import { IWindSettings, useWindLevels, WindUtil } from "../utils/WindUtil";
 import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
 
-const NO_WIND_STYLES: TWindStyles = {};
+const NO_WIND_SETTINGS: IWindSettings = { styles: {}, shown: {} };
 
 /**
  * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
@@ -58,7 +58,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windStyles = NO_WIND_STYLES, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windSettings = NO_WIND_SETTINGS, onSelectElement } = { ...props };
 
     // clicking an element on the globe selects it in the layers panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -70,10 +70,9 @@ function SceneComponent(props: ISceneProps) {
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
-    // the wind, where it was fetched locally (see WindUtil)
-    const windIndex = useWindIndex();
-    const windRanges = useMemo(() => WindUtil.toRanges(windIndex), [windIndex]);
-    const windStyle = WindUtil.toStyle(WindUtil.toRangeAt(windRanges, instant), windStyles);
+    // the wind, where it was fetched locally, at every level shown (see WindUtil), the storms come with the main level
+    const windLevels = useWindLevels();
+    const windIndex = windLevels.find(WindUtil.isMain);
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
@@ -133,7 +132,9 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
                     {
-                        globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={windStyle} /> : null
+                        globeComplete && layers.wind ? windLevels.filter(index => WindUtil.isShown(windSettings, index)).map(index => (
+                            <WindComponent key={index.level} index={index} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={WindUtil.toLevelStyle(windSettings, index, instant)} />
+                        )) : null
                     }
 
                     {/* the storms come with the wind's images (see StormComponent), unmounted when off */}
@@ -197,8 +198,6 @@ function SceneComponent(props: ISceneProps) {
                 {/* <KmlComponent url={'/kml/FlightAware_LAN810_YSSY_SCEL_20261004.kml'} degS={degS} opacity={0.25} offH={0.001} color={0xFFFFFF} /> */}
 
                 {/* <Object3DComponent instant={instant} rotZ={0.1} degS={degS} offH={0.000} degLat={-40} degLon={54} url={'dragon.dae'} /> */}
-
-
 
                 <ControlsComponent {...controlsProps} degS={degS} reliefHeight={layers.reliefHeight} />
 

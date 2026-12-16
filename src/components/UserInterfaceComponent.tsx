@@ -32,7 +32,7 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
-import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
+import { IWindSettings, useWindLevels, WindUtil } from "../utils/WindUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { MgrsViewUtil } from "../utils/MgrsViewUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
@@ -556,13 +556,13 @@ function UserInterfaceComponent() {
   }, [eclipses]);
 
   /**
-   * the styles of the wind's ranges, set through the layers panel
+   * the levels of the wind shown and the styles of their ranges, set through the layers panel
    */
-  const [windStyles, setWindStyles] = useState<TWindStyles>(WindUtil.loadStyles);
-  const [windStylesStored, setWindStylesStored] = useState<boolean>(true);
+  const [windSettings, setWindSettings] = useState<IWindSettings>(WindUtil.loadSettings);
+  const [windSettingsStored, setWindSettingsStored] = useState<boolean>(true);
   useEffect(() => {
-    setWindStylesStored(WindUtil.saveStyles(windStyles));
-  }, [windStyles]);
+    setWindSettingsStored(WindUtil.saveSettings(windSettings));
+  }, [windSettings]);
 
   /**
    * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
@@ -814,8 +814,8 @@ function UserInterfaceComponent() {
    * information drawn onto captured frames (and onto the capture preview), always on
    */
   // the wind's data is credited while the wind or the storms are shown (see WindUtil.toCredit)
-  const windIndex = useWindIndex();
-  const credit = WindUtil.toCredit(windIndex, sceneProps.instant, layers.wind, layers.storms);
+  const windLevels = useWindLevels();
+  const credit = WindUtil.toCredit(layers.wind ? windLevels.filter(index => WindUtil.isShown(windSettings, index)) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms);
   const frameInfo = useMemo<IFrameInfo>(() => {
     const flight = frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined;
     // rendering and the preview know the frame, otherwise the instant's place in the time span of the followed path's keys (none for a great circle, its keys share one instant)
@@ -880,7 +880,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windStyles={windStyles} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windSettings={windSettings} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -919,9 +919,9 @@ function UserInterfaceComponent() {
         eclipses={eclipses}
         onEclipsesChange={setEclipses}
         eclipsesStored={eclipsesStored}
-        windStyles={windStyles}
-        onWindStylesChange={setWindStyles}
-        windStylesStored={windStylesStored}
+        windSettings={windSettings}
+        onWindSettingsChange={setWindSettings}
+        windSettingsStored={windSettingsStored}
         windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
         selectRequest={selectRequest}
         onApply={applyState}

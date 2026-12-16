@@ -6,7 +6,7 @@
  *
  * usage:
  *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z            // every 3 hours from the first to the last instant (UTC)
- *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z --level 300 // another pressure level in hPa (default 250, about 10.5 km, where airliners cruise)
+ *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z --level 850 // a further pressure level in hPa (default 250, about 10.4 km, where airliners cruise; 850 is about 1.5 km)
  *   npm run fetch:wind -- ... --force                                    // download again, also where the image exists
  *
  * each 3 hours is the analysis (f000) of a 6 hourly GFS run or its 3 hour forecast (f003)
@@ -15,6 +15,9 @@
  * red holds the eastward wind, green the northward wind, both in m/s plus 128 (0..255, 1 m/s steps)
  * blue holds the reflectivity in dBZ times 4 (0..63.75 dBZ, 0.25 dBZ steps, below 0 is 0), the highest of the 0.25° points around each pixel, so small storm cells are kept
  * REFC is simulated by the model (not observed radar), images fetched before it was added have blue 0 (no storms) and are fetched again
+ *
+ * the main level (the first fetched, 250 hPa by default) goes to public/wind/ and holds the storms, further levels to public/wind/<level>/ without them (blue 0, REFC is not downloaded),
+ * public/wind/levels.json lists the further levels for the app (see WindUtil.loadLevels)
  *
  * public/wind/ is not part of the repo (see .gitignore): the data is fetched for the instants at hand, the app shows the wind layer only where it finds the index
  * https://registry.opendata.aws/noaa-gfs-bdp-pds/
@@ -25,8 +28,10 @@ const path = require('path');
 const zlib = require('zlib');
 
 const BUCKET_URL = 'https://noaa-gfs-bdp-pds.s3.amazonaws.com';
-const TARGET_DIR = path.resolve(__dirname, '..', 'public', 'wind');
-const INDEX_FILE = path.join(TARGET_DIR, 'index.json');
+const MAIN_DIR = path.resolve(__dirname, '..', 'public', 'wind');
+const MAIN_INDEX_FILE = path.join(MAIN_DIR, 'index.json');
+const LEVELS_FILE = path.join(MAIN_DIR, 'levels.json');
+const MAIN_LEVEL = 250;
 const STEP_HOURS = 3;
 const OFFSET = 128;
 const REFC_SCALE = 4;
@@ -260,17 +265,17 @@ const fetchField = async (url, index, name, level) => {
 /**
  * the wind and the reflectivity of one instant (on the 3 hour steps) as the image described at the top
  */
-const fetchStep = async (time, level) => {
+const fetchStep = async (time, level, withRefc) => {
     const forecastHour = time.getUTCHours() % 6;
     const run = new Date(time.getTime() - forecastHour * 3600000);
     const url = toRunUrl(run, forecastHour);
     const index = await (await fetchOk(`${url}.idx`)).text();
     const u = await fetchField(url, index, 'UGRD', `${level} mb`);
     const v = await fetchField(url, index, 'VGRD', `${level} mb`);
-    const refc = await fetchField(url, index, 'REFC', 'entire atmosphere');
+    const refc = withRefc ? await fetchField(url, index, 'REFC', 'entire atmosphere') : undefined;
 
     const { grid } = u;
-    for (const field of [u, v, refc]) {
+    for (const field of [u, v, refc].filter(f => f)) {
         const g = field.grid;
         if (g.ni !== 1440 || g.nj !== 721 || g.la1 !== 90 || g.lo1 !== 0 || g.scanning !== 0) {
             throw new Error(`unexpected grid ${JSON.stringify(g)}`);
@@ -289,6 +294,9 @@ const fetchStep = async (time, level) => {
             rgb[o] = Math.max(0, Math.min(255, Math.round(u.values[i] + OFFSET)));
             rgb[o + 1] = Math.max(0, Math.min(255, Math.round(v.values[i] + OFFSET)));
             max = Math.max(max, Math.hypot(u.values[i], v.values[i]));
+            if (!refc) {
+                continue;
+            }
             // the highest reflectivity of the 3 x 3 points around (lon wraps, lat ends at the poles)
             let dbz = -Infinity;
             for (let dy = -1; dy <= 1; dy++) {
@@ -309,7 +317,7 @@ const fetchStep = async (time, level) => {
 const main = async () => {
     const args = process.argv.slice(2);
     let force = false;
-    let level = 250;
+    let level = MAIN_LEVEL;
     const times = [];
     for (let i = 0; i < args.length; i++) {
         if (args[i] === '--force') {
@@ -328,27 +336,34 @@ const main = async () => {
     const from = Math.floor(times[0].getTime() / step) * step;
     const to = Math.ceil((times[1] ?? times[0]).getTime() / step) * step;
 
+    // the main level is the one public/wind holds already, else the default
+    const mainLevel = fs.existsSync(MAIN_INDEX_FILE) ? JSON.parse(fs.readFileSync(MAIN_INDEX_FILE, 'utf8')).level ?? MAIN_LEVEL : MAIN_LEVEL;
+    const isMain = level === mainLevel;
+    const TARGET_DIR = isMain ? MAIN_DIR : path.join(MAIN_DIR, String(level));
+    const INDEX_FILE = path.join(TARGET_DIR, 'index.json');
     fs.mkdirSync(TARGET_DIR, { recursive: true });
     const index = fs.existsSync(INDEX_FILE) ? JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8')) : { steps: [] };
-    if (index.level !== undefined && index.level !== level) {
-        console.error(`public/wind holds the wind at ${index.level} hPa, remove it to fetch another level`);
-        process.exit(1);
+    if (!isMain) {
+        const levels = fs.existsSync(LEVELS_FILE) ? JSON.parse(fs.readFileSync(LEVELS_FILE, 'utf8')) : [];
+        if (!levels.includes(level)) {
+            fs.writeFileSync(LEVELS_FILE, JSON.stringify([...levels, level].sort((a, b) => a - b)) + '\n');
+        }
     }
 
     for (let t = from; t <= to; t += step) {
         const time = new Date(t);
         const file = `gfs-${toStamp(time)}.png`;
         const target = path.join(TARGET_DIR, file);
-        // an image fetched before the reflectivity was added is fetched again
-        const hasRefc = index.steps.some(s => s.file === file && s.refc);
-        if (!force && hasRefc && fs.existsSync(target)) {
+        // an image of the main level fetched before the reflectivity was added is fetched again
+        const complete = !isMain || index.steps.some(s => s.file === file && s.refc);
+        if (!force && complete && fs.existsSync(target)) {
             console.log(`${time.toISOString()} present`);
         } else {
-            const { png, max, maxRefc } = await fetchStep(time, level);
+            const { png, max, maxRefc } = await fetchStep(time, level, isMain);
             fs.writeFileSync(target, png);
-            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, strongest wind ${max.toFixed(0)} m/s, highest reflectivity ${maxRefc.toFixed(0)} dBZ`);
+            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, strongest wind ${max.toFixed(0)} m/s${isMain ? `, highest reflectivity ${maxRefc.toFixed(0)} dBZ` : ''}`);
         }
-        index.steps = index.steps.filter(s => s.file !== file).concat({ time: time.toISOString(), file, refc: true });
+        index.steps = index.steps.filter(s => s.file !== file).concat(isMain ? { time: time.toISOString(), file, refc: true } : { time: time.toISOString(), file });
     }
 
     index.steps.sort((a, b) => a.time.localeCompare(b.time));
@@ -358,7 +373,7 @@ const main = async () => {
         width: 720,
         height: 361,
         offset: OFFSET,
-        refcScale: REFC_SCALE,
+        ...(isMain ? { refcScale: REFC_SCALE } : {}),
         steps: index.steps,
     };
     fs.writeFileSync(INDEX_FILE, JSON.stringify(out, null, 2) + '\n');

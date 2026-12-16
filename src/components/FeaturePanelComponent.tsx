@@ -20,7 +20,7 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { IWindStyle, TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
+import { IWindSettings, IWindStyle, useWindLevels, WindUtil } from "../utils/WindUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 
 export interface IFeaturePanelProps {
@@ -77,14 +77,14 @@ export interface IFeaturePanelProps {
      */
     eclipsesStored?: boolean;
     /**
-     * the styles of the wind's ranges, by range (see WindUtil.toStyleKey)
+     * the levels of the wind shown and the styles of their ranges, by level and range (see WindUtil.toStyleKey)
      */
-    windStyles: TWindStyles;
-    onWindStylesChange: (styles: TWindStyles) => void;
+    windSettings: IWindSettings;
+    onWindSettingsChange: (settings: IWindSettings) => void;
     /**
-     * false if the wind styles could not be stored (they are lost on reload)
+     * false if the wind settings could not be stored (they are lost on reload)
      */
-    windStylesStored?: boolean;
+    windSettingsStored?: boolean;
     /**
      * the color of the particles where a range sets none, by the base (see WindUtil.toTrailColor)
      */
@@ -593,7 +593,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windStyles, onWindStylesChange, windStylesStored = true, windAutoColor, selectRequest, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, windSettings, onWindSettingsChange, windSettingsStored = true, windAutoColor, selectRequest, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
@@ -658,19 +658,24 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return () => cancelAnimationFrame(frame);
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // the wind's ranges, where wind was fetched locally (see WindUtil), the one chosen shows its style
-    const windIndex = useWindIndex();
-    const windRanges = useMemo(() => WindUtil.toRanges(windIndex), [windIndex]);
+    // the wind's levels and the ranges of the level chosen, where wind was fetched locally (see WindUtil), the range chosen shows its style
+    const windLevels = useWindLevels();
+    const [windLevelKey, setWindLevelKey] = useState<string>('');
+    const windLevel = windLevels.find(index => String(index.level) === windLevelKey) ?? windLevels[0];
+    const windLevelKeyShown = windLevel ? String(windLevel.level) : '';
+    const windStyles = windSettings.styles[windLevelKeyShown] ?? {};
+    const windRanges = useMemo(() => WindUtil.toRanges(windLevel), [windLevel]);
     const [windKey, setWindKey] = useState<string>('');
     const windRange = windRanges.find(r => r.key === windKey);
-    const windStyle = WindUtil.toStyle(windRange, windStyles);
+    const windStyle = WindUtil.toStyle(windRange, windStyles, windLevel ? WindUtil.toDefaultStyle(windLevel) : WindUtil.DEFAULT_STYLE);
     const changeWindStyle = (change: Partial<IWindStyle>) => {
-        if (!windRange) {
+        if (!windRange || !windLevel) {
             return;
         }
         const key = WindUtil.toStyleKey(windRange, windStyles);
-        onWindStylesChange({ ...windStyles, [key]: WindUtil.toSanitizedStyle({ ...windStyles[key], ...change }) });
+        onWindSettingsChange({ ...windSettings, styles: { ...windSettings.styles, [windLevelKeyShown]: { ...windStyles, [key]: WindUtil.toSanitizedStyle({ ...windStyles[key], ...change }) } } });
     };
+    const changeWindShown = (shown: boolean) => onWindSettingsChange({ ...windSettings, shown: { ...windSettings.shown, [windLevelKeyShown]: shown } });
     /**
      * change an eclipse, one not stored yet is stored with the change
      */
@@ -1199,7 +1204,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     options={windRanges.map(range => ({ value: range.key, label: `${formatInstant(range.start).substring(0, 16)} – ${formatInstant(range.end)} (${range.steps} ${range.steps === 1 ? 'step' : 'steps'})` }))}
                     value={windRange ? windKey : ''}
                     onChange={setWindKey}
-                    tooltip="the time ranges wind was fetched for (npm run fetch:wind), choose one to set how its particles look"
+                    tooltip="the time ranges wind was fetched for at the level below (npm run fetch:wind), choose one to set how its particles look"
                 >
                     <button
                         style={BUTTON_STYLE}
@@ -1208,6 +1213,30 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         onClick={() => windRange && onApply({ instant: windRange.start })}
                     >go</button>
                 </SectionRow>
+            ) : null}
+
+            {/* the levels, where more than one was fetched (npm run fetch:wind -- ... --level 850), each shown or not, its ranges styled on their own */}
+            {windLevels.length > 1 && windLevel ? (
+                <div style={ROW_STYLE}>
+                    <span style={styleLabelStyle}>level</span>
+                    <select
+                        style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
+                        value={windLevelKeyShown}
+                        title="the level of the wind whose ranges are listed above, each level is shown and styled on its own"
+                        onChange={e => {
+                            // the range chosen stays chosen, as the range of the new level that overlaps it
+                            const level = windLevels.find(index => String(index.level) === e.target.value);
+                            setWindLevelKey(e.target.value);
+                            setWindKey(WindUtil.toOverlappingRange(WindUtil.toRanges(level), windRange)?.key ?? '');
+                        }}
+                    >
+                        {windLevels.map(index => <option key={index.level} value={String(index.level)}>{`${WindUtil.isShown(windSettings, index) ? '☑' : '☐'} ${WindUtil.toLevelLabel(index.level)}`}</option>)}
+                    </select>
+                    <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', flexShrink: 0 }} title="show the particles of this level (while the wind is shown, see display)">
+                        <input type="checkbox" style={CHECKBOX_STYLE} checked={WindUtil.isShown(windSettings, windLevel)} onChange={e => changeWindShown(e.target.checked)} />
+                        <span style={{ opacity: 0.6 }}>shown</span>
+                    </label>
+                </div>
             ) : null}
 
             {windRange ? (
@@ -1265,7 +1294,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 </div>
             ) : null}
 
-            {!windStylesStored ? (
+            {!windSettingsStored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, wind styles will be lost on reload</div>
             ) : null}
 
