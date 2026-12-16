@@ -204,7 +204,7 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* <axesHelper /> */}
                 {/* <gridHelper /> */}
-                <Stats />
+                {/* <Stats /> */}
 
             </Canvas>
         </>
