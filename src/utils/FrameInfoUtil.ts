@@ -34,6 +34,10 @@ export interface IFrameInfo {
      * share of the animation at this frame, 0 at the first frame .. 1 at the last, while rendering or previewing keys, shown as a progress bar under the title
      */
     progress?: number;
+    /**
+     * the source of data shown in the frame (i.e. the wind's, see WindUtil.toCredit), drawn after the signature, nothing where not set
+     */
+    credit?: string;
 }
 
 /**
@@ -199,7 +203,8 @@ export class FrameInfoUtil {
         setLetterSpacing(context, 2);
         context.textAlign = 'right';
         context.textBaseline = 'alphabetic';
-        context.fillText(SIGNATURE, width - MARGIN_X, height - MARGIN_Y);
+        // the credit for the data shown after the signature
+        context.fillText(info.credit ? `${SIGNATURE}, ${info.credit}` : SIGNATURE, width - MARGIN_X, height - MARGIN_Y);
         setLetterSpacing(context, 0);
 
         context.restore();

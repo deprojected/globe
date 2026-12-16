@@ -335,6 +335,16 @@ export class WindUtil {
     }
 
     /**
+     * the credit for the wind and the storms (see IFrameInfo.credit), while either is shown at the instant, undefined otherwise
+     */
+    static toCredit(index: IWindIndex | undefined, instant: number, wind: boolean, storms: boolean): string | undefined {
+        const shown = wind || (storms && WindUtil.hasStorms(index));
+        return shown && WindUtil.toSpan(index, instant) ? WindUtil.CREDIT : undefined;
+    }
+
+    static readonly CREDIT = 'WIND NOAA GFS';
+
+    /**
      * whether any step holds the reflectivity, the storms can be shown
      */
     static hasStorms(index: IWindIndex | undefined): boolean {

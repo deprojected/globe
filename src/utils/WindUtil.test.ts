@@ -64,6 +64,19 @@ describe('WindUtil', () => {
         expect(WindUtil.hasStorms({ ...winds, refcScale: 4, steps: [winds.steps[0], { ...winds.steps[1], refc: true }] })).toBe(true);
     });
 
+    it('credits the data while the wind or the storms are shown at the instant', () => {
+        const winds = index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z');
+        const stormy = { ...winds, refcScale: 4, steps: winds.steps.map(step => ({ ...step, refc: true })) };
+        const inside = Date.parse('2025-01-15T01:00:00Z');
+        expect(WindUtil.toCredit(winds, inside, true, false)).toBe(WindUtil.CREDIT);
+        expect(WindUtil.toCredit(stormy, inside, false, true)).toBe(WindUtil.CREDIT);
+        // the storms are not shown without the reflectivity, nothing is shown far from the steps or while both are off
+        expect(WindUtil.toCredit(winds, inside, false, true)).toBeUndefined();
+        expect(WindUtil.toCredit(stormy, Date.parse('2025-02-01T00:00:00Z'), true, true)).toBeUndefined();
+        expect(WindUtil.toCredit(stormy, inside, false, false)).toBeUndefined();
+        expect(WindUtil.toCredit(undefined, inside, true, true)).toBeUndefined();
+    });
+
     it('mixes by the instant between two times, clamped', () => {
         expect(WindUtil.toMix(15, 10, 20)).toBe(0.5);
         expect(WindUtil.toMix(25, 10, 20)).toBe(1);

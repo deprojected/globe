@@ -32,7 +32,7 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
-import { TWindStyles, WindUtil } from "../utils/WindUtil";
+import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { MgrsViewUtil } from "../utils/MgrsViewUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
@@ -813,6 +813,9 @@ function UserInterfaceComponent() {
   /**
    * information drawn onto captured frames (and onto the capture preview), always on
    */
+  // the wind's data is credited while the wind or the storms are shown (see WindUtil.toCredit)
+  const windIndex = useWindIndex();
+  const credit = WindUtil.toCredit(windIndex, sceneProps.instant, layers.wind, layers.storms);
   const frameInfo = useMemo<IFrameInfo>(() => {
     const flight = frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined;
     // rendering and the preview know the frame, otherwise the instant's place in the time span of the followed path's keys (none for a great circle, its keys share one instant)
@@ -826,8 +829,9 @@ function UserInterfaceComponent() {
       flight,
       pathDate: framePathDate,
       progress: frameProgress ?? spanProgress,
+      credit,
     };
-  }, [sceneProps.instant, sceneProps.degS, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress]);
+  }, [sceneProps.instant, sceneProps.degS, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
