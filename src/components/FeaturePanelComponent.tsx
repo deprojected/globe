@@ -612,6 +612,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
 
     // the element selected in each section, the newest one when added
     const [flightId, setFlightId] = useSelection(flights, f => f.id);
+    const flightSelected = flights.find(f => f.id === flightId);
     // built-in layers come with the app, only dropped ones are selected when they appear
     const [layerId, setLayerId] = useSelection(geoJsonLayers, l => l.id, l => !l.builtIn);
     const [labelId, setLabelId] = useSelection(labels, l => l.id);
@@ -831,7 +832,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 value={flightId}
                 onChange={setFlightId}
                 tooltip="the flights dropped above, choose one to edit it"
-            />
+            >
+                {flights.length > 0 ? (
+                    <button
+                        style={BUTTON_STYLE}
+                        disabled={!flightSelected || renderActive}
+                        title={flightSelected ? 'set the instant to the takeoff of the flight' : 'choose a flight in the list first'}
+                        onClick={() => flightSelected && onApply({ instant: flightSelected.start })}
+                    >go</button>
+                ) : null}
+            </SectionRow>
 
             {!stored ? (
                 <div style={{ color: WARNING_COLOR }}>browser storage full, flights will be lost on reload</div>

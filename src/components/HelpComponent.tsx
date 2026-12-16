@@ -202,7 +202,7 @@ function HelpComponent(props: IHelpProps) {
                             Flights: drop a KML flight track onto the panel, or click it to choose files.
                             KML track logs as downloaded from FlightAware are supported.
                             Each flight gets its own color and is shown with its departure and arrival time.
-                            Flights are remembered in this browser, ✕ removes a flight and its keyframes.
+                            Flights are remembered in this browser, ✕ removes a flight and its keyframes. "go" next to the list sets the instant to the takeoff of the flight chosen.
                         </P>
                         <Terms rows={[
                             ['☑', 'before the flight number, cycles through shown with label, shown without label (–) and hidden'],
