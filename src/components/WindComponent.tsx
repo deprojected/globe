@@ -1,6 +1,6 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, FloatType, LinearFilter, LinearMipmapLinearFilter, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget } from "three";
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget } from "three";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { createWindUniforms, useWindPair, WIND_PARS } from "../utils/useWindPair";
 import { IWindIndex, IWindStyle, WindUtil } from "../utils/WindUtil";
@@ -31,10 +31,15 @@ export interface IWindProps {
  */
 const STATE_WIDTH = WindUtil.PARTICLE_ROW;
 /**
- * width of the trail texture (equirectangular, half as high), at most the largest texture the gpu takes, lines are one texel wide
+ * width of the trail texture (equirectangular, half as high), at most the largest texture the gpu takes, lines are about one texel wide
  * about two texels per pixel on screen at the usual zoom, so the trails stay sharp when zoomed in (the number of particles and the opacity make up for the thinner lines at the usual zoom)
+ * in half floats where the gpu can draw into them (smooth fading tails), else in 8 bit
  */
 const TRAIL_WIDTH = 4096;
+/**
+ * half the width of a trail in texels, the soft edge of a texel on either side (see PARTICLE_FRAGMENT)
+ */
+const HALF_WIDTH = 0.5;
 /**
  * degrees per second a particle moves per m/s of wind (along a meridian, wider along a parallel towards the poles), a jet of 50 m/s crosses 12.5° per second
  * times the style's advance
@@ -45,7 +50,8 @@ const SPEED = WindUtil.PARTICLE_SPEED;
  */
 const FADE_PER_SECOND = 0.02;
 /**
- * subtracted from the trails each frame, so they fade out completely (8 bit, a plain factor would leave a faint residue), less in slowed steps (see WindUtil.toTimeScale), never less than takes a step in 8 bit
+ * subtracted from the trails each frame in 8 bit, so they fade out completely (a plain factor would leave a faint residue), less in slowed steps (see WindUtil.toTimeScale), never less than takes a step in 8 bit
+ * half floats fade by the factor alone, down to nothing
  */
 const FADE_FLOOR = 1.5 / 255;
 const FADE_FLOOR_MIN = 0.6 / 255;
@@ -127,45 +133,84 @@ void main() {
 `;
 
 /**
- * each particle as a segment from its last position to its current one, in the trail texture (equirectangular, lon -180 at the left, lat -90 at the bottom, as the shell's uvs)
- * each segment is drawn twice, from where it starts and a full turn over, so one crossing the antimeridian runs over the edge of the texture and comes in at the other edge (the parts beyond the edges are clipped)
+ * each particle's step from its last position to its current one, in the trail texture (equirectangular, lon -180 at the left, lat -90 at the bottom, as the shell's uvs)
+ * as a thin quad around the step, a texel wider and longer on every side for the soft edges (see PARTICLE_FRAGMENT), measured in texels of the trail texture
+ * each step is drawn twice, from where it starts and a full turn over, so one crossing the antimeridian runs over the edge of the texture and comes in at the other edge (the parts beyond the edges are clipped)
  * a particle that started again draws nothing this step
  */
 const PARTICLE_VERTEX = /* glsl */`
 attribute vec2 ref;
-attribute float isEnd;
+// 0 at the start of the step, 1 at its end
+attribute float along;
+// -1 on the right of the step, 1 on its left
+attribute float side;
 attribute float isCopy;
 uniform sampler2D uOld;
 uniform sampler2D uNew;
+// the size of the trail texture in texels
+uniform vec2 uTrailSize;
 // the wind (m/s) at which particles are fully opaque, slower ones fainter, by the level (see WindUtil.toSpeedFull)
 uniform float uSpeedFull;
 varying float vAlpha;
+// where in the quad, in texels: along the step from its start, across it from its middle
+varying vec2 vLocal;
+// the length of the step in texels
+varying float vLength;
 ${WIND_PARS}
 void main() {
     vec4 a = texture2D( uOld, ref );
     vec4 b = texture2D( uNew, ref );
+    float valid = b.z > a.z ? 1.0 : 0.0;
+    if ( valid < 0.5 ) {
+        // nothing to draw, outside the texture
+        gl_Position = vec4( 2.0, 2.0, 0.0, 1.0 );
+        vAlpha = 0.0;
+        vLocal = vec2( 0.0 );
+        vLength = 0.0;
+        return;
+    }
     // the step the short way round, the end may lie beyond ±180
     float dLon = b.x - a.x;
     dLon -= 360.0 * floor( ( dLon + 180.0 ) / 360.0 );
-    vec2 s = isEnd > 0.5 ? vec2( a.x + dLon, b.y ) : a.xy;
-    s.x += isCopy > 0.5 ? ( a.x > 0.0 ? -360.0 : 360.0 ) : 0.0;
-    float valid = b.z > a.z ? 1.0 : 0.0;
+    float shift = isCopy > 0.5 ? ( a.x > 0.0 ? -360.0 : 360.0 ) : 0.0;
+    // in texels from the middle of the texture
+    vec2 texelsPerDegree = uTrailSize / vec2( 360.0, 180.0 );
+    vec2 p0 = vec2( a.x + shift, a.y ) * texelsPerDegree;
+    vec2 p1 = vec2( a.x + dLon + shift, b.y ) * texelsPerDegree;
+    vec2 d = p1 - p0;
+    float len = length( d );
+    vec2 dir = len > 1e-4 ? d / len : vec2( 1.0, 0.0 );
+    vec2 normal = vec2( -dir.y, dir.x );
+    float alongTexels = along > 0.5 ? len + 1.0 : -1.0;
+    float acrossTexels = side * ( ${HALF_WIDTH.toFixed(2)} + 1.0 );
+    vec2 p = p0 + dir * alongTexels + normal * acrossTexels;
+    vLocal = vec2( alongTexels, acrossTexels );
+    vLength = len;
     float speed = length( windAt( b.xy ) );
     // faded in and out over the first and last fifth of its life
     float life = clamp( min( b.z, b.w - b.z ) / ( 0.2 * b.w ), 0.0, 1.0 );
-    vAlpha = valid * life * clamp( speed / uSpeedFull, 0.1, 1.0 );
-    gl_Position = vec4( s.x / 180.0, s.y / 90.0, 0.0, 1.0 );
+    vAlpha = life * clamp( speed / uSpeedFull, 0.1, 1.0 );
+    gl_Position = vec4( p / ( uTrailSize * 0.5 ), 0.0, 1.0 );
 }
 `;
 
+/**
+ * the step as a line box-filtered by a texel: across, a line HALF_WIDTH * 2 wide with an edge fading over a texel; along, the step fading in and out over a texel at its ends
+ * so the steps of a straight trail add up evenly where they meet, and a short step (a slow particle, slowed steps in a video, see WindUtil.toTimeScale) adds as much as its length, the trails as even as those of fast particles
+ */
 const PARTICLE_FRAGMENT = /* glsl */`
 uniform vec3 uColor;
 uniform float uOpacity;
-uniform float uTimeScale;
 varying float vAlpha;
+varying vec2 vLocal;
+varying float vLength;
 void main() {
-    // in slowed steps (see WindUtil.toTimeScale) a particle covers the same texel in more steps, each adds less, so the trails look the same
-    float alpha = 1.0 - pow( 1.0 - clamp( vAlpha * uOpacity, 0.0, 0.999 ), uTimeScale );
+    float alongCover = clamp( min( vLocal.x + 0.5, vLength + 0.5 - vLocal.x ), 0.0, min( vLength, 1.0 ) );
+    float acrossCover = clamp( ${HALF_WIDTH.toFixed(2)} + 0.5 - abs( vLocal.y ), 0.0, 1.0 );
+    float alpha = vAlpha * uOpacity * alongCover * acrossCover;
+    if ( alpha <= 0.0 ) {
+        discard;
+    }
     gl_FragColor = vec4( uColor * alpha, alpha );
 }
 `;
@@ -200,9 +245,11 @@ function WindComponent(props: IWindProps) {
         }));
         // smaller where the gpu does not take textures that large
         const trailWidth = Math.min(TRAIL_WIDTH, gl.capabilities.maxTextureSize);
+        // half floats where the gpu can draw into them
+        const floatTrails = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
         const trailTargets = [0, 1].map(() => {
             const target = new WebGLRenderTarget(trailWidth, trailWidth / 2, {
-                type: UnsignedByteType, format: RGBAFormat, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: true,
+                type: floatTrails ? HalfFloatType : UnsignedByteType, format: RGBAFormat, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: true,
             });
             target.texture.wrapS = RepeatWrapping;
             target.texture.anisotropy = gl.capabilities.getMaxAnisotropy();
@@ -230,25 +277,35 @@ function WindComponent(props: IWindProps) {
         });
         const fadeScene = new Scene().add(new Mesh(quad, fadeMaterial));
 
-        // two segments per particle (as is and a full turn over, see PARTICLE_VERTEX) of two vertices, all refer to the particle's texel in the state textures
+        // two quads per particle (as is and a full turn over, see PARTICLE_VERTEX) of four corners, all refer to the particle's texel in the state textures
         const count = STATE_WIDTH * stateHeight;
-        const refs = new Float32Array(count * 8);
-        const ends = new Float32Array(count * 4);
-        const copies = new Float32Array(count * 4);
+        const quads = count * 2;
+        const refs = new Float32Array(quads * 4 * 2);
+        const alongs = new Float32Array(quads * 4);
+        const sides = new Float32Array(quads * 4);
+        const copies = new Float32Array(quads * 4);
+        const indices = new Uint32Array(quads * 6);
         for (let i = 0; i < count; i++) {
             const u = (i % STATE_WIDTH + 0.5) / STATE_WIDTH;
             const v = (Math.floor(i / STATE_WIDTH) + 0.5) / stateHeight;
-            refs.set([u, v, u, v, u, v, u, v], i * 8);
-            ends.set([0, 1, 0, 1], i * 4);
-            copies.set([0, 0, 1, 1], i * 4);
+            for (let copy = 0; copy < 2; copy++) {
+                const q = i * 2 + copy;
+                refs.set([u, v, u, v, u, v, u, v], q * 8);
+                alongs.set([0, 1, 1, 0], q * 4);
+                sides.set([-1, -1, 1, 1], q * 4);
+                copies.set([copy, copy, copy, copy], q * 4);
+                indices.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+            }
         }
         const particleGeometry = new BufferGeometry();
-        particleGeometry.setAttribute('position', new BufferAttribute(new Float32Array(count * 12), 3));
+        particleGeometry.setAttribute('position', new BufferAttribute(new Float32Array(quads * 4 * 3), 3));
         particleGeometry.setAttribute('ref', new BufferAttribute(refs, 2));
-        particleGeometry.setAttribute('isEnd', new BufferAttribute(ends, 1));
+        particleGeometry.setAttribute('along', new BufferAttribute(alongs, 1));
+        particleGeometry.setAttribute('side', new BufferAttribute(sides, 1));
         particleGeometry.setAttribute('isCopy', new BufferAttribute(copies, 1));
+        particleGeometry.setIndex(new BufferAttribute(indices, 1));
         const particleMaterial = new ShaderMaterial({
-            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uTimeScale: { value: 1 }, uSpeedFull: { value: WindUtil.toSpeedFull(index.level) } },
+            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uTrailSize: { value: [trailWidth, trailWidth / 2] }, uSpeedFull: { value: WindUtil.toSpeedFull(index.level) } },
             vertexShader: PARTICLE_VERTEX,
             fragmentShader: PARTICLE_FRAGMENT,
             transparent: true,
@@ -259,11 +316,11 @@ function WindComponent(props: IWindProps) {
             depthTest: false,
             depthWrite: false,
         });
-        const particles = new LineSegments(particleGeometry, particleMaterial);
+        const particles = new Mesh(particleGeometry, particleMaterial);
         particles.frustumCulled = false;
         const particleScene = new Scene().add(particles);
 
-        return { camera, windUniforms, stateTargets, trailTargets, updateMaterial, updateScene, fadeMaterial, fadeScene, particleMaterial, particleScene, quad, particleGeometry, current: 0 };
+        return { camera, windUniforms, floatTrails, stateTargets, trailTargets, updateMaterial, updateScene, fadeMaterial, fadeScene, particleMaterial, particleScene, quad, particleGeometry, current: 0 };
 
     }, [gl, index, stateHeight]);
 
@@ -340,8 +397,7 @@ function WindComponent(props: IWindProps) {
     const simulate = (steps: number, init: boolean, random: () => number, timeScale = 1) => {
 
         const dt = STEP_SECONDS * timeScale;
-        gpu.particleMaterial.uniforms.uTimeScale.value = timeScale;
-        gpu.fadeMaterial.uniforms.uFloor.value = Math.max(FADE_FLOOR_MIN, FADE_FLOOR * timeScale);
+        gpu.fadeMaterial.uniforms.uFloor.value = gpu.floatTrails ? 0 : Math.max(FADE_FLOOR_MIN, FADE_FLOOR * timeScale);
 
         const previousTarget = gl.getRenderTarget();
         const previousAutoClear = gl.autoClear;

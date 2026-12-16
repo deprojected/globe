@@ -1273,9 +1273,10 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             value={`#${(windStyle.color ?? windAutoColor).toString(16).padStart(6, '0')}`}
                             onChange={e => changeWindStyle({ color: parseInt(e.target.value.substring(1), 16) })}
                         />
-                        {windStyle.color === undefined ? <span style={{ opacity: 0.6 }}>by the base</span> : (
-                            <button style={ICON_BUTTON_STYLE} title="back to the color chosen by the base" onClick={() => changeWindStyle({ color: undefined })}>↻</button>
-                        )}
+                        {/* the level's default color unless the range sets its own (see WindUtil.DEFAULT_STYLE, FURTHER_STYLE) */}
+                        {windRange && windStyles[WindUtil.toStyleKey(windRange, windStyles)]?.color !== undefined ? (
+                            <button style={ICON_BUTTON_STYLE} title="back to the default color of the level" onClick={() => changeWindStyle({ color: undefined })}>↻</button>
+                        ) : <span style={{ opacity: 0.6 }}>{windStyle.color === undefined ? 'by the base' : 'default'}</span>}
                     </div>
                     <div style={ROW_STYLE}>
                         <span style={styleLabelStyle}>count</span>

@@ -188,11 +188,14 @@ export class WindUtil {
         return Number.isFinite(scale) ? Math.max(WindUtil.TIME_SCALE_MIN, Math.min(1, scale)) : 1;
     }
 
-    static readonly DEFAULT_STYLE: IWindStyle = { opacity: 1, advance: 1, particles: 49152 };
     /**
-     * further levels, i.e. the low wind at 850 hPa below the jets, start a little fainter, with fewer particles, moving further per step (the winds there are slower, their trails would be short)
+     * the main level, i.e. the jets at 250 hPa: white, a little faint
      */
-    static readonly FURTHER_STYLE: IWindStyle = { opacity: 0.7, advance: 2, particles: 32768 };
+    static readonly DEFAULT_STYLE: IWindStyle = { opacity: 0.75, advance: 1, particles: 49152, color: 0xffffff };
+    /**
+     * further levels, i.e. the low wind at 850 hPa below the jets: grey, faint and with fewer particles, so the jets stay in front
+     */
+    static readonly FURTHER_STYLE: IWindStyle = { opacity: 0.25, advance: 1, particles: 32768, color: 0x878787 };
 
     /**
      * the wind (m/s) at which particles are fully opaque, slower ones fainter: near the ground, at the altitude of 850 hPa, and at the altitude of 250 hPa (the jets), in between by the altitude
