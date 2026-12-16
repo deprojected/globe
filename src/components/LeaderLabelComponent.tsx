@@ -52,10 +52,11 @@ const DASH_GAP = 4;
  */
 const SUPERSAMPLE = 3;
 /**
- * how far the line must lean sideways on screen (sine of its angle from vertical) for the text to be fully left or right aligned to its end
- * a line within about 12° of vertical blends from centered text (straight up, i.e. on the flat map) to aligned text (leaning, i.e. towards the edge of the globe)
+ * how far the line must lean sideways on screen (sine of its angle from vertical, negative to the left) for the text to be fully left or right aligned to its end
+ * the text is to the right of an upright line (i.e. on the flat map, or a centered flight followed in a video, so it keeps clear of the route below), it moves to the left only once the line leans left by about 6° to 17°
  */
-const ALIGN_RANGE_X = 0.2;
+const ALIGN_LEFT_X = -0.3;
+const ALIGN_RIGHT_X = -0.1;
 /**
  * how far the line of sight must rise above the ground at the anchor (sine of the angle between them) for the label to be fully opaque
  * within about 12° of the horizon the label fades out, like the alignment above blends, instead of switching off where it goes over the horizon
@@ -237,9 +238,9 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
             map.repeat.set(lineLength / (DASH + DASH_GAP), 1);
         }
 
-        // the text beyond the end of the line: above it when the line points up, to its side when it points sideways, over the anchor when seen from above
+        // the text beyond the end of the line: above it and to the right when the line points up, to its side when it points sideways, to the right of the anchor when seen from above
         box.position.set(
-            endX + clampUnit(dirX / ALIGN_RANGE_X) * textImage.width / 2 + dirX * GAP,
+            endX + clampUnit(((dirX - ALIGN_LEFT_X) / (ALIGN_RIGHT_X - ALIGN_LEFT_X)) * 2 - 1) * textImage.width / 2 + dirX * GAP,
             endY + clampUnit(dirY / Math.SQRT1_2) * textImage.height / 2 + dirY * GAP,
             0,
         );
