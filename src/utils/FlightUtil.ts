@@ -92,6 +92,11 @@ export interface IFlightKeyframeOptions {
 /**
  * unit vector of a geographic position, same convention as the great circle segments in the KmlComponent
  */
+/**
+ * mean earth radius in nautical miles (6371.0088 km)
+ */
+const MEAN_EARTH_RADIUS_NM = 6371.0088 / 1.852;
+
 const toUnitVector = (lon: number, lat: number): Vector3 => {
     const radLat = lat * GeoUtil.GRAD_TO_RAD;
     const radLon = -lon * GeoUtil.GRAD_TO_RAD;
@@ -138,10 +143,55 @@ export class FlightUtil {
     }
 
     /**
-     * text of a flight's label, flight number and departure date (utc)
+     * text of a flight in lists, flight number and departure date (utc)
+     */
+    static toListText(flight: IFlightTrack): string {
+        return `${flight.name} ${new Date(flight.start).toISOString().substring(0, 10)}`;
+    }
+
+    /**
+     * text of a flight's label: the flight number (the date shows in the frame info)
      */
     static toLabelText(flight: IFlightTrack): string {
-        return `${flight.name} ${new Date(flight.start).toISOString().substring(0, 10)}`;
+        return flight.name;
+    }
+
+    /**
+     * suffix of a flight's label at the given instant, drawn smaller after the flight number: the estimated ground speed while airborne, i.e. "485kt", undefined on the ground
+     */
+    static toLabelSuffix(flight: IFlightTrack, instant: number): string | undefined {
+        const speed = FlightUtil.toGroundSpeed(flight, instant);
+        return speed === undefined ? undefined : `${Math.round(speed / FlightUtil.GROUND_SPEED_STEP_KT) * FlightUtil.GROUND_SPEED_STEP_KT}kt`;
+    }
+
+    /**
+     * time span before and after an instant over which the ground speed is averaged, smoothing the noise of the track's points
+     */
+    static readonly GROUND_SPEED_SPAN_MS = 2 * 60 * 1000;
+
+    /**
+     * the ground speed in a label is rounded to this many knots, so it does not flicker in a video
+     */
+    static readonly GROUND_SPEED_STEP_KT = 5;
+
+    /**
+     * estimated ground speed in knots at the given instant: the great circle distance between the positions GROUND_SPEED_SPAN_MS before and after it (within the flight) over the time between them
+     * undefined before takeoff and after landing
+     */
+    static toGroundSpeed(flight: ITrack, instant: number): number | undefined {
+        if (instant <= flight.start || instant >= flight.end) {
+            return undefined;
+        }
+        const from = Math.max(flight.start, instant - FlightUtil.GROUND_SPEED_SPAN_MS);
+        const to = Math.min(flight.end, instant + FlightUtil.GROUND_SPEED_SPAN_MS);
+        if (to <= from) {
+            return undefined;
+        }
+        const a = FlightUtil.sample(flight, from);
+        const b = FlightUtil.sample(flight, to);
+        const angle = toUnitVector(a.lon, a.lat).angleTo(toUnitVector(b.lon, b.lat));
+        const hours = (to - from) / 3600000;
+        return angle * MEAN_EARTH_RADIUS_NM / hours;
     }
 
     /**

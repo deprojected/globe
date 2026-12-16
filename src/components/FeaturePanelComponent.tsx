@@ -833,7 +833,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 title="flights"
                 count={String(flights.length)}
                 hint="drop a FlightAware .kml above"
-                options={flights.map(f => ({ value: f.id, label: `${toVisibilityPrefix(f.visible !== false, FlightUtil.labelOf(f).visible)} ${FlightUtil.toLabelText(f)} ${f.route ?? ''}`.trim() }))}
+                options={flights.map(f => ({ value: f.id, label: `${toVisibilityPrefix(f.visible !== false, FlightUtil.labelOf(f).visible)} ${FlightUtil.toListText(f)} ${f.route ?? ''}`.trim() }))}
                 value={flightId}
                 onChange={setFlightId}
                 tooltip="the flights dropped above, choose one to edit it"

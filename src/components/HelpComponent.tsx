@@ -206,7 +206,7 @@ function HelpComponent(props: IHelpProps) {
                         </P>
                         <Terms rows={[
                             ['☑', 'before the flight number, cycles through shown with label, shown without label (–) and hidden'],
-                            ['label', 'the flight number and departure date, connected to the marker by a leader line, so it moves along the route with the marker'],
+                            ['label', 'the flight number and, smaller, its ground speed in knots (estimated from the track over 4 minutes, while airborne), connected to the marker by a leader line, so it moves along the route with the marker'],
                             ['px', 'length of the leader line, in pixels of the exported frame; the line points away from the surface, so it is shorter when seen from above'],
                             ['swatch', 'color of the route, the marker and the label'],
                         ]} />

@@ -27,7 +27,7 @@ export interface IFlightLabelProps {
 }
 
 /**
- * label of a flight (flight number and departure date), attached by a leader line to the flight's marker, which it follows along the route
+ * label of a flight (flight number and estimated ground speed), attached by a leader line to the flight's marker, which it follows along the route
  *
  * @author deprojected
  * @since 06.12.2026
@@ -49,6 +49,7 @@ function FlightLabelComponent(props: IFlightLabelProps) {
             anchor={anchor}
             up={up}
             text={FlightUtil.toLabelText(flight)}
+            suffix={FlightUtil.toLabelSuffix(flight, instant)}
             textSymbol={symbols.text}
             leaderSymbol={symbols.leader}
             visible={visible}

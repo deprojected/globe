@@ -2,7 +2,7 @@ import { ILabelOverride } from "./ILabelSymbol";
 import { IRouteOverride } from "./IRouteSymbol";
 
 /**
- * label of a flight: flight number and departure date, connected to the route by a leader line
+ * label of a flight: flight number and estimated ground speed, connected to the route by a leader line
  * the leader line points away from the surface, the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), so captured frames look like the view
  */
 export interface IFlightLabel {

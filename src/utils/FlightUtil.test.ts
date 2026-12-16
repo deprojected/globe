@@ -82,3 +82,34 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
     });
 
 });
+
+describe('FlightUtil.toGroundSpeed', () => {
+
+    // along the equator: 10° in the first hour (~600 kt), 5° in the second hour (~300 kt)
+    const flight = createFlight([[0, 0, 0], [10, 0, 0], [15, 0, 0]], [0, 3600000, 7200000]);
+    const knotsPerDegree = 6371.0088 / 1.852 * Math.PI / 180;
+
+    it('averages the distance over the time around the instant', () => {
+        expect(FlightUtil.toGroundSpeed(flight, 1800000)).toBeCloseTo(10 * knotsPerDegree, 6);
+        expect(FlightUtil.toGroundSpeed(flight, 5400000)).toBeCloseTo(5 * knotsPerDegree, 6);
+        // across the change of the segments both are mixed
+        expect(FlightUtil.toGroundSpeed(flight, 3600000)).toBeCloseTo(7.5 * knotsPerDegree, 6);
+    });
+
+    it('is measured within the flight near takeoff', () => {
+        expect(FlightUtil.toGroundSpeed(flight, 1000)).toBeCloseTo(10 * knotsPerDegree, 6);
+    });
+
+    it('is undefined on the ground', () => {
+        expect(FlightUtil.toGroundSpeed(flight, 0)).toBeUndefined();
+        expect(FlightUtil.toGroundSpeed(flight, 7200000)).toBeUndefined();
+    });
+
+    it('is shown rounded in the label, without the date', () => {
+        expect(FlightUtil.toLabelText(flight)).toBe('TEST1');
+        expect(FlightUtil.toLabelSuffix(flight, 1800000)).toBe('600kt');
+        expect(FlightUtil.toLabelSuffix(flight, -1)).toBeUndefined();
+        expect(FlightUtil.toListText(flight)).toBe('TEST1 1970-01-01');
+    });
+
+});

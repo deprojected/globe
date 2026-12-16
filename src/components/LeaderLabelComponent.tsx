@@ -15,6 +15,10 @@ export interface ILeaderLabelProps {
     up: Vector3;
     text: string;
     /**
+     * optional text after the text, drawn smaller on the same baseline (i.e. the ground speed of a flight)
+     */
+    suffix?: string;
+    /**
      * how the text is drawn, resolved (see LabelSymbolUtil.resolve)
      */
     textSymbol: ITextSymbol;
@@ -67,42 +71,65 @@ const FADE_RANGE = 0.2;
  * labels get smaller as their ground turns away: towards the horizon of the globe and further away in a tilted view (not strictly by distance, the leader line and text keep a readable size)
  */
 const SIZE_MIN = 0.55;
+/**
+ * size of the suffix relative to the text
+ */
+const SUFFIX_SCALE = 0.75;
 
 const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff}, ${alpha})`;
 
 /**
- * the label text drawn onto a canvas, sized in output pixels
+ * the label text drawn onto a canvas, sized in output pixels, with an optional smaller suffix on the same baseline
  * by default the look and font of the frame info: light text with a soft dark halo, readable on the day and the night side
  * the halo is the text's shadow, drawn on its own (the text far outside the canvas, its shadow moved back in), so its opacity does not depend on the text's
  */
-const createTextTexture = (text: string, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number } => {
+const createTextTexture = (text: string, suffix: string | undefined, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
-    const font = `${symbol.size * SUPERSAMPLE}px ${toFontFamily(symbol.font)}`;
+    const family = toFontFamily(symbol.font);
+    const font = `${symbol.size * SUPERSAMPLE}px ${family}`;
+    const suffixFont = `${symbol.size * SUFFIX_SCALE * SUPERSAMPLE}px ${family}`;
     const padding = Math.max(PADDING, Math.ceil(symbol.haloWidth * 1.5));
-    context.font = font;
-    const width = Math.ceil(context.measureText(text).width / SUPERSAMPLE) + padding * 2;
+    // the text, with a space of its size before the suffix
+    const lead = suffix ? `${text} ` : text;
+    const measure = () => {
+        context.font = font;
+        const metrics = context.measureText(lead);
+        context.font = suffixFont;
+        const suffixWidth = suffix ? context.measureText(suffix).width : 0;
+        return { leadWidth: metrics.width, suffixWidth, ascent: metrics.fontBoundingBoxAscent, descent: metrics.fontBoundingBoxDescent };
+    };
+    const { leadWidth, suffixWidth } = measure();
+    const width = Math.ceil((leadWidth + suffixWidth) / SUPERSAMPLE) + padding * 2;
     const height = Math.ceil(symbol.size * 1.3) + padding * 2;
     canvas.width = width * SUPERSAMPLE;
     canvas.height = height * SUPERSAMPLE;
-    // resizing the canvas resets the context
-    context.font = font;
-    context.textBaseline = 'middle';
+    // resizing the canvas resets the context, the text's font box is centered vertically (like a middle baseline), the suffix shares its baseline
+    const { ascent, descent } = measure();
+    context.textBaseline = 'alphabetic';
     const x = padding * SUPERSAMPLE;
-    const y = canvas.height / 2;
+    const y = canvas.height / 2 + ((ascent || symbol.size * SUPERSAMPLE * 0.8) - (descent || symbol.size * SUPERSAMPLE * 0.2)) / 2;
+    const fill = (offsetX: number) => {
+        context.font = font;
+        context.fillText(lead, x + offsetX, y);
+        if (suffix) {
+            context.font = suffixFont;
+            context.fillText(suffix, x + leadWidth + offsetX, y);
+        }
+    };
     if (symbol.haloWidth > 0 && symbol.haloOpacity > 0) {
         const offset = canvas.width + canvas.height;
         context.shadowColor = toRgba(symbol.haloColor, symbol.haloOpacity);
         context.shadowBlur = symbol.haloWidth * SUPERSAMPLE;
         context.shadowOffsetX = offset;
         context.fillStyle = '#000000';
-        context.fillText(text, x - offset, y);
+        fill(-offset);
         context.shadowColor = 'transparent';
         context.shadowBlur = 0;
         context.shadowOffsetX = 0;
     }
     context.fillStyle = toRgba(symbol.color, symbol.opacity);
-    context.fillText(text, x, y);
+    fill(0);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
@@ -140,7 +167,7 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
-    const { anchor, up, text, textSymbol, leaderSymbol, visible, length, onSelect } = props;
+    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
@@ -154,9 +181,9 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const fontLoaded = useHudFont();
     const { font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
     const textImage = useMemo(
-        () => createTextTexture(text, { type: 'text', font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
+        () => createTextTexture(text, suffix, { type: 'text', font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [text, fontLoaded, font, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
+        [text, suffix, fontLoaded, font, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
     );
     useEffect(() => () => textImage.texture.dispose(), [textImage]);
 
