@@ -77,6 +77,20 @@ describe('WindUtil', () => {
         expect(WindUtil.toCredit(undefined, inside, true, true)).toBeUndefined();
     });
 
+    it('slows the particles in a video by the time per frame, between a still and the real wind', () => {
+        // a flight of 10 hours in 30 seconds
+        const flight = WindUtil.toTimeScale(36000 / 30);
+        expect(flight).toBeCloseTo(0.21, 2);
+        // faster than the wind, slower than a still
+        expect(flight).toBeGreaterThan(36000 / 30 / WindUtil.REAL_RATE);
+        expect(flight).toBeLessThan(1);
+        // as a still where the wind moves as fast, never faster, the slowest where the instant stands still
+        expect(WindUtil.toTimeScale(WindUtil.REAL_RATE)).toBeCloseTo(1);
+        expect(WindUtil.toTimeScale(10 * WindUtil.REAL_RATE)).toBe(1);
+        expect(WindUtil.toTimeScale(0)).toBe(WindUtil.TIME_SCALE_MIN);
+        expect(WindUtil.toTimeScale(Number.NaN)).toBe(1);
+    });
+
     it('mixes by the instant between two times, clamped', () => {
         expect(WindUtil.toMix(15, 10, 20)).toBe(0.5);
         expect(WindUtil.toMix(25, 10, 20)).toBe(1);

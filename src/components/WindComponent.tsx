@@ -39,15 +39,16 @@ const TRAIL_WIDTH = 4096;
  * degrees per second a particle moves per m/s of wind (along a meridian, wider along a parallel towards the poles), a jet of 50 m/s crosses 12.5° per second
  * times the style's advance
  */
-const SPEED = 0.25;
+const SPEED = WindUtil.PARTICLE_SPEED;
 /**
  * the share of a trail's brightness left after one second
  */
 const FADE_PER_SECOND = 0.02;
 /**
- * subtracted from the trails each frame, so they fade out completely (8 bit, a plain factor would leave a faint residue)
+ * subtracted from the trails each frame, so they fade out completely (8 bit, a plain factor would leave a faint residue), less in slowed steps (see WindUtil.toTimeScale), never less than takes a step in 8 bit
  */
 const FADE_FLOOR = 1.5 / 255;
+const FADE_FLOOR_MIN = 0.6 / 255;
 /**
  * life of a particle in seconds, a random time in this range, then it starts again somewhere else
  */
@@ -120,9 +121,10 @@ void main() {
 const FADE_FRAGMENT = /* glsl */`
 uniform sampler2D uTrail;
 uniform float uFade;
+uniform float uFloor;
 varying vec2 vUv;
 void main() {
-    gl_FragColor = max( texture2D( uTrail, vUv ) * uFade - ${FADE_FLOOR.toFixed(6)}, 0.0 );
+    gl_FragColor = max( texture2D( uTrail, vUv ) * uFade - uFloor, 0.0 );
 }
 `;
 
@@ -159,9 +161,11 @@ void main() {
 const PARTICLE_FRAGMENT = /* glsl */`
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform float uTimeScale;
 varying float vAlpha;
 void main() {
-    float alpha = vAlpha * uOpacity;
+    // in slowed steps (see WindUtil.toTimeScale) a particle covers the same texel in more steps, each adds less, so the trails look the same
+    float alpha = 1.0 - pow( 1.0 - clamp( vAlpha * uOpacity, 0.0, 0.999 ), uTimeScale );
     gl_FragColor = vec4( uColor * alpha, alpha );
 }
 `;
@@ -171,7 +175,8 @@ void main() {
  * the particles move on the gpu (positions in a float texture, ping-pong), their trails are drawn into an equirectangular texture that fades each step, the shell above the ground shows it
  * so the trails lie on the map like the ground fills, on the globe, the flat disc and in between alike (stretched where the map is, towards the rim of the disc)
  * a still for each instant: the particles start anew and run for SETTLE_SECONDS at once, seeded by the instant, so the same instant shows the same picture, nothing is drawn after that
- * from one frame of a key sequence to the next (rendering or previewing keys, see ISceneProps.frame) they move on by one frame of the video instead, so the video shows them moving
+ * from one frame of a key sequence to the next (rendering or previewing keys, see ISceneProps.frame) they move on by one frame of the video instead, so the video shows them moving,
+ * slower the less simulated time a frame spans (see WindUtil.toTimeScale), their trails as long as in a still
  */
 function WindComponent(props: IWindProps) {
 
@@ -216,7 +221,7 @@ function WindComponent(props: IWindProps) {
         const updateScene = new Scene().add(new Mesh(quad, updateMaterial));
 
         const fadeMaterial = new ShaderMaterial({
-            uniforms: { uTrail: { value: null }, uFade: { value: 1 } },
+            uniforms: { uTrail: { value: null }, uFade: { value: 1 }, uFloor: { value: FADE_FLOOR } },
             vertexShader: QUAD_VERTEX,
             fragmentShader: FADE_FRAGMENT,
             blending: NoBlending,
@@ -243,7 +248,7 @@ function WindComponent(props: IWindProps) {
         particleGeometry.setAttribute('isEnd', new BufferAttribute(ends, 1));
         particleGeometry.setAttribute('isCopy', new BufferAttribute(copies, 1));
         const particleMaterial = new ShaderMaterial({
-            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 } },
+            uniforms: { ...windUniforms, uOld: { value: null }, uNew: { value: null }, uColor: { value: new Color() }, uOpacity: { value: 1 }, uTimeScale: { value: 1 } },
             vertexShader: PARTICLE_VERTEX,
             fragmentShader: PARTICLE_FRAGMENT,
             transparent: true,
@@ -272,19 +277,22 @@ function WindComponent(props: IWindProps) {
     }, [gpu]);
 
     /**
-     * what the next frame does: start the particles anew (a still), or move them on by some steps (frames of a key sequence)
+     * what the next frame does: start the particles anew (a still), or move them on by some steps (frames of a key sequence), and the simulated time those steps span (milliseconds)
      */
-    const pending = useRef({ settle: true, steps: 0 });
+    const pending = useRef({ settle: true, steps: 0, span: 0 });
     const lastFrame = useRef<number | undefined>(undefined);
+    const lastInstant = useRef<number>(instant);
 
     useEffect(() => {
         const continues = frame !== undefined && lastFrame.current !== undefined && frame === lastFrame.current + 1;
         lastFrame.current = frame;
         if (continues) {
             pending.current.steps++;
+            pending.current.span += Math.abs(instant - lastInstant.current);
         } else {
             pending.current.settle = true;
         }
+        lastInstant.current = instant;
         invalidate();
     }, [instant, frame, invalidate]);
 
@@ -327,8 +335,13 @@ function WindComponent(props: IWindProps) {
 
     /**
      * move the particles on by the given number of steps, starting them anew first if init
+     * timeScale slows the particles' own time (motion, fading and life alike, see WindUtil.toTimeScale), so they flow slower with the trails as long
      */
-    const simulate = (steps: number, init: boolean, random: () => number) => {
+    const simulate = (steps: number, init: boolean, random: () => number, timeScale = 1) => {
+
+        const dt = STEP_SECONDS * timeScale;
+        gpu.particleMaterial.uniforms.uTimeScale.value = timeScale;
+        gpu.fadeMaterial.uniforms.uFloor.value = Math.max(FADE_FLOOR_MIN, FADE_FLOOR * timeScale);
 
         const previousTarget = gl.getRenderTarget();
         const previousAutoClear = gl.autoClear;
@@ -354,7 +367,7 @@ function WindComponent(props: IWindProps) {
 
             // the particles one step on
             gpu.updateMaterial.uniforms.uState.value = gpu.stateTargets[old].texture;
-            gpu.updateMaterial.uniforms.uDt.value = STEP_SECONDS;
+            gpu.updateMaterial.uniforms.uDt.value = dt;
             gpu.updateMaterial.uniforms.uSeed.value = random();
             gpu.updateMaterial.uniforms.uInit.value = start ? 1 : 0;
             gl.autoClear = previousAutoClear;
@@ -363,7 +376,7 @@ function WindComponent(props: IWindProps) {
 
             // the trails faded, the new segments drawn over them
             gpu.fadeMaterial.uniforms.uTrail.value = gpu.trailTargets[old].texture;
-            gpu.fadeMaterial.uniforms.uFade.value = Math.pow(FADE_PER_SECOND, STEP_SECONDS);
+            gpu.fadeMaterial.uniforms.uFade.value = Math.pow(FADE_PER_SECOND, dt);
             gl.setRenderTarget(gpu.trailTargets[next]);
             gl.render(gpu.fadeScene, gpu.camera);
             if (!start) {
@@ -390,10 +403,10 @@ function WindComponent(props: IWindProps) {
 
     // runs before the scene is rendered (see ControlsComponent), only in frames that have something to do, no frame is requested after
     useFrame(() => {
-        const { settle, steps } = pending.current;
+        const { settle, steps, span } = pending.current;
         if (!shown) {
             // no wind at this instant (none fetched near it), where it is shown again the particles start anew, rather than taking all the steps missed at once
-            pending.current = { settle: true, steps: 0 };
+            pending.current = { settle: true, steps: 0, span: 0 };
             return;
         }
         if (!settle && steps === 0) {
@@ -403,9 +416,10 @@ function WindComponent(props: IWindProps) {
         if (settle) {
             simulate(SETTLE_STEPS, true, random);
         } else {
-            simulate(steps, false, random);
+            // the particles flow by the simulated time per frame of the video, faster than the wind, slower than in a still
+            simulate(steps, false, random, WindUtil.toTimeScale(span / 1000 / (steps * STEP_SECONDS)));
         }
-        pending.current = { settle: false, steps: 0 };
+        pending.current = { settle: false, steps: 0, span: 0 };
     });
 
     return (

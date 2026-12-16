@@ -128,6 +128,36 @@ export class WindUtil {
     static readonly ADVANCE_MIN = 0.1;
     static readonly ADVANCE_MAX = 4;
 
+    /**
+     * degrees per second a particle moves per m/s of wind in a still (see WindComponent), a jet of 50 m/s crosses 12.5° per second
+     */
+    static readonly PARTICLE_SPEED = 0.25;
+
+    /**
+     * simulated seconds per second of video at which the particles of a still move as fast as the wind (about 7.7 hours per second)
+     */
+    static readonly REAL_RATE = WindUtil.PARTICLE_SPEED * 111195;
+
+    /**
+     * how far the flow in a video goes from the speed of a still towards the real speed, on a log scale: 0 as a still, 1 the real speed, 0.5 halfway
+     */
+    static readonly TIME_EXPONENT = 0.5;
+
+    /**
+     * the slowest the particles' time runs, also where the instant stands still (the trails fade in 8 bit, see WindComponent)
+     */
+    static readonly TIME_SCALE_MIN = 0.05;
+
+    /**
+     * how fast the particles' own time runs in a video (motion, fading and life alike, so the trails look as in a still), by the simulated seconds per second of video
+     * halfway on a log scale between the still's speed and the real speed of the wind: faster than the wind, slower than a still, never faster than a still
+     * i.e. a flight of 10 hours in 30 seconds (1200 simulated seconds per second) flows at about a fifth of the still's speed, about 5 times the wind's
+     */
+    static toTimeScale(rate: number): number {
+        const scale = Math.pow(Math.max(0, rate) / WindUtil.REAL_RATE, WindUtil.TIME_EXPONENT);
+        return Number.isFinite(scale) ? Math.max(WindUtil.TIME_SCALE_MIN, Math.min(1, scale)) : 1;
+    }
+
     static readonly DEFAULT_STYLE: IWindStyle = { opacity: 1, advance: 1, particles: 49152 };
 
     /**
