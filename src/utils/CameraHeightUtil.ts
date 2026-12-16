@@ -45,13 +45,33 @@ export class CameraHeightUtil {
 
     /**
      * height of a position (in the geographic frame) over the surface, overCap false where the position is beyond the drawn part of a flattened globe (nothing below it)
+     * distance is how far the drawn surface is: the height where the position is above it, otherwise the distance to the cap at sea level (its rim beside a flattened globe, its underside below it),
+     * the near plane and the steps of wheel and drag follow it, so they do not shrink beside or below a flat disc, where the height is measured to a surface that is not drawn
      */
-    static toHeight(position: Vector3, degS: number, rasterData?: IRasterData, reliefHeight = 1): { height: number, overCap: boolean } {
+    static toHeight(position: Vector3, degS: number, rasterData?: IRasterData, reliefHeight = 1): { height: number, overCap: boolean, distance: number } {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, 0);
         const offset = position.clone().sub(new Vector3(0, sphereCapGeo.center, 0));
         const { lon, lat, rawLat } = GeoUtil.capOffsetToDeg(offset, sphereCapGeo);
         const height = offset.length() - sphereCapGeo.radius - GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight);
-        return { height, overCap: rawLat >= -90 - 1e-6 };
+        const overCap = rawLat >= -90 - 1e-6;
+        const distance = overCap && height >= 0 ? height : CameraHeightUtil.toCapDistance(offset, sphereCapGeo.radius + GroundLabelUtil.toOffH(0, 0, undefined, reliefHeight), sphereCapGeo.degS);
+        return { height, overCap, distance };
+    }
+
+    /**
+     * distance of a position (offset from the center of the sphere) to a cap of the sphere with the given radius, reaching degS from its top
+     * written to hold for the huge radius of a flat disc (no difference of nearly equal cosines)
+     */
+    static toCapDistance(offset: Vector3, radius: number, degS: number): number {
+        const length = offset.length();
+        const angle = Math.atan2(Math.hypot(offset.x, offset.z), offset.y);
+        const beyond = angle - Math.min(Math.PI, Math.abs(degS) * Math.PI / 180);
+        if (beyond <= 0) {
+            return Math.abs(length - radius);
+        }
+        // to the rim, in the plane of the position and the axis
+        const sinHalf = Math.sin(beyond / 2);
+        return Math.sqrt((length - radius) ** 2 + 4 * length * radius * sinHalf * sinHalf);
     }
 
     /**

@@ -197,9 +197,10 @@ function ControlsComponent(props: IControlsProps) {
     const handleControlsChange = (e: OrbitControlsChangeEvent) => {
 
         const controls = e.target;
-        const { geoPosition, geoInverse, height, overCap } = toCameraHeight();
+        const { geoPosition, geoInverse, height, overCap, distance } = toCameraHeight();
         const lastHeight = lastHeightRef.current;
         let currentHeight = height;
+        let currentDistance = distance;
         if (overCap && height < CameraHeightUtil.MIN_HEIGHT && lastHeight !== undefined && lastHeight >= CameraHeightUtil.MIN_HEIGHT - 1e-6) {
             // the camera would go below the lowest height: lift it there, away from the middle of the globe
             const center = new Vector3(0, GeoUtil.toSphereCapGeo(surfaceRef.current.degS, 0).center, 0);
@@ -208,22 +209,23 @@ function ControlsComponent(props: IControlsProps) {
             camera.position.copy(center.add(offset).applyMatrix4(geoInverse.invert()));
             camera.lookAt(controls.target);
             currentHeight = CameraHeightUtil.MIN_HEIGHT;
+            currentDistance = CameraHeightUtil.MIN_HEIGHT;
         }
         lastHeightRef.current = currentHeight;
 
-        // closer to the surface the steps get smaller, so the ground keeps up with the pointer and the wheel
+        // closer to the surface the steps get smaller, so the ground keeps up with the pointer and the wheel (by the distance to the drawn surface, see CameraHeightUtil.toHeight)
         const targetDistance = camera.position.distanceTo(controls.target);
-        controls.rotateSpeed = CameraHeightUtil.toRotateSpeed(currentHeight, camera.position.length());
-        controls.zoomSpeed = CameraHeightUtil.toZoomSpeed(currentHeight, targetDistance);
+        controls.rotateSpeed = CameraHeightUtil.toRotateSpeed(currentDistance, camera.position.length());
+        controls.zoomSpeed = CameraHeightUtil.toZoomSpeed(currentDistance, targetDistance);
 
     }
 
     useFrame(({ gl, scene, camera }) => {
 
-        // the near plane follows the camera's height, so the surface below stays in view however close the camera gets
-        const { height } = toCameraHeight();
+        // the near plane follows the camera's distance to the surface, so the surface below stays in view however close the camera gets
+        const { height, distance } = toCameraHeight();
         lastHeightRef.current = height;
-        const near = CameraHeightUtil.toNear(height);
+        const near = CameraHeightUtil.toNear(distance);
         if (camera.near !== near) {
             camera.near = near;
             camera.updateProjectionMatrix();
