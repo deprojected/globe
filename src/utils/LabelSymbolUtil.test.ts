@@ -37,6 +37,13 @@ describe('LabelSymbolUtil', () => {
         expect(LabelSymbolUtil.sanitizeOverride(42)).toBeUndefined();
     });
 
+    it('writes labels in the font of the frame info unless a label sets the serif, an unknown font is dropped', () => {
+        expect(LabelSymbolUtil.defaults('ground').text.font).toBe('hud');
+        expect(LabelSymbolUtil.resolve('flight', { text: { font: 'serif' } }).text.font).toBe('serif');
+        expect(LabelSymbolUtil.sanitizeOverride({ text: { font: 'serif' } })).toEqual({ text: { font: 'serif' } });
+        expect(LabelSymbolUtil.sanitizeOverride({ text: { font: 'comic' } })).toBeUndefined();
+    });
+
     it('keeps overrides with stored labels and great circles', () => {
         const map = new Map<string, string>();
         (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };

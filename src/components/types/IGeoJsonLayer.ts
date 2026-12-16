@@ -1,3 +1,4 @@
+import { TTextFont } from "../../utils/FontUtil";
 import { LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, Position } from "geojson";
 
 /**
@@ -121,6 +122,10 @@ export type TSymbol = IPointSymbol | ILineSymbol | IFillSymbol;
 export interface IAreaLabelSymbol {
     type: 'areaText';
     shown: boolean;
+    /**
+     * the serif by default, like on a printed globe
+     */
+    font: TTextFont;
     color: number;
     /**
      * 0..1

@@ -5,6 +5,7 @@ import { IGeoJsonLayer, IGeoJsonLayerFeature, ILabelRank, TGeoJsonLayerKind } fr
 import { AreaLabelUtil, IAreaAnchor } from "./AreaLabelUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GroundNameTextUtil } from "./GroundNameTextUtil";
+import { TTextFont, useHudFont } from "./FontUtil";
 import { MgrsUtil } from "./MgrsUtil";
 import { GroundNameUtil, INameCandidate, IPlacedName, TCoverage } from "./GroundNameUtil";
 
@@ -41,16 +42,17 @@ const rankKeyOf = (rank: ILabelRank | undefined): string => rank ? `${rank.field
 /**
  * @param land where the land is, for the names of lines (see GroundNameUtil.toLineCandidates), undefined until the raster is loaded
  */
-const candidatesOf = (features: IGeoJsonLayerFeature[], kind: TGeoJsonLayerKind, labelField: string, size: number, offset: number, rank: ILabelRank | undefined, land: TCoverage | undefined): INameCandidate[] => {
+const candidatesOf = (features: IGeoJsonLayerFeature[], kind: TGeoJsonLayerKind, labelField: string, size: number, offset: number, rank: ILabelRank | undefined, land: TCoverage | undefined, font: TTextFont, fontLoaded: boolean): INameCandidate[] => {
     let byKey = candidateCache.get(features);
     if (!byKey) {
         byKey = new Map();
         candidateCache.set(features, byKey);
     }
-    const key = `${kind}|${labelField}|${size}|${rankKeyOf(rank)}${kind === 'line' ? `|${offset}|${land ? 'land' : ''}` : ''}`;
+    // the names are measured in their font, the font of the frame info again once it is loaded
+    const key = `${kind}|${labelField}|${size}|${rankKeyOf(rank)}|${font}${font === 'hud' && !fontLoaded ? '…' : ''}${kind === 'line' ? `|${offset}|${land ? 'land' : ''}` : ''}`;
     let candidates = byKey.get(key);
     if (!candidates) {
-        const measure = GroundNameTextUtil.measure;
+        const measure = (kind: TGeoJsonLayerKind, name: string) => GroundNameTextUtil.measure(kind, name, font);
         if (kind === 'point') {
             candidates = GroundNameUtil.toPointCandidates(features, labelField, size, measure, rank);
         } else if (kind === 'line') {
@@ -76,11 +78,13 @@ export const showsGroundNames = (layer: IGeoJsonLayer): boolean => layer.visible
 /**
  * the names on the ground of all layers, placed together so they do not overlap (see GroundNameUtil.place), by layer id
  * the names of large areas first, then the layers in list order: points, then lines, then polygons (see GeoJsonLayerUtil.sortByKind)
- * placed again only when what is shown changes (layers shown, their features, label fields, ranks, sizes and offsets, the land once the raster is loaded), not when the names are only restyled
+ * placed again only when what is shown changes (layers shown, their features, label fields, ranks, sizes, offsets and fonts, the land once the raster is loaded, the font of the frame info once it is loaded), not when the names are only restyled
  * the names of lines go over the sea where they can, by the elevation raster (placed without it until it is loaded)
  */
 export const useGroundNames = (layers: IGeoJsonLayer[] | undefined): Map<string, IPlacedName[]> => {
     const shown = (layers ?? []).filter(showsGroundNames);
+    const fontLoaded = useHudFont();
+    const waitsForFont = !fontLoaded && shown.some(layer => layer.areaLabels.font === 'hud');
     const showsLines = shown.some(layer => GeoJsonLayerUtil.kindOf(layer) === 'line');
     const [land, setLand] = useState<TCoverage | undefined>(() => landCoverage);
     useEffect(() => {
@@ -98,9 +102,9 @@ export const useGroundNames = (layers: IGeoJsonLayer[] | undefined): Map<string,
             cancelled = true;
         };
     }, [showsLines, land]);
-    const key = shown.map(layer => `${layer.id}:${GeoJsonLayerUtil.kindOf(layer)}:${layer.labelField}:${layer.areaLabels.size}:${layer.areaLabels.offset}:${rankKeyOf(layer.labelRank)}:${featureIdOf(layer.features)}`).join('|') + `|land:${showsLines && land ? 1 : 0}`;
+    const key = shown.map(layer => `${layer.id}:${GeoJsonLayerUtil.kindOf(layer)}:${layer.labelField}:${layer.areaLabels.size}:${layer.areaLabels.offset}:${layer.areaLabels.font}:${rankKeyOf(layer.labelRank)}:${featureIdOf(layer.features)}`).join('|') + `|land:${showsLines && land ? 1 : 0}|font:${waitsForFont ? 0 : 1}`;
     return useMemo(() => {
-        const candidates = shown.map(layer => candidatesOf(layer.features, GeoJsonLayerUtil.kindOf(layer), layer.labelField!, layer.areaLabels.size, layer.areaLabels.offset, layer.labelRank, land));
+        const candidates = shown.map(layer => candidatesOf(layer.features, GeoJsonLayerUtil.kindOf(layer), layer.labelField!, layer.areaLabels.size, layer.areaLabels.offset, layer.labelRank, land, layer.areaLabels.font, fontLoaded));
         const placed = GroundNameUtil.place(candidates);
         return new Map(shown.map((layer, index) => [layer.id, placed[index]]));
         // eslint-disable-next-line react-hooks/exhaustive-deps

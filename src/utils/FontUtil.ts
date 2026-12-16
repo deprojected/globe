@@ -22,11 +22,31 @@ export const FONT_FAMILY = 'Consolas, ui-monospace, Menlo, "DejaVu Sans Mono", m
  */
 export const HUD_FONT_FAMILY = `"B612 Mono", ${FONT_FAMILY}`;
 
+/**
+ * the serif of the names on the ground, like on a printed globe
+ * Georgia comes with Windows and macOS, Times New Roman with Windows, the generic serif stands in elsewhere (all available to canvas drawing at once, nothing to load)
+ */
+export const SERIF_FONT_FAMILY = 'Georgia, "Times New Roman", serif';
+
+/**
+ * the fonts a text symbol can take (the labels, the names on the ground): the serif or the font of the frame info
+ */
+export type TTextFont = 'serif' | 'hud';
+
+export const TEXT_FONTS: { value: TTextFont, label: string }[] = [
+    { value: 'serif', label: 'serif (Georgia)' },
+    { value: 'hud', label: 'hud (B612 Mono)' },
+];
+
+export const isTextFont = (value: unknown): value is TTextFont => value === 'serif' || value === 'hud';
+
+export const toFontFamily = (font: TTextFont): string => font === 'hud' ? HUD_FONT_FAMILY : SERIF_FONT_FAMILY;
+
 let hudFontPromise: Promise<void> | undefined;
 let hudFontLoaded = false;
 
 /**
- * load the regular and the bold weight of the hud font, resolves once both are available to canvas drawing (also if loading failed, the fallback fonts are used then)
+ * load the regular and the bold weight of the hud font and its italic (the names of lines on the ground), resolves once both are available to canvas drawing (also if loading failed, the fallback fonts are used then)
  * canvas text does not wait for a font like dom text does, so everything drawing it into a canvas must be redrawn once this resolves (see useHudFont)
  */
 export const loadHudFont = (): Promise<void> => {
@@ -36,6 +56,7 @@ export const loadHudFont = (): Promise<void> => {
             : Promise.all([
                 document.fonts.load(`16px ${HUD_FONT_FAMILY}`),
                 document.fonts.load(`bold 16px ${HUD_FONT_FAMILY}`),
+                document.fonts.load(`italic 16px ${HUD_FONT_FAMILY}`),
             ]).then(() => undefined).catch(error => console.warn('the hud font could not be loaded, falling back to the system monospace font', error));
         hudFontPromise.then(() => {
             hudFontLoaded = true;

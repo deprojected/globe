@@ -113,7 +113,7 @@ export class StyleUtil {
                     look: {
                         symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 4, bandOpacity: 0.75, bandWidth: 20 },
                         scheme: 'bold', reversed: false, overrides: {}, opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
                     },
                 },
                 circles: {
@@ -122,7 +122,7 @@ export class StyleUtil {
                         field: 'type', scheme: 'bold', reversed: false,
                         overrides: { 'tropic': { color: 0xffffff }, 'polar circle': { color: 0xa0a0a0 } },
                         opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
                     },
                 },
                 graticule: {
@@ -131,7 +131,7 @@ export class StyleUtil {
                         field: 'type', scheme: 'bold', reversed: false,
                         overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.1 } },
                         opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
                     },
                 },
                 rivers: {
@@ -148,7 +148,7 @@ export class StyleUtil {
                         },
                         opacity: 0.5, nightDim: true,
                         // on their lines, dark blue
-                        areaLabels: { type: 'areaText', shown: true, color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
                     },
                 },
                 countries: {
@@ -160,13 +160,13 @@ export class StyleUtil {
                         },
                         field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
                         // names on the ground, dark and faint like print
-                        areaLabels: { type: 'areaText', shown: true, color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
                     },
                 },
                 oceans: {
                     look: {
                         // only the names, in dark blue
-                        areaLabels: { type: 'areaText', shown: true, color: 0x1b2246, opacity: 0.5, size: 250, offset: 0.75 },
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', color: 0x1b2246, opacity: 0.5, size: 250, offset: 0.75 },
                     },
                 },
             }),

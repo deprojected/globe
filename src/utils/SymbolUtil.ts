@@ -1,3 +1,4 @@
+import { TTextFont } from "./FontUtil";
 import { IAreaLabelSymbol, ILineStroke, TSymbol } from "../components/types/IGeoJsonLayer";
 import { TLabelSymbol } from "../components/types/ILabelSymbol";
 import { IRouteSymbol } from "../components/types/IRouteSymbol";
@@ -12,14 +13,14 @@ export type TAnySymbolType = TAnySymbol['type'];
  * a property of a symbol, those of a fill's outline prefixed with "outline."
  */
 export type TSymbolProp = 'color' | 'opacity' | 'size' | 'width' | 'dashed' | 'bandOpacity' | 'bandWidth' | 'outline.color' | 'outline.opacity' | 'outline.width' | 'outline.dashed'
-    | 'haloColor' | 'haloOpacity' | 'haloWidth' | 'dotSize' | 'offset';
+    | 'haloColor' | 'haloOpacity' | 'haloWidth' | 'dotSize' | 'offset' | 'font';
 
 /**
  * what a single value (or a single label) changes on a base symbol: some of its properties, a fill's outline nested
  */
 export type TAnyOverride = Partial<Record<Exclude<TSymbolProp, `outline.${string}`>, TSymbolValue>> & { outline?: Partial<ILineStroke> };
 
-export type TSymbolValue = number | boolean;
+export type TSymbolValue = number | boolean | TTextFont;
 
 type TStrokeKey = keyof ILineStroke;
 
@@ -40,10 +41,10 @@ export class SymbolUtil {
         point: ['color', 'opacity', 'size', 'bandOpacity', 'bandWidth'],
         line: ['color', 'opacity', 'width', 'dashed', 'bandOpacity', 'bandWidth'],
         fill: ['color', 'opacity', 'bandOpacity', 'bandWidth', 'outline.color', 'outline.opacity', 'outline.width', 'outline.dashed'],
-        text: ['color', 'opacity', 'size', 'haloColor', 'haloOpacity', 'haloWidth'],
+        text: ['font', 'color', 'opacity', 'size', 'haloColor', 'haloOpacity', 'haloWidth'],
         leader: ['color', 'opacity', 'width', 'dashed', 'dotSize'],
         route: ['color', 'opacity', 'width', 'dashed'],
-        areaText: ['color', 'opacity', 'size', 'offset'],
+        areaText: ['font', 'color', 'opacity', 'size', 'offset'],
     };
 
     static get(symbol: TAnySymbol, prop: TSymbolProp): TSymbolValue | undefined {

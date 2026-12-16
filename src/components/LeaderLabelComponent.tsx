@@ -2,7 +2,7 @@ import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
-import { HUD_FONT_FAMILY, useHudFont } from "../utils/FontUtil";
+import { toFontFamily, useHudFont } from "../utils/FontUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
@@ -77,7 +77,7 @@ const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, 
 const createTextTexture = (text: string, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
-    const font = `${symbol.size * SUPERSAMPLE}px ${HUD_FONT_FAMILY}`;
+    const font = `${symbol.size * SUPERSAMPLE}px ${toFontFamily(symbol.font)}`;
     const padding = Math.max(PADDING, Math.ceil(symbol.haloWidth * 1.5));
     context.font = font;
     const width = Math.ceil(context.measureText(text).width / SUPERSAMPLE) + padding * 2;
@@ -151,11 +151,11 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     // canvas text does not wait for the font, the texture is drawn again once it is there
     const fontLoaded = useHudFont();
-    const { color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
+    const { font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
     const textImage = useMemo(
-        () => createTextTexture(text, { type: 'text', color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
+        () => createTextTexture(text, { type: 'text', font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [text, fontLoaded, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
+        [text, fontLoaded, font, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
     );
     useEffect(() => () => textImage.texture.dispose(), [textImage]);
 

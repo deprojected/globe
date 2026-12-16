@@ -112,6 +112,12 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.offset).toBe(0);
         useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, offset: -9 } }]) });
         expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.offset).toBe(-3);
+        // names stored before the font could be chosen take the serif, a stored font is kept, an unknown one dropped
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.font).toBe('serif');
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, font: 'hud' } }]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.font).toBe('hud');
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, font: 'comic' } }]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.font).toBe('serif');
     });
 
     it('generates the graticule, colored by line type, at sea level over the clouds', async () => {
