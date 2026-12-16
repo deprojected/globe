@@ -24,22 +24,21 @@ const ALTITUDE = 9000;
  */
 const RENDER_ORDER = 5.4;
 /**
- * the reflectivity (dBZ) the storms fade in from, light rain shows green from about 20 dBZ, as on radar maps
+ * the reflectivity (dBZ) the storms fade in over, a soft edge from 25 dBZ to fully shown at 35 dBZ: moderate to heavy rain, showers and thunderstorms, not the light rain and snow of fronts (the images hold all of it, see scripts/fetch-wind.js)
  */
-const DBZ_FROM = 16;
-const DBZ_SHOWN = 22;
+const DBZ_FROM = 25;
+const DBZ_SHOWN = 35;
 /**
- * opacity of light rain and of the strongest cells
+ * opacity at the threshold and of the strongest cells
  */
 const OPACITY_LIGHT = 0.5;
 const OPACITY_STRONG = 0.9;
 
 /**
- * the colors of radar maps by reflectivity (dBZ): greens for rain, yellow, orange and red for thunderstorms, magenta for the strongest cells (hail)
+ * the colors of radar maps by reflectivity (dBZ), from the threshold: green for rain and showers, yellow, orange and red for thunderstorms, magenta for the strongest cells (hail)
  * each band blends into the next over a few dBZ
  */
 const BANDS: [number, number][] = [
-    [20, 0x5fc05a],
     [30, 0x2e8f3a],
     [40, 0xf2d43a],
     [45, 0xf08a24],
@@ -69,7 +68,7 @@ ${BANDS.slice(1).map(([dbz, color]) => `    color = mix( color, ${toVec3(color)}
 void main() {
     // the shell's uvs are equirectangular, lon -180 at the left, lat -90 at the bottom (see SphereCapUtil.createUvs)
     float dbz = refcAt( vec2( vUv.x * 360.0 - 180.0, vUv.y * 180.0 - 90.0 ) );
-    float alpha = smoothstep( ${DBZ_FROM.toFixed(1)}, ${DBZ_SHOWN.toFixed(1)}, dbz ) * mix( ${OPACITY_LIGHT.toFixed(2)}, ${OPACITY_STRONG.toFixed(2)}, smoothstep( 25.0, 50.0, dbz ) );
+    float alpha = smoothstep( ${DBZ_FROM.toFixed(1)}, ${DBZ_SHOWN.toFixed(1)}, dbz ) * mix( ${OPACITY_LIGHT.toFixed(2)}, ${OPACITY_STRONG.toFixed(2)}, smoothstep( ${DBZ_SHOWN.toFixed(1)}, 50.0, dbz ) );
     if ( alpha <= 0.0 ) {
         discard;
     }
