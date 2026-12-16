@@ -21,6 +21,10 @@ export interface ILayerSettings {
      */
     wind: boolean;
     /**
+     * storms as on a radar map, where the wind was fetched with the reflectivity (see StormComponent), not part of styles, off until turned on
+     */
+    storms: boolean;
+    /**
      * show the earth rotating under a resting sun instead of the sun circling a resting, tilted globe (see EclipticTiltUtil.toQuaternion)
      */
     rotation: boolean;
@@ -63,6 +67,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     atmosphere: true,
     axis: false,
     wind: false,
+    storms: false,
     rotation: true,
     reliefHeight: 1,
     reliefShading: 1,

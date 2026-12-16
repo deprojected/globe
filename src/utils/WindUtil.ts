@@ -21,6 +21,10 @@ export interface IWindIndex {
      * red holds the eastward wind in m/s plus this, green the northward wind
      */
     offset: number;
+    /**
+     * blue holds the composite reflectivity in dBZ times this (see StormComponent), missing in an index from before the reflectivity was fetched
+     */
+    refcScale?: number;
     steps: IWindStep[];
 }
 
@@ -30,6 +34,10 @@ export interface IWindStep {
      */
     time: string;
     file: string;
+    /**
+     * the image holds the reflectivity (blue), images fetched before have blue 0
+     */
+    refc?: boolean;
 }
 
 /**
@@ -222,7 +230,13 @@ export class WindUtil {
      * never lower than on the scale of the flight routes (see FlightUtil.ROUTE_OFF_H, KmlComponent), which holds while the relief is low
      */
     static toOffH(level: number, reliefHeight = 1): number {
-        const altitude = WindUtil.toAltitude(level);
+        return WindUtil.toOffHAt(WindUtil.toAltitude(level), reliefHeight);
+    }
+
+    /**
+     * the height of a shell at an altitude in meters, as toOffH
+     */
+    static toOffHAt(altitude: number, reliefHeight = 1): number {
         const onTerrain = altitude / WindUtil.TERRAIN_TOP_M * (GeoUtil.toTerrainHeight(1, reliefHeight) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE, reliefHeight));
         const onRoutes = FlightUtil.ROUTE_OFF_H + altitude * 0.000001;
         return Math.max(onTerrain, onRoutes);
@@ -318,6 +332,13 @@ export class WindUtil {
             .then(index => Array.isArray(index?.steps) && index.steps.length > 0 ? index as IWindIndex : undefined)
             .catch(() => undefined);
         return indexPromise;
+    }
+
+    /**
+     * whether any step holds the reflectivity, the storms can be shown
+     */
+    static hasStorms(index: IWindIndex | undefined): boolean {
+        return !!index?.refcScale && index.steps.some(step => step.refc);
     }
 
     static toUrl(step: IWindStep): string {

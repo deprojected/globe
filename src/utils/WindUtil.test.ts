@@ -50,6 +50,20 @@ describe('WindUtil', () => {
         expect(WindUtil.toOffH(250, 0.8)).toBeGreaterThan(WindUtil.toOffH(250, 0.15));
     });
 
+    it('puts the storms above the highest peak and below the wind, at any relief', () => {
+        const peak = GeoUtil.toTerrainHeight(1) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE);
+        expect(WindUtil.toOffHAt(9000, 1)).toBeGreaterThan(peak);
+        [0, 0.15, 0.8, 1].forEach(relief => expect(WindUtil.toOffHAt(9000, relief)).toBeLessThan(WindUtil.toOffH(250, relief)));
+    });
+
+    it('shows storms only where a step holds the reflectivity', () => {
+        const winds = index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z');
+        expect(WindUtil.hasStorms(winds)).toBe(false);
+        expect(WindUtil.hasStorms(undefined)).toBe(false);
+        expect(WindUtil.hasStorms({ ...winds, refcScale: 4 })).toBe(false);
+        expect(WindUtil.hasStorms({ ...winds, refcScale: 4, steps: [winds.steps[0], { ...winds.steps[1], refc: true }] })).toBe(true);
+    });
+
     it('mixes by the instant between two times, clamped', () => {
         expect(WindUtil.toMix(15, 10, 20)).toBe(0.5);
         expect(WindUtil.toMix(25, 10, 20)).toBe(1);

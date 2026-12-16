@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * downloads the wind at one pressure level from the NOAA GFS archive on AWS Open Data (no account needed, from 2021 on)
- * and stores it as small images in public/wind/, with an index the app reads (see WindUtil)
+ * downloads the wind at one pressure level and the composite radar reflectivity (storms) from the NOAA GFS archive on AWS Open Data (no account needed, from 2021 on)
+ * and stores them as small images in public/wind/, with an index the app reads (see WindUtil)
  *
  * usage:
  *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z            // every 3 hours from the first to the last instant (UTC)
@@ -10,9 +10,11 @@
  *   npm run fetch:wind -- ... --force                                    // download again, also where the image exists
  *
  * each 3 hours is the analysis (f000) of a 6 hourly GFS run or its 3 hour forecast (f003)
- * only the two fields needed (UGRD, VGRD at the level) are downloaded, found by byte range in the run's .idx file, about 600 KB each
+ * only the three fields needed (UGRD, VGRD at the level, REFC of the entire atmosphere) are downloaded, found by byte range in the run's .idx file, about 600 to 900 KB each
  * the fields are on a 0.25° grid, stored at 0.5° (720 x 361, every second point), lon -180..179.5 from the left, lat 90..-90 from the top
- * red holds the eastward wind, green the northward wind, both in m/s plus 128 (0..255, 1 m/s steps), blue is 0
+ * red holds the eastward wind, green the northward wind, both in m/s plus 128 (0..255, 1 m/s steps)
+ * blue holds the reflectivity in dBZ times 4 (0..63.75 dBZ, 0.25 dBZ steps, below 0 is 0), the highest of the 0.25° points around each pixel, so small storm cells are kept
+ * REFC is simulated by the model (not observed radar), images fetched before it was added have blue 0 (no storms) and are fetched again
  *
  * public/wind/ is not part of the repo (see .gitignore): the data is fetched for the instants at hand, the app shows the wind layer only where it finds the index
  * https://registry.opendata.aws/noaa-gfs-bdp-pds/
@@ -27,6 +29,7 @@ const TARGET_DIR = path.resolve(__dirname, '..', 'public', 'wind');
 const INDEX_FILE = path.join(TARGET_DIR, 'index.json');
 const STEP_HOURS = 3;
 const OFFSET = 128;
+const REFC_SCALE = 4;
 
 // ---------- grib2 ----------
 
@@ -239,11 +242,14 @@ const toRunUrl = (run, forecastHour) => {
     return `${BUCKET_URL}/${folder}/gfs.t${hour}z.pgrb2.0p25.f${pad(forecastHour, 3)}`;
 };
 
+/**
+ * one field of the run's file, by its name and level as the .idx file has them (i.e. UGRD, "250 mb")
+ */
 const fetchField = async (url, index, name, level) => {
     const lines = index.trim().split('\n');
-    const i = lines.findIndex(line => line.split(':')[3] === name && line.split(':')[4] === `${level} mb`);
+    const i = lines.findIndex(line => line.split(':')[3] === name && line.split(':')[4] === level);
     if (i < 0) {
-        throw new Error(`${name} at ${level} mb not in ${url}.idx`);
+        throw new Error(`${name} at ${level} not in ${url}.idx`);
     }
     const start = Number(lines[i].split(':')[1]);
     const end = i + 1 < lines.length ? Number(lines[i + 1].split(':')[1]) - 1 : undefined;
@@ -252,23 +258,29 @@ const fetchField = async (url, index, name, level) => {
 };
 
 /**
- * the wind of one instant (on the 3 hour steps) as the image described at the top
+ * the wind and the reflectivity of one instant (on the 3 hour steps) as the image described at the top
  */
 const fetchStep = async (time, level) => {
     const forecastHour = time.getUTCHours() % 6;
     const run = new Date(time.getTime() - forecastHour * 3600000);
     const url = toRunUrl(run, forecastHour);
     const index = await (await fetchOk(`${url}.idx`)).text();
-    const [u, v] = [await fetchField(url, index, 'UGRD', level), await fetchField(url, index, 'VGRD', level)];
+    const u = await fetchField(url, index, 'UGRD', `${level} mb`);
+    const v = await fetchField(url, index, 'VGRD', `${level} mb`);
+    const refc = await fetchField(url, index, 'REFC', 'entire atmosphere');
 
     const { grid } = u;
-    if (grid.ni !== 1440 || grid.nj !== 721 || grid.la1 !== 90 || grid.lo1 !== 0 || grid.scanning !== 0) {
-        throw new Error(`unexpected grid ${JSON.stringify(grid)}`);
+    for (const field of [u, v, refc]) {
+        const g = field.grid;
+        if (g.ni !== 1440 || g.nj !== 721 || g.la1 !== 90 || g.lo1 !== 0 || g.scanning !== 0) {
+            throw new Error(`unexpected grid ${JSON.stringify(g)}`);
+        }
     }
     const width = 720;
     const height = 361;
     const rgb = Buffer.alloc(width * height * 3);
     let max = 0;
+    let maxRefc = 0;
     for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
             // x 0 is lon -180, the grid starts at lon 0
@@ -277,9 +289,19 @@ const fetchStep = async (time, level) => {
             rgb[o] = Math.max(0, Math.min(255, Math.round(u.values[i] + OFFSET)));
             rgb[o + 1] = Math.max(0, Math.min(255, Math.round(v.values[i] + OFFSET)));
             max = Math.max(max, Math.hypot(u.values[i], v.values[i]));
+            // the highest reflectivity of the 3 x 3 points around (lon wraps, lat ends at the poles)
+            let dbz = -Infinity;
+            for (let dy = -1; dy <= 1; dy++) {
+                const row = Math.max(0, Math.min(grid.nj - 1, y * 2 + dy));
+                for (let dx = -1; dx <= 1; dx++) {
+                    dbz = Math.max(dbz, refc.values[row * grid.ni + ((x * 2 + 720 + dx + grid.ni) % grid.ni)]);
+                }
+            }
+            rgb[o + 2] = Math.max(0, Math.min(255, Math.round(dbz * REFC_SCALE)));
+            maxRefc = Math.max(maxRefc, dbz);
         }
     }
-    return { png: encodePng(width, height, rgb), max };
+    return { png: encodePng(width, height, rgb), max, maxRefc };
 };
 
 // ---------- main ----------
@@ -317,14 +339,16 @@ const main = async () => {
         const time = new Date(t);
         const file = `gfs-${toStamp(time)}.png`;
         const target = path.join(TARGET_DIR, file);
-        if (!force && fs.existsSync(target)) {
+        // an image fetched before the reflectivity was added is fetched again
+        const hasRefc = index.steps.some(s => s.file === file && s.refc);
+        if (!force && hasRefc && fs.existsSync(target)) {
             console.log(`${time.toISOString()} present`);
         } else {
-            const { png, max } = await fetchStep(time, level);
+            const { png, max, maxRefc } = await fetchStep(time, level);
             fs.writeFileSync(target, png);
-            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, strongest wind ${max.toFixed(0)} m/s`);
+            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, strongest wind ${max.toFixed(0)} m/s, highest reflectivity ${maxRefc.toFixed(0)} dBZ`);
         }
-        index.steps = index.steps.filter(s => s.file !== file).concat({ time: time.toISOString(), file });
+        index.steps = index.steps.filter(s => s.file !== file).concat({ time: time.toISOString(), file, refc: true });
     }
 
     index.steps.sort((a, b) => a.time.localeCompare(b.time));
@@ -334,6 +358,7 @@ const main = async () => {
         width: 720,
         height: 361,
         offset: OFFSET,
+        refcScale: REFC_SCALE,
         steps: index.steps,
     };
     fs.writeFileSync(INDEX_FILE, JSON.stringify(out, null, 2) + '\n');

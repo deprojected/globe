@@ -1,8 +1,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CustomBlending, FloatType, LinearFilter, LinearMipmapLinearFilter, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, Texture, TextureLoader, UnsignedByteType, WebGLRenderTarget } from "three";
+import { useEffect, useMemo, useRef } from "react";
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, FloatType, LinearFilter, LinearMipmapLinearFilter, LineSegments, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget } from "three";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
-import { IWindIndex, IWindStep, IWindStyle, WindUtil } from "../utils/WindUtil";
+import { createWindUniforms, useWindPair, WIND_PARS } from "../utils/useWindPair";
+import { IWindIndex, IWindStyle, WindUtil } from "../utils/WindUtil";
 import SphereCapComponent from "./SphereCapComponent";
 
 export interface IWindProps {
@@ -23,16 +24,6 @@ export interface IWindProps {
      * opacity, advance and number of the particles, of the range shown (see WindUtil.toStyle)
      */
     style: IWindStyle;
-}
-
-/**
- * the wind images around the instant, as loaded, with their times
- */
-interface IWindPair {
-    a: Texture;
-    b: Texture;
-    timeA: number;
-    timeB: number;
 }
 
 /**
@@ -79,24 +70,6 @@ const STEP_SECONDS = 1 / KeyframeUtil.FPS;
  */
 const SETTLE_SECONDS = 2;
 const SETTLE_STEPS = Math.round(SETTLE_SECONDS / STEP_SECONDS);
-
-const WIND_PARS = /* glsl */`
-uniform sampler2D uWindA;
-uniform sampler2D uWindB;
-uniform float uMix;
-uniform vec2 uWindSize;
-uniform float uWindOffset;
-// the wind (eastward, northward, m/s) at a position (lon, lat in degrees), bilinear between the grid points, linear between the two steps in time
-vec2 windAt( vec2 lonLat ) {
-    vec2 uv = vec2(
-        ( ( lonLat.x + 180.0 ) / 360.0 * uWindSize.x + 0.5 ) / uWindSize.x,
-        1.0 - ( ( 90.0 - lonLat.y ) / 180.0 * ( uWindSize.y - 1.0 ) + 0.5 ) / uWindSize.y
-    );
-    vec2 a = texture2D( uWindA, uv ).rg;
-    vec2 b = texture2D( uWindB, uv ).rg;
-    return mix( a, b, uMix ) * 255.0 - uWindOffset;
-}
-`;
 
 const QUAD_VERTEX = /* glsl */`
 varying vec2 vUv;
@@ -193,17 +166,6 @@ void main() {
 }
 `;
 
-const loadWindTexture = (url: string): Promise<Texture> => new TextureLoader().loadAsync(url).then(texture => {
-    // data, not colors: no color space, no mipmaps, wrapped around the antimeridian
-    texture.generateMipmaps = false;
-    texture.minFilter = LinearFilter;
-    texture.magFilter = LinearFilter;
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = ClampToEdgeWrapping;
-    texture.needsUpdate = true;
-    return texture;
-});
-
 /**
  * particles moving with the wind at one pressure level (see WindUtil), at the height of that level on the scale of the flight routes
  * the particles move on the gpu (positions in a float texture, ping-pong), their trails are drawn into an equirectangular texture that fades each step, the shell above the ground shows it
@@ -221,53 +183,12 @@ function WindComponent(props: IWindProps) {
 
     const span = useMemo(() => WindUtil.toSpan(index, instant), [index, instant]);
 
-    // the wind images, loaded once each, the steps next to the pair ahead of time (a video moving on in time finds them loaded), the last pair stays until the next is loaded
-    const textures = useRef(new Map<string, Promise<Texture>>());
-    const [pair, setPair] = useState<IWindPair>();
-    useEffect(() => {
-        if (!span) {
-            return;
-        }
-        let cancelled = false;
-        const load = (step: IWindStep) => {
-            let promise = textures.current.get(step.file);
-            if (!promise) {
-                promise = loadWindTexture(WindUtil.toUrl(step));
-                textures.current.set(step.file, promise);
-            }
-            return promise;
-        };
-        Promise.all([load(span.a), load(span.b)]).then(([a, b]) => {
-            if (!cancelled) {
-                setPair({ a, b, timeA: Date.parse(span.a.time), timeB: Date.parse(span.b.time) });
-            }
-        }).catch(e => console.error('wind: failed to load', e));
-        const at = index.steps.indexOf(span.a);
-        const bt = index.steps.indexOf(span.b);
-        [index.steps[at - 1], index.steps[bt + 1]].filter(step => step).forEach(step => load(step).catch(() => undefined));
-        return () => {
-            cancelled = true;
-        };
-    }, [span?.a, span?.b]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    useEffect(() => {
-        const loaded = textures.current;
-        return () => {
-            loaded.forEach(promise => promise.then(texture => texture.dispose()).catch(() => undefined));
-            loaded.clear();
-        };
-    }, []);
+    const pair = useWindPair(index, span);
 
     const gpu = useMemo(() => {
 
         const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-        const windUniforms = {
-            uWindA: { value: null as Texture | null },
-            uWindB: { value: null as Texture | null },
-            uMix: { value: 0 },
-            uWindSize: { value: [index.width, index.height] },
-            uWindOffset: { value: index.offset },
-        };
+        const windUniforms = createWindUniforms(index);
 
         const stateTargets = [0, 1].map(() => new WebGLRenderTarget(STATE_WIDTH, stateHeight, {
             type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, generateMipmaps: false,

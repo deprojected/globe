@@ -1,0 +1,125 @@
+import { useThree } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial } from "three";
+import { createWindUniforms, useWindPair, WIND_PARS } from "../utils/useWindPair";
+import { IWindIndex, WindUtil } from "../utils/WindUtil";
+import SphereCapComponent from "./SphereCapComponent";
+
+export interface IStormProps {
+    index: IWindIndex;
+    instant: number;
+    degS: number;
+    /**
+     * share of the terrain's relief, the shell keeps above it (see WindUtil.toOffHAt)
+     */
+    reliefHeight: number;
+}
+
+/**
+ * the altitude of the shell in meters, just above the highest peak and below the wind at cruising levels, so the storms lie under the flight routes
+ */
+const ALTITUDE = 9000;
+/**
+ * render order of the shell: just before the wind (see WindComponent), after the ground, its lines and names
+ */
+const RENDER_ORDER = 5.4;
+/**
+ * the reflectivity (dBZ) the storms fade in from, light rain shows green from about 20 dBZ, as on radar maps
+ */
+const DBZ_FROM = 16;
+const DBZ_SHOWN = 22;
+/**
+ * opacity of light rain and of the strongest cells
+ */
+const OPACITY_LIGHT = 0.5;
+const OPACITY_STRONG = 0.9;
+
+/**
+ * the colors of radar maps by reflectivity (dBZ): greens for rain, yellow, orange and red for thunderstorms, magenta for the strongest cells (hail)
+ * each band blends into the next over a few dBZ
+ */
+const BANDS: [number, number][] = [
+    [20, 0x5fc05a],
+    [30, 0x2e8f3a],
+    [40, 0xf2d43a],
+    [45, 0xf08a24],
+    [50, 0xdc2a26],
+    [55, 0xa3121e],
+    [60, 0xd040d0],
+];
+
+const toVec3 = (color: number) => `vec3( ${(((color >> 16) & 0xff) / 255).toFixed(3)}, ${(((color >> 8) & 0xff) / 255).toFixed(3)}, ${((color & 0xff) / 255).toFixed(3)} )`;
+
+const VERTEX = /* glsl */`
+varying vec2 vUv;
+void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}
+`;
+
+const FRAGMENT = /* glsl */`
+varying vec2 vUv;
+${WIND_PARS}
+vec3 radarColor( float dbz ) {
+    vec3 color = ${toVec3(BANDS[0][1])};
+${BANDS.slice(1).map(([dbz, color]) => `    color = mix( color, ${toVec3(color)}, smoothstep( ${(dbz - 1.5).toFixed(1)}, ${(dbz + 1.5).toFixed(1)}, dbz ) );`).join('\n')}
+    return color;
+}
+void main() {
+    // the shell's uvs are equirectangular, lon -180 at the left, lat -90 at the bottom (see SphereCapUtil.createUvs)
+    float dbz = refcAt( vec2( vUv.x * 360.0 - 180.0, vUv.y * 180.0 - 90.0 ) );
+    float alpha = smoothstep( ${DBZ_FROM.toFixed(1)}, ${DBZ_SHOWN.toFixed(1)}, dbz ) * mix( ${OPACITY_LIGHT.toFixed(2)}, ${OPACITY_STRONG.toFixed(2)}, smoothstep( 25.0, 50.0, dbz ) );
+    if ( alpha <= 0.0 ) {
+        discard;
+    }
+    gl_FragColor = vec4( radarColor( dbz ) * alpha, alpha );
+}
+`;
+
+/**
+ * storms as on a radar map, from the composite reflectivity GFS simulates (see scripts/fetch-wind.js), it comes with the wind images (blue), so it has their times and is blended between them alike
+ * a shell just above the highest peak, below the wind and the flight routes
+ */
+function StormComponent(props: IStormProps) {
+
+    const { index, instant, degS, reliefHeight } = props;
+
+    const { invalidate } = useThree();
+
+    const span = useMemo(() => WindUtil.toSpan(index, instant), [index, instant]);
+    const pair = useWindPair(index, span);
+
+    const material = useMemo(() => new ShaderMaterial({
+        uniforms: createWindUniforms(index),
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        transparent: true,
+        // premultiplied
+        blending: CustomBlending,
+        blendSrc: OneFactor,
+        blendDst: OneMinusSrcAlphaFactor,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: false,
+    }), [index]);
+
+    useEffect(() => () => material.dispose(), [material]);
+
+    useEffect(() => {
+        material.uniforms.uWindA.value = pair?.a ?? null;
+        material.uniforms.uWindB.value = pair?.b ?? null;
+        // relative to the pair loaded, which may still be the previous one
+        material.uniforms.uMix.value = pair ? WindUtil.toMix(instant, pair.timeA, pair.timeB) : 0;
+        invalidate();
+    }, [material, pair, instant, invalidate]);
+
+    return (
+        <mesh visible={!!span && !!pair} material={material} renderOrder={RENDER_ORDER} castShadow={false} receiveShadow={false} frustumCulled={false}>
+            <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffHAt(ALTITUDE, reliefHeight)} latA={90} latB={-90} />
+        </mesh>
+    );
+
+}
+
+export default StormComponent;

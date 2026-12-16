@@ -28,6 +28,7 @@ import { EclipseUtil } from "../utils/EclipseUtil";
 import { useGroundNames } from "../utils/useGroundNames";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
+import StormComponent from './StormComponent';
 import WindComponent from './WindComponent';
 import { TWindStyles, useWindIndex, WindUtil } from "../utils/WindUtil";
 import { TSceneSelectKind } from "../utils/SceneSelectUtil";
@@ -133,6 +134,11 @@ function SceneComponent(props: ISceneProps) {
                     {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
                     {
                         globeComplete && layers.wind && windIndex ? <WindComponent index={windIndex} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={windStyle} /> : null
+                    }
+
+                    {/* the storms come with the wind's images (see StormComponent), unmounted when off */}
+                    {
+                        globeComplete && layers.storms && windIndex && WindUtil.hasStorms(windIndex) ? <StormComponent index={windIndex} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* data from "npm run fetch:starlink" */}
