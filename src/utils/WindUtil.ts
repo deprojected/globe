@@ -156,7 +156,7 @@ export class WindUtil {
     static readonly PARTICLES_MIN = 4096;
     static readonly PARTICLES_MAX = 131072;
     static readonly ADVANCE_MIN = 0.1;
-    static readonly ADVANCE_MAX = 4;
+    static readonly ADVANCE_MAX = 10;
 
     /**
      * degrees per second a particle moves per m/s of wind in a still (see WindComponent), a jet of 50 m/s crosses 12.5° per second
