@@ -16,7 +16,7 @@ export class KmlUtil {
      * parse kml text into a flight track
      * @throws Error if the document holds no usable gx:Track
      */
-    static parseFlight(text: string, fileName: string, color: number): IFlightTrack {
+    static parseFlight(text: string, fileName: string): IFlightTrack {
 
         const doc = new DOMParser().parseFromString(text, 'text/xml');
         if (doc.getElementsByTagName('parsererror').length > 0) {
@@ -62,7 +62,6 @@ export class KmlUtil {
             times: points.map(p => p.time),
             start: points[0].time,
             end: points[points.length - 1].time,
-            color,
         };
 
     }

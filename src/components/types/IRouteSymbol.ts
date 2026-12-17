@@ -1,9 +1,12 @@
 /**
  * the line of a flight's route, of a great circle or of an eclipse
- * the color is the item's own (it also marks a flight's marker and, if set so, the leader lines), so it is stored with the item, not with the symbol
+ * all items of a kind look the same, their symbol is part of the style (see ISymbology)
  */
 export interface IRouteSymbol {
     type: 'route';
+    /**
+     * also of a flight's marker and, if set so, of the leader lines
+     */
     color: number;
     /**
      * 0..1
@@ -15,8 +18,3 @@ export interface IRouteSymbol {
     width: number;
     dashed: boolean;
 }
-
-/**
- * what a single flight, great circle or eclipse changes on the default symbol (see RouteSymbolUtil.DEFAULT)
- */
-export type IRouteOverride = Partial<Omit<IRouteSymbol, 'type' | 'color'>>;

@@ -233,7 +233,7 @@ const getPointTexture = (): Texture => {
 };
 
 /**
- * functional react component rendering a geojson file uploaded through the layers panel
+ * functional react component rendering a geojson file uploaded through the content panel
  * polygon outlines, lines or points (a layer holds one kind), following the rendered terrain (see GeoJsonLayerGeometryUtil), the polygon fills are drawn onto the ground by the globe (see GroundFillUtil)
  * every feature is drawn with its symbol (see GeoJsonLayerUtil.featureSymbols), features with equal width, dashes, size and opacity are drawn together
  * colors are dimmed by the depth of the water above them, optionally darkened on the night side

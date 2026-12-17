@@ -11,7 +11,6 @@ const createFlight = (coordinates: [number, number, number][], times: number[]):
     times,
     start: times[0],
     end: times[times.length - 1],
-    color: 0xffffff,
 });
 
 describe('FlightUtil.instantAtDistance', () => {
@@ -34,15 +33,6 @@ describe('FlightUtil.instantAtDistance', () => {
     it('clamps fractions outside 0..1', () => {
         expect(FlightUtil.instantAtDistance(flight, -1)).toBe(0);
         expect(FlightUtil.instantAtDistance(flight, 2)).toBeCloseTo(7200000);
-    });
-
-});
-
-describe('FlightUtil.labelOf', () => {
-
-    it('fills missing settings with the defaults', () => {
-        const flight = { ...createFlight([[0, 0, 0], [1, 0, 0]], [0, 1]), label: { length: 135 } };
-        expect(FlightUtil.labelOf(flight)).toEqual({ ...FlightUtil.DEFAULT_LABEL, length: 135 });
     });
 
 });

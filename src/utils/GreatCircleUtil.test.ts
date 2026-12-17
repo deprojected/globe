@@ -1,4 +1,3 @@
-import { FlightUtil } from './FlightUtil';
 import { GreatCircleUtil, TLonLat } from './GreatCircleUtil';
 
 const vienna = { text: 'Vienna', lon: 16.37, lat: 48.21 };
@@ -67,18 +66,13 @@ describe('GreatCircleUtil', () => {
         expect(runs).toEqual([[[-179, 0], [-180, 1]], [[180, 1], [179, 2]]]);
     });
 
-    it('takes the next unused flight color', () => {
-        const first = GreatCircleUtil.create(vienna, newYork, []);
-        expect(first.color).toBe(FlightUtil.COLORS[0]);
-        expect(GreatCircleUtil.create(tokyo, sanFrancisco, [first]).color).toBe(FlightUtil.COLORS[1]);
-    });
-
-    it('restores stored circles and drops unusable ones', () => {
-        const circle = GreatCircleUtil.create(vienna, newYork, []);
+    it('restores stored circles and drops unusable ones, and what they stored of their look before', () => {
+        const circle = GreatCircleUtil.create(vienna, newYork);
+        expect(GreatCircleUtil.sanitize({ ...circle, color: 0xff0000, labelsVisible: false, length: 80, routeSymbol: { width: 2 } })).toEqual(circle);
         expect(GreatCircleUtil.sanitize(JSON.parse(JSON.stringify(circle)))).toEqual(circle);
         expect(GreatCircleUtil.sanitize({ ...circle, to: { ...vienna } })).toBeUndefined();
         expect(GreatCircleUtil.sanitize({ ...circle, from: { lon: 1 } })).toBeUndefined();
-        expect(GreatCircleUtil.sanitize({ from: vienna, to: newYork })).toMatchObject({ visible: true, labelsVisible: true, length: 50 });
+        expect(GreatCircleUtil.sanitize({ from: vienna, to: newYork })).toMatchObject({ visible: true });
     });
 
 });

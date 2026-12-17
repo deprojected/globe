@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { FlightUtil } from "../utils/FlightUtil";
 import LeaderLabelComponent from "./LeaderLabelComponent";
-import { IFlightLabel, IFlightTrack } from "./types/IFlightTrack";
+import { IFlightTrack } from "./types/IFlightTrack";
 import { ILabelSymbols } from "./types/ILabelSymbol";
 
 export interface IFlightLabelProps {
@@ -11,9 +11,13 @@ export interface IFlightLabelProps {
      */
     instant: number;
     /**
-     * the flight's label settings with defaults applied (FlightUtil.labelOf)
+     * the label shown (while the flight is)
      */
-    label: IFlightLabel;
+    visible: boolean;
+    /**
+     * length of the leader line in output pixels, seen from the side (it points away from the surface)
+     */
+    length: number;
     /**
      * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
      */
@@ -21,7 +25,7 @@ export interface IFlightLabelProps {
     degS: number;
     offH: number;
     /**
-     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
 }
@@ -34,8 +38,7 @@ export interface IFlightLabelProps {
  */
 function FlightLabelComponent(props: IFlightLabelProps) {
 
-    const { flight, instant, label, symbols, degS, offH, onSelect } = props;
-    const { visible, length } = label;
+    const { flight, instant, visible, length, symbols, degS, offH, onSelect } = props;
 
     // the anchor is the marker's position, at the departure before takeoff and at the arrival after landing
     const { anchor, up } = useMemo(() => {

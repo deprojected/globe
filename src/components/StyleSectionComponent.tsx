@@ -1,19 +1,23 @@
 import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { NotificationUtil } from "../utils/NotificationUtil";
-import { IStyle, StyleUtil } from "../utils/StyleUtil";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
-import { ILayerSettings } from "./types/ILayerSettings";
+import { IStyle, IStyleState, StyleUtil } from "../utils/StyleUtil";
 import { FIELD_BUTTON_STYLE, FIELD_WIDTH, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 
 export interface IStyleSectionProps {
-    layers: ILayerSettings;
-    geoJsonLayers: IGeoJsonLayer[];
     /**
-     * apply a style's display settings and layer looks (see StyleUtil.apply)
+     * what a style decides about
+     */
+    state: IStyleState;
+    /**
+     * opens the section, a new count opens it again
+     */
+    openRequest?: number;
+    /**
+     * apply a style's display settings, layers, symbology and visibility (see StyleUtil.apply)
      */
     onApplyStyle: (style: IStyle) => void;
     /**
-     * the display settings, shown with the management of the styles when the section is opened
+     * the display settings and the items, shown with the management of the styles when the section is opened
      */
     children?: ReactNode;
 }
@@ -31,14 +35,14 @@ const PAIR_BUTTON_STYLE: React.CSSProperties = { ...ICON_BUTTON_STYLE, width: `c
 
 /**
  * the style part of the view panel: a dropdown to switch between styles, opened (▾) the display settings, a name to save the look under (the chosen saved style's own name updates it, another name saves a new style) and deleting the chosen saved style
- * a style holds the display settings and the look of the layers (see StyleUtil), the dropdown marks the chosen style as changed once the globe no longer looks as it says
+ * a style holds the display settings, the look of the layers and items and which of them are shown (see StyleUtil), the dropdown marks the chosen style as changed once the globe no longer looks as it says
  *
  * @author deprojected
  * @since 12.12.2026
  */
 function StyleSectionComponent(props: IStyleSectionProps) {
 
-    const { layers, geoJsonLayers, onApplyStyle, children } = props;
+    const { state, openRequest, onApplyStyle, children } = props;
 
     const [styles, setStyles] = useState<IStyle[]>(StyleUtil.load);
     const [stored, setStored] = useState<boolean>(true);
@@ -52,6 +56,11 @@ function StyleSectionComponent(props: IStyleSectionProps) {
     }, [activeId]);
 
     const [manageOpen, setManageOpen] = useState<boolean>(false);
+    useEffect(() => {
+        if (openRequest) {
+            setManageOpen(true);
+        }
+    }, [openRequest]);
     /**
      * the name the current look is saved under: the chosen saved style's name (save updates it), empty for a built-in style, a changed name saves a new style
      */
@@ -59,7 +68,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
 
     const allStyles = useMemo(() => [...StyleUtil.BUILT_IN, ...styles], [styles]);
     const active = allStyles.find(s => s.id === activeId);
-    const changed = useMemo(() => !!active && !StyleUtil.isApplied(active, layers, geoJsonLayers), [active, layers, geoJsonLayers]);
+    const changed = useMemo(() => !!active && !StyleUtil.isApplied(active, state), [active, state]);
 
     const choose = (id: string) => {
         const style = allStyles.find(s => s.id === id);
@@ -80,7 +89,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
             return;
         }
         const existing = styles.find(s => s.name === name);
-        const style = { ...StyleUtil.capture(name, layers, geoJsonLayers), ...(existing ? { id: existing.id } : {}) };
+        const style = { ...StyleUtil.capture(name, state), ...(existing ? { id: existing.id } : {}) };
         setStyles(prev => existing ? prev.map(s => s.id === existing.id ? style : s) : [...prev, style]);
         setActiveId(style.id);
     };
@@ -101,7 +110,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
             return;
         }
         if (updating) {
-            setStyles(prev => prev.map(s => s.id === saved!.id ? { ...StyleUtil.capture(s.name, layers, geoJsonLayers), id: s.id } : s));
+            setStyles(prev => prev.map(s => s.id === saved!.id ? { ...StyleUtil.capture(s.name, state), id: s.id } : s));
         } else {
             saveAs(trimmed);
         }
@@ -110,7 +119,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
     const saveTitle = trimmed.length === 0
         ? 'enter a name to save the current look as a style'
         : updating
-            ? `update ${trimmed} to the current display settings and look of the layers`
+            ? `update ${trimmed} to the current display settings, look and visibility of the layers and items`
             : styles.some(s => s.name === trimmed)
                 ? `replace the saved style ${trimmed} with the current look`
                 : `save the current look as a new style, ${trimmed}`;
@@ -120,7 +129,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
      */
     const exportName = trimmed || active?.name || 'style';
     const exportStyle = () => {
-        const style = StyleUtil.capture(exportName, layers, geoJsonLayers);
+        const style = StyleUtil.capture(exportName, state);
         const blob = new Blob([StyleUtil.toFileText(style)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -171,7 +180,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
                 <select
                     style={GROW_INPUT_STYLE}
                     value={active ? active.id : ''}
-                    title="apply a style: the display settings and the look of the layers"
+                    title="apply a style: the display settings, the look of the layers and items and which of them are shown"
                     onChange={e => choose(e.target.value)}
                 >
                     {active ? null : <option value="" disabled>(none)</option>}
@@ -184,7 +193,7 @@ function StyleSectionComponent(props: IStyleSectionProps) {
                 {active && changed ? (
                     <button style={ICON_BUTTON_STYLE} title={`apply ${active.name} again, undoing the changes`} aria-label="reset" onClick={() => onApplyStyle(active)}>↻</button>
                 ) : null}
-                <button style={ICON_BUTTON_STYLE} title={manageOpen ? 'hide the settings of the style' : 'show the settings of the style: display settings, saving a built-in style under a new name, renaming, updating or deleting a saved one'} onClick={() => setManageOpen(open => !open)}>{manageOpen ? '▴' : '▾'}</button>
+                <button style={ICON_BUTTON_STYLE} title={manageOpen ? 'hide the settings of the style' : 'show the settings of the style: display settings, the look and visibility of the items, saving a built-in style under a new name, renaming, updating or deleting a saved one'} onClick={() => setManageOpen(open => !open)}>{manageOpen ? '▴' : '▾'}</button>
             </div>
 
             {manageOpen ? (

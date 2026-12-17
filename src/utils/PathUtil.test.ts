@@ -7,10 +7,7 @@ const CIRCLE: IGreatCircle = {
     id: 'circle',
     from: { text: 'Vienna', lon: 16.37, lat: 48.21 },
     to: { text: 'New York', lon: -74.0, lat: 40.71 },
-    color: 0xffffff,
     visible: true,
-    labelsVisible: true,
-    length: 50,
 };
 
 const OPTIONS: IFlightKeyframeOptions = {

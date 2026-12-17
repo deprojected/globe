@@ -1,9 +1,7 @@
-import { IFlightLabel } from "./IFlightTrack";
-import { IRouteOverride } from "./IRouteSymbol";
-
 /**
  * an eclipse added in the layers panel (see EclipseUtil.createItem)
  * a solar eclipse shows its path on the ground, a lunar eclipse the track of the place where the moon stands overhead during the eclipse
+ * how eclipses look is part of the style (see ISymbology)
  *
  * @author deprojected
  * @since 09.12.2026
@@ -20,16 +18,4 @@ export interface IEclipseItem {
      */
     peak: number;
     visible: boolean;
-    /**
-     * the label on the center line, like a flight's label (solar only, a lunar eclipse has no label)
-     */
-    label: IFlightLabel;
-    /**
-     * color of the lines (and, if set so, of the label's leader line), by the body where not set (see EclipseUtil.colorOf)
-     */
-    color?: number;
-    /**
-     * what this eclipse changes on the base route symbol of eclipses (see RouteSymbolUtil), not part of saved styles
-     */
-    routeSymbol?: IRouteOverride;
 }

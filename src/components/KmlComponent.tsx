@@ -165,7 +165,7 @@ function KmlComponent(props: IKmlProps) {
             fetch(url)
                 .then(response => response.text())
                 .then(text => {
-                    const parsed = KmlUtil.parseFlight(text, url, color);
+                    const parsed = KmlUtil.parseFlight(text, url);
                     setKLine({ type: 'LineString', coordinates: parsed.coordinates });
                 })
                 .catch(error => NotificationUtil.error(`could not load ${url}: ${NotificationUtil.toMessage(error)}`, error));

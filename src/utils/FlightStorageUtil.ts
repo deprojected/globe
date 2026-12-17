@@ -1,35 +1,9 @@
-import { LabelSymbolUtil } from "./LabelSymbolUtil";
-import { withRouteSymbol } from "./RouteSymbolUtil";
-import { IFlightLabel, IFlightTrack } from "../components/types/IFlightTrack";
+import { IFlightTrack } from "../components/types/IFlightTrack";
 import { NotificationUtil } from "./NotificationUtil";
 
 const STORAGE_KEY = 'globe.flights.v1';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
-/**
- * validate stored label settings, invalid fields are dropped (and fall back to the defaults)
- */
-const sanitizeLabel = (value: any): Partial<IFlightLabel> | undefined => {
-    if (!value || typeof value !== 'object') {
-        return undefined;
-    }
-    const label: Partial<IFlightLabel> = {};
-    if (typeof value.visible === 'boolean') {
-        label.visible = value.visible;
-    }
-    if (isFiniteNumber(value.position)) {
-        label.position = Math.max(0, Math.min(100, value.position));
-    }
-    if (isFiniteNumber(value.length)) {
-        label.length = Math.max(0, value.length);
-    }
-    const labelSymbol = LabelSymbolUtil.sanitizeOverride(value.labelSymbol);
-    if (labelSymbol) {
-        label.labelSymbol = labelSymbol;
-    }
-    return label;
-};
 
 /**
  * validate a stored flight, undefined if it is not usable
@@ -57,10 +31,7 @@ const sanitizeFlight = (value: any): IFlightTrack | undefined => {
         times,
         start: times[0],
         end: times[times.length - 1],
-        color: isFiniteNumber(value.color) ? value.color : 0xffffff,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
-        label: sanitizeLabel(value.label),
-        ...withRouteSymbol(value.routeSymbol),
     };
 };
 

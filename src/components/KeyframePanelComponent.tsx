@@ -115,7 +115,7 @@ export interface IKeyframePanelProps {
      */
     flights?: IFlightTrack[];
     /**
-     * great circles and eclipses of the layers panel, keys can be generated along them like along flights (see PathUtil)
+     * great circles and eclipses (stored ones, shown or not), keys can be generated along them like along flights (see PathUtil)
      */
     greatCircles?: IGreatCircle[];
     eclipses?: IEclipseItem[];
@@ -546,7 +546,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                             style={GROW_INPUT_STYLE}
                             value={selectedPath.id}
                             disabled={renderActive}
-                            title="the flight, great circle or eclipse of the layers panel the keys follow"
+                            title="the flight, great circle or eclipse the keys follow"
                             onChange={e => setPathId(e.target.value)}
                         >
                             {(['flights', 'great circles', 'eclipses'] as const).map(group => {

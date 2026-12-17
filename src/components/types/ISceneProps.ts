@@ -3,7 +3,7 @@ import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
-import { IWindSettings } from "../../utils/WindUtil";
+import { ISymbology } from "./ISymbology";
 import { ISceneSelection } from "../../utils/SceneSelectUtil";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
@@ -55,9 +55,13 @@ export interface ISceneProps {
      */
     eclipses?: IEclipseItem[];
     /**
-     * the levels of the wind shown and the styles of their ranges, set in the layers panel (see WindUtil.toLevelStyle)
+     * how the items above and the levels of the wind look (see ISymbology), part of the style
      */
-    windSettings?: IWindSettings;
+    symbology: ISymbology;
+    /**
+     * the times of the ranges of the wind shown, switched in the layers panel (see WindUtil.isRangeShown)
+     */
+    windRanges?: string[];
     /**
      * called when a flight, label, great circle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */

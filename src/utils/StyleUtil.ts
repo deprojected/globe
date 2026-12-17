@@ -2,6 +2,13 @@ import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/t
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
+import { ISymbology } from "../components/types/ISymbology";
+import { SymbologyUtil } from "./SymbologyUtil";
+import { IFlightTrack } from "../components/types/IFlightTrack";
+import { IGroundLabel } from "../components/types/IGroundLabel";
+import { IGreatCircle } from "../components/types/IGreatCircle";
+import { IEclipseItem } from "../components/types/IEclipseItem";
+import { EclipseUtil, IEclipse } from "./EclipseUtil";
 
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
@@ -11,9 +18,9 @@ export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 
 /**
- * how a layer looks: its style without the label field and the order of the names (which belong to its data, they do not change how features are drawn)
+ * how a layer looks: its symbols and its names (the label field and their order included)
  */
-export type TLayerLook = Omit<TGeoJsonLayerStyle, 'labelField' | 'labelRank'>;
+export type TLayerLook = TGeoJsonLayerStyle;
 
 /**
  * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name and kind (applied when a layer of that name and kind is loaded)
@@ -30,7 +37,45 @@ export interface IStyleLayer {
 }
 
 /**
- * a named look of the globe: display settings and the look of the layers, never their data
+ * which elements of the content a style shows, by what identifies them across browsers where it can
+ * elements a style does not know are shown, eclipses and ranges of the wind only where the style lists them
+ */
+export interface IStyleVisibility {
+    /**
+     * by file name, so the same kml dropped again is shown or hidden alike
+     */
+    flights: Record<string, boolean>;
+    /**
+     * labels and great circles by their id (they are placed in this browser)
+     */
+    labels: Record<string, boolean>;
+    circles: Record<string, boolean>;
+    /**
+     * the eclipses shown
+     */
+    eclipses: Pick<IEclipse, 'body' | 'kind' | 'peak'>[];
+    /**
+     * the times of the ranges of the wind shown (see WindUtil.isRangeShown)
+     */
+    wind: string[];
+}
+
+/**
+ * everything a style decides about: the display settings, the geojson layers (their look and visibility), the symbology, and the visibility of the other content
+ */
+export interface IStyleState {
+    layers: ILayerSettings;
+    geoJsonLayers: IGeoJsonLayer[];
+    symbology: ISymbology;
+    flights: IFlightTrack[];
+    labels: IGroundLabel[];
+    circles: IGreatCircle[];
+    eclipses: IEclipseItem[];
+    windRanges: string[];
+}
+
+/**
+ * a named look of the globe: display settings, the look and visibility of the layers, the look of the items of the content (see ISymbology) and which of them are shown, never their data
  */
 export interface IStyle {
     id: string;
@@ -41,6 +86,8 @@ export interface IStyle {
     builtIn?: boolean;
     display: TStyleDisplay;
     layers: IStyleLayer[];
+    symbology: ISymbology;
+    visibility: IStyleVisibility;
 }
 
 const STORAGE_KEY = 'globe.styles.v1';
@@ -54,17 +101,35 @@ const ACTIVE_STORAGE_KEY = 'globe.style.v1';
 const FILE_TYPE = 'globe-style';
 const FILE_VERSION = 1;
 
-const toLook = (style: TGeoJsonLayerStyle): TLayerLook => {
-    const { labelField, labelRank, ...look } = style;
-    return look;
-};
+const builtInVisible = (builtIn: TBuiltInLayer): boolean => GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? true;
 
 const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: boolean, look?: Partial<TLayerLook> }>> = {}): IStyleLayer[] =>
     (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn => ({
         builtIn,
-        visible: overrides[builtIn]?.visible ?? GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? true,
-        look: { ...toLook(GeoJsonLayerUtil.builtInStyle(builtIn)), ...overrides[builtIn]?.look },
+        visible: overrides[builtIn]?.visible ?? builtInVisible(builtIn),
+        look: { ...GeoJsonLayerUtil.builtInStyle(builtIn), ...overrides[builtIn]?.look },
     }));
+
+/**
+ * every element shown, no eclipse nor range of the wind
+ */
+const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, eclipses: [], wind: [] });
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+const sanitizeFlags = (value: unknown): Record<string, boolean> => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === 'boolean'))
+    : {};
+
+const sanitizeVisibility = (value: any): IStyleVisibility => ({
+    flights: sanitizeFlags(value?.flights),
+    labels: sanitizeFlags(value?.labels),
+    circles: sanitizeFlags(value?.circles),
+    eclipses: (Array.isArray(value?.eclipses) ? value.eclipses : [])
+        .filter((e: any) => (e?.body === 'solar' || e?.body === 'lunar') && typeof e.kind === 'string' && isFiniteNumber(e.peak))
+        .map((e: any) => ({ body: e.body, kind: e.kind, peak: e.peak })),
+    wind: (Array.isArray(value?.wind) ? value.wind : []).filter((key: unknown) => typeof key === 'string' && Number.isFinite(Date.parse(key))),
+});
 
 /**
  * json with object keys sorted, so equal styles give equal text whatever order their keys were set in
@@ -81,6 +146,14 @@ const findStyleLayer = (style: IStyle, layer: IGeoJsonLayer): IStyleLayer | unde
     : style.layers.find(s => !s.builtIn && s.fileName === layer.fileName && s.kind === GeoJsonLayerUtil.kindOf(layer));
 
 const KINDS: TGeoJsonLayerKind[] = ['point', 'line', 'polygon'];
+
+/**
+ * a style as stored, the label field and the order of the names null where none is chosen, so they do not fall back to the defaults of a built-in layer when loaded
+ */
+const toStored = (style: IStyle) => ({
+    ...style,
+    layers: style.layers.map(layer => ({ ...layer, look: { ...layer.look, labelField: layer.look.labelField ?? null, labelRank: layer.look.labelRank ?? null } })),
+});
 
 /**
  * named looks of the globe, saved in the browser, exported and imported as json files, two of them come with the app
@@ -102,6 +175,8 @@ export class StyleUtil {
             builtIn: true,
             display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) },
             layers: builtInLayers(),
+            symbology: SymbologyUtil.defaults(),
+            visibility: emptyVisibility(),
         },
         {
             id: 'atlas',
@@ -165,58 +240,111 @@ export class StyleUtil {
                 },
                 oceans: {
                     look: {
-                        // only the names, in dark blue
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x1b2246, opacity: 0.5, size: 250, offset: 0.75 },
+                        // only the names, in dark blue, italic and smaller than those of the countries, as water is named on maps
+                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.5, size: 175, offset: 0.75 },
                     },
                 },
             }),
+            symbology: SymbologyUtil.defaults(),
+            visibility: emptyVisibility(),
         },
     ];
 
     static readonly DEFAULT_ID = 'satellite';
 
     /**
-     * the current look as a style
+     * the current look and what is shown as a style
      */
-    static capture(name: string, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): IStyle {
+    static capture(name: string, state: IStyleState): IStyle {
         return {
             id: ObjectUtil.createId(),
             name,
-            display: { ...ObjectUtil.pick(layers, STYLE_DISPLAY_KEYS) },
-            layers: geoJsonLayers.map(layer => {
-                const { id, fileName, builtIn, features, visible, labelField, labelRank, ...look } = layer;
+            display: { ...ObjectUtil.pick(state.layers, STYLE_DISPLAY_KEYS) },
+            layers: state.geoJsonLayers.map(layer => {
+                const { id, fileName, builtIn, features, visible, ...look } = layer;
                 return builtIn ? { builtIn, visible, look } : { fileName, kind: GeoJsonLayerUtil.kindOf(layer), visible, look };
             }),
+            symbology: JSON.parse(JSON.stringify(state.symbology)),
+            visibility: {
+                flights: Object.fromEntries(state.flights.map(f => [f.fileName, f.visible !== false])),
+                labels: Object.fromEntries(state.labels.map(l => [l.id, l.visible])),
+                circles: Object.fromEntries(state.circles.map(c => [c.id, c.visible])),
+                eclipses: state.eclipses.filter(e => e.visible).map(({ body, kind, peak }) => ({ body, kind, peak })),
+                wind: [...state.windRanges],
+            },
         };
     }
 
     /**
-     * the settings and layers with a style applied: its display settings, and the look of every layer it has one for (layers it has none for keep theirs)
+     * the geojson layers with a style applied: the look and visibility of every layer it has them for, layers it does not know keep their look and are shown
      */
-    static apply(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): { layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[] } {
+    static applyGeoJsonLayers(style: IStyle, geoJsonLayers: IGeoJsonLayer[]): IGeoJsonLayer[] {
+        return geoJsonLayers.map(layer => {
+            const styleLayer = findStyleLayer(style, layer);
+            return styleLayer ? { ...layer, ...styleLayer.look, visible: styleLayer.visible } : { ...layer, visible: true };
+        });
+    }
+
+    static applyFlights(style: IStyle, flights: IFlightTrack[]): IFlightTrack[] {
+        return flights.map(f => ({ ...f, visible: style.visibility.flights[f.fileName] ?? true }));
+    }
+
+    static applyLabels(style: IStyle, labels: IGroundLabel[]): IGroundLabel[] {
+        return labels.map(l => ({ ...l, visible: style.visibility.labels[l.id] ?? true }));
+    }
+
+    static applyCircles(style: IStyle, circles: IGreatCircle[]): IGreatCircle[] {
+        return circles.map(c => ({ ...c, visible: style.visibility.circles[c.id] ?? true }));
+    }
+
+    /**
+     * the eclipses the style lists shown (added where they are not stored yet), all others hidden (they stay stored, with their keys)
+     */
+    static applyEclipses(style: IStyle, eclipses: IEclipseItem[]): IEclipseItem[] {
+        const shown = new Set(style.visibility.eclipses.map(EclipseUtil.toKey));
+        const stored = new Set(eclipses.map(EclipseUtil.toKey));
+        return [
+            ...eclipses.map(e => ({ ...e, visible: shown.has(EclipseUtil.toKey(e)) })),
+            ...style.visibility.eclipses.filter(e => !stored.has(EclipseUtil.toKey(e))).map(e => EclipseUtil.createItem(e)),
+        ].sort((a, b) => a.peak - b.peak);
+    }
+
+    /**
+     * the state with a style applied: its display settings (not the rotation, nor the storms), the look and visibility of the layers, its symbology and what of the content it shows
+     */
+    static apply(style: IStyle, state: IStyleState): IStyleState {
         return {
-            layers: { ...layers, ...style.display },
-            geoJsonLayers: geoJsonLayers.map(layer => {
-                const styleLayer = findStyleLayer(style, layer);
-                return styleLayer ? { ...layer, ...styleLayer.look, visible: styleLayer.visible } : layer;
-            }),
+            layers: { ...state.layers, ...style.display },
+            geoJsonLayers: StyleUtil.applyGeoJsonLayers(style, state.geoJsonLayers),
+            symbology: JSON.parse(JSON.stringify(style.symbology)),
+            flights: StyleUtil.applyFlights(style, state.flights),
+            labels: StyleUtil.applyLabels(style, state.labels),
+            circles: StyleUtil.applyCircles(style, state.circles),
+            eclipses: StyleUtil.applyEclipses(style, state.eclipses),
+            windRanges: [...style.visibility.wind],
         };
     }
 
     /**
-     * true if the globe looks as the style says (applying it would change nothing)
+     * true if the globe looks as the style says and shows what it says (applying it would change nothing)
      */
-    static isApplied(style: IStyle, layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[]): boolean {
-        const applied = StyleUtil.apply(style, layers, geoJsonLayers);
+    static isApplied(style: IStyle, state: IStyleState): boolean {
+        const applied = StyleUtil.apply(style, state);
         // an outline taking its fill's color does not use its own, it may differ (i.e. derived by an earlier lightening) and change nothing
         const toComparable = ({ features, ...rest }: IGeoJsonLayer) => rest.symbol.type === 'fill' && rest.symbol.outlineFromFill
             ? { ...rest, symbol: { ...rest.symbol, outline: { ...rest.symbol.outline, color: 0 } } }
             : rest;
-        const toText = (l: ILayerSettings, g: IGeoJsonLayer[]) => stableStringify({
-            display: ObjectUtil.pick(l, STYLE_DISPLAY_KEYS),
-            layers: g.map(toComparable),
+        const toText = (s: IStyleState) => stableStringify({
+            display: ObjectUtil.pick(s.layers, STYLE_DISPLAY_KEYS),
+            layers: s.geoJsonLayers.map(toComparable),
+            symbology: s.symbology,
+            flights: s.flights.map(f => f.visible !== false),
+            labels: s.labels.map(l => l.visible),
+            circles: s.circles.map(c => c.visible),
+            eclipses: s.eclipses.filter(e => e.visible).map(EclipseUtil.toKey).sort(),
+            windRanges: [...s.windRanges].sort(),
         });
-        return toText(applied.layers, applied.geoJsonLayers) === toText(layers, geoJsonLayers);
+        return toText(applied) === toText(state);
     }
 
     /**
@@ -240,19 +368,21 @@ export class StyleUtil {
             if (!builtIn && !fileName) {
                 return [];
             }
-            const visible = typeof layer.visible === 'boolean' ? layer.visible : true;
             if (builtIn) {
-                return [{ builtIn, visible, look: toLook(GeoJsonLayerUtil.sanitizeStyle(layer.look, builtIn)) }];
+                return [{ builtIn, visible: typeof layer.visible === 'boolean' ? layer.visible : builtInVisible(builtIn), look: GeoJsonLayerUtil.sanitizeStyle(layer.look, builtIn) }];
             }
+            const visible = typeof layer.visible === 'boolean' ? layer.visible : true;
             // stored before layers had a single kind: a look for every kind, each with its symbol from the settings the look had for all kinds
             const kinds = KINDS.includes(layer.kind) ? [layer.kind as TGeoJsonLayerKind] : KINDS;
-            return kinds.map(kind => ({ fileName, kind, visible, look: toLook(GeoJsonLayerUtil.sanitizeStyle(layer.look, undefined, kind)) }));
+            return kinds.map(kind => ({ fileName, kind, visible, look: GeoJsonLayerUtil.sanitizeStyle(layer.look, undefined, kind) }));
         });
         return {
             id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),
             name: value.name.trim(),
             display,
             layers,
+            symbology: SymbologyUtil.sanitize(value.symbology),
+            visibility: sanitizeVisibility(value.visibility),
         };
     }
 
@@ -273,7 +403,7 @@ export class StyleUtil {
      */
     static save(styles: IStyle[]): boolean {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(styles.filter(s => !s.builtIn)));
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(styles.filter(s => !s.builtIn).map(toStored)));
             return true;
         } catch {
             return false;
@@ -300,7 +430,7 @@ export class StyleUtil {
      * the style as the text of an exported file
      */
     static toFileText(style: IStyle): string {
-        const { id, builtIn, ...rest } = style;
+        const { id, builtIn, ...rest } = toStored(style);
         return JSON.stringify({ type: FILE_TYPE, version: FILE_VERSION, ...rest }, null, 2);
     }
 

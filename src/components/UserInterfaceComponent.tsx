@@ -1,4 +1,4 @@
-import { StyleUtil } from "../utils/StyleUtil";
+import { IStyleState, StyleUtil } from "../utils/StyleUtil";
 import { ThemeProvider } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
@@ -32,7 +32,9 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
-import { IWindSettings, useWindLevels, WindUtil } from "../utils/WindUtil";
+import { useWindLevels, WindUtil } from "../utils/WindUtil";
+import { ISymbology } from "./types/ISymbology";
+import { SymbologyUtil } from "../utils/SymbologyUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { MgrsViewUtil } from "../utils/MgrsViewUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
@@ -499,7 +501,7 @@ function UserInterfaceComponent() {
   }
 
   /**
-   * flights uploaded as kml through the layers panel
+   * flights uploaded as kml through the content panel
    */
   const [flights, setFlights] = useState<IFlightTrack[]>(FlightStorageUtil.load);
   const [flightsStored, setFlightsStored] = useState<boolean>(true);
@@ -508,7 +510,7 @@ function UserInterfaceComponent() {
   }, [flights]);
 
   /**
-   * geojson files uploaded through the layers panel
+   * geojson files uploaded through the content panel
    */
   const [geoJsonLayers, setGeoJsonLayers] = useState<IGeoJsonLayer[]>(GeoJsonLayerUtil.load);
   const [geoJsonLayersStored, setGeoJsonLayersStored] = useState<boolean>(true);
@@ -529,7 +531,7 @@ function UserInterfaceComponent() {
   }, []);
 
   /**
-   * labels placed on the ground through the layers panel
+   * labels placed on the ground through the content panel
    */
   const [groundLabels, setGroundLabels] = useState<IGroundLabel[]>(GroundLabelUtil.load);
   const [groundLabelsStored, setGroundLabelsStored] = useState<boolean>(true);
@@ -547,7 +549,7 @@ function UserInterfaceComponent() {
   }, [greatCircles]);
 
   /**
-   * solar and lunar eclipses added through the layers panel
+   * solar and lunar eclipses shown through the style
    */
   const [eclipses, setEclipses] = useState<IEclipseItem[]>(EclipseUtil.load);
   const [eclipsesStored, setEclipsesStored] = useState<boolean>(true);
@@ -556,13 +558,36 @@ function UserInterfaceComponent() {
   }, [eclipses]);
 
   /**
-   * the levels of the wind shown and the styles of their ranges, set through the layers panel
+   * the times of the ranges of the wind shown, switched in the style's items (see WindUtil.isRangeShown)
    */
-  const [windSettings, setWindSettings] = useState<IWindSettings>(WindUtil.loadSettings);
-  const [windSettingsStored, setWindSettingsStored] = useState<boolean>(true);
+  const [windRanges, setWindRanges] = useState<string[]>(WindUtil.loadShownRanges);
+  const [windRangesStored, setWindRangesStored] = useState<boolean>(true);
   useEffect(() => {
-    setWindSettingsStored(WindUtil.saveSettings(windSettings));
-  }, [windSettings]);
+    setWindRangesStored(WindUtil.saveShownRanges(windRanges));
+  }, [windRanges]);
+
+  /**
+   * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
+   */
+  const [symbology, setSymbology] = useState<ISymbology>(SymbologyUtil.load);
+  useEffect(() => {
+    SymbologyUtil.save(symbology);
+  }, [symbology]);
+
+  /**
+   * what a style decides about (see StyleUtil): set in the style section of the view panel
+   */
+  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, eclipses, windRanges };
+  const changeStyleState = (change: Partial<IStyleState>) => {
+    if (change.layers) setLayers(change.layers);
+    if (change.geoJsonLayers) setGeoJsonLayers(change.geoJsonLayers);
+    if (change.symbology) setSymbology(change.symbology);
+    if (change.flights) setFlights(change.flights);
+    if (change.labels) setGroundLabels(change.labels);
+    if (change.circles) setGreatCircles(change.circles);
+    if (change.eclipses) setEclipses(change.eclipses);
+    if (change.windRanges) setWindRanges(change.windRanges);
+  };
 
   /**
    * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
@@ -697,7 +722,7 @@ function UserInterfaceComponent() {
         }
         const from = circleFrom;
         console.log(`◯ great circle placed from ${from.text} to ${end.text}`);
-        setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end, prev)]);
+        setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end)]);
         setPicking(undefined);
       }
     };
@@ -725,7 +750,7 @@ function UserInterfaceComponent() {
     };
   }, [picking, circleFrom]);
   /**
-   * the element last clicked on the globe, the layers panel selects it (counted, so clicking the same element again selects it again)
+   * the element last clicked on the globe, the content panel selects it (counted, so clicking the same element again selects it again)
    */
   const [selectRequest, setSelectRequest] = useState<ISceneSelection & { count: number }>();
   const handleSelectElement = useCallback((selection: ISceneSelection) => {
@@ -738,7 +763,7 @@ function UserInterfaceComponent() {
     }
   }, [renderProgress?.active]);
 
-  const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers'>>({
+  const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers' | 'symbology'>>({
     instant: instantRef.current,
     degS: degSRef.current,
     controlsProps: {
@@ -815,7 +840,9 @@ function UserInterfaceComponent() {
    */
   // the wind's data is credited while the wind or the storms are shown (see WindUtil.toCredit)
   const windLevels = useWindLevels();
-  const credit = WindUtil.toCredit(layers.wind ? windLevels.filter(index => WindUtil.isShown(windSettings, index)) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms);
+  const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
+  const windShown = WindUtil.isShownAt(windRangesAll, windRanges, sceneProps.instant);
+  const credit = WindUtil.toCredit(windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms);
   const frameInfo = useMemo<IFrameInfo>(() => {
     const flight = frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined;
     // rendering and the preview know the frame, otherwise the instant's place in the time span of the followed path's keys (none for a great circle, its keys share one instant)
@@ -880,7 +907,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} windSettings={windSettings} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} symbology={symbology} windRanges={windRanges} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -892,11 +919,24 @@ function UserInterfaceComponent() {
         onApply={applyState}
         layers={layers}
         onLayersChange={setLayers}
-        geoJsonLayers={geoJsonLayers}
+        styleState={styleState}
+        onStyleStateChange={changeStyleState}
+        unstored={[
+          ...(eclipsesStored ? [] : ['eclipses']),
+          ...(windRangesStored ? [] : ["the wind's ranges"]),
+        ]}
+        selectRequest={selectRequest?.kind === 'eclipse' ? selectRequest : undefined}
+        windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
         onApplyStyle={style => {
           // on the latest state, the features of the built-in layers may arrive in between
-          setLayers(prev => StyleUtil.apply(style, prev, []).layers);
-          setGeoJsonLayers(prev => StyleUtil.apply(style, layers, prev).geoJsonLayers);
+          setLayers(prev => ({ ...prev, ...style.display }));
+          setGeoJsonLayers(prev => StyleUtil.applyGeoJsonLayers(style, prev));
+          setSymbology(JSON.parse(JSON.stringify(style.symbology)));
+          setFlights(prev => StyleUtil.applyFlights(style, prev));
+          setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
+          setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
+          setEclipses(prev => StyleUtil.applyEclipses(style, prev));
+          setWindRanges([...style.visibility.wind]);
         }}
       />
       <FeaturePanelComponent
@@ -916,14 +956,7 @@ function UserInterfaceComponent() {
         greatCircles={greatCircles}
         onGreatCirclesChange={setGreatCircles}
         greatCirclesStored={greatCirclesStored}
-        eclipses={eclipses}
-        onEclipsesChange={setEclipses}
-        eclipsesStored={eclipsesStored}
-        windSettings={windSettings}
-        onWindSettingsChange={setWindSettings}
-        windSettingsStored={windSettingsStored}
-        windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
-        selectRequest={selectRequest}
+        selectRequest={selectRequest?.kind === 'eclipse' ? undefined : selectRequest}
         onApply={applyState}
         renderActive={!!renderProgress?.active}
       />

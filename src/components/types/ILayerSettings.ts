@@ -17,10 +17,6 @@ export interface ILayerSettings {
      */
     axis: boolean;
     /**
-     * particles moving with the wind, where wind was fetched locally (see WindUtil, scripts/fetch-wind.js), not part of styles, off until turned on
-     */
-    wind: boolean;
-    /**
      * storms as on a radar map, where the wind was fetched with the reflectivity (see StormComponent), not part of styles, off until turned on
      */
     storms: boolean;
@@ -66,7 +62,6 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     dayNight: true,
     atmosphere: true,
     axis: false,
-    wind: false,
     storms: false,
     rotation: true,
     reliefHeight: 1,

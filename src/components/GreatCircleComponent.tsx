@@ -20,6 +20,14 @@ export interface IGreatCircleProps {
      */
     labelSymbols: ILabelSymbols;
     /**
+     * the labels at both ends shown (while the item is)
+     */
+    labelShown: boolean;
+    /**
+     * length of the leader lines in output pixels, seen from the side (it points away from the surface)
+     */
+    labelLength: number;
+    /**
      * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
      */
     stencilRef: number;
@@ -33,7 +41,7 @@ export interface IGreatCircleProps {
      */
     reliefHeight: number;
     /**
-     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
 }
@@ -56,11 +64,11 @@ const REST_WIDTH_SHARE = 1 / 3;
  */
 function GreatCircleComponent(props: IGreatCircleProps) {
 
-    const { circle, labelSymbols, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
+    const { circle, labelSymbols, labelShown, labelLength, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
     const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
     const stencil = LineStencilUtil.toProps(stencilRef);
-    const { from, to, visible, labelsVisible, length } = circle;
+    const { from, to, visible } = circle;
 
     const rasterData = useElevationRaster();
 
@@ -80,9 +88,8 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         text: end.text,
         lon: end.lon,
         lat: end.lat,
-        visible: visible && labelsVisible,
-        length,
-    })), [circle.id, from, to, visible, labelsVisible, length]);
+        visible: visible && labelShown,
+    })), [circle.id, from, to, visible, labelShown]);
 
     return (
         <group frustumCulled={false}>
@@ -94,7 +101,7 @@ function GreatCircleComponent(props: IGreatCircleProps) {
                     <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * REST_WIDTH_SHARE)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
             </group>
-            {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
+            {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} length={labelLength} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
         </group>
     );
 

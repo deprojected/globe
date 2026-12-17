@@ -1,10 +1,25 @@
+import { IFlightTrack } from '../components/types/IFlightTrack';
 import { IGeoJsonLayer, TBuiltInLayer } from '../components/types/IGeoJsonLayer';
-import { DEFAULT_LAYER_SETTINGS } from '../components/types/ILayerSettings';
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from '../components/types/ILayerSettings';
+import { EclipseUtil } from './EclipseUtil';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
-import { StyleUtil } from './StyleUtil';
+import { GreatCircleUtil } from './GreatCircleUtil';
+import { GroundLabelUtil } from './GroundLabelUtil';
+import { IStyleState, StyleUtil } from './StyleUtil';
+import { SymbologyUtil } from './SymbologyUtil';
+
+const SYMBOLOGY = SymbologyUtil.defaults();
 
 const builtIns = (): IGeoJsonLayer[] => (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(b => GeoJsonLayerUtil.createBuiltIn(b, GeoJsonLayerUtil.BUILT_IN[b].visible ?? true));
 const upload = (fileName: string): IGeoJsonLayer => GeoJsonLayerUtil.create(fileName, [{ geometry: { type: 'Point', coordinates: [1, 2] }, properties: { name: 'a' } }], 0x123456);
+const flight = (fileName: string, visible?: boolean): IFlightTrack => ({ id: fileName, fileName, name: fileName, coordinates: [], times: [], start: 0, end: 0, visible });
+
+/**
+ * what a style decides, with nothing but the given layers and settings
+ */
+const toState = (layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}): IStyleState => ({
+    layers, geoJsonLayers, symbology: SYMBOLOGY, flights: [], labels: [], circles: [], eclipses: [], windRanges: [], ...rest,
+});
 
 /**
  * a local storage in memory, the tests run without a browser
@@ -26,55 +41,83 @@ describe('StyleUtil', () => {
         delete (globalThis as { window?: unknown }).window;
     });
 
-    it('captures the display settings (not the rotation) and the look of the layers (not their data or label field)', () => {
+    it('captures the display settings (not the rotation), the look of the layers (not their data) and whether they are shown, the symbology and what of the content is shown', () => {
         const layers = [...builtIns(), upload('cables.geojson')];
-        const style = StyleUtil.capture('mine', { ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers);
+        const label = GroundLabelUtil.create(1, 2, 'here');
+        const circle = { ...GreatCircleUtil.create({ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 10 }), visible: false };
+        const solar = EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 });
+        const lunar = { ...EclipseUtil.createItem({ body: 'lunar', kind: 'partial', peak: 2000 }), visible: false };
+        const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
+            flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], eclipses: [solar, lunar], windRanges: ['2026-01-01T00:00:00Z'],
+        }));
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
         expect(style.layers[7].look).not.toHaveProperty('features');
-        expect(style.layers[7].look).not.toHaveProperty('labelField');
+        expect(style.layers[7].look).not.toHaveProperty('visible');
+        expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
+        expect(style.visibility).toEqual({
+            flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false },
+            eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }], wind: ['2026-01-01T00:00:00Z'],
+        });
+        expect(style.layers[7].look.labelField).toBe('name');
+        expect(style.symbology).toEqual(SYMBOLOGY);
+        expect(style.symbology).not.toBe(SYMBOLOGY);
         expect(style.layers[7]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
         expect(style.layers[7].look.symbol.color).toBe(0x123456);
     });
 
-    it('applies a style to the layers it has a look for, by built-in id or file name, keeping data, label field and rotation', () => {
+    it('applies a style to the layers it has a look for, by built-in id or file name, keeping data and rotation', () => {
         const style = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!;
         const cables = { ...upload('cables.geojson'), labelField: 'name' };
-        const { layers, geoJsonLayers } = StyleUtil.apply(style, { ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...builtIns(), cables]);
+        const { layers, geoJsonLayers, symbology } = StyleUtil.apply(style, toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...builtIns().map(l => l.id === 'cities' ? { ...l, visible: false } : l), { ...cables, visible: false }]));
+        expect(symbology).toEqual(style.symbology);
         expect(layers).toMatchObject({ dayNight: false, rotation: false });
         const countries = geoJsonLayers.find(l => l.id === 'countries')!;
         expect(countries).toMatchObject({ field: 'mapcolor', scheme: 'pastel', symbol: { type: 'fill', bandWidth: 200 }, labelField: 'short', fileName: 'countries' });
+        // the style says whether a layer it knows is shown
         expect(geoJsonLayers.find(l => l.id === 'cities')!).toMatchObject({ visible: true, symbol: { color: 0x5f5f5d, size: 4 } });
-        // the upload is not part of the built-in style, it keeps its look
-        expect(geoJsonLayers.find(l => l.id === cables.id)).toBe(cables);
+        // the upload is not part of the built-in style, it keeps its look and is shown
+        expect(geoJsonLayers.find(l => l.id === cables.id)).toEqual({ ...cables, visible: true });
 
-        const saved = StyleUtil.capture('with cables', layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, symbol: { type: 'point', color: 0xff0000, opacity: 1, size: 3, bandOpacity: 1, bandWidth: 0 } }]);
+        const saved = StyleUtil.capture('with cables', toState(layers, [...geoJsonLayers.filter(l => l.builtIn), { ...cables, symbol: { type: 'point', color: 0xff0000, opacity: 1, size: 3, bandOpacity: 1, bandWidth: 0 } }]));
         const other = { ...upload('cables.geojson'), id: 'other' };
-        const restyled = StyleUtil.apply(saved, layers, [other]).geoJsonLayers[0];
+        const restyled = StyleUtil.apply(saved, toState(layers, [other])).geoJsonLayers[0];
         expect(restyled).toMatchObject({ id: 'other', symbol: { color: 0xff0000, size: 3 } });
         expect(restyled.features).toBe(other.features);
         // a layer of that name but of another kind keeps its look
         const lines = GeoJsonLayerUtil.create('cables.geojson', [{ geometry: { type: 'LineString', coordinates: [[1, 2], [3, 4]] }, properties: {} }], 0x00ff00);
-        expect(StyleUtil.apply(saved, layers, [lines]).geoJsonLayers[0]).toBe(lines);
+        expect(StyleUtil.apply(saved, toState(layers, [lines])).geoJsonLayers[0]).toEqual({ ...lines, visible: true });
     });
 
     it('tells whether the globe looks as a style says', () => {
         const satellite = StyleUtil.BUILT_IN.find(s => s.id === 'satellite')!;
         const layers = builtIns();
-        expect(StyleUtil.isApplied(satellite, DEFAULT_LAYER_SETTINGS, layers)).toBe(true);
-        // the rotation and layers the style does not know do not count
-        expect(StyleUtil.isApplied(satellite, { ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
-        expect(StyleUtil.isApplied(satellite, { ...DEFAULT_LAYER_SETTINGS, wash: 0.5 }, layers)).toBe(false);
-        expect(StyleUtil.isApplied(satellite, DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
+        const isApplied = (settings: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}) => StyleUtil.isApplied(satellite, toState(settings, geoJsonLayers, rest));
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers)).toBe(true);
+        // the rotation and shown layers the style does not know do not count
+        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, [...layers, { ...upload('x.geojson'), visible: false }])).toBe(false);
+        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, wash: 0.5 }, layers)).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
+        // what is shown counts, as does the symbology
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l))).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...SYMBOLOGY, flight: { ...SYMBOLOGY.flight, labelShown: false } } })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...SYMBOLOGY, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
+        // content the style does not know is shown, eclipses and ranges of the wind only where it lists them
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml')], labels: [GroundLabelUtil.create(1, 2)] })).toBe(true);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { windRanges: ['2026-01-01T00:00:00Z'] })).toBe(false);
         // override keys in another order are the same look
         const overrides = (o: Record<string, { color: number }>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);
-        const saved = StyleUtil.capture('o', DEFAULT_LAYER_SETTINGS, overrides({ a: { color: 1 }, b: { color: 2 } }));
-        expect(StyleUtil.isApplied(saved, DEFAULT_LAYER_SETTINGS, overrides({ b: { color: 2 }, a: { color: 1 } }))).toBe(true);
+        const saved = StyleUtil.capture('o', toState(DEFAULT_LAYER_SETTINGS, overrides({ a: { color: 1 }, b: { color: 2 } })));
+        expect(StyleUtil.isApplied(saved, toState(DEFAULT_LAYER_SETTINGS, overrides({ b: { color: 2 }, a: { color: 1 } })))).toBe(true);
     });
 
     it('stores saved styles, not the built-in ones, and drops invalid entries', () => {
         const storage = useMemoryStorage();
-        const mine = StyleUtil.capture('mine', DEFAULT_LAYER_SETTINGS, builtIns());
+        const mine = StyleUtil.capture('mine', toState(DEFAULT_LAYER_SETTINGS, builtIns()));
         expect(StyleUtil.save([...StyleUtil.BUILT_IN, mine])).toBe(true);
         const stored = JSON.parse(storage.get('globe.styles.v1')!);
         expect(stored.map((s: { name: string }) => s.name)).toEqual(['mine']);
@@ -82,7 +125,17 @@ describe('StyleUtil', () => {
         const loaded = StyleUtil.load();
         expect(loaded.map(s => s.name)).toEqual(['mine', 'bad']);
         expect(loaded[0]).toEqual(mine);
+        // a label field chosen as none stays none (a built-in layer would fall back to its default otherwise)
+        const noNames = StyleUtil.capture('no names', toState(DEFAULT_LAYER_SETTINGS, builtIns().map(l => ({ ...l, labelField: undefined, labelRank: undefined }))));
+        StyleUtil.save([noNames]);
+        expect(StyleUtil.load()[0].layers.find(l => l.builtIn === 'cities')!.look.labelField).toBeUndefined();
+        storage.set('globe.styles.v1', JSON.stringify(stored));
         expect(loaded[1].display).toMatchObject({ wash: 1, axis: false, washColor: 0xffffff });
+        // a style stored before it held the symbology or what is shown takes the defaults
+        expect(loaded[1].symbology).toEqual(SYMBOLOGY);
+        expect(loaded[1].visibility).toEqual({ flights: {}, labels: {}, circles: {}, eclipses: [], wind: [] });
+        // the built-in layer shown as by its default
+        expect(loaded[1].layers[0].visible).toBe(true);
         // a look stored before symbols, for an upload of unknown kind, gives a look per kind
         expect(loaded[1].layers.map(l => l.builtIn ?? `${l.fileName} ${l.kind}`)).toEqual(['countries', 'old.geojson point', 'old.geojson line', 'old.geojson polygon']);
         expect(loaded[1].layers[0].look.symbol).toMatchObject({ type: 'fill', opacity: 1 });
@@ -93,7 +146,7 @@ describe('StyleUtil', () => {
     });
 
     it('exports a style as a file and imports it with a new id', () => {
-        const style = StyleUtil.capture('my atlas / dark', { ...DEFAULT_LAYER_SETTINGS, dayNight: false }, [...builtIns(), upload('a.geojson')]);
+        const style = StyleUtil.capture('my atlas / dark', toState({ ...DEFAULT_LAYER_SETTINGS, dayNight: false }, [...builtIns(), upload('a.geojson')]));
         const text = StyleUtil.toFileText(style);
         expect(JSON.parse(text)).toMatchObject({ type: 'globe-style', version: 1, name: 'my atlas / dark' });
         const imported = StyleUtil.fromFileText(text);
@@ -106,20 +159,50 @@ describe('StyleUtil', () => {
 
     it('ignores the own color of an outline that takes its fill\'s color when comparing', () => {
         const atlas = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!;
-        const { layers: settings, geoJsonLayers: layers } = StyleUtil.apply(atlas, DEFAULT_LAYER_SETTINGS, builtIns());
+        const { layers: settings, geoJsonLayers: layers } = StyleUtil.apply(atlas, toState(DEFAULT_LAYER_SETTINGS, builtIns()));
         const withOutline = (color: number, outlineFromFill: boolean) => layers.map(l => l.id === 'countries' && l.symbol.type === 'fill' ? { ...l, symbol: { ...l.symbol, outlineFromFill, outline: { ...l.symbol.outline, color } } } : l);
-        expect(StyleUtil.isApplied(atlas, settings, withOutline(0x123456, true))).toBe(true);
-        expect(StyleUtil.isApplied(atlas, settings, withOutline(0x123456, false))).toBe(false);
+        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, true), { symbology: atlas.symbology }))).toBe(true);
+        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, false), { symbology: atlas.symbology }))).toBe(false);
     });
 
     it('shows the names of the countries on the ground in atlas, not in styles stored before there were names', () => {
         const atlas = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!;
-        const countries = StyleUtil.apply(atlas, DEFAULT_LAYER_SETTINGS, builtIns()).geoJsonLayers.find(l => l.id === 'countries')!;
+        const countries = StyleUtil.apply(atlas, toState(DEFAULT_LAYER_SETTINGS, builtIns())).geoJsonLayers.find(l => l.id === 'countries')!;
         expect(countries.areaLabels).toMatchObject({ type: 'areaText', shown: true });
         expect(builtIns().find(l => l.id === 'countries')!.areaLabels.shown).toBe(false);
         const old = StyleUtil.sanitize({ name: 'old', layers: [{ builtIn: 'countries', look: { opacity: 0.5 } }, { builtIn: 'cities', look: { areaLabels: { shown: true, size: 99999, opacity: 'x' } } }] })!;
         expect(old.layers[0].look.areaLabels).toEqual(GeoJsonLayerUtil.AREA_LABELS);
         expect(old.layers[1].look.areaLabels).toMatchObject({ shown: true, size: 2000, opacity: GeoJsonLayerUtil.AREA_LABELS.opacity });
+    });
+
+    it('applies what of the content a style shows, flights by file name, labels and circles by id, eclipses by body and peak', () => {
+        const label = GroundLabelUtil.create(1, 2, 'here');
+        const circle = GreatCircleUtil.create({ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 10 });
+        const stored = { ...EclipseUtil.createItem({ body: 'lunar', kind: 'partial', peak: 3000 }), visible: true };
+        const style = StyleUtil.sanitize({
+            name: 'shows', visibility: {
+                flights: { 'b.kml': false, 'x.kml': 'no' }, labels: { [label.id]: false }, circles: { [circle.id]: false },
+                eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }, { body: 'mars', kind: 'total', peak: 1 }, { body: 'solar', kind: 'annular' }],
+                wind: ['2026-01-01T00:00:00Z', 'never', 7],
+            },
+        })!;
+        expect(style.visibility).toEqual({
+            flights: { 'b.kml': false }, labels: { [label.id]: false }, circles: { [circle.id]: false },
+            eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }], wind: ['2026-01-01T00:00:00Z'],
+        });
+        const applied = StyleUtil.apply(style, toState(DEFAULT_LAYER_SETTINGS, [], {
+            flights: [{ ...flight('a.kml', false), id: 'one' }, { ...flight('b.kml'), id: 'two' }],
+            labels: [label, GroundLabelUtil.create(3, 4)], circles: [circle], eclipses: [stored], windRanges: ['2025-01-01T00:00:00Z'],
+        }));
+        // a flight unknown to the style is shown, a flight of the file name it hides is hidden whatever its id
+        expect(applied.flights.map(f => f.visible)).toEqual([true, false]);
+        expect(applied.labels.map(l => l.visible)).toEqual([false, true]);
+        expect(applied.circles[0].visible).toBe(false);
+        // the eclipse it shows is added, the stored one is hidden, not removed, in the order of their peaks
+        expect(applied.eclipses.map(e => [e.body, e.peak, e.visible])).toEqual([['solar', 1000, true], ['lunar', 3000, false]]);
+        expect(applied.eclipses[1]).toEqual({ ...stored, visible: false });
+        expect(applied.windRanges).toEqual(['2026-01-01T00:00:00Z']);
+        expect(StyleUtil.isApplied(style, applied)).toBe(true);
     });
 
 });

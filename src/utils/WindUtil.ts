@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IWindLevelLook } from "../components/types/ISymbology";
 import { AssetUtil } from "./AssetUtil";
 import { FlightUtil } from "./FlightUtil";
 import { GeoUtil } from "./GeoUtil";
@@ -76,7 +77,7 @@ export interface IWindRange {
 }
 
 /**
- * how the particles of a range look and move
+ * how the particles of a level look and move
  */
 export interface IWindStyle {
     /**
@@ -97,23 +98,6 @@ export interface IWindStyle {
     color?: number;
 }
 
-/**
- * the styles of the ranges, by the time of a step inside the range (the first step when stored)
- * a range that grows by a later fetch keeps its style as long as the step stored for it is still inside
- */
-export type TWindStyles = Record<string, Partial<IWindStyle>>;
-
-/**
- * the wind of every level fetched: the styles of its ranges and whether it is shown, by level (hPa)
- */
-export interface IWindSettings {
-    styles: Record<string, TWindStyles>;
-    /**
-     * the main level is shown unless set, further levels are not (see WindUtil.isShown)
-     */
-    shown: Record<string, boolean>;
-}
-
 const MAIN_DIR = 'wind';
 const INDEX_PATH = `${MAIN_DIR}/index.json`;
 /**
@@ -121,10 +105,9 @@ const INDEX_PATH = `${MAIN_DIR}/index.json`;
  */
 const LEVELS_PATH = `${MAIN_DIR}/levels.json`;
 /**
- * the styles of the main level's ranges before there were further levels
+ * the ranges shown, by the time of a step inside each (see WindUtil.isRangeShown)
  */
-const STORAGE_KEY = 'globe.wind.v1';
-const SETTINGS_KEY = 'globe.windLevels.v1';
+const RANGES_KEY = 'globe.windRanges.v1';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -209,13 +192,6 @@ export class WindUtil {
     }
 
     /**
-     * the range of another level that overlaps a range (the first of them), undefined if none does, to keep a range chosen when the level changes
-     */
-    static toOverlappingRange(ranges: IWindRange[], range: IWindRange | undefined): IWindRange | undefined {
-        return range ? ranges.find(r => r.start <= range.end && r.end >= range.start) : undefined;
-    }
-
-    /**
      * the altitude of the storms (see StormComponent), just above the highest peak and below the wind at cruising levels, levels below it are drawn before the storms
      */
     static readonly STORM_ALTITUDE = 9000;
@@ -228,24 +204,17 @@ export class WindUtil {
     }
 
     /**
-     * the defaults of a level's ranges
+     * the defaults of a level: the main level shown, further levels not
      */
-    static toDefaultStyle(index: IWindIndex): IWindStyle {
-        return WindUtil.isMain(index) ? WindUtil.DEFAULT_STYLE : WindUtil.FURTHER_STYLE;
+    static toDefaultLook(index: IWindIndex): IWindLevelLook {
+        return WindUtil.isMain(index) ? { ...WindUtil.DEFAULT_STYLE, shown: true } : { ...WindUtil.FURTHER_STYLE, shown: false };
     }
 
     /**
-     * whether a level is shown (while the wind is, see ILayerSettings.wind): the main level unless switched off, further levels once switched on
+     * how a level looks in a style (see ISymbology.wind), the level's defaults where not set
      */
-    static isShown(settings: IWindSettings, index: IWindIndex): boolean {
-        return settings.shown[String(index.level)] ?? WindUtil.isMain(index);
-    }
-
-    /**
-     * the style of a level at an instant: of the range shown then (see toRangeAt), the level's defaults where not set
-     */
-    static toLevelStyle(settings: IWindSettings, index: IWindIndex, instant: number): IWindStyle {
-        return WindUtil.toStyle(WindUtil.toRangeAt(WindUtil.toRanges(index), instant), settings.styles[String(index.level)] ?? {}, WindUtil.toDefaultStyle(index));
+    static toLevelLook(wind: Record<string, Partial<IWindLevelLook>>, index: IWindIndex): IWindLevelLook {
+        return { ...WindUtil.toDefaultLook(index), ...wind[String(index.level)] };
     }
 
     /**
@@ -281,20 +250,37 @@ export class WindUtil {
     }
 
     /**
-     * the key the style of a range is stored with: its own, or of a stored one that lies inside it (the range grew by a later fetch)
+     * the ranges of every level together, as one level with all their steps (the levels are usually fetched for the same times), these are shown or not in the layers panel
      */
-    static toStyleKey(range: IWindRange, styles: TWindStyles): string {
-        return Object.keys(styles).find(key => {
-            const time = Date.parse(key);
-            return time >= range.start && time <= range.end;
-        }) ?? range.key;
+    static toAllRanges(levels: IWindIndex[]): IWindRange[] {
+        const times = [...new Set(levels.flatMap(index => index.steps.map(step => step.time)))].sort((a, b) => Date.parse(a) - Date.parse(b));
+        return WindUtil.toRanges({ source: '', level: 0, width: 0, height: 0, offset: 0, steps: times.map(time => ({ time, file: '' })) });
     }
 
     /**
-     * the style of a range, defaults where not set
+     * whether a range is shown: one of the times stored as shown lies inside it (a range that grows by a later fetch stays shown)
      */
-    static toStyle(range: IWindRange | undefined, styles: TWindStyles, defaults: IWindStyle = WindUtil.DEFAULT_STYLE): IWindStyle {
-        return { ...defaults, ...(range ? styles[WindUtil.toStyleKey(range, styles)] : undefined) };
+    static isRangeShown(shown: string[], range: IWindRange): boolean {
+        return shown.some(key => {
+            const time = Date.parse(key);
+            return time >= range.start && time <= range.end;
+        });
+    }
+
+    /**
+     * the times stored as shown with a range switched, the range's own key added, or every time inside it removed
+     */
+    static toShownRanges(shown: string[], range: IWindRange, on: boolean): string[] {
+        const others = shown.filter(key => !WindUtil.isRangeShown([key], range));
+        return on ? [...others, range.key] : others;
+    }
+
+    /**
+     * whether the wind is shown at an instant: the range shown then (see toRangeAt) is switched on
+     */
+    static isShownAt(ranges: IWindRange[], shown: string[], instant: number): boolean {
+        const range = WindUtil.toRangeAt(ranges, instant);
+        return !!range && WindUtil.isRangeShown(shown, range);
     }
 
     /**
@@ -319,55 +305,39 @@ export class WindUtil {
     }
 
     /**
-     * the styles of one level's ranges as stored, those with a key that is no time left out
+     * the looks of the levels as stored in a style, those with a key that is no level left out
      */
-    static toSanitizedStyles(stored: unknown): TWindStyles {
-        const styles: TWindStyles = {};
+    static toSanitizedWind(stored: unknown): Record<string, Partial<IWindLevelLook>> {
+        const wind: Record<string, Partial<IWindLevelLook>> = {};
         if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
-            Object.entries(stored).filter(([key]) => Number.isFinite(Date.parse(key))).forEach(([key, value]) => styles[key] = WindUtil.toSanitizedStyle(value));
+            Object.entries(stored).filter(([level]) => Number.isFinite(Number(level)) && Number(level) > 0).forEach(([level, value]: [string, any]) => {
+                wind[level] = { ...WindUtil.toSanitizedStyle(value), ...(typeof value?.shown === 'boolean' ? { shown: value.shown } : {}) };
+            });
         }
-        return styles;
+        return wind;
     }
 
     /**
-     * settings as stored, the levels' keys being numbers
+     * the times of the ranges shown (see isRangeShown), none until switched on
      */
-    static toSanitizedSettings(stored: any): IWindSettings {
-        const settings: IWindSettings = { styles: {}, shown: {} };
-        const isLevel = (key: string) => Number.isFinite(Number(key)) && Number(key) > 0;
-        if (stored?.styles && typeof stored.styles === 'object') {
-            Object.entries(stored.styles).filter(([level]) => isLevel(level)).forEach(([level, styles]) => settings.styles[level] = WindUtil.toSanitizedStyles(styles));
-        }
-        if (stored?.shown && typeof stored.shown === 'object') {
-            Object.entries(stored.shown).filter(([level, shown]) => isLevel(level) && typeof shown === 'boolean').forEach(([level, shown]) => settings.shown[level] = shown as boolean);
-        }
-        return settings;
-    }
-
-    /**
-     * the stored settings, before there were further levels the styles of the ranges at 250 hPa (the only level then)
-     */
-    static loadSettings(): IWindSettings {
+    static loadShownRanges(): string[] {
         try {
-            const stored = window.localStorage.getItem(SETTINGS_KEY);
-            if (stored !== null) {
-                return WindUtil.toSanitizedSettings(JSON.parse(stored));
-            }
-            return { styles: { '250': WindUtil.toSanitizedStyles(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')) }, shown: {} };
+            const stored = JSON.parse(window.localStorage.getItem(RANGES_KEY) ?? '[]');
+            return Array.isArray(stored) ? stored.filter(key => typeof key === 'string' && Number.isFinite(Date.parse(key))) : [];
         } catch {
-            return { styles: {}, shown: {} };
+            return [];
         }
     }
 
     /**
-     * false if the settings could not be stored
+     * false if the ranges could not be stored
      */
-    static saveSettings(settings: IWindSettings): boolean {
+    static saveShownRanges(shown: string[]): boolean {
         try {
-            window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+            window.localStorage.setItem(RANGES_KEY, JSON.stringify(shown));
             return true;
         } catch (error) {
-            console.warn('failed to store wind settings', error);
+            console.warn('failed to store the wind ranges shown', error);
             return false;
         }
     }
@@ -501,7 +471,7 @@ export class WindUtil {
 
     /**
      * the credit for the wind and the storms (see IFrameInfo.credit), while either is shown at the instant, undefined otherwise
-     * @param shownLevels the levels of the wind shown (none while the wind is off)
+     * @param shownLevels the levels of the wind shown (none while the range of the instant is not)
      * @param storms whether the storms are shown, they come with the main level
      */
     static toCredit(shownLevels: IWindIndex[], main: IWindIndex | undefined, instant: number, storms: boolean): string | undefined {

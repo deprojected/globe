@@ -1,8 +1,7 @@
-import { ILabelOverride } from "./ILabelSymbol";
-
 /**
  * a label placed on the ground, attached to its position by a leader line
  * the leader line points away from the surface, the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), like flight labels
+ * how labels look and the length of their leader lines are part of the style (see ISymbology)
  *
  * @author deprojected
  * @since 06.12.2026
@@ -16,12 +15,4 @@ export interface IGroundLabel {
     lon: number;
     lat: number;
     visible: boolean;
-    /**
-     * length of the leader line in output pixels, seen from the side (it points away from the surface)
-     */
-    length: number;
-    /**
-     * what this label changes on the base symbols of its kind (see LabelSymbolUtil), not part of saved styles
-     */
-    labelSymbol?: ILabelOverride;
 }

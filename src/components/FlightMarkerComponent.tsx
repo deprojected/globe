@@ -7,6 +7,10 @@ import { IFlightTrack } from "./types/IFlightTrack";
 
 export interface IFlightMarkerProps {
     flight: IFlightTrack;
+    /**
+     * the color of the flights' routes (see ISymbology)
+     */
+    color: number;
     instant: number;
     degS: number;
     offH: number;
@@ -15,7 +19,7 @@ export interface IFlightMarkerProps {
      */
     size: number;
     /**
-     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
 }
@@ -48,7 +52,7 @@ const createDartGeometry = (): BufferGeometry => {
  */
 function FlightMarkerComponent(props: IFlightMarkerProps) {
 
-    const { flight, instant, degS, offH, size, onSelect } = props;
+    const { flight, color: colorHex, instant, degS, offH, size, onSelect } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const geometry = useMemo(() => createDartGeometry(), []);
@@ -79,7 +83,7 @@ function FlightMarkerComponent(props: IFlightMarkerProps) {
         invalidate();
     }, [position, quaternion]);
 
-    const color = useMemo(() => new Color(flight.color), [flight.color]);
+    const color = useMemo(() => new Color(colorHex), [colorHex]);
 
     return (
         <mesh

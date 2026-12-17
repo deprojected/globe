@@ -1,5 +1,5 @@
 import { Vector3 } from "three";
-import { IFlightLabel, IFlightTrack, ITrack } from "../components/types/IFlightTrack";
+import { IFlightTrack, ITrack } from "../components/types/IFlightTrack";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { GeoUtil } from "./GeoUtil";
 import { IKeyframe, TVec3 } from "./IKeyframe";
@@ -122,35 +122,14 @@ const toUnitVector = (lon: number, lat: number): Vector3 => {
 export class FlightUtil {
 
     /**
-     * route colors, assigned to added flights in turn
+     * route colors: flights in the first, great circles in the second by default (see SymbologyUtil.defaults)
      */
     static readonly COLORS = [0xe6c84a, 0x4ac8e6, 0xe6744a, 0x8fe64a, 0xc87ae6, 0xffffff];
-
-    /**
-     * the first palette color not used by the given flights, cycling through the palette once all are in use
-     */
-    static nextColor(flights: IFlightTrack[]): number {
-        const unused = FlightUtil.COLORS.find(color => !flights.some(f => f.color === color));
-        return unused ?? FlightUtil.COLORS[flights.length % FlightUtil.COLORS.length];
-    }
 
     /**
      * height of routes and markers above the surface (plus the scaled altitude of each point)
      */
     static readonly ROUTE_OFF_H = 0.001;
-
-    /**
-     * label settings of flights that do not set their own
-     */
-    static readonly DEFAULT_LABEL: IFlightLabel = { visible: true, position: 50, length: 50 };
-
-    /**
-     * the label settings of a flight, defaults where not set
-     * the position is not used for flights, their label follows the marker (see FlightLabelComponent), a stored one is kept but ignored
-     */
-    static labelOf(flight: IFlightTrack): IFlightLabel {
-        return { ...FlightUtil.DEFAULT_LABEL, ...flight.label };
-    }
 
     /**
      * text of a flight in lists, flight number and departure date (utc)

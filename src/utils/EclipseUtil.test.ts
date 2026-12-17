@@ -54,10 +54,11 @@ describe('EclipseUtil', () => {
         expect(lat).toBeLessThan(10);
     });
 
-    it('labels added solar eclipses only', () => {
-        const [annular, lunar] = EclipseUtil.search(Date.UTC(2026, 0, 1), 2);
-        expect(EclipseUtil.createItem(annular).label.visible).toBe(true);
-        expect(EclipseUtil.createItem(lunar).label.visible).toBe(false);
+    it('adds eclipses shown, keeping only what they are and whether they are shown when stored', () => {
+        const [annular] = EclipseUtil.search(Date.UTC(2026, 0, 1), 1);
+        const item = EclipseUtil.createItem(annular);
+        expect(Object.keys(item).sort()).toEqual(['body', 'id', 'kind', 'peak', 'visible']);
+        expect(item.visible).toBe(true);
     });
 
 });

@@ -23,6 +23,18 @@ export interface IEclipsePathProps {
      */
     labelSymbols: ILabelSymbols;
     /**
+     * the label shown (while the item is)
+     */
+    labelShown: boolean;
+    /**
+     * length of the leader line in output pixels, seen from the side (it points away from the surface)
+     */
+    labelLength: number;
+    /**
+     * where the leader line attaches, in percent of the center line's length (solar eclipses only)
+     */
+    labelPosition: number;
+    /**
      * stencil value of the lines, so they are blended once per pixel (see LineStencilUtil)
      */
     stencilRef: number;
@@ -37,7 +49,7 @@ export interface IEclipsePathProps {
      */
     reliefHeight: number;
     /**
-     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     * called on a click on it, which chooses it in the style's items (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
 }
@@ -74,7 +86,7 @@ const LUNAR_WIDTH = CENTER_WIDTH;
 const LUNAR_OPACITY = CENTER_OPACITY;
 
 /**
- * an eclipse added in the layers panel
+ * an eclipse shown by the style
  * solar: the center line and the limits of totality (or annularity), the outline of the moon's full shadow at the instant while it lies on the earth, and a label on the center line like a flight's
  * and the outline of the half shadow at the instant, where the eclipse is seen partial, with lines of equal magnitude 0.2, 0.4, 0.6 and 0.8
  * lunar: the track of the place where the moon stands overhead from the start to the end of the eclipse
@@ -85,9 +97,8 @@ const LUNAR_OPACITY = CENTER_OPACITY;
  */
 function EclipsePathComponent(props: IEclipsePathProps) {
 
-    const { eclipse, labelSymbols, stencilRef, routeSymbol, instant, degS, reliefHeight, onSelect } = props;
+    const { eclipse, labelSymbols, labelShown, labelLength, labelPosition, stencilRef, routeSymbol, instant, degS, reliefHeight, onSelect } = props;
     const stencil = LineStencilUtil.toProps(stencilRef);
-    const { label } = eclipse;
     const { color } = routeSymbol;
     const solar = eclipse.body === 'solar';
     // every line scales with the route symbol, its center line (or track) takes it as it is (relative to the defaults)
@@ -151,13 +162,13 @@ function EclipsePathComponent(props: IEclipsePathProps) {
         if (!centerTrack || centerTrack.coordinates.length < 2) {
             return undefined;
         }
-        const { lon, lat } = FlightUtil.sample(centerTrack, FlightUtil.instantAtDistance(centerTrack, label.position / 100));
+        const { lon, lat } = FlightUtil.sample(centerTrack, FlightUtil.instantAtDistance(centerTrack, labelPosition / 100));
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
         return {
             position: GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo),
             up: GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize(),
         };
-    }, [centerTrack, label.position, degS, rasterData, reliefHeight]);
+    }, [centerTrack, labelPosition, degS, rasterData, reliefHeight]);
 
     return (
         <group frustumCulled={false} visible={eclipse.visible}>
@@ -180,8 +191,8 @@ function EclipsePathComponent(props: IEclipsePathProps) {
                     text={EclipseUtil.toTitle(eclipse)}
                     textSymbol={labelSymbols.text}
                     leaderSymbol={labelSymbols.leader}
-                    visible={eclipse.visible && label.visible}
-                    length={label.length}
+                    visible={eclipse.visible && labelShown}
+                    length={labelLength}
                     onSelect={onSelect}
                 />
             ) : null}

@@ -1,0 +1,61 @@
+import { IWindStyle } from "../../utils/WindUtil";
+import { ILabelSymbols } from "./ILabelSymbol";
+import { IRouteSymbol } from "./IRouteSymbol";
+
+/**
+ * how the labels of a kind look and where they sit: their symbols and the length of their leader lines
+ */
+export interface ILabelLook {
+    symbols: ILabelSymbols;
+    /**
+     * length of the leader lines in output pixels, seen from the side (they point away from the surface)
+     */
+    length: number;
+}
+
+/**
+ * how all flights, all great circles or all eclipses look: the line (in one color for all), and their labels
+ */
+export interface IRouteLook {
+    route: IRouteSymbol;
+    label: ILabelLook;
+    /**
+     * the labels shown (with their items, a hidden item hides its labels)
+     */
+    labelShown: boolean;
+}
+
+export interface IEclipseLook extends IRouteLook {
+    /**
+     * where the leader line of a solar eclipse's label attaches, in percent of the center line's length (lunar eclipses have no label)
+     */
+    position: number;
+}
+
+/**
+ * how a level of the wind looks, and whether it is shown (while the range of the instant is shown in the layers panel, see WindUtil.isRangeShown)
+ */
+export interface IWindLevelLook extends IWindStyle {
+    shown: boolean;
+}
+
+/**
+ * how the items of the layers panel look, all items of a kind alike, part of a style (see StyleUtil)
+ * the layers panel only decides which items are shown, the geojson layers keep their look with them (see IGeoJsonLayer), also part of a style
+ *
+ * @author deprojected
+ * @since 17.12.2026
+ */
+export interface ISymbology {
+    flight: IRouteLook;
+    /**
+     * the labels placed on the ground
+     */
+    label: ILabelLook;
+    circle: IRouteLook;
+    eclipse: IEclipseLook;
+    /**
+     * by level (hPa), what a level sets, the level's defaults for the rest (see WindUtil.toLevelLook)
+     */
+    wind: Record<string, Partial<IWindLevelLook>>;
+}

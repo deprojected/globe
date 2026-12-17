@@ -22,21 +22,18 @@ import TerminatorComponent from './TerminatorComponent';
 import { ISceneProps } from "./types/ISceneProps";
 import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
-import { RouteSymbolUtil } from "../utils/RouteSymbolUtil";
-import { IFlightTrack } from "./types/IFlightTrack";
-import { EclipseUtil } from "../utils/EclipseUtil";
 import { useGroundNames } from "../utils/useGroundNames";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- debug component, used by the commented out observers in the scene
 import SunVirtualComponent from './SunVirtualComponent';
 import StormComponent from './StormComponent';
 import WindComponent from './WindComponent';
-import { IWindSettings, useWindLevels, WindUtil } from "../utils/WindUtil";
+import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
 
-const NO_WIND_SETTINGS: IWindSettings = { styles: {}, shown: {} };
+const NO_WIND_RANGES: string[] = [];
 
 /**
  * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
@@ -58,21 +55,28 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, windSettings = NO_WIND_SETTINGS, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, symbology, windRanges = NO_WIND_RANGES, onSelectElement } = { ...props };
 
-    // clicking an element on the globe selects it in the layers panel (see SceneSelectUtil)
+    // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
 
     // the names on the ground of all layers, placed together so they do not overlap
     const groundNames = useGroundNames(geoJsonLayers);
 
-    const flightRoute = (flight: IFlightTrack) => RouteSymbolUtil.resolve(flight.routeSymbol, flight.color);
+    // every item of a kind looks the same (see ISymbology), leader lines may take the color of their item's line
+    const { flight: flightLook, label: labelLook, circle: circleLook, eclipse: eclipseLook } = symbology;
+    const flightLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(flightLook.label.symbols, flightLook.route.color), [flightLook.label.symbols, flightLook.route.color]);
+    const circleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(circleLook.label.symbols, circleLook.route.color), [circleLook.label.symbols, circleLook.route.color]);
+    const eclipseLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(eclipseLook.label.symbols, eclipseLook.route.color), [eclipseLook.label.symbols, eclipseLook.route.color]);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
 
     // the wind, where it was fetched locally, at every level shown (see WindUtil), the storms come with the main level
     const windLevels = useWindLevels();
     const windIndex = windLevels.find(WindUtil.isMain);
+    // the levels shown while the style shows the range of the instant
+    const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
+    const windShown = WindUtil.isShownAt(windRangesAll, windRanges, instant);
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
@@ -132,8 +136,8 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* data from "npm run fetch:wind", unmounted when off, a still for the instant, moving on from frame to frame while rendering or previewing keys */}
                     {
-                        globeComplete && layers.wind ? windLevels.filter(index => WindUtil.isShown(windSettings, index)).map(index => (
-                            <WindComponent key={index.level} index={index} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={WindUtil.toLevelStyle(windSettings, index, instant)} />
+                        globeComplete && windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown).map(index => (
+                            <WindComponent key={index.level} index={index} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} wash={layers.wash} washColor={layers.washColor} style={WindUtil.toLevelLook(symbology.wind, index)} />
                         )) : null
                     }
 
@@ -145,7 +149,7 @@ function SceneComponent(props: ISceneProps) {
                     {/* data from "npm run fetch:starlink" */}
                     {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                    {/* geojson layers of the layers panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                    {/* geojson layers of the content panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
                     {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
                     {
                         geoJsonLayers?.map((layer, index) => (
@@ -156,30 +160,30 @@ function SceneComponent(props: ISceneProps) {
                         ))
                     }
 
-                    {/* flights uploaded through the layers panel */}
+                    {/* flights uploaded through the content panel */}
                     {
                         flights?.map((flight, index) => (
                             <group key={flight.id} visible={flight.visible !== false}>
-                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightRoute(flight).opacity} width={flightRoute(flight).width} dashed={flightRoute(flight).dashed} offH={FlightUtil.ROUTE_OFF_H} color={flight.color} />
-                                <FlightMarkerComponent flight={flight} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} onSelect={selectOf('flight', flight.id)} />
-                                <FlightLabelComponent flight={flight} instant={instant} label={FlightUtil.labelOf(flight)} symbols={LabelSymbolUtil.resolve('flight', flight.label?.labelSymbol, flight.color)} degS={degS} offH={FlightUtil.ROUTE_OFF_H} onSelect={selectOf('flight', flight.id)} />
+                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightLook.route.opacity} width={flightLook.route.width} dashed={flightLook.route.dashed} offH={FlightUtil.ROUTE_OFF_H} color={flightLook.route.color} />
+                                <FlightMarkerComponent flight={flight} color={flightLook.route.color} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} onSelect={selectOf('flight', flight.id)} />
+                                <FlightLabelComponent flight={flight} instant={instant} visible={flightLook.labelShown} length={flightLook.label.length} symbols={flightLabelSymbols} degS={degS} offH={FlightUtil.ROUTE_OFF_H} onSelect={selectOf('flight', flight.id)} />
                             </group>
                         ))
                     }
 
-                    {/* labels placed on the ground through the layers panel */}
+                    {/* labels placed on the ground through the content panel */}
                     {
-                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={LabelSymbolUtil.resolve('ground', label.labelSymbol)} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('label', label.id)} />)
+                        groundLabels?.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelLook.symbols} length={labelLook.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('label', label.id)} />)
                     }
 
-                    {/* great circles placed through the layers panel */}
+                    {/* great circles placed through the content panel */}
                     {
-                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={RouteSymbolUtil.resolve(circle.routeSymbol, circle.color)} labelSymbols={LabelSymbolUtil.resolve('circle', circle.labelSymbol, circle.color)} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('circle', circle.id)} />)
+                        greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={circleLook.route} labelSymbols={circleLabelSymbols} labelShown={circleLook.labelShown} labelLength={circleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('circle', circle.id)} />)
                     }
 
-                    {/* eclipses shown through the layers panel, their paths are built when they are first shown */}
+                    {/* eclipses the style shows, their paths are built when they are first shown */}
                     {
-                        eclipses?.map((eclipse, index) => eclipse.visible && <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={RouteSymbolUtil.resolve(eclipse.routeSymbol, EclipseUtil.colorOf(eclipse))} labelSymbols={LabelSymbolUtil.resolve('eclipse', eclipse.label.labelSymbol, EclipseUtil.colorOf(eclipse))} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('eclipse', eclipse.id)} />)
+                        eclipses?.map((eclipse, index) => eclipse.visible && <EclipsePathComponent key={eclipse.id} eclipse={eclipse} stencilRef={LineStencilUtil.eclipseRef(index)} routeSymbol={eclipseLook.route} labelSymbols={eclipseLabelSymbols} labelShown={eclipseLook.labelShown} labelLength={eclipseLook.label.length} labelPosition={eclipseLook.position} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('eclipse', eclipse.id)} />)
                     }
 
                     <group visible={layers.axis}>

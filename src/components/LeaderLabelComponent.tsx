@@ -32,7 +32,7 @@ export interface ILeaderLabelProps {
      */
     length: number;
     /**
-     * called on a click on the text or the dot, which selects it in the layers panel (see SceneSelectUtil), none while it can not be selected
+     * called on a click on the text or the dot, which selects it in the content panel (see SceneSelectUtil), none while it can not be selected
      */
     onSelect?: () => void;
 }

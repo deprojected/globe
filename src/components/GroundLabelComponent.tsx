@@ -12,13 +12,17 @@ export interface IGroundLabelProps {
      * the symbols of the label, resolved (see LabelSymbolUtil.resolve)
      */
     symbols: ILabelSymbols;
+    /**
+     * length of the leader line in output pixels, seen from the side (it points away from the surface)
+     */
+    length: number;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
     /**
-     * called on a click on it, which selects it in the layers panel (see SceneSelectUtil), none while nothing can be selected
+     * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
 }
@@ -31,7 +35,7 @@ export interface IGroundLabelProps {
  */
 function GroundLabelComponent(props: IGroundLabelProps) {
 
-    const { label, symbols, degS, reliefHeight, onSelect } = props;
+    const { label, symbols, length, degS, reliefHeight, onSelect } = props;
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
@@ -53,7 +57,7 @@ function GroundLabelComponent(props: IGroundLabelProps) {
             textSymbol={symbols.text}
             leaderSymbol={symbols.leader}
             visible={label.visible && label.text.trim().length > 0}
-            length={label.length}
+            length={length}
             onSelect={onSelect}
         />
     );

@@ -1,9 +1,6 @@
-import { withLabelSymbol } from "./LabelSymbolUtil";
-import { withRouteSymbol } from "./RouteSymbolUtil";
 import { Body, GeoVector, NextGlobalSolarEclipse, NextLunarEclipse, RotateVector, Rotation_EQJ_EQD, SearchGlobalSolarEclipse, SearchLunarEclipse, SiderealTime } from 'astronomy-engine';
 import { IEclipseItem } from '../components/types/IEclipseItem';
 import { ITrack } from '../components/types/IFlightTrack';
-import { FlightUtil } from './FlightUtil';
 import { TLonLat } from './GreatCircleUtil';
 import { ObjectUtil } from './ObjectUtil';
 
@@ -43,21 +40,12 @@ const sanitizeItem = (value: any): IEclipseItem | undefined => {
     if (!value || (value.body !== 'solar' && value.body !== 'lunar') || typeof value.kind !== 'string' || !isFiniteNumber(value.peak)) {
         return undefined;
     }
-    const label = value.label ?? {};
     return {
         id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),
         body: value.body,
         kind: value.kind,
         peak: value.peak,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
-        label: {
-            visible: typeof label.visible === 'boolean' ? label.visible : FlightUtil.DEFAULT_LABEL.visible,
-            position: isFiniteNumber(label.position) ? Math.max(0, Math.min(100, label.position)) : FlightUtil.DEFAULT_LABEL.position,
-            length: isFiniteNumber(label.length) ? Math.max(0, label.length) : FlightUtil.DEFAULT_LABEL.length,
-            ...withLabelSymbol(label.labelSymbol),
-        },
-        ...(isFiniteNumber(value.color) ? { color: Math.max(0, Math.min(0xffffff, Math.round(value.color))) } : {}),
-        ...withRouteSymbol(value.routeSymbol),
     };
 };
 
@@ -71,17 +59,9 @@ const sanitizeItem = (value: any): IEclipseItem | undefined => {
 export class EclipseUtil {
 
     /**
-     * every solar eclipse in a dimmed sun, every lunar eclipse in the grey of the moon's track
+     * the color of eclipses by default, a dimmed sun (see SymbologyUtil.defaults)
      */
     static readonly SOLAR_COLOR = 0xffb060;
-    static readonly LUNAR_COLOR = 0xc8c8c8;
-
-    /**
-     * the color an eclipse is drawn in: its own, else that of its body
-     */
-    static colorOf(eclipse: Pick<IEclipse, 'body'> & { color?: number }): number {
-        return eclipse.color ?? (eclipse.body === 'solar' ? EclipseUtil.SOLAR_COLOR : EclipseUtil.LUNAR_COLOR);
-    }
 
     /**
      * the first eclipses after the given time, solar and lunar merged in order of their peak
@@ -128,6 +108,13 @@ export class EclipseUtil {
             eclipses.push({ body: 'lunar', kind: info.kind, peak: info.peak.date.getTime() });
         }
         return eclipses.sort((a, b) => a.peak - b.peak);
+    }
+
+    /**
+     * what identifies an eclipse, stored or not: its body and peak
+     */
+    static toKey(eclipse: Pick<IEclipse, 'body' | 'peak'>): string {
+        return `${eclipse.body}-${eclipse.peak}`;
     }
 
     /**
@@ -184,16 +171,13 @@ export class EclipseUtil {
     /**
      * a new eclipse for the layers panel
      */
-    static createItem(eclipse: IEclipse): IEclipseItem {
+    static createItem(eclipse: Pick<IEclipse, 'body' | 'kind' | 'peak'>): IEclipseItem {
         return {
             id: ObjectUtil.createId(),
             body: eclipse.body,
             kind: eclipse.kind,
             peak: eclipse.peak,
             visible: true,
-            label: { ...FlightUtil.DEFAULT_LABEL, visible: eclipse.body === 'solar' },
-            // yellow like the first flight and great circle, eclipses stored without a color keep that of their body
-            color: FlightUtil.COLORS[0],
         };
     }
 

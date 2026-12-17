@@ -1,4 +1,4 @@
-import { ILabelOverride, ILabelSymbols, ILeaderSymbol, ITextSymbol, TLabelKind } from "../components/types/ILabelSymbol";
+import { ILabelSymbols, ILeaderSymbol, ITextSymbol, TLabelKind } from "../components/types/ILabelSymbol";
 import { isFontStyle, isTextFont } from "./FontUtil";
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -26,7 +26,7 @@ const DEFAULTS: Record<TLabelKind, ILabelSymbols> = {
 };
 
 /**
- * the properties of the text and the leader symbol, with what makes a value valid (for stored overrides)
+ * the properties of the text and the leader symbol, with what makes a value valid (for stored symbols)
  */
 const TEXT_PROPS: Record<keyof Omit<ITextSymbol, 'type'>, (value: unknown) => boolean> = {
     font: isTextFont,
@@ -48,23 +48,22 @@ const LEADER_PROPS: Record<keyof Omit<ILeaderSymbol, 'type'>, (value: unknown) =
 };
 
 /**
- * the valid properties of a stored object, undefined if there are none
+ * a stored symbol: its valid properties over the defaults
  */
-const pickValid = <T extends object>(value: any, props: Record<string, (value: unknown) => boolean>): Partial<T> | undefined => {
-    if (!value || typeof value !== 'object') {
-        return undefined;
+const sanitizeProps = <T extends object>(value: any, defaults: T, props: Record<string, (value: unknown) => boolean>): T => {
+    const result: Record<string, unknown> = { ...defaults as Record<string, unknown> };
+    if (value && typeof value === 'object') {
+        Object.entries(props).forEach(([key, valid]) => {
+            if (valid(value[key])) {
+                result[key] = value[key];
+            }
+        });
     }
-    const result: Record<string, unknown> = {};
-    Object.entries(props).forEach(([key, valid]) => {
-        if (valid(value[key])) {
-            result[key] = value[key];
-        }
-    });
-    return Object.keys(result).length > 0 ? result as Partial<T> : undefined;
+    return result as T;
 };
 
 /**
- * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, labels on the ground), and what single labels change on them
+ * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, labels on the ground), all labels of a kind look the same (see ISymbology)
  *
  * @author deprojected
  * @since 13.12.2026
@@ -72,43 +71,29 @@ const pickValid = <T extends object>(value: any, props: Record<string, (value: u
 export class LabelSymbolUtil {
 
     /**
-     * the symbols a label of the kind starts from
+     * the symbols the labels of a kind start from
      */
     static defaults(kind: TLabelKind): ILabelSymbols {
         return JSON.parse(JSON.stringify(DEFAULTS[kind]));
     }
 
     /**
-     * the symbols a label is drawn with: the defaults of its kind with what the label changes, the leader in its owner's color if it takes it
+     * the symbols a label is drawn with, the leader in its owner's color if it takes it
      * @param ownerColor the color of what the label belongs to, undefined for labels on the ground
      */
-    static resolve(kind: TLabelKind, override: ILabelOverride | undefined, ownerColor?: number): ILabelSymbols {
-        const base = DEFAULTS[kind];
-        const leader: ILeaderSymbol = { ...base.leader, ...override?.leader, type: 'leader' };
-        return {
-            text: { ...base.text, ...override?.text, type: 'text' },
-            leader: leader.colorFromOwner && ownerColor !== undefined ? { ...leader, color: ownerColor } : leader,
-        };
+    static resolve(symbols: ILabelSymbols, ownerColor?: number): ILabelSymbols {
+        return symbols.leader.colorFromOwner && ownerColor !== undefined ? { ...symbols, leader: { ...symbols.leader, color: ownerColor } } : symbols;
     }
 
     /**
-     * a stored override of a single label, only valid values kept, undefined if none is
+     * stored symbols of a kind, only valid values kept, the kind's defaults for the rest
      */
-    static sanitizeOverride(value: any): ILabelOverride | undefined {
-        const text = pickValid<ITextSymbol>(value?.text, TEXT_PROPS);
-        const leader = pickValid<ILeaderSymbol>(value?.leader, LEADER_PROPS);
-        if (!text && !leader) {
-            return undefined;
-        }
-        return { ...(text ? { text } : {}), ...(leader ? { leader } : {}) };
+    static sanitize(value: any, kind: TLabelKind): ILabelSymbols {
+        const defaults = DEFAULTS[kind];
+        return {
+            text: { ...sanitizeProps<ITextSymbol>(value?.text, defaults.text, TEXT_PROPS), type: 'text' },
+            leader: { ...sanitizeProps<ILeaderSymbol>(value?.leader, defaults.leader, LEADER_PROPS), type: 'leader' },
+        };
     }
 
 }
-
-/**
- * a stored override as a property to spread into a sanitized label, nothing if there is none
- */
-export const withLabelSymbol = (value: any): { labelSymbol?: ILabelOverride } => {
-    const labelSymbol = LabelSymbolUtil.sanitizeOverride(value);
-    return labelSymbol ? { labelSymbol } : {};
-};

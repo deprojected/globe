@@ -79,31 +79,40 @@ describe('WindUtil', () => {
         expect(WindUtil.toCredit([], undefined, inside, true)).toBeUndefined();
     });
 
-    it('shows the main level unless switched off, further levels once switched on, each with its own styles and defaults', () => {
+    it('shows the main level unless a style switches it off, further levels once switched on, each with its own defaults', () => {
         const main = { ...index('2025-01-15T00:00:00Z', '2025-01-15T03:00:00Z'), dir: 'wind' };
         const low = { ...main, level: 850, dir: 'wind/850' };
-        const none = { styles: {}, shown: {} };
         expect(WindUtil.isMain(main)).toBe(true);
         expect(WindUtil.isMain(low)).toBe(false);
-        expect(WindUtil.isShown(none, main)).toBe(true);
-        expect(WindUtil.isShown(none, low)).toBe(false);
-        expect(WindUtil.isShown({ styles: {}, shown: { '250': false, '850': true } }, main)).toBe(false);
-        expect(WindUtil.isShown({ styles: {}, shown: { '250': false, '850': true } }, low)).toBe(true);
-        const inside = Date.parse('2025-01-15T01:00:00Z');
-        expect(WindUtil.toLevelStyle(none, main, inside)).toEqual(WindUtil.DEFAULT_STYLE);
-        expect(WindUtil.toLevelStyle(none, low, inside)).toEqual(WindUtil.FURTHER_STYLE);
-        const settings = { styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 0.2 } } }, shown: {} };
-        expect(WindUtil.toLevelStyle(settings, low, inside)).toEqual({ ...WindUtil.FURTHER_STYLE, opacity: 0.2 });
-        expect(WindUtil.toLevelStyle(settings, main, inside)).toEqual(WindUtil.DEFAULT_STYLE);
+        expect(WindUtil.toLevelLook({}, main)).toEqual({ ...WindUtil.DEFAULT_STYLE, shown: true });
+        expect(WindUtil.toLevelLook({}, low)).toEqual({ ...WindUtil.FURTHER_STYLE, shown: false });
+        const wind = { '250': { shown: false }, '850': { shown: true, opacity: 0.2 } };
+        expect(WindUtil.toLevelLook(wind, main)).toEqual({ ...WindUtil.DEFAULT_STYLE, shown: false });
+        expect(WindUtil.toLevelLook(wind, low)).toEqual({ ...WindUtil.FURTHER_STYLE, shown: true, opacity: 0.2 });
         expect(WindUtil.toUrl(low, low.steps[0])).toContain('wind/850/2025-01-15T00:00:00Z.png');
     });
 
-    it('keeps valid stored settings only', () => {
-        expect(WindUtil.toSanitizedSettings({
-            styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 3 }, 'nope': { opacity: 0.5 } }, 'x': {} },
-            shown: { '850': true, '250': 'yes', 'y': false },
-        })).toEqual({ styles: { '850': { '2025-01-15T00:00:00Z': { opacity: 1 } } }, shown: { '850': true } });
-        expect(WindUtil.toSanitizedSettings(null)).toEqual({ styles: {}, shown: {} });
+    it('keeps valid stored looks of the levels only', () => {
+        expect(WindUtil.toSanitizedWind({ '850': { opacity: 3, shown: 'yes', color: 0x123456 }, 'x': { opacity: 0.5 }, '250': { shown: false, particles: 5000 } }))
+            .toEqual({ '850': { opacity: 1, color: 0x123456 }, '250': { shown: false, particles: 5120 } });
+        expect(WindUtil.toSanitizedWind(null)).toEqual({});
+    });
+
+    it('shows the ranges switched on, of all levels together, a range that grew staying shown', () => {
+        const high = index('2026-12-01T00:00:00Z', '2026-12-01T03:00:00Z', '2026-12-13T00:00:00Z', '2026-12-13T03:00:00Z');
+        const low = { ...index('2026-12-13T03:00:00Z', '2026-12-13T06:00:00Z'), level: 850 };
+        const ranges = WindUtil.toAllRanges([high, low]);
+        expect(ranges.map(r => [r.key, r.steps])).toEqual([['2026-12-01T00:00:00Z', 2], ['2026-12-13T00:00:00Z', 3]]);
+        const shown = WindUtil.toShownRanges([], ranges[1], true);
+        expect(shown).toEqual(['2026-12-13T00:00:00Z']);
+        expect(WindUtil.isRangeShown(shown, ranges[1])).toBe(true);
+        expect(WindUtil.isRangeShown(shown, ranges[0])).toBe(false);
+        // a key stored inside a range that grew by a later fetch
+        expect(WindUtil.isRangeShown(['2026-12-13T03:00:00Z'], ranges[1])).toBe(true);
+        expect(WindUtil.toShownRanges(['2026-12-13T03:00:00Z', '2026-12-01T00:00:00Z'], ranges[1], false)).toEqual(['2026-12-01T00:00:00Z']);
+        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-13T04:00:00Z'))).toBe(true);
+        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-01T01:00:00Z'))).toBe(false);
+        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-20T00:00:00Z'))).toBe(false);
     });
 
     it('makes the particles of slower levels fully opaque at slower winds', () => {
@@ -113,15 +122,6 @@ describe('WindUtil', () => {
         expect(WindUtil.toSpeedFull(500)).toBeLessThan(WindUtil.SPEED_FULL_HIGH);
         expect(WindUtil.toSpeedFull(1000)).toBe(WindUtil.SPEED_FULL_LOW);
         expect(WindUtil.toSpeedFull(100)).toBe(WindUtil.SPEED_FULL_HIGH);
-    });
-
-    it('keeps a range chosen across levels by the range overlapping it', () => {
-        const high = WindUtil.toRanges(index('2026-12-01T00:00:00Z', '2026-12-01T03:00:00Z', '2026-12-01T06:00:00Z', '2026-12-13T00:00:00Z', '2026-12-13T03:00:00Z'));
-        const low = WindUtil.toRanges(index('2026-12-13T03:00:00Z', '2026-12-13T06:00:00Z'));
-        expect(WindUtil.toOverlappingRange(low, high[1])).toBe(low[0]);
-        expect(WindUtil.toOverlappingRange(high, low[0])).toBe(high[1]);
-        expect(WindUtil.toOverlappingRange(low, high[0])).toBeUndefined();
-        expect(WindUtil.toOverlappingRange(low, undefined)).toBeUndefined();
     });
 
     it('names a level by its pressure and altitude', () => {
@@ -183,16 +183,6 @@ describe('WindUtil', () => {
             expect(WindUtil.toRangeAt(ranges, Date.parse('2025-01-15T11:00:00Z'))).toBe(ranges[0]);
             expect(WindUtil.toRangeAt(ranges, Date.parse('2026-12-13T19:00:00Z'))).toBe(ranges[1]);
             expect(WindUtil.toRangeAt(ranges, Date.parse('2025-06-01T00:00:00Z'))).toBeUndefined();
-        });
-
-        it('keeps the style of a range that grew by a later fetch', () => {
-            const styles = { '2026-12-14T00:00:00Z': { opacity: 0.5 } };
-            const grown = WindUtil.toRanges(index('2026-12-13T21:00:00Z', '2026-12-14T00:00:00Z', '2026-12-14T03:00:00Z'))[0];
-            expect(grown.key).toBe('2026-12-13T21:00:00Z');
-            expect(WindUtil.toStyleKey(grown, styles)).toBe('2026-12-14T00:00:00Z');
-            expect(WindUtil.toStyle(grown, styles)).toEqual({ ...WindUtil.DEFAULT_STYLE, opacity: 0.5 });
-            expect(WindUtil.toStyle(ranges[0], styles)).toEqual(WindUtil.DEFAULT_STYLE);
-            expect(WindUtil.toStyle(undefined, styles)).toEqual(WindUtil.DEFAULT_STYLE);
         });
 
         it('keeps the style in its bounds, the particles in whole rows', () => {

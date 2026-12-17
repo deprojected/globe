@@ -1,10 +1,6 @@
-import { withLabelSymbol } from "./LabelSymbolUtil";
-import { withRouteSymbol } from "./RouteSymbolUtil";
 import { Vector3 } from "three";
 import { IGreatCircle, IGreatCircleEnd } from "../components/types/IGreatCircle";
-import { FlightUtil } from "./FlightUtil";
 import { GeoUtil } from "./GeoUtil";
-import { GroundLabelUtil } from "./GroundLabelUtil";
 import { ObjectUtil } from "./ObjectUtil";
 
 const STORAGE_KEY = 'globe.greatCircles.v1';
@@ -54,12 +50,7 @@ const sanitizeCircle = (value: any): IGreatCircle | undefined => {
         id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),
         from,
         to,
-        color: isFiniteNumber(value.color) ? Math.max(0, Math.min(0xffffff, Math.round(value.color))) : FlightUtil.COLORS[0],
         visible: typeof value.visible === 'boolean' ? value.visible : true,
-        labelsVisible: typeof value.labelsVisible === 'boolean' ? value.labelsVisible : true,
-        length: isFiniteNumber(value.length) ? Math.max(0, value.length) : GroundLabelUtil.DEFAULT_LENGTH,
-        ...withLabelSymbol(value.labelSymbol),
-        ...withRouteSymbol(value.routeSymbol),
     };
 };
 
@@ -175,23 +166,12 @@ export class GreatCircleUtil {
         return runs.filter(r => r.length > 1);
     }
 
-    /**
-     * the first color of the flights' palette not used by another circle
-     */
-    static nextColor(circles: IGreatCircle[]): number {
-        const unused = FlightUtil.COLORS.find(color => !circles.some(c => c.color === color));
-        return unused ?? FlightUtil.COLORS[circles.length % FlightUtil.COLORS.length];
-    }
-
-    static create(from: IGreatCircleEnd, to: IGreatCircleEnd, circles: IGreatCircle[]): IGreatCircle {
+    static create(from: IGreatCircleEnd, to: IGreatCircleEnd): IGreatCircle {
         return {
             id: ObjectUtil.createId(),
             from,
             to,
-            color: GreatCircleUtil.nextColor(circles),
             visible: true,
-            labelsVisible: true,
-            length: GroundLabelUtil.DEFAULT_LENGTH,
         };
     }
 

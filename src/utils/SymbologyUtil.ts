@@ -1,0 +1,89 @@
+import { TLabelKind } from "../components/types/ILabelSymbol";
+import { IEclipseLook, ILabelLook, IRouteLook, ISymbology } from "../components/types/ISymbology";
+import { EclipseUtil } from "./EclipseUtil";
+import { FlightUtil } from "./FlightUtil";
+import { GroundLabelUtil } from "./GroundLabelUtil";
+import { LabelSymbolUtil } from "./LabelSymbolUtil";
+import { RouteSymbolUtil } from "./RouteSymbolUtil";
+import { WindUtil } from "./WindUtil";
+
+const STORAGE_KEY = 'globe.symbology.v1';
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+const toLabelLook = (kind: TLabelKind): ILabelLook => ({ symbols: LabelSymbolUtil.defaults(kind), length: GroundLabelUtil.DEFAULT_LENGTH });
+
+const toRouteLook = (kind: TLabelKind, color: number): IRouteLook => ({ route: RouteSymbolUtil.create(color), label: toLabelLook(kind), labelShown: true });
+
+const sanitizeLabelLook = (value: any, defaults: ILabelLook, kind: TLabelKind): ILabelLook => ({
+    symbols: LabelSymbolUtil.sanitize(value?.symbols, kind),
+    length: isFiniteNumber(value?.length) ? Math.max(0, value.length) : defaults.length,
+});
+
+const sanitizeRouteLook = (value: any, defaults: IRouteLook, kind: TLabelKind): IRouteLook => ({
+    route: RouteSymbolUtil.sanitize(value?.route, defaults.route),
+    label: sanitizeLabelLook(value?.label, defaults.label, kind),
+    labelShown: typeof value?.labelShown === 'boolean' ? value.labelShown : defaults.labelShown,
+});
+
+/**
+ * how the items of the layers panel look (see ISymbology): defaults, validation of stored ones, and the look of the moment, kept in the browser
+ *
+ * @author deprojected
+ * @since 17.12.2026
+ */
+export class SymbologyUtil {
+
+    /**
+     * flights in the yellow of the first flight, great circles in its cyan, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
+     */
+    static defaults(): ISymbology {
+        const eclipse: IEclipseLook = { ...toRouteLook('eclipse', EclipseUtil.SOLAR_COLOR), position: 50 };
+        return {
+            flight: toRouteLook('flight', FlightUtil.COLORS[0]),
+            label: toLabelLook('ground'),
+            circle: toRouteLook('circle', FlightUtil.COLORS[1]),
+            eclipse,
+            wind: {},
+        };
+    }
+
+    /**
+     * a stored symbology, valid values kept, the defaults for the rest (i.e. of a style saved before it held the symbology)
+     */
+    static sanitize(value: any): ISymbology {
+        const defaults = SymbologyUtil.defaults();
+        return {
+            flight: sanitizeRouteLook(value?.flight, defaults.flight, 'flight'),
+            label: sanitizeLabelLook(value?.label, defaults.label, 'ground'),
+            circle: sanitizeRouteLook(value?.circle, defaults.circle, 'circle'),
+            eclipse: {
+                ...sanitizeRouteLook(value?.eclipse, defaults.eclipse, 'eclipse'),
+                position: isFiniteNumber(value?.eclipse?.position) ? Math.max(0, Math.min(100, value.eclipse.position)) : defaults.eclipse.position,
+            },
+            wind: WindUtil.toSanitizedWind(value?.wind),
+        };
+    }
+
+    static load(): ISymbology {
+        try {
+            return SymbologyUtil.sanitize(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}'));
+        } catch {
+            return SymbologyUtil.defaults();
+        }
+    }
+
+    /**
+     * @returns false if the symbology could not be stored
+     */
+    static save(symbology: ISymbology): boolean {
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(symbology));
+            return true;
+        } catch (error) {
+            console.warn('failed to store the symbology', error);
+            return false;
+        }
+    }
+
+}

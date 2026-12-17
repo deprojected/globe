@@ -1,0 +1,48 @@
+import { EclipseUtil } from './EclipseUtil';
+import { FlightUtil } from './FlightUtil';
+import { LabelSymbolUtil } from './LabelSymbolUtil';
+import { SymbologyUtil } from './SymbologyUtil';
+
+describe('SymbologyUtil', () => {
+
+    afterEach(() => {
+        delete (globalThis as { window?: unknown }).window;
+    });
+
+    it('gives every kind its own color and the label symbols of its kind', () => {
+        const defaults = SymbologyUtil.defaults();
+        expect(defaults.flight.route.color).toBe(FlightUtil.COLORS[0]);
+        expect(defaults.circle.route.color).toBe(FlightUtil.COLORS[1]);
+        expect(defaults.eclipse.route.color).toBe(EclipseUtil.SOLAR_COLOR);
+        expect(defaults.label.symbols).toEqual(LabelSymbolUtil.defaults('ground'));
+        expect(defaults.flight.label.symbols).toEqual(LabelSymbolUtil.defaults('flight'));
+        expect(defaults.eclipse).toMatchObject({ labelShown: true, position: 50, label: { length: 50 } });
+        expect(defaults.wind).toEqual({});
+    });
+
+    it('sanitizes a stored symbology over the defaults', () => {
+        const defaults = SymbologyUtil.defaults();
+        expect(SymbologyUtil.sanitize(undefined)).toEqual(defaults);
+        const stored = SymbologyUtil.sanitize({
+            flight: { route: { color: 0xff0000, width: 0 }, labelShown: 'no', label: { length: -5, symbols: { text: { size: 30 } } } },
+            eclipse: { position: 140 },
+            wind: { '250': { opacity: 0.5 } },
+        });
+        expect(stored.flight.route).toEqual({ ...defaults.flight.route, color: 0xff0000 });
+        expect(stored.flight.labelShown).toBe(true);
+        expect(stored.flight.label.length).toBe(0);
+        expect(stored.flight.label.symbols.text.size).toBe(30);
+        expect(stored.eclipse.position).toBe(100);
+        expect(stored.wind).toEqual({ '250': { opacity: 0.5 } });
+    });
+
+    it('stores the symbology in the browser', () => {
+        const map = new Map<string, string>();
+        (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };
+        expect(SymbologyUtil.load()).toEqual(SymbologyUtil.defaults());
+        const symbology = { ...SymbologyUtil.defaults(), label: { ...SymbologyUtil.defaults().label, length: 120 } };
+        expect(SymbologyUtil.save(symbology)).toBe(true);
+        expect(SymbologyUtil.load()).toEqual(symbology);
+    });
+
+});

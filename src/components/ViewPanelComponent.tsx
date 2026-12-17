@@ -7,11 +7,12 @@ import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 import { useWindIndex, WindUtil } from "../utils/WindUtil";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
-import { IStyle } from "../utils/StyleUtil";
+import { IStyle, IStyleState } from "../utils/StyleUtil";
+import { ISceneSelection } from "../utils/SceneSelectUtil";
 import StyleSectionComponent from "./StyleSectionComponent";
+import StyleItemsComponent from "./StyleItemsComponent";
 import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { BUTTON_STYLE, CHECKBOX_STYLE, COLLAPSED_PANEL_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 /**
  * a crosshair drawn with lines in the color of the text, for the center button, the size of the capture panel's camera icon
@@ -48,7 +49,6 @@ const LAYER_LABELS: { key: TLayerKey, label: string }[] = [
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis' },
-    { key: 'wind', label: 'wind' },
     { key: 'storms', label: 'storms' },
 ];
 
@@ -87,9 +87,22 @@ export interface IViewPanelProps {
     layers: ILayerSettings;
     onLayersChange: (layers: ILayerSettings) => void;
     /**
-     * the geojson layers, their look is part of a style
+     * what a style decides about (see StyleUtil), the look and the visibility of the content are edited here
      */
-    geoJsonLayers: IGeoJsonLayer[];
+    styleState: IStyleState;
+    onStyleStateChange: (change: Partial<IStyleState>) => void;
+    /**
+     * what could not be stored in the browser (i.e. "eclipses"), lost on reload
+     */
+    unstored: string[];
+    /**
+     * an eclipse clicked on the globe, chosen in the style's items (the panel and the section open)
+     */
+    selectRequest?: ISceneSelection & { count: number };
+    /**
+     * the color of the wind's particles where a level sets none, by the base (see WindUtil.toTrailColor)
+     */
+    windAutoColor: number;
     onApplyStyle: (style: IStyle) => void;
 }
 
@@ -106,7 +119,7 @@ const panelStyle: React.CSSProperties = {
     ...PANEL_STYLE,
     top: '12px',
     left: '12px',
-    maxHeight: 'calc(50% - 24px)', // the layers panel takes the lower half
+    maxHeight: 'calc(50% - 24px)', // the content panel takes the lower half
 };
 const labelStyle = toRowTitleStyle('60px');
 /**
@@ -174,12 +187,18 @@ function PercentField(props: { value: number, onChange: (value: number) => void 
 
 function ViewPanelComponent(props: IViewPanelProps) {
 
-    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, geoJsonLayers, onApplyStyle } = props;
+    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, styleState, onStyleStateChange, unstored, selectRequest, windAutoColor, onApplyStyle } = props;
 
-    // the wind can only be switched where it was fetched locally, the storms where it was fetched with the reflectivity (see WindUtil)
+    // the storms can only be switched where the wind was fetched with the reflectivity (see WindUtil)
     const windIndex = useWindIndex();
 
     const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('view');
+    // an element clicked on the globe opens the panel, its style section shows it
+    useEffect(() => {
+        if (selectRequest) {
+            setCollapsed(false);
+        }
+    }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -480,12 +499,12 @@ function ViewPanelComponent(props: IViewPanelProps) {
             </div>
 
             {/* display settings are not part of keys, they apply to every frame, they are part of a style */}
-            <StyleSectionComponent layers={layers} geoJsonLayers={geoJsonLayers} onApplyStyle={onApplyStyle}>
+            <StyleSectionComponent state={styleState} onApplyStyle={onApplyStyle} openRequest={selectRequest?.count}>
                 <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
                     <span style={{ ...labelStyle, lineHeight: '22px' }} title="not stored in keys, applies to every rendered frame">display</span>
                     {/* the checkboxes wrap onto a second line rather than widening the panel */}
                     <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: '12px', minWidth: 0, marginLeft: CHECKBOX_INSET }}>
-                        {LAYER_LABELS.filter(({ key }) => key === 'wind' ? !!windIndex : key === 'storms' ? WindUtil.hasStorms(windIndex) : true).map(({ key, label }) => (
+                        {LAYER_LABELS.filter(({ key }) => key === 'storms' ? WindUtil.hasStorms(windIndex) : true).map(({ key, label }) => (
                             <label key={key} style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }}>
                                 <input
                                     type="checkbox"
@@ -523,6 +542,10 @@ function ViewPanelComponent(props: IViewPanelProps) {
                         <PercentField value={layers[key]} onChange={value => onLayersChange({ ...layers, [key]: value })} />
                     </div>
                 ))}
+                {/* a separator between the display settings and the items */}
+                <div style={SECTION_STYLE}>
+                    <StyleItemsComponent state={styleState} onChange={onStyleStateChange} windAutoColor={windAutoColor} unstored={unstored} selectRequest={selectRequest} onApply={onApply} renderActive={renderActive} />
+                </div>
             </StyleSectionComponent>
 
         </div>
