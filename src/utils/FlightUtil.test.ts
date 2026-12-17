@@ -145,3 +145,21 @@ describe('FlightUtil.createKeyframes from the side', () => {
     });
 
 });
+
+describe('FlightUtil.createKeyframes from the side in a turn', () => {
+
+    // east along the equator for 4 hours, then a sharp turn north for 4 hours, a key every 10 minutes
+    const flight = createFlight([[0, 0, 0], [30, 0, 0], [30, 30, 0]], [0, 4 * 3600000, 8 * 3600000]);
+    const options = { intervalMinutes: 10, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, side: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+
+    it('spreads the swing of the center over a long time', () => {
+        const keys = FlightUtil.createKeyframes(flight, options);
+        const steps = keys.slice(1).map((key, i) => Math.hypot(...key.target.map((v, j) => v - keys[i].target[j])));
+        // what the center moves more than the marker, the swing of the turn, no step takes more than an eighth of it (it would take about half with the heading of the camera following from behind)
+        const base = Math.min(...steps);
+        const swing = steps.map(step => step - base);
+        const total = swing.reduce((sum, v) => sum + v, 0);
+        expect(Math.max(...swing)).toBeLessThan(total / 8);
+    });
+
+});

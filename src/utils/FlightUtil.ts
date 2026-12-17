@@ -102,6 +102,11 @@ export interface IFlightKeyframeOptions {
  */
 const MEAN_EARTH_RADIUS_NM = 6371.0088 / 1.852;
 
+/**
+ * steps the direction followed by the camera of keys with a side angle is averaged over (see FlightUtil.SIDE_HEADING_SPAN_MS)
+ */
+const SIDE_HEADING_STEPS = 36;
+
 const toUnitVector = (lon: number, lat: number): Vector3 => {
     const radLat = lat * GeoUtil.GRAD_TO_RAD;
     const radLon = -lon * GeoUtil.GRAD_TO_RAD;
@@ -224,6 +229,11 @@ export class FlightUtil {
         }
         return flight.end;
     }
+
+    /**
+     * time span before and after an instant used to derive the direction followed by the camera of keys with a side angle (see createKeyframes), long, so the view's center does not swing in the turns of a flight
+     */
+    static readonly SIDE_HEADING_SPAN_MS = 3 * 60 * 60 * 1000;
 
     /**
      * time span before and after an instant used to derive the heading of the marker
@@ -386,11 +396,19 @@ export class FlightUtil {
                     if (cameraMode === 'north') {
                         along = new Vector3(0, 1, 0).sub(onTrack.clone().multiplyScalar(onTrack.y));
                     } else {
-                        const span = Math.min(cameraHeadingSpanMs, (flight.end - flight.start) / 2);
+                        // the center moves with every turn, the more so the larger the side angle, so the direction followed is averaged over a much longer time (up to 6 hours), weighted towards the instant (a hann window), so the center turns smoothly
+                        const span = Math.min(Math.max(cameraHeadingSpanMs, FlightUtil.SIDE_HEADING_SPAN_MS), (flight.end - flight.start) / 2);
                         const clamp = (t: number) => Math.max(flight.start, Math.min(flight.end, t));
-                        const sampleA = FlightUtil.sample(flight, Math.min(clamp(trackInstant - span), flight.end - 2 * span));
-                        const sampleB = FlightUtil.sample(flight, Math.max(clamp(trackInstant + span), flight.start + 2 * span));
-                        along = toUnitVector(sampleB.lon, sampleB.lat).sub(toUnitVector(sampleA.lon, sampleA.lat));
+                        const from = Math.min(clamp(trackInstant - span), flight.end - 2 * span);
+                        const to = Math.max(clamp(trackInstant + span), flight.start + 2 * span);
+                        along = new Vector3();
+                        let previous = FlightUtil.sample(flight, from);
+                        for (let k = 0; k < SIDE_HEADING_STEPS; k++) {
+                            const next = FlightUtil.sample(flight, from + (to - from) * (k + 1) / SIDE_HEADING_STEPS);
+                            const weight = Math.sin(Math.PI * (k + 0.5) / SIDE_HEADING_STEPS) ** 2;
+                            along.add(toUnitVector(next.lon, next.lat).sub(toUnitVector(previous.lon, previous.lat)).multiplyScalar(weight));
+                            previous = next;
+                        }
                         along.sub(onTrack.clone().multiplyScalar(along.dot(onTrack)));
                         if (along.lengthSq() < 1e-16) {
                             along = lastAlong.clone();
