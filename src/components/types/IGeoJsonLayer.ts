@@ -1,4 +1,4 @@
-import { TTextFont } from "../../utils/FontUtil";
+import { TFontStyle, TTextFont } from "../../utils/FontUtil";
 import { LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, Position } from "geojson";
 
 /**
@@ -116,7 +116,7 @@ export type TSymbol = IPointSymbol | ILineSymbol | IFillSymbol;
 
 /**
  * the names of a layer's features lying on the ground, like printed on a globe, from the layer's label field (see GroundNameUtil)
- * points: beside the point, lines: in italics along the line, polygons: in capitals along the parallel through a point deep inside the feature's largest polygon, its letters sized by that polygon's area (see AreaLabelUtil)
+ * points: beside the point, lines: along the line (in italics by default), polygons: in capitals along the parallel through a point deep inside the feature's largest polygon, its letters sized by that polygon's area (see AreaLabelUtil)
  * the names of all layers are placed together, names that would overlap one placed before are left out
  */
 export interface IAreaLabelSymbol {
@@ -126,6 +126,10 @@ export interface IAreaLabelSymbol {
      * the serif by default, like on a printed globe
      */
     font: TTextFont;
+    /**
+     * italic for lines by default, plain for points and polygons (see toDefaultNameStyle)
+     */
+    fontStyle: TFontStyle;
     color: number;
     /**
      * 0..1

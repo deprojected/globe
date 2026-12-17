@@ -1,4 +1,4 @@
-import { isTextFont } from "./FontUtil";
+import { isFontStyle, isTextFont, toDefaultNameStyle } from "./FontUtil";
 import { Position } from "geojson";
 import { MgrsUtil } from "./MgrsUtil";
 import { IAreaLabelSymbol, IBand, ILabelRank, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
@@ -167,11 +167,13 @@ const toColor = (value: unknown, fallback: number): number => isFiniteNumber(val
 /**
  * the names on the ground, sizes between 10 and 2000 km
  */
-const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol): IAreaLabelSymbol => ({
+const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol, kind: TGeoJsonLayerKind): IAreaLabelSymbol => ({
     type: 'areaText',
     shown: toBoolean(value?.shown, defaults.shown),
     // missing in names stored before the font could be chosen
     font: isTextFont(value?.font) ? value.font : defaults.font,
+    // missing in names stored before the style could be chosen, they were drawn in the style of their kind
+    fontStyle: isFontStyle(value?.fontStyle) ? value.fontStyle : value && typeof value === 'object' ? toDefaultNameStyle(kind) : defaults.fontStyle,
     color: toColor(value?.color, defaults.color),
     opacity: toOpacity(value?.opacity, defaults.opacity),
     size: isFiniteNumber(value?.size) ? Math.max(10, Math.min(2000, value.size)) : defaults.size,
@@ -441,7 +443,7 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
         nightDim: toBoolean(value?.nightDim, defaults.nightDim),
         // missing in layers and styles stored before there were names on the ground
         // points and lines were stored with the size of polygons' names before they could show names, they start from their own size
-        areaLabels: sanitizeAreaLabels(defaults.symbol.type !== 'fill' && value?.areaLabels?.size === GeoJsonLayerUtil.AREA_LABELS.size && value?.areaLabels?.shown !== true ? { ...value.areaLabels, size: defaults.areaLabels.size } : value?.areaLabels, defaults.areaLabels),
+        areaLabels: sanitizeAreaLabels(defaults.symbol.type !== 'fill' && value?.areaLabels?.size === GeoJsonLayerUtil.AREA_LABELS.size && value?.areaLabels?.shown !== true ? { ...value.areaLabels, size: defaults.areaLabels.size } : value?.areaLabels, defaults.areaLabels, defaults.symbol.type === 'fill' ? 'polygon' : defaults.symbol.type),
     };
 };
 
@@ -488,7 +490,7 @@ export class GeoJsonLayerUtil {
     /**
      * the names on the ground of every layer, off until turned on: light and faint, the largest letters about 250 km high (see LABEL_SIZES for points and lines)
      */
-    static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, font: 'serif', color: 0xffffff, opacity: 0.5, size: 250, offset: 0.75 };
+    static readonly AREA_LABELS: IAreaLabelSymbol = { type: 'areaText', shown: false, font: 'serif', fontStyle: 'plain', color: 0xffffff, opacity: 0.5, size: 250, offset: 0.75 };
     /**
      * the height of the letters of the names on the ground of a new layer, by its kind, in km: the largest names of polygons, all names of points and lines
      */
@@ -566,7 +568,7 @@ export class GeoJsonLayerUtil {
                 overrides: { [GraticuleUtil.toTypeValue(15)]: { color: 0xffffff }, [GraticuleUtil.toTypeValue(5)]: { color: 0x6c6c6c } },
                 labelField: GraticuleUtil.NAME_FIELD,
                 labelRank: { field: GraticuleUtil.STEP_FIELD, descending: true },
-                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, size: GeoJsonLayerUtil.LABEL_SIZES.line, offset: 0 },
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, fontStyle: 'italic', size: GeoJsonLayerUtil.LABEL_SIZES.line, offset: 0 },
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
@@ -717,7 +719,7 @@ export class GeoJsonLayerUtil {
             overrides: {},
             opacity: 1,
             nightDim: true,
-            areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, size: GeoJsonLayerUtil.LABEL_SIZES[kind] },
+            areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, fontStyle: toDefaultNameStyle(kind), size: GeoJsonLayerUtil.LABEL_SIZES[kind] },
         };
     }
 

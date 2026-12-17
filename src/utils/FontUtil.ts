@@ -42,11 +42,38 @@ export const isTextFont = (value: unknown): value is TTextFont => value === 'ser
 
 export const toFontFamily = (font: TTextFont): string => font === 'hud' ? HUD_FONT_FAMILY : SERIF_FONT_FAMILY;
 
+/**
+ * the styles a text symbol can take, both fonts have all four (B612 Mono bundled in each, see index.tsx)
+ */
+export type TFontStyle = 'plain' | 'italic' | 'bold' | 'boldItalic';
+
+export const FONT_STYLES: { value: TFontStyle, label: string }[] = [
+    { value: 'plain', label: 'plain' },
+    { value: 'italic', label: 'italic' },
+    { value: 'bold', label: 'bold' },
+    { value: 'boldItalic', label: 'bold italic' },
+];
+
+export const isFontStyle = (value: unknown): value is TFontStyle => FONT_STYLES.some(style => style.value === value);
+
+/**
+ * the style the names on the ground start with: lines in italics (like waters on a printed globe), points and polygons plain
+ */
+export const toDefaultNameStyle = (kind: 'point' | 'line' | 'polygon'): TFontStyle => kind === 'line' ? 'italic' : 'plain';
+
+export const isItalic = (style: TFontStyle): boolean => style === 'italic' || style === 'boldItalic';
+export const isBold = (style: TFontStyle): boolean => style === 'bold' || style === 'boldItalic';
+
+/**
+ * the style and weight leading a css (and canvas) font, i.e. "italic bold ", empty for plain
+ */
+export const toFontPrefix = (style: TFontStyle): string => `${isItalic(style) ? 'italic ' : ''}${isBold(style) ? 'bold ' : ''}`;
+
 let hudFontPromise: Promise<void> | undefined;
 let hudFontLoaded = false;
 
 /**
- * load the regular and the bold weight of the hud font and its italic (the names of lines on the ground), resolves once both are available to canvas drawing (also if loading failed, the fallback fonts are used then)
+ * load the regular and the bold weight of the hud font and their italics (the names of lines on the ground, the styles of label text), resolves once all are available to canvas drawing (also if loading failed, the fallback fonts are used then)
  * canvas text does not wait for a font like dom text does, so everything drawing it into a canvas must be redrawn once this resolves (see useHudFont)
  */
 export const loadHudFont = (): Promise<void> => {
@@ -57,6 +84,7 @@ export const loadHudFont = (): Promise<void> => {
                 document.fonts.load(`16px ${HUD_FONT_FAMILY}`),
                 document.fonts.load(`bold 16px ${HUD_FONT_FAMILY}`),
                 document.fonts.load(`italic 16px ${HUD_FONT_FAMILY}`),
+                document.fonts.load(`italic bold 16px ${HUD_FONT_FAMILY}`),
             ]).then(() => undefined).catch(error => console.warn('the hud font could not be loaded, falling back to the system monospace font', error));
         hudFontPromise.then(() => {
             hudFontLoaded = true;

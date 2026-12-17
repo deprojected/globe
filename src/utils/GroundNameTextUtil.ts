@@ -1,14 +1,14 @@
 import { TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { AreaLabelUtil } from "./AreaLabelUtil";
 import { GroundNameUtil, INameText } from "./GroundNameUtil";
-import { toFontFamily, TTextFont } from "./FontUtil";
+import { TFontStyle, toDefaultNameStyle, toFontFamily, toFontPrefix, TTextFont } from "./FontUtil";
 
 /**
  * how the names of a kind of layer are written
  */
 interface INameStyle {
     /**
-     * the font without its family (i.e. italic and the size)
+     * the font without its family and style (the size)
      */
     font: string;
     /**
@@ -26,18 +26,18 @@ const PAD_PX = GroundNameUtil.PAD_PX;
 const LINE_HEIGHT = 1.2;
 
 /**
- * like on a printed globe: places as they are written, waters in italics, areas in spaced capitals (wrapped)
+ * like on a printed globe: places as they are written, areas in spaced capitals (wrapped), the style (italic for waters by default) set per layer
  */
 const STYLES: Record<TGeoJsonLayerKind, INameStyle> = {
     point: { font: `${FONT_PX}px`, letterSpacing: 0.03, toLines: name => [name.trim()] },
-    line: { font: `italic ${FONT_PX}px`, letterSpacing: 0.08, toLines: name => [name.trim()] },
+    line: { font: `${FONT_PX}px`, letterSpacing: 0.08, toLines: name => [name.trim()] },
     polygon: { font: `${FONT_PX}px`, letterSpacing: 0.18, toLines: name => AreaLabelUtil.toLines(name) },
 };
 
 /**
- * the css font of a kind of names in a font (see IAreaLabelSymbol.font)
+ * the css font of a kind of names in a font and style (see IAreaLabelSymbol.font and fontStyle)
  */
-const toCssFont = (style: INameStyle, font: TTextFont): string => `${style.font} ${toFontFamily(font)}`;
+const toCssFont = (style: INameStyle, font: TTextFont, fontStyle: TFontStyle): string => `${toFontPrefix(fontStyle)}${style.font} ${toFontFamily(font)}`;
 
 /**
  * width of a line of text in pixels (the spacing after the last letter left out), the letters measured one by one as they are drawn
@@ -77,14 +77,14 @@ export class GroundNameTextUtil {
     /**
      * the lines of a name and its block, undefined for an empty name or one too long for a texture
      */
-    static measure(kind: TGeoJsonLayerKind, name: string, font: TTextFont = 'serif'): INameText | undefined {
+    static measure(kind: TGeoJsonLayerKind, name: string, font: TTextFont = 'serif', fontStyle: TFontStyle = toDefaultNameStyle(kind)): INameText | undefined {
         const style = STYLES[kind];
         const lines = style.toLines(name).filter(line => line.length > 0);
         if (lines.length === 0) {
             return undefined;
         }
         measureContext ??= document.createElement('canvas').getContext('2d')!;
-        measureContext.font = toCssFont(style, font);
+        measureContext.font = toCssFont(style, font, fontStyle);
         const w = Math.ceil(Math.max(...lines.map(line => measureLine(measureContext!, style, line)))) + PAD_PX * 2;
         if (w > GroundNameTextUtil.TEXTURE_WIDTH) {
             return undefined;
@@ -120,13 +120,13 @@ export class GroundNameTextUtil {
     /**
      * draw the names white into the canvas (a material colors them), sized to hold them all, every line centered in its block
      */
-    static draw(canvas: HTMLCanvasElement, kind: TGeoJsonLayerKind, drawings: INameDrawing[], font: TTextFont = 'serif'): void {
+    static draw(canvas: HTMLCanvasElement, kind: TGeoJsonLayerKind, drawings: INameDrawing[], font: TTextFont = 'serif', fontStyle: TFontStyle = toDefaultNameStyle(kind)): void {
         const style = STYLES[kind];
         canvas.width = GroundNameTextUtil.TEXTURE_WIDTH;
         canvas.height = Math.max(1, ...drawings.map(({ text, y }) => y + text.h));
         const context = canvas.getContext('2d')!;
         context.clearRect(0, 0, canvas.width, canvas.height);
-        context.font = toCssFont(style, font);
+        context.font = toCssFont(style, font, fontStyle);
         context.fillStyle = '#ffffff';
         context.textBaseline = 'middle';
         for (const { text, x, y } of drawings) {

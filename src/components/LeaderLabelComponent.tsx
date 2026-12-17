@@ -2,7 +2,7 @@ import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
-import { toFontFamily, useHudFont } from "../utils/FontUtil";
+import { toFontFamily, toFontPrefix, useHudFont } from "../utils/FontUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
@@ -87,8 +87,9 @@ const createTextTexture = (text: string, suffix: string | undefined, symbol: ITe
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
     const family = toFontFamily(symbol.font);
-    const font = `${symbol.size * SUPERSAMPLE}px ${family}`;
-    const suffixFont = `${symbol.size * SUFFIX_SCALE * SUPERSAMPLE}px ${family}`;
+    const prefix = toFontPrefix(symbol.fontStyle);
+    const font = `${prefix}${symbol.size * SUPERSAMPLE}px ${family}`;
+    const suffixFont = `${prefix}${symbol.size * SUFFIX_SCALE * SUPERSAMPLE}px ${family}`;
     const padding = Math.max(PADDING, Math.ceil(symbol.haloWidth * 1.5));
     // the text, with a space of its size before the suffix
     const lead = suffix ? `${text} ` : text;
@@ -179,11 +180,11 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     // canvas text does not wait for the font, the texture is drawn again once it is there
     const fontLoaded = useHudFont();
-    const { font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
+    const { font, fontStyle, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
     const textImage = useMemo(
-        () => createTextTexture(text, suffix, { type: 'text', font, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
+        () => createTextTexture(text, suffix, { type: 'text', font, fontStyle, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [text, suffix, fontLoaded, font, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
+        [text, suffix, fontLoaded, font, fontStyle, textColor, textOpacity, size, haloColor, haloOpacity, haloWidth],
     );
     useEffect(() => () => textImage.texture.dispose(), [textImage]);
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { SymbolUtil, TAnyOverride, TAnySymbol, TAnySymbolType, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
-import { isTextFont, TEXT_FONTS, toFontFamily } from "../utils/FontUtil";
+import { FONT_STYLES, isBold, isFontStyle, isItalic, isTextFont, TEXT_FONTS, toFontFamily } from "../utils/FontUtil";
 import { NumberField } from "./NumberFieldComponent";
 import { ACCENT, CHECKBOX_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ICON_WIDTH, BUTTON_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, toRowTitleStyle } from "./panelStyles";
 
@@ -67,6 +67,8 @@ export function SymbolPreview(props: { symbol: TAnySymbol }) {
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontFamily={toFontFamily(symbol.font)}
+                    fontStyle={isItalic(symbol.fontStyle) ? 'italic' : undefined}
+                    fontWeight={isBold(symbol.fontStyle) ? 'bold' : undefined}
                     fontSize={clamp(symbol.size * 0.55, 8, 11)}
                     fill={toCssColor(symbol.color)}
                     fillOpacity={symbol.opacity}
@@ -88,6 +90,8 @@ export function SymbolPreview(props: { symbol: TAnySymbol }) {
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontFamily={toFontFamily(symbol.font)}
+                    fontStyle={isItalic(symbol.fontStyle) ? 'italic' : undefined}
+                    fontWeight={isBold(symbol.fontStyle) ? 'bold' : undefined}
                     fontSize={9}
                     letterSpacing={1}
                     fill={toCssColor(symbol.color)}
@@ -159,7 +163,7 @@ export function SymbolSwatch(props: ISymbolSwatchProps) {
 interface IPropRow {
     prop: TSymbolProp;
     label: string;
-    kind: 'color' | 'percent' | 'number' | 'boolean' | 'font';
+    kind: 'color' | 'percent' | 'number' | 'boolean' | 'font' | 'fontStyle';
     min?: number;
     max?: number;
     step?: number;
@@ -236,6 +240,7 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
             title: 'text',
             rows: [
                 { prop: 'font', label: 'font', kind: 'font', title: 'font of the text: the serif of the names on the ground, or the font of the frame info' },
+                { prop: 'fontStyle', label: 'style', kind: 'fontStyle', title: 'style of the text: plain, italic, bold or bold italic' },
                 { prop: 'color', label: 'color', kind: 'color', title: 'color of the text' },
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the text' },
                 { prop: 'size', label: 'size', kind: 'number', min: 8, max: 48, step: 1, unit: 'px', title: 'size of the text' },
@@ -264,6 +269,7 @@ const SECTIONS: Record<TAnySymbolType, { title?: string, rows: IPropRow[] }[]> =
         {
             rows: [
                 { prop: 'font', label: 'font', kind: 'font', title: 'font of the names: a serif like on a printed globe, or the font of the frame info' },
+                { prop: 'fontStyle', label: 'style', kind: 'fontStyle', title: 'style of the names: plain, italic, bold or bold italic (lines start in italics, points and polygons plain)' },
                 { prop: 'color', label: 'color', kind: 'color', title: 'color of the names' },
                 { prop: 'opacity', label: 'opacity', kind: 'percent', title: 'opacity of the names' },
                 { prop: 'size', label: 'size', kind: 'number', min: 10, max: 2000, step: 10, unit: 'km', title: 'height of the letters on the ground; for polygons of the largest names, smaller areas get smaller letters (down to 25 %), names that would get smaller are left out; names that would overlap one of a layer higher in the list, or a larger one, are left out' },
@@ -459,6 +465,12 @@ export function SymbolDialog(props: ISymbolDialogProps) {
                 return (
                     <select style={{ ...GROW_INPUT_STYLE, minWidth: 0 }} value={current as string} title={row.title} onChange={e => isTextFont(e.target.value) && onChange(row.prop, e.target.value)}>
                         {TEXT_FONTS.map(font => <option key={font.value} value={font.value}>{font.label}</option>)}
+                    </select>
+                );
+            case 'fontStyle':
+                return (
+                    <select style={{ ...GROW_INPUT_STYLE, minWidth: 0 }} value={current as string} title={row.title} onChange={e => isFontStyle(e.target.value) && onChange(row.prop, e.target.value)}>
+                        {FONT_STYLES.map(style => <option key={style.value} value={style.value}>{style.label}</option>)}
                     </select>
                 );
         }

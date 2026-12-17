@@ -177,12 +177,12 @@ function GroundNameComponent(props: IGroundNameProps) {
             return undefined;
         }
         const drawings = GroundNameTextUtil.pack(names.map(name => name.text), gl.capabilities.maxTextureSize);
-        GroundNameTextUtil.draw(canvas, kind, drawings, areaLabels.font);
+        GroundNameTextUtil.draw(canvas, kind, drawings, areaLabels.font, areaLabels.fontStyle);
         texture.dispose();
         texture.needsUpdate = true;
         return toNameMesh(names, new Map(drawings.map(({ text, x, y }) => [text, { x, y }])), canvas.height, rasterData, followTerrain);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [names, rasterData, kind, followTerrain, areaLabels.font]);
+    }, [names, rasterData, kind, followTerrain, areaLabels.font, areaLabels.fontStyle]);
 
     const colors = useMemo(() => nameMesh ? { base: new Float32Array(nameMesh.lons.length * 3), drawn: new Float32Array(nameMesh.lons.length * 3) } : undefined, [nameMesh]);
 

@@ -118,6 +118,14 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.font).toBe('hud');
         useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, font: 'comic' } }]) });
         expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.font).toBe('serif');
+        // names stored before the style could be chosen keep the style of their kind (italic for lines, plain else), a stored style is kept, an unknown one dropped
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.fontStyle).toBe('italic');
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, fontStyle: 'bold' } }]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.fontStyle).toBe('bold');
+        useMemoryStorage({ 'globe.geojsonLayers.v1': JSON.stringify([{ ...stored(true), areaLabels: { shown: true, size: 60, fontStyle: 'oblique' } }]) });
+        expect(GeoJsonLayerUtil.load().find(l => l.id === 'graticule')?.areaLabels.fontStyle).toBe('italic');
+        expect(GeoJsonLayerUtil.create('cities.geojson', [], 0xffffff, 'point').areaLabels.fontStyle).toBe('plain');
+        expect(GeoJsonLayerUtil.create('rivers.geojson', [], 0xffffff, 'line').areaLabels.fontStyle).toBe('italic');
     });
 
     it('generates the graticule, colored by line type, at sea level over the clouds', async () => {

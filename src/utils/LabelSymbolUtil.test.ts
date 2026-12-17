@@ -44,6 +44,13 @@ describe('LabelSymbolUtil', () => {
         expect(LabelSymbolUtil.sanitizeOverride({ text: { font: 'comic' } })).toBeUndefined();
     });
 
+    it('writes labels plain unless a label sets a style, an unknown style is dropped', () => {
+        expect(LabelSymbolUtil.defaults('flight').text.fontStyle).toBe('plain');
+        expect(LabelSymbolUtil.resolve('ground', { text: { fontStyle: 'boldItalic' } }).text.fontStyle).toBe('boldItalic');
+        expect(LabelSymbolUtil.sanitizeOverride({ text: { fontStyle: 'italic' } })).toEqual({ text: { fontStyle: 'italic' } });
+        expect(LabelSymbolUtil.sanitizeOverride({ text: { fontStyle: 'oblique' } })).toBeUndefined();
+    });
+
     it('keeps overrides with stored labels and great circles', () => {
         const map = new Map<string, string>();
         (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } } };

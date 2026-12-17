@@ -1,14 +1,14 @@
 import { ILabelOverride, ILabelSymbols, ILeaderSymbol, ITextSymbol, TLabelKind } from "../components/types/ILabelSymbol";
-import { isTextFont } from "./FontUtil";
+import { isFontStyle, isTextFont } from "./FontUtil";
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isColor = (value: unknown): value is number => isFiniteNumber(value) && value >= 0 && value <= 0xffffff;
 const isOpacity = (value: unknown): value is number => isFiniteNumber(value) && value >= 0 && value <= 1;
 
 /**
- * the text of every label: the font of the frame info, light, 90% opaque, 17 px, with a soft dark halo
+ * the text of every label: the font of the frame info, plain, light, 90% opaque, 17 px, with a soft dark halo
  */
-const DEFAULT_TEXT: ITextSymbol = { type: 'text', font: 'hud', color: 0xe6e6e6, opacity: 0.9, size: 17, haloColor: 0x000000, haloOpacity: 0.8, haloWidth: 4 };
+const DEFAULT_TEXT: ITextSymbol = { type: 'text', font: 'hud', fontStyle: 'plain', color: 0xe6e6e6, opacity: 0.9, size: 17, haloColor: 0x000000, haloOpacity: 0.8, haloWidth: 4 };
 
 /**
  * the leader line: 1.5 px, 90% opaque, light
@@ -30,6 +30,7 @@ const DEFAULTS: Record<TLabelKind, ILabelSymbols> = {
  */
 const TEXT_PROPS: Record<keyof Omit<ITextSymbol, 'type'>, (value: unknown) => boolean> = {
     font: isTextFont,
+    fontStyle: isFontStyle,
     color: isColor,
     opacity: isOpacity,
     size: value => isFiniteNumber(value) && value >= 4,

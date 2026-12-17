@@ -1,4 +1,4 @@
-import { TTextFont } from "../../utils/FontUtil";
+import { TFontStyle, TTextFont } from "../../utils/FontUtil";
 
 /**
  * the text of a label: light text with a soft halo (a shadow), so it reads on the day and the night side
@@ -10,6 +10,10 @@ export interface ITextSymbol {
      * the font of the frame info by default
      */
     font: TTextFont;
+    /**
+     * plain by default, italic, bold or both
+     */
+    fontStyle: TFontStyle;
     color: number;
     /**
      * 0..1

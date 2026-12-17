@@ -6,6 +6,7 @@ import { loadHudFont } from './utils/FontUtil'
 import '@fontsource/b612-mono/400.css'
 import '@fontsource/b612-mono/700.css'
 import '@fontsource/b612-mono/400-italic.css'
+import '@fontsource/b612-mono/700-italic.css'
 
 // start loading the font right away, canvas text does not wait for it
 loadHudFont();
