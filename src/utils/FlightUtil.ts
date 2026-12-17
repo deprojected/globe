@@ -72,6 +72,11 @@ export interface IFlightKeyframeOptions {
      */
     tilt: number;
     /**
+     * angle in degrees the point looked at moves away from the track at right angles, for behind / north, positive to the right of the direction followed (east with north up)
+     * the camera turns with it around the axis along the direction followed through the earth's center, so the track is seen from its side, i.e. a flight's route bending like the great circle it approximately follows
+     */
+    side?: number;
+    /**
      * camera for cameraMode current
      */
     currentView: { position: TVec3, target: TVec3 };
@@ -327,7 +332,7 @@ export class FlightUtil {
      */
     static createKeyframes(flight: ITrack, options: IFlightKeyframeOptions): IKeyframe[] {
 
-        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, currentView, rotatingEarth = false, fixedInstant } = options;
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, side = 0, currentView, rotatingEarth = false, fixedInstant } = options;
         const duration = flight.end - flight.start;
         const segmentCount = options.segmentCount !== undefined
             ? Math.max(1, Math.round(options.segmentCount))
@@ -339,9 +344,11 @@ export class FlightUtil {
         const boundaries = instants.map((_v, i) => Math.round((frameCount - 1) * i / segmentCount));
 
         const radTilt = tilt * GeoUtil.GRAD_TO_RAD;
+        const radSide = side * GeoUtil.GRAD_TO_RAD;
         // a smoother heading than the marker uses (at least +-10 min), so the camera does not swing with every turn (i.e. the climb-out after takeoff)
         const cameraHeadingSpanMs = Math.max(10 * 60000, intervalMinutes * 60000 / 2);
         let lastForward = new Vector3();
+        let lastAlong = new Vector3();
 
         return instants.map((trackInstant, i) => {
 
@@ -369,13 +376,55 @@ export class FlightUtil {
                 }
                 forward.normalize();
                 lastForward = forward;
-                const camera = frame.position.clone()
-                    .add(frame.up.clone().multiplyScalar(distance * Math.cos(radTilt)))
+                let center = frame.position;
+                let up = frame.up;
+                if (radSide !== 0) {
+                    // the point looked at moves away from the track at right angles by the side angle (along a great circle), the camera turns with it, around the axis along the direction followed through the earth's center
+                    const { lon, lat, alt } = frame.sample;
+                    const onTrack = toUnitVector(lon, lat);
+                    let along: Vector3;
+                    if (cameraMode === 'north') {
+                        along = new Vector3(0, 1, 0).sub(onTrack.clone().multiplyScalar(onTrack.y));
+                    } else {
+                        const span = Math.min(cameraHeadingSpanMs, (flight.end - flight.start) / 2);
+                        const clamp = (t: number) => Math.max(flight.start, Math.min(flight.end, t));
+                        const sampleA = FlightUtil.sample(flight, Math.min(clamp(trackInstant - span), flight.end - 2 * span));
+                        const sampleB = FlightUtil.sample(flight, Math.max(clamp(trackInstant + span), flight.start + 2 * span));
+                        along = toUnitVector(sampleB.lon, sampleB.lat).sub(toUnitVector(sampleA.lon, sampleA.lat));
+                        along.sub(onTrack.clone().multiplyScalar(along.dot(onTrack)));
+                        if (along.lengthSq() < 1e-16) {
+                            along = lastAlong.clone();
+                        }
+                    }
+                    if (along.lengthSq() < 1e-16) { // at a pole or without heading, any direction along the surface
+                        along = new Vector3(1, 0, 0).sub(onTrack.clone().multiplyScalar(onTrack.x));
+                    }
+                    along.normalize();
+                    lastAlong = along;
+                    const right = along.clone().cross(onTrack).normalize();
+                    const toSample = (v: Vector3) => ({
+                        lon: -Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD,
+                        lat: Math.asin(Math.max(-1, Math.min(1, v.y / v.length()))) * GeoUtil.RAD_TO_GRAD,
+                        alt,
+                    });
+                    const aside = onTrack.clone().multiplyScalar(Math.cos(radSide)).add(right.multiplyScalar(Math.sin(radSide)));
+                    const centerSample = toSample(aside);
+                    center = FlightUtil.toScenePosition(centerSample, degS, FlightUtil.ROUTE_OFF_H);
+                    up = GeoUtil.degToSphereCapNrm(centerSample.lon - 180, centerSample.lat, GeoUtil.toSphereCapGeo(degS, FlightUtil.ROUTE_OFF_H)).normalize();
+                    // the direction followed is the same there (the turn is around it)
+                    const ahead = FlightUtil.toScenePosition(toSample(aside.clone().add(along.clone().multiplyScalar(0.001))), degS, FlightUtil.ROUTE_OFF_H).sub(center);
+                    ahead.sub(up.clone().multiplyScalar(ahead.dot(up)));
+                    if (ahead.lengthSq() > 1e-16) {
+                        forward = ahead.normalize();
+                    }
+                }
+                const camera = center.clone()
+                    .add(up.clone().multiplyScalar(distance * Math.cos(radTilt)))
                     .add(forward.clone().multiplyScalar(-distance * Math.sin(radTilt)));
                 // the route is placed in the geographic frame, which is tilted in the scene (see EclipticTiltUtil), the camera is in the scene
                 const geoFrame = EclipticTiltUtil.toQuaternion(instant, degS, rotatingEarth);
                 position = camera.applyQuaternion(geoFrame).toArray() as TVec3;
-                target = frame.position.clone().applyQuaternion(geoFrame).toArray() as TVec3;
+                target = center.clone().applyQuaternion(geoFrame).toArray() as TVec3;
             }
 
             return {

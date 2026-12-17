@@ -1,3 +1,4 @@
+import { IKeyframe } from "./IKeyframe";
 import { IFlightTrack } from "../components/types/IFlightTrack";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { FlightUtil } from "./FlightUtil";
@@ -110,6 +111,37 @@ describe('FlightUtil.toGroundSpeed', () => {
         expect(FlightUtil.toLabelSuffix(flight, 1800000)).toBe('600kt');
         expect(FlightUtil.toLabelSuffix(flight, -1)).toBeUndefined();
         expect(FlightUtil.toListText(flight)).toBe('TEST1 1970-01-01');
+    });
+
+});
+
+describe('FlightUtil.createKeyframes from the side', () => {
+
+    // northwards along the meridian 0 on the globe
+    const flight = createFlight([[0, 0, 0], [0, 10, 0], [0, 20, 0]], [0, 3600000, 7200000]);
+    const options = { intervalMinutes: 60, totalFrames: 10, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+
+    const toGeo = (key: IKeyframe) => EclipticTiltUtil.toScene(key.target, EclipticTiltUtil.toQuaternion(key.instant, key.degS).invert());
+
+    it('moves the center to the right of the track, the camera with it', () => {
+        const straight = FlightUtil.createKeyframes(flight, options)[1];
+        const aside = FlightUtil.createKeyframes(flight, { ...options, side: 30 })[1];
+        // the center lies 30° east of the marker (at 10° north on the meridian 0), along the great circle at right angles to the track
+        const rad = Math.PI / 180;
+        const lat = Math.asin(Math.sin(10 * rad) * Math.cos(30 * rad)) / rad;
+        const lon = Math.atan2(Math.sin(30 * rad), Math.cos(30 * rad) * Math.cos(10 * rad)) / rad;
+        const east = FlightUtil.toScenePosition({ lon, lat, alt: 0 }, 180, FlightUtil.ROUTE_OFF_H);
+        const center = toGeo(aside);
+        expect(Math.hypot(center[0] - east.x, center[1] - east.y, center[2] - east.z)).toBeLessThan(1e-6);
+        // the camera keeps its distance to the center
+        const distance = (key: IKeyframe) => Math.hypot(...key.position.map((v, i) => v - key.target[i]));
+        expect(distance(aside)).toBeCloseTo(distance(straight), 6);
+    });
+
+    it('keeps the camera of a side angle of 0', () => {
+        const keys = FlightUtil.createKeyframes(flight, { ...options, side: 0 });
+        const plain = FlightUtil.createKeyframes(flight, options);
+        keys.forEach((key, i) => expect(key.position).toEqual(plain[i].position));
     });
 
 });

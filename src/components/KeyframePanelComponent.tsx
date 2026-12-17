@@ -175,6 +175,10 @@ const panelStyle: React.CSSProperties = {
     maxHeight: 'calc(100% - 60px)', // leaves room for the help button below
 };
 const labelStyle = toRowTitleStyle('60px');
+/**
+ * name of a field after another control in a row, of the same width in the rows of the camera, so their fields line up
+ */
+const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', flexShrink: 0 };
 
 /**
  * ui for defining keys (instant, degS, camera) and rendering an interpolated frame sequence between them
@@ -234,6 +238,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [flightCamera, setFlightCamera] = useState<TFlightCameraMode>('behind');
     const [flightDistance, setFlightDistance] = useState<number>(0.6);
     const [flightTilt, setFlightTilt] = useState<number>(45);
+    const [flightSide, setFlightSide] = useState<number>(0);
     const selectedPath = keyPaths.find(p => p.id === pathId) ?? keyPaths[0];
     // an eclipse's track takes a while the first time, it is computed for the chosen path only
     const selectedTrack = useMemo(() => selectedPath?.toTrack(), [selectedPath]);
@@ -315,6 +320,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             cameraMode: pathCamera,
             distance: flightDistance,
             tilt: flightTilt,
+            side: flightSide,
             currentView: view,
             rotatingEarth,
             fixedInstant: selectedPath.timed ? undefined : instant,
@@ -614,7 +620,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                 </select>
                                 {flightCamera !== 'current' ? (
                                     <>
-                                        <span style={{ opacity: 0.6 }} title="camera distance from what is followed">dist</span>
+                                        <span style={FIELD_LABEL_STYLE} title="camera distance from what is followed">dist</span>
                                         <input
                                             type="number"
                                             style={NUMBER_INPUT_STYLE}
@@ -624,22 +630,37 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                             disabled={renderActive}
                                             onChange={e => setFlightDistance(Math.max(0.01, Number(e.target.value) || 0.01))}
                                         />
-                                        <span style={{ opacity: 0.6 }} title="0° looks straight down">tilt</span>
-                                        <input
-                                            type="number"
-                                            style={NUMBER_INPUT_STYLE}
-                                            min={0}
-                                            max={85}
-                                            step={5}
-                                            value={flightTilt}
-                                            disabled={renderActive}
-                                            onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
-                                        />
                                     </>
                                 ) : null}
                             </>
                         )}
                     </div>
+                    {!selectedPath.fixedCamera && flightCamera !== 'current' ? (
+                        <div style={ROW_STYLE}>
+                            <span style={labelStyle} title="0° looks straight down">tilt</span>
+                            <input
+                                type="number"
+                                style={GROW_INPUT_STYLE}
+                                min={0}
+                                max={85}
+                                step={5}
+                                value={flightTilt}
+                                disabled={renderActive}
+                                onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
+                            />
+                            <span style={FIELD_LABEL_STYLE} title="degrees the view's center moves away from what is followed, at right angles to its direction: positive to the right (east with north up), negative to the left; the camera turns with it, so the whole route is seen from its side, bending like the great circle it approximately follows">side</span>
+                            <input
+                                type="number"
+                                style={NUMBER_INPUT_STYLE}
+                                min={-90}
+                                max={90}
+                                step={5}
+                                value={flightSide}
+                                disabled={renderActive}
+                                onChange={e => setFlightSide(Math.max(-90, Math.min(90, Number(e.target.value) || 0)))}
+                            />
+                        </div>
+                    ) : null}
                     <div style={ROW_STYLE}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }} title={selectedPath.timed ? undefined : 'a great circle has no times of its own, its keys keep the current instant'}>
                             {pathSegments + 1} keys{selectedPath.timed ? '' : ' at the current time'}, curvature {degS.toFixed(1)}°

@@ -268,7 +268,7 @@ function HelpComponent(props: IHelpProps) {
                         ]} />
                         <P>
                             With a flight, a great circle or an eclipse in the layers panel, choose it under "follow", then "add keys" appends keys that follow it ("remove all keys" first to start over).
-                            For flights and eclipses "key every" sets the simulated minutes between keys; the camera can follow from behind, follow it with north up, or keep the current view.
+                            For flights and eclipses "key every" sets the simulated minutes between keys; the camera can follow from behind, follow it with north up, or keep the current view; when following, "dist" sets its distance, "tilt" its angle from straight down and "side" moves the view's center that many degrees away from what is followed, at right angles to its direction (positive to the right, east with north up), the camera turning with it, so the whole route is seen from its side, bending like the great circle it approximately follows.
                             A great circle has no times of its own: its keys stay at the current instant and only the camera moves along it, "keys" sets how many.
                             A lunar eclipse has nothing on the ground to follow: its keys keep the current view and only move the time from the start to the end of the eclipse.
                         </P>
