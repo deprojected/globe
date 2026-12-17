@@ -203,10 +203,13 @@ function ViewPanelComponent(props: IViewPanelProps) {
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
     const [degSSlider, setDegSSlider] = useState<number>(degS);
-    useEffect(() => {
+    // a new degS from outside resets the local values, during render rather than in an effect, so there is no extra render with stale values
+    const [prevDegS, setPrevDegS] = useState<number>(degS);
+    if (degS !== prevDegS) {
+        setPrevDegS(degS);
         setDegSInput(degS.toFixed(DECIMALS));
         setDegSSlider(degS);
-    }, [degS]);
+    }
 
     // camera angles around the target, kept in sync with the camera (mouse, keys, preview, render)
     const [angles, setAngles] = useState<IOrbitAngles>({ azimuth: 0, polar: 90 });
