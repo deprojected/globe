@@ -29,7 +29,6 @@ import StormComponent from './StormComponent';
 import WindComponent from './WindComponent';
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import { TSceneSelectKind } from "../utils/SceneSelectUtil";
-import { Stats } from '@react-three/drei';
 
 export const ID_CANVAS = 'dashcanvas';
 

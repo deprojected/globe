@@ -99,7 +99,6 @@ export interface IWindStyle {
 }
 
 const MAIN_DIR = 'wind';
-const INDEX_PATH = `${MAIN_DIR}/index.json`;
 /**
  * the further levels fetched (a list of levels in hPa), written by the fetch script
  */
