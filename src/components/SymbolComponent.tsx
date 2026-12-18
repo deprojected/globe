@@ -5,7 +5,7 @@ import { Box, Button, ButtonBase, Checkbox, FormControlLabel, IconButton, Switch
 import { UI_FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_BORDER, PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { ResetIcon } from "./PanelIcons";
-import { PANE_FIELD_BORDER, PANE_FIELD_HEIGHT, PANE_LABEL_COLOR, PaneColor, PaneNumberField, PaneSelect, PaneSlider } from "./PaneUi";
+import { PANE_FIELD_BORDER, PANE_FIELD_HEIGHT, PANE_LABEL_COLOR, PANE_ROW_HEIGHT, PaneColor, PaneNumberField, PaneSelect, PaneSlider } from "./PaneUi";
 import { ACCENT } from "./panelStyles";
 
 const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
@@ -524,7 +524,7 @@ export function SymbolDialog(props: ISymbolDialogProps) {
                         const overridden = isOverridden(row.prop);
                         const label = section.title ? `${section.title} ${row.label}` : row.label;
                         return (
-                            <Box key={row.prop} sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: 44 }}>
+                            <Box key={row.prop} sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: PANE_ROW_HEIGHT }}>
                                 <Box component="span" title={overridden ? `set for this ${noun}` : value ? 'from the base symbol' : row.title} sx={{ width: 64, flex: 'none', color: overridden ? ACCENT : PANE_LABEL_COLOR }}>{row.label}</Box>
                                 {renderControl(row, label)}
                                 {value && overridden ? (

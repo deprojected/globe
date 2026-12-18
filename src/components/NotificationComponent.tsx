@@ -1,44 +1,17 @@
+import { Box, IconButton, useMediaQuery } from "@mui/material";
 import { useEffect, useState } from "react";
 import { INotification, NotificationUtil, TNotificationLevel } from "../utils/NotificationUtil";
-import { FONT_FAMILY } from "../utils/FontUtil";
-import { ACCENT, ICON_BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
+import { FLOAT_CARD_SX, PANEL_BORDER, PANEL_TEXT, PANEL_TEXT_DIM, PHONE_QUERY } from "../utils/ThemeUtil";
+import { ACCENT, WARNING_COLOR } from "./panelStyles";
 
 const LEVEL_COLORS: Record<TNotificationLevel, string> = {
-    info: '#e6e6e6',
+    info: PANEL_TEXT,
     warning: ACCENT,
     error: WARNING_COLOR,
 };
 
-const stackStyle: React.CSSProperties = {
-    position: 'absolute',
-    bottom: '12px',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    width: 'min(420px, calc(100% - 24px))',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '6px',
-    pointerEvents: 'none',
-    zIndex: 25,
-};
-const itemStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '8px',
-    padding: '6px 8px 6px 10px',
-    backgroundColor: 'rgba(30, 30, 28, 0.94)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    lineHeight: '17px',
-    boxSizing: 'border-box',
-    pointerEvents: 'auto',
-};
-
 /**
- * stack of messages raised through the NotificationUtil, bottom center
+ * stack of messages raised through the NotificationUtil, bottom center (on a phone at the top, above the sheet)
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -47,6 +20,7 @@ const itemStyle: React.CSSProperties = {
 function NotificationComponent() {
 
     const [notifications, setNotifications] = useState<INotification[]>([]);
+    const phone = useMediaQuery(PHONE_QUERY);
     useEffect(() => NotificationUtil.subscribe(setNotifications), []);
 
     if (notifications.length === 0) {
@@ -54,22 +28,42 @@ function NotificationComponent() {
     }
 
     return (
-        <div style={stackStyle} role="log" aria-live="polite">
+        <Box
+            role="log"
+            aria-live="polite"
+            sx={{
+                position: 'absolute',
+                ...(phone ? { top: '14px', left: '14px', right: '76px' } : { bottom: '16px', left: '50%', transform: 'translateX(-50%)', width: 'min(460px, calc(100% - 24px))' }),
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                pointerEvents: 'none',
+                zIndex: 25,
+            }}
+        >
             {notifications.map(notification => (
-                <div
+                <Box
                     key={notification.id}
                     role={notification.level === 'error' ? 'alert' : undefined}
-                    style={{ ...itemStyle, borderLeft: `3px solid ${LEVEL_COLORS[notification.level]}` }}
+                    sx={{
+                        ...FLOAT_CARD_SX,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        p: '6px 6px 6px 16px',
+                        borderColor: notification.level === 'info' ? PANEL_BORDER : LEVEL_COLORS[notification.level],
+                        pointerEvents: 'auto',
+                    }}
                 >
-                    <span style={{ flexGrow: 1, wordBreak: 'break-word' }}>
-                        <span style={{ color: LEVEL_COLORS[notification.level] }}>{notification.level}</span>
-                        {' '}{notification.message}
-                        {notification.count > 1 ? <span style={{ opacity: 0.6 }}> (×{notification.count})</span> : null}
-                    </span>
-                    <button style={ICON_BUTTON_STYLE} onClick={() => NotificationUtil.dismiss(notification.id)} title="close">✕</button>
-                </div>
+                    <Box component="span" sx={{ flex: 1, minWidth: 0, py: '6px', wordBreak: 'break-word' }}>
+                        {notification.level !== 'info' ? <Box component="span" sx={{ fontWeight: 600, color: LEVEL_COLORS[notification.level] }}>{notification.level} </Box> : null}
+                        {notification.message}
+                        {notification.count > 1 ? <Box component="span" sx={{ color: PANEL_TEXT_DIM }}> (×{notification.count})</Box> : null}
+                    </Box>
+                    <IconButton aria-label="close" title="close" onClick={() => NotificationUtil.dismiss(notification.id)}>✕</IconButton>
+                </Box>
             ))}
-        </div>
+        </Box>
     );
 
 }

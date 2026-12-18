@@ -1,41 +1,15 @@
-import { LinearProgress } from "@mui/material";
+import { Box, Button, LinearProgress } from "@mui/material";
 import { useEffect, useState } from "react";
 import { ILoadProgress, LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
-import { ACCENT, BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
+import { FLOAT_CARD_SX, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { ACCENT, WARNING_COLOR } from "./panelStyles";
 
 
 /**
  * time to fade out once everything is loaded
  */
 const FADE_MS = 400;
-
-const cardStyle: React.CSSProperties = {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 'min(320px, calc(100% - 24px))',
-    padding: '10px 12px',
-    backgroundColor: 'rgba(30, 30, 28, 0.85)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '11px',
-    lineHeight: '17px',
-    userSelect: 'none',
-    boxSizing: 'border-box',
-    zIndex: 15,
-    transition: `opacity ${FADE_MS}ms`,
-};
-const rowStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '6px',
-    minHeight: '22px',
-};
 
 const formatMegabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
 
@@ -90,26 +64,39 @@ function LoadingComponent() {
         : downloading || progress.items.length === 0 ? 'loading globe' : 'preparing globe';
 
     return (
-        <div
+        <Box
             role="status"
             aria-live="polite"
-            style={{ ...cardStyle, opacity: fading ? 0 : 1, pointerEvents: failed ? 'auto' : 'none' }}
+            sx={{
+                ...FLOAT_CARD_SX,
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                width: 'min(360px, calc(100% - 24px))',
+                userSelect: 'none',
+                zIndex: 15,
+                transition: `opacity ${FADE_MS}ms`,
+                opacity: fading ? 0 : 1,
+                pointerEvents: failed ? 'auto' : 'none',
+            }}
         >
-            <div style={rowStyle}>
-                <span style={{ color: failed ? WARNING_COLOR : undefined }}>{status}{failed ? '' : ' …'}</span>
-                <span style={{ opacity: 0.6 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}>
+                <Box component="span" sx={{ fontWeight: 600, color: failed ? WARNING_COLOR : undefined }}>{status}{failed ? '' : ' …'}</Box>
+                <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', color: PANEL_TEXT_DIM }}>
                     {progress.total > 0 ? `${formatMegabytes(progress.loaded)} / ${formatMegabytes(progress.total)} MB` : ''}
-                </span>
-            </div>
+                </Box>
+            </Box>
             <LinearProgress
                 variant={downloading || failed ? 'determinate' : 'indeterminate'}
                 value={percent}
                 sx={{
-                    height: '4px',
-                    margin: '4px 0',
-                    borderRadius: '2px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+                    height: '6px',
+                    mt: '10px',
+                    borderRadius: '3px',
+                    backgroundColor: '#2a2a27',
                     '& .MuiLinearProgress-bar': {
+                        borderRadius: '3px',
                         backgroundColor: failed ? WARNING_COLOR : ACCENT,
                     },
                 }}
@@ -117,14 +104,14 @@ function LoadingComponent() {
             {failed ? (
                 <>
                     {progress.errors.map(error => (
-                        <div key={error} style={{ color: WARNING_COLOR, wordBreak: 'break-word' }}>{error}</div>
+                        <Box key={error} sx={{ mt: '10px', fontSize: '13px', color: WARNING_COLOR, wordBreak: 'break-word' }}>{error}</Box>
                     ))}
-                    <div style={{ ...rowStyle, justifyContent: 'flex-end', marginTop: '4px' }}>
-                        <button style={BUTTON_STYLE} onClick={() => window.location.reload()}>reload</button>
-                    </div>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: '12px' }}>
+                        <Button onClick={() => window.location.reload()}>reload</Button>
+                    </Box>
                 </>
             ) : null}
-        </div>
+        </Box>
     );
 
 }

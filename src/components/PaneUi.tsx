@@ -6,15 +6,14 @@ import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon } from "./PanelI
 import { ACCENT, blurOnEnter } from "./panelStyles";
 
 /**
- * the building blocks of the panel's tabs, sized for touch: rows of at least 44px, fields of 40px
- * the floating boxes outside the panel (loading, notifications) keep the small styles of panelStyles
+ * the building blocks of the panel's tabs, sized for touch: fields of 44px, as high as the buttons, in rows of 48px
  *
  * @author deprojected
  * @since 18.12.2026
  */
 
-export const PANE_ROW_HEIGHT = 44;
-export const PANE_FIELD_HEIGHT = 40;
+export const PANE_ROW_HEIGHT = 48;
+export const PANE_FIELD_HEIGHT = 44;
 export const PANE_FIELD_BACKGROUND = '#2a2a27';
 export const PANE_FIELD_BORDER = '#3a3a36';
 export const PANE_LABEL_COLOR = '#c9c6bf';

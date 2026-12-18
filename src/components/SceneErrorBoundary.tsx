@@ -1,30 +1,12 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { NotificationUtil } from "../utils/NotificationUtil";
-import { FONT_FAMILY } from "../utils/FontUtil";
-import { BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
+import { Box, Button } from "@mui/material";
+import { FLOAT_CARD_SX, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { WARNING_COLOR } from "./panelStyles";
 
 interface ISceneErrorBoundaryState {
     error?: Error;
 }
-
-const cardStyle: React.CSSProperties = {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 'min(400px, calc(100% - 24px))',
-    padding: '10px 12px',
-    backgroundColor: 'rgba(30, 30, 28, 0.94)',
-    border: '1px solid rgba(255, 255, 255, 0.15)',
-    borderLeft: `3px solid ${WARNING_COLOR}`,
-    borderRadius: '4px',
-    color: '#e6e6e6',
-    fontFamily: FONT_FAMILY,
-    fontSize: '12px',
-    lineHeight: '18px',
-    boxSizing: 'border-box',
-    zIndex: 15,
-};
 
 /**
  * catches errors of the 3D scene (i.e. a browser without WebGL) and shows a message instead of a blank page
@@ -51,16 +33,16 @@ class SceneErrorBoundary extends Component<{ children: ReactNode }, ISceneErrorB
             return this.props.children;
         }
         return (
-            <div role="alert" style={cardStyle}>
-                <div style={{ color: WARNING_COLOR }}>the 3D view could not be shown</div>
-                <p style={{ margin: '6px 0', opacity: 0.85 }}>
+            <Box role="alert" sx={{ ...FLOAT_CARD_SX, position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(420px, calc(100% - 24px))', p: '16px 18px', borderColor: WARNING_COLOR, zIndex: 15 }}>
+                <Box sx={{ fontWeight: 600, color: WARNING_COLOR }}>the 3D view could not be shown</Box>
+                <Box component="p" sx={{ m: '8px 0' }}>
                     This app needs WebGL. Make sure hardware acceleration is turned on in the browser settings, or try another browser.
-                </p>
-                <p style={{ margin: '6px 0', opacity: 0.6, wordBreak: 'break-word' }}>{NotificationUtil.toMessage(error)}</p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button style={BUTTON_STYLE} onClick={() => window.location.reload()}>reload</button>
-                </div>
-            </div>
+                </Box>
+                <Box component="p" sx={{ m: '8px 0', fontSize: '13px', color: PANEL_TEXT_DIM, wordBreak: 'break-word' }}>{NotificationUtil.toMessage(error)}</Box>
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: '12px' }}>
+                    <Button onClick={() => window.location.reload()}>reload</Button>
+                </Box>
+            </Box>
         );
     }
 
