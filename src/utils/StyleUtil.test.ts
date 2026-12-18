@@ -50,7 +50,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, wind: true, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
         expect(style.layers[7].look).not.toHaveProperty('features');
         expect(style.layers[7].look).not.toHaveProperty('visible');
@@ -109,8 +109,7 @@ describe('StyleUtil', () => {
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
-        // the wind is part of the display, unlike the storms
-        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, wind: false }, layers)).toBe(false);
+        // the storms are not part of a style
         expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, storms: true }, layers)).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: SYMBOLOGY })).toBe(false);
         // override keys in another order are the same look
@@ -209,13 +208,17 @@ describe('StyleUtil', () => {
     });
 
 
-    it('shows the wind of a style saved while the wind was shown by its time ranges if any range was shown', () => {
-        expect(StyleUtil.sanitize({ name: 'some', visibility: { wind: ['2026-01-01T00:00:00Z'] } })!.display.wind).toBe(true);
-        expect(StyleUtil.sanitize({ name: 'none', visibility: { wind: [] } })!.display.wind).toBe(false);
-        expect(StyleUtil.sanitize({ name: 'older' })!.display.wind).toBe(false);
-        // the setting itself wins
-        expect(StyleUtil.sanitize({ name: 'new', display: { wind: false }, visibility: { wind: ['2026-01-01T00:00:00Z'] } })!.display.wind).toBe(false);
-        expect(StyleUtil.BUILT_IN.every(s => s.display.wind)).toBe(true);
+    it('hides the wind levels of a style saved while the wind was switched off', () => {
+        const wind = (value: unknown) => StyleUtil.sanitize(value)!.symbology.wind;
+        // switched off: every level it sets hidden, the main level too, the looks kept
+        expect(wind({ name: 'off', display: { wind: false }, symbology: { wind: { '500': { shown: true, opacity: 0.3 } } } })).toEqual({ '250': { shown: false }, '500': { shown: false, opacity: 0.3 } });
+        expect(wind({ name: 'on', display: { wind: true }, symbology: { wind: { '500': { shown: true } } } })).toEqual({ '500': { shown: true } });
+        // earlier still, the wind's time ranges were shown one by one: off if none was
+        expect(wind({ name: 'none', visibility: { wind: [] } })).toEqual({ '250': { shown: false } });
+        expect(wind({ name: 'some', visibility: { wind: ['2026-01-01T00:00:00Z'] } })).toEqual({});
+        // saved since, without a switch: as it is
+        expect(wind({ name: 'new' })).toEqual({});
+        expect(StyleUtil.sanitize({ name: 'off', display: { wind: false } })!.display).not.toHaveProperty('wind');
     });
 
 });

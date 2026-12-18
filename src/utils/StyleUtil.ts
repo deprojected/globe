@@ -3,6 +3,7 @@ import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "..
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ObjectUtil } from "./ObjectUtil";
 import { ISymbology } from "../components/types/ISymbology";
+import { WindUtil } from "./WindUtil";
 import { SymbologyUtil } from "./SymbologyUtil";
 import { IFlightTrack } from "../components/types/IFlightTrack";
 import { IGroundLabel } from "../components/types/IGroundLabel";
@@ -13,7 +14,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'wind', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 
@@ -184,7 +185,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, wind: true, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
             layers: builtInLayers({
                 cities: {
                     look: {
@@ -375,10 +376,9 @@ export class StyleUtil {
                 (display as Record<string, unknown>)[key] = stored;
             }
         });
-        // saved while the wind was shown by its time ranges: on if the style showed any of them
-        if (typeof value.display?.wind !== 'boolean') {
-            display.wind = Array.isArray(value.visibility?.wind) && value.visibility.wind.length > 0;
-        }
+        // saved while the wind had a switch of its own (or, before that, showed its time ranges one by one): off, its levels are hidden instead
+        const windOff = value.display?.wind === false || (typeof value.display?.wind !== 'boolean' && Array.isArray(value.visibility?.wind) && value.visibility.wind.length === 0);
+        const symbology = SymbologyUtil.sanitize(value.symbology);
         const layers: IStyleLayer[] = (Array.isArray(value.layers) ? value.layers : []).flatMap((layer: any): IStyleLayer[] => {
             const builtIn = typeof layer?.builtIn === 'string' && layer.builtIn in GeoJsonLayerUtil.BUILT_IN ? layer.builtIn as TBuiltInLayer : undefined;
             const fileName = typeof layer?.fileName === 'string' ? layer.fileName : undefined;
@@ -398,7 +398,7 @@ export class StyleUtil {
             name: value.name.trim(),
             display,
             layers,
-            symbology: SymbologyUtil.sanitize(value.symbology),
+            symbology: windOff ? { ...symbology, wind: WindUtil.toHidden(symbology.wind) } : symbology,
             visibility: sanitizeVisibility(value.visibility),
         };
     }

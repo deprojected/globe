@@ -86,9 +86,36 @@ const storeText = (key: string, text: string): void => {
 };
 
 /**
+ * the wind had a switch of its own among the display settings (before that, its time ranges were shown one by one): stored as off, its levels are hidden instead
+ * the switch and the ranges are removed from storage then, so this happens once, later calls change nothing
+ */
+const migrateWindSwitch = (): void => {
+  try {
+    const text = window.localStorage.getItem(LAYERS_STORAGE_KEY);
+    const stored = text !== null ? JSON.parse(text) : undefined;
+    const legacy = WindUtil.loadLegacyShown();
+    const off = stored?.wind === false || (!!stored && typeof stored.wind !== 'boolean' && legacy === false);
+    if (off) {
+      const symbology = SymbologyUtil.load();
+      SymbologyUtil.save({ ...symbology, wind: WindUtil.toHidden(symbology.wind) });
+    }
+    if (stored && typeof stored === 'object' && 'wind' in stored) {
+      delete stored.wind;
+      window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(stored));
+    }
+    if (legacy !== undefined) {
+      WindUtil.removeLegacyShown();
+    }
+  } catch {
+    // storage unavailable or invalid, the settings load with their defaults
+  }
+};
+
+/**
  * layer visibility from local storage, missing or invalid entries fall back to the defaults
  */
 const loadLayers = (): ILayerSettings => {
+  migrateWindSwitch();
   try {
     const stored = JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY) ?? '{}');
     const layers = { ...DEFAULT_LAYER_SETTINGS };
@@ -99,10 +126,6 @@ const loadLayers = (): ILayerSettings => {
         (layers as Record<string, unknown>)[key] = value;
       }
     });
-    // stored while the wind was shown by its time ranges: on if any range was shown
-    if (window.localStorage.getItem(LAYERS_STORAGE_KEY) !== null && typeof stored?.wind !== 'boolean') {
-      layers.wind = WindUtil.loadLegacyShown();
-    }
     return layers;
   } catch {
     return { ...DEFAULT_LAYER_SETTINGS };
@@ -558,7 +581,11 @@ function UserInterfaceComponent() {
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
    */
-  const [symbology, setSymbology] = useState<ISymbology>(SymbologyUtil.load);
+  const [symbology, setSymbology] = useState<ISymbology>(() => {
+    // before the symbology is read, the levels of a wind stored as switched off are hidden
+    migrateWindSwitch();
+    return SymbologyUtil.load();
+  });
   useEffect(() => {
     SymbologyUtil.save(symbology);
   }, [symbology]);
@@ -863,7 +890,7 @@ function UserInterfaceComponent() {
   // the wind's data is credited while the wind or the storms are shown (see WindUtil.toCredit)
   const windLevels = useWindLevels();
   const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
-  const windShown = WindUtil.isShownAt(windRangesAll, layers.wind, sceneProps.instant);
+  const windShown = WindUtil.isShownAt(windRangesAll, sceneProps.instant);
   const cloudIndex = useCloudIndex();
   // the clouds come from GFS as well, credited alike
   const credit = WindUtil.toCredit(windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms)

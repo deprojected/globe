@@ -98,15 +98,19 @@ describe('WindUtil', () => {
         expect(WindUtil.toSanitizedWind(null)).toEqual({});
     });
 
-    it('shows the wind while switched on and fetched around the instant, the ranges of all levels together', () => {
+    it('shows the wind where it was fetched around the instant, the ranges of all levels together', () => {
         const high = index('2026-12-01T00:00:00Z', '2026-12-01T03:00:00Z', '2026-12-13T00:00:00Z', '2026-12-13T03:00:00Z');
         const low = { ...index('2026-12-13T03:00:00Z', '2026-12-13T06:00:00Z'), level: 850 };
         const ranges = WindUtil.toAllRanges([high, low]);
         expect(ranges.map(r => [r.key, r.steps])).toEqual([['2026-12-01T00:00:00Z', 2], ['2026-12-13T00:00:00Z', 3]]);
-        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-13T04:00:00Z'))).toBe(true);
-        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-01T01:00:00Z'))).toBe(true);
-        expect(WindUtil.isShownAt(ranges, false, Date.parse('2026-12-13T04:00:00Z'))).toBe(false);
-        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-20T00:00:00Z'))).toBe(false);
+        expect(WindUtil.isShownAt(ranges, Date.parse('2026-12-13T04:00:00Z'))).toBe(true);
+        expect(WindUtil.isShownAt(ranges, Date.parse('2026-12-01T01:00:00Z'))).toBe(true);
+        expect(WindUtil.isShownAt(ranges, Date.parse('2026-12-20T00:00:00Z'))).toBe(false);
+    });
+
+    it('hides every level, the main level too, keeping their looks', () => {
+        expect(WindUtil.toHidden({})).toEqual({ '250': { shown: false } });
+        expect(WindUtil.toHidden({ '250': { opacity: 0.5 }, '850': { shown: true, color: 0xffffff } })).toEqual({ '250': { opacity: 0.5, shown: false }, '850': { shown: false, color: 0xffffff } });
     });
 
     it('makes the particles of slower levels fully opaque at slower winds', () => {

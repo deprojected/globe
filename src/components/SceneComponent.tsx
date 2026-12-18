@@ -74,9 +74,9 @@ function SceneComponent(props: ISceneProps) {
     // the wind, where it was fetched locally, at every level shown (see WindUtil), the storms come with the main level
     const windLevels = useWindLevels();
     const windIndex = windLevels.find(WindUtil.isMain);
-    // the levels shown while the wind is switched on and was fetched around the instant
+    // the levels shown where the wind was fetched around the instant
     const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
-    const windShown = WindUtil.isShownAt(windRangesAll, layers.wind, instant);
+    const windShown = WindUtil.isShownAt(windRangesAll, instant);
 
     // the clouds, where they were fetched locally (see CloudUtil)
     const cloudIndex = useCloudIndex();

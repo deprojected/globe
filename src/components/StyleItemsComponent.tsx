@@ -13,7 +13,6 @@ import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
 import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { ILayerSettings } from "./types/ILayerSettings";
 import { ICloudLayerLook, ILabelLook, IRouteLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
@@ -22,10 +21,6 @@ export interface IStyleItemsProps {
      */
     state: IStyleState;
     onChange: (change: Partial<IStyleState>) => void;
-    /**
-     * the display settings, whether the wind is switched on is noted at its group
-     */
-    layers: ILayerSettings;
     /**
      * the color of the particles where a level sets none, by the base (see WindUtil.toTrailColor)
      */
@@ -233,7 +228,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
  */
 function StyleItemsComponent(props: IStyleItemsProps) {
 
-    const { state, onChange, layers, windAutoColor, listHead, layerRequest } = props;
+    const { state, onChange, windAutoColor, listHead, layerRequest } = props;
     const { symbology, geoJsonLayers, flights, labels, circles, eclipses } = state;
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
@@ -362,7 +357,6 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         return (
             <Box>
                 <PageHead crumb="style › wind" name={WindUtil.toLevelLabel(windLevel.level)} onBack={back} eye={{ shown: look.shown, onToggle: () => changeWindLevel(key, { shown: !look.shown }) }} />
-                {!layers.wind ? <PaneNote>The wind is off in display, switch it on there to see this level.</PaneNote> : null}
                 <WindLevelRows look={look} set={symbology.wind[key] ?? {}} onChange={change => changeWindLevel(key, change)} autoColor={windAutoColor} />
             </Box>
         );
@@ -405,7 +399,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
             {windLevels.length > 0 ? (
                 <>
-                    <PaneGroupHead open={groups.wind} title="wind" note={layers.wind ? count(windShown, windLevels.length) : 'off in display'} onToggle={() => toggleGroup('wind')} />
+                    <PaneGroupHead open={groups.wind} title="wind" note={count(windShown, windLevels.length)} onToggle={() => toggleGroup('wind')} />
                     {groups.wind ? windLevels.map(index => {
                         const shown = WindUtil.toLevelLook(symbology.wind, index).shown;
                         return <PaneItemRow key={index.level} indent label={WindUtil.toLevelLabel(index.level)} shown={shown} onToggle={() => changeWindLevel(String(index.level), { shown: !shown })} onOpen={() => setPage({ kind: 'wind', level: String(index.level) })} />;

@@ -115,9 +115,13 @@ const MAIN_DIR = 'wind';
  */
 const LEVELS_PATH = `${MAIN_DIR}/levels.json`;
 /**
- * the ranges shown one by one, before the wind became one display setting (see WindUtil.loadLegacyShown)
+ * the ranges shown one by one, before the wind was shown by its levels alone (see WindUtil.loadLegacyShown)
  */
 const RANGES_KEY = 'globe.windRanges.v1';
+/**
+ * the level fetched first by default, the main level (see isMain), shown unless a style hides it
+ */
+const MAIN_LEVEL = '250';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -268,10 +272,20 @@ export class WindUtil {
     }
 
     /**
-     * whether the wind is shown at an instant: switched on (see ILayerSettings.wind) and fetched for a range around the instant (see toRangeAt)
+     * whether the wind is shown at an instant: fetched for a range around the instant (see toRangeAt), its levels shown as their looks say
      */
-    static isShownAt(ranges: IWindRange[], on: boolean, instant: number): boolean {
-        return on && !!WindUtil.toRangeAt(ranges, instant);
+    static isShownAt(ranges: IWindRange[], instant: number): boolean {
+        return !!WindUtil.toRangeAt(ranges, instant);
+    }
+
+    /**
+     * the looks of the levels with every level hidden: those a style sets and the main level, which is shown by default
+     * for what was stored while the wind had a switch of its own and was off
+     */
+    static toHidden(wind: Record<string, Partial<IWindLevelLook>>): Record<string, Partial<IWindLevelLook>> {
+        const hidden: Record<string, Partial<IWindLevelLook>> = {};
+        [...new Set([MAIN_LEVEL, ...Object.keys(wind)])].forEach(level => hidden[level] = { ...wind[level], shown: false });
+        return hidden;
     }
 
     /**
@@ -309,14 +323,29 @@ export class WindUtil {
     }
 
     /**
-     * whether any range of the wind was shown one by one, as stored before the wind became one display setting (see ILayerSettings.wind)
+     * whether any range of the wind was shown one by one, as stored before the wind had one switch, undefined if nothing was stored so
      */
-    static loadLegacyShown(): boolean {
+    static loadLegacyShown(): boolean | undefined {
         try {
-            const stored = JSON.parse(window.localStorage.getItem(RANGES_KEY) ?? '[]');
+            const text = window.localStorage.getItem(RANGES_KEY);
+            if (text === null) {
+                return undefined;
+            }
+            const stored = JSON.parse(text);
             return Array.isArray(stored) && stored.length > 0;
         } catch {
             return false;
+        }
+    }
+
+    /**
+     * forget the ranges shown one by one, once they have been taken over
+     */
+    static removeLegacyShown(): void {
+        try {
+            window.localStorage.removeItem(RANGES_KEY);
+        } catch {
+            // storage unavailable, nothing to remove
         }
     }
 

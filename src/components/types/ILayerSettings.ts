@@ -21,11 +21,6 @@ export interface ILayerSettings {
      */
     storms: boolean;
     /**
-     * the particles of the wind, wherever it was fetched locally for the instant (all its time ranges, each level as the style sets it, see WindUtil), part of styles
-     * replaced the ranges shown one by one (globe.windRanges.v1): settings stored before count as on if any range was shown
-     */
-    wind: boolean;
-    /**
      * show the earth rotating under a resting sun instead of the sun circling a resting, tilted globe (see EclipticTiltUtil.toQuaternion)
      */
     rotation: boolean;
@@ -68,7 +63,6 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     atmosphere: true,
     axis: false,
     storms: false,
-    wind: true,
     rotation: true,
     reliefHeight: 1,
     reliefShading: 1,

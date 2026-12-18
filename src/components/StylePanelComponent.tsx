@@ -1,7 +1,7 @@
 import { Box } from "@mui/material";
 import { useState } from "react";
 import { IStyleState } from "../utils/StyleUtil";
-import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
+import { useWindIndex, WindUtil } from "../utils/WindUtil";
 import { Pane, PaneColor, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
 import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
@@ -15,7 +15,6 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis', title: 'the earth\'s axis on the globe, the sun\'s daily path on the flat disc' },
     { key: 'storms', label: 'storms', title: 'storms as on a radar map, where they were fetched with the wind (not part of styles)' },
-    { key: 'wind', label: 'wind', title: 'the particles of the wind wherever it was fetched for the instant, each level as set under items › wind' },
 ];
 
 /**
@@ -57,10 +56,9 @@ function StylePanelComponent(props: IStylePanelProps) {
 
     const { layers, onLayersChange, styleState, onStyleStateChange, layerRequest, windAutoColor } = props;
 
-    // the storms can only be switched where the wind was fetched with the reflectivity, the wind where any was fetched (see WindUtil)
+    // the storms can only be switched where the wind was fetched with the reflectivity (see WindUtil)
     const windIndex = useWindIndex();
-    const windLevels = useWindLevels();
-    const available = LAYER_LABELS.filter(({ key }) => key === 'storms' ? WindUtil.hasStorms(windIndex) : key === 'wind' ? windLevels.length > 0 : true);
+    const available = LAYER_LABELS.filter(({ key }) => key === 'storms' ? WindUtil.hasStorms(windIndex) : true);
 
     const [displayOpen, setDisplayOpen] = useState<boolean>(true);
     const displayNote = `${available.filter(({ key }) => layers[key]).length} on · relief ${Math.round(layers.reliefHeight * 100)} %`;
@@ -70,7 +68,6 @@ function StylePanelComponent(props: IStylePanelProps) {
             <StyleItemsComponent
                 state={styleState}
                 onChange={onStyleStateChange}
-                layers={layers}
                 windAutoColor={windAutoColor}
                 layerRequest={layerRequest}
                 listHead={(
