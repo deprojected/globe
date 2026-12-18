@@ -382,14 +382,11 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         return (
             <Box>
                 <PageHead crumb="style › geodata" name={geoLayer.fileName} onBack={back} eye={{ shown: geoLayer.visible, onToggle: () => toggleLayer(geoLayer.id) }} />
-                {/* the editor of a layer's look, in the compact look of the earlier panels until it is rebuilt */}
-                <Box sx={{ fontFamily: FONT_FAMILY, fontSize: '11px', lineHeight: '17px', color: '#e6e6e6', pt: 1 }}>
-                    <GeoJsonLayerStyleComponent
-                        key={geoLayer.id}
-                        layer={geoLayer}
-                        onChange={change => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === geoLayer.id ? { ...l, ...change } : l) })}
-                    />
-                </Box>
+                <GeoJsonLayerStyleComponent
+                    key={geoLayer.id}
+                    layer={geoLayer}
+                    onChange={change => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === geoLayer.id ? { ...l, ...change } : l) })}
+                />
             </Box>
         );
     }

@@ -7,7 +7,7 @@ import { ACCENT, blurOnEnter } from "./panelStyles";
 
 /**
  * the building blocks of the panel's tabs, sized for touch: rows of at least 44px, fields of 40px
- * the tabs not rebuilt yet still use the inline styles of panelStyles
+ * the floating boxes outside the panel (loading, notifications) keep the small styles of panelStyles
  *
  * @author deprojected
  * @since 18.12.2026

@@ -1,20 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { SymbolUtil, TAnyOverride, TAnySymbol, TAnySymbolType, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { FONT_STYLES, isBold, isFontStyle, isItalic, isTextFont, TEXT_FONTS, toFontFamily } from "../utils/FontUtil";
-import { NumberField } from "./NumberFieldComponent";
-import { ACCENT, CHECKBOX_STYLE, COLOR_INPUT_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ICON_WIDTH, BUTTON_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, toRowTitleStyle } from "./panelStyles";
+import { Box, Button, ButtonBase, Checkbox, FormControlLabel, IconButton, Switch } from "@mui/material";
+import { UI_FONT_FAMILY } from "../utils/FontUtil";
+import { PANEL_BORDER, PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { ResetIcon } from "./PanelIcons";
+import { PANE_FIELD_BORDER, PANE_FIELD_HEIGHT, PANE_LABEL_COLOR, PaneColor, PaneNumberField, PaneSelect, PaneSlider } from "./PaneUi";
+import { ACCENT } from "./panelStyles";
 
 const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-const fromCssColor = (color: string): number => parseInt(color.substring(1), 16);
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 /**
  * a symbol drawn small: a marker, a line or a square with its outline (and a band inside its border), a text with its halo, a leader line with its dot, the opacities as they are, the sizes scaled down to fit
  */
-export function SymbolPreview(props: { symbol: TAnySymbol }) {
+export function SymbolPreview(props: { symbol: TAnySymbol, scale?: number }) {
 
-    const { symbol } = props;
+    const { symbol, scale = 1 } = props;
     const w = 20;
     const h = 18;
     // a band fades from the point or line outwards
@@ -112,7 +115,7 @@ export function SymbolPreview(props: { symbol: TAnySymbol }) {
     }
 
     return (
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
+        <svg width={w * scale} height={h * scale} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block' }}>
             {banded && symbol.type === 'point' ? <defs><radialGradient id={gradientId}>{stops}</radialGradient></defs> : null}
             {/* from the middle up and down: two pads of one gradient */}
             {banded && symbol.type === 'line' ? <defs><linearGradient id={gradientId} x1="0" y1="0.5" x2="0" y2="0" spreadMethod="reflect">{stops}</linearGradient></defs> : null}
@@ -129,6 +132,7 @@ export interface ISymbolSwatchProps {
      * true while its dialog is open
      */
     active?: boolean;
+    disabled?: boolean;
     onClick: (anchor: DOMRect) => void;
 }
 
@@ -137,25 +141,28 @@ export interface ISymbolSwatchProps {
  */
 export function SymbolSwatch(props: ISymbolSwatchProps) {
 
-    const { symbol, title, active, onClick } = props;
+    const { symbol, title, active, disabled, onClick } = props;
 
     return (
-        <button
+        <ButtonBase
             data-symbol-swatch=""
-            style={{
-                ...COLOR_INPUT_STYLE,
-                width: ICON_WIDTH,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderColor: active ? ACCENT : 'rgba(255, 255, 255, 0.3)',
-                backgroundColor: 'rgba(0, 0, 0, 0.25)',
-            }}
+            aria-label={title}
+            aria-expanded={!!active}
             title={title}
+            disabled={disabled}
             onClick={e => onClick(e.currentTarget.getBoundingClientRect())}
+            sx={{
+                width: PANE_FIELD_HEIGHT,
+                height: PANE_FIELD_HEIGHT,
+                flex: 'none',
+                borderRadius: '8px',
+                border: `1px solid ${active ? ACCENT : PANE_FIELD_BORDER}`,
+                backgroundColor: 'rgba(0, 0, 0, 0.3)',
+                '&.Mui-disabled': { opacity: 0.5 },
+            }}
         >
-            <SymbolPreview symbol={symbol} />
-        </button>
+            <SymbolPreview symbol={symbol} scale={1.5} />
+        </ButtonBase>
     );
 
 }
@@ -313,9 +320,8 @@ export interface IDerivedColor {
     onChange?: (checked: boolean) => void;
 }
 
-const DIALOG_WIDTH = 236;
+const DIALOG_WIDTH = 320;
 const DIALOG_OPEN_EVENT = 'symbol-dialog-open';
-const rowTitleStyle = toRowTitleStyle('52px');
 
 export interface ISymbolDialogProps {
     /**
@@ -355,9 +361,11 @@ export interface ISymbolDialogProps {
     onClose: () => void;
 }
 
+const DIM_SX = { color: PANEL_TEXT_DIM, fontSize: '13px' };
+
 /**
- * the properties of a point, line or fill symbol, edited live, next to the swatch that opened it
- * closed by a click outside or by escape
+ * the properties of a symbol, edited live, beside the panel next to the swatch that opened it (within the window, on a phone over the sheet)
+ * closed by a click outside, by ✕ or by escape
  */
 export function SymbolDialog(props: ISymbolDialogProps) {
 
@@ -365,15 +373,19 @@ export function SymbolDialog(props: ISymbolDialogProps) {
     const noun = value?.noun ?? 'value';
 
     const dialogRef = useRef<HTMLDivElement>(null);
+    const width = Math.min(DIALOG_WIDTH, window.innerWidth - 16);
     const [position, setPosition] = useState<{ left: number, top: number }>({ left: anchor.right + 8, top: anchor.top });
 
     // next to the swatch, on its left if there is no room on its right, within the window
     useLayoutEffect(() => {
         const height = dialogRef.current?.offsetHeight ?? 0;
-        const left = anchor.right + 8 + DIALOG_WIDTH <= window.innerWidth ? anchor.right + 8 : Math.max(8, anchor.left - 8 - DIALOG_WIDTH);
+        // beside the panel the swatch is in, so the dialog leaves its list free (on a phone the sheet is as wide as the window, there is no room beside it)
+        const panel = document.querySelector('aside[aria-label=panel]')?.getBoundingClientRect();
+        const right = panel && anchor.left >= panel.left && anchor.right <= panel.right ? Math.max(anchor.right, panel.right) + 8 : anchor.right + 8;
+        const left = right + width <= window.innerWidth - 8 ? right : anchor.left - 8 - width >= 8 ? anchor.left - 8 - width : (window.innerWidth - width) / 2;
         const top = clamp(anchor.top - 8, 8, Math.max(8, window.innerHeight - height - 8));
         setPosition({ left, top });
-    }, [anchor, symbol.type]);
+    }, [anchor, symbol.type, width]);
 
     const onCloseRef = useRef(onClose);
     onCloseRef.current = onClose;
@@ -415,108 +427,121 @@ export function SymbolDialog(props: ISymbolDialogProps) {
     const isOverridden = (prop: TSymbolProp) => SymbolUtil.getOverride(value?.override, prop) !== undefined;
     const hasOverrides = !!value?.override && Object.keys(value.override).length > 0;
 
-    const renderControl = (row: IPropRow) => {
+    const renderControl = (row: IPropRow, label: string) => {
         const current = SymbolUtil.get(symbol, row.prop);
         switch (row.kind) {
             case 'color': {
                 if (row.prop === 'color' && (colorsFromScheme || colorNote)) {
-                    return <span style={{ opacity: 0.6 }}>{colorNote ?? 'from the scheme, per value'}</span>;
+                    return <Box component="span" sx={{ ...DIM_SX, flex: 1 }}>{colorNote ?? 'from the scheme, per value'}</Box>;
                 }
                 const derivable = derivedColor?.prop === row.prop ? derivedColor : undefined;
                 const derived = !!derivable?.checked && !isOverridden(row.prop);
                 return (
-                    <>
-                        {!(derived && colorsFromScheme) ? (
-                            <input
-                                type="color"
-                                style={COLOR_INPUT_STYLE}
-                                value={toCssColor(current as number)}
-                                title={row.title}
-                                onChange={e => onChange(row.prop, fromCssColor(e.target.value))}
+                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {!(derived && colorsFromScheme) ? <PaneColor value={current as number} label={label} title={row.title} onChange={color => onChange(row.prop, color)} /> : null}
+                        {derivable?.onChange ? (
+                            <FormControlLabel
+                                title={derivable.title}
+                                sx={{ m: 0, '& .MuiFormControlLabel-label': DIM_SX }}
+                                control={<Checkbox size="small" checked={derivable.checked} onChange={e => derivable.onChange?.(e.target.checked)} />}
+                                label={derivable.label}
                             />
                         ) : null}
-                        {derivable?.onChange ? (
-                            <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer' }} title={derivable.title}>
-                                <input type="checkbox" style={CHECKBOX_STYLE} checked={derivable.checked} onChange={e => derivable.onChange?.(e.target.checked)} />
-                                <span style={{ opacity: 0.6 }}>{derivable.label}</span>
-                            </label>
-                        ) : null}
-                        {derived && !derivable?.onChange ? <span style={{ opacity: 0.6 }} title={derivable?.title}>{derivable?.label}</span> : null}
-                    </>
+                        {derived && !derivable?.onChange ? <Box component="span" sx={DIM_SX} title={derivable?.title}>{derivable?.label}</Box> : null}
+                    </Box>
                 );
             }
             case 'percent':
                 return (
                     <>
-                        <NumberField min={0} max={100} step={5} value={Math.round((current as number) * 100)} title={row.title} onChange={v => onChange(row.prop, v / 100)} />
-                        <span style={{ opacity: 0.6 }}>%</span>
+                        <PaneSlider min={0} max={100} step={5} value={Math.round((current as number) * 100)} aria-label={label} title={row.title} onChange={(_e, v) => onChange(row.prop, (v as number) / 100)} />
+                        <PaneNumberField label={`${label} in percent`} min={0} max={100} step={1} width={60} value={Math.round((current as number) * 100)} title={row.title} onChange={v => onChange(row.prop, v / 100)} />
+                        <Box component="span" sx={{ ...DIM_SX, width: 20 }}>%</Box>
                     </>
                 );
             case 'number':
                 return (
-                    <>
-                        <NumberField min={row.min} max={row.max} step={row.step ?? 1} value={current as number} title={row.title} onChange={v => onChange(row.prop, v)} />
-                        <span style={{ opacity: 0.6 }}>{row.unit}</span>
-                    </>
+                    <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <PaneNumberField label={`${label}${row.unit ? ` in ${row.unit}` : ''}`} min={row.min} max={row.max} step={row.step ?? 1} value={current as number} title={row.title} onChange={v => onChange(row.prop, v)} />
+                        <Box component="span" sx={DIM_SX}>{row.unit}</Box>
+                    </Box>
                 );
             case 'boolean':
-                return <input type="checkbox" style={CHECKBOX_STYLE} checked={current as boolean} title={row.title} onChange={e => onChange(row.prop, e.target.checked)} />;
+                return (
+                    <Box sx={{ flex: 1 }}>
+                        <Switch checked={current as boolean} title={row.title} inputProps={{ 'aria-label': label }} onChange={e => onChange(row.prop, e.target.checked)} />
+                    </Box>
+                );
             case 'font':
                 return (
-                    <select style={{ ...GROW_INPUT_STYLE, minWidth: 0 }} value={current as string} title={row.title} onChange={e => isTextFont(e.target.value) && onChange(row.prop, e.target.value)}>
+                    <PaneSelect value={current as string} aria-label={label} title={row.title} onChange={e => isTextFont(e.target.value) && onChange(row.prop, e.target.value)}>
                         {TEXT_FONTS.map(font => <option key={font.value} value={font.value}>{font.label}</option>)}
-                    </select>
+                    </PaneSelect>
                 );
             case 'fontStyle':
                 return (
-                    <select style={{ ...GROW_INPUT_STYLE, minWidth: 0 }} value={current as string} title={row.title} onChange={e => isFontStyle(e.target.value) && onChange(row.prop, e.target.value)}>
+                    <PaneSelect value={current as string} aria-label={label} title={row.title} onChange={e => isFontStyle(e.target.value) && onChange(row.prop, e.target.value)}>
                         {FONT_STYLES.map(style => <option key={style.value} value={style.value}>{style.label}</option>)}
-                    </select>
+                    </PaneSelect>
                 );
         }
     };
 
     return (
-        <div
+        <Box
             ref={dialogRef}
-            style={{
-                ...PANEL_STYLE,
+            role="dialog"
+            aria-label={title}
+            sx={{
                 position: 'fixed',
                 left: position.left,
                 top: position.top,
-                width: `${DIALOG_WIDTH}px`,
-                maxHeight: 'calc(100% - 16px)',
+                width,
+                maxHeight: 'calc(100dvh - 16px)',
+                overflowY: 'auto',
+                boxSizing: 'border-box',
+                p: '4px 14px 12px 14px',
                 zIndex: 1000,
-                backgroundColor: 'rgba(30, 30, 28, 0.97)',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5)',
+                backgroundColor: 'rgba(30, 30, 28, 0.98)',
+                border: `1px solid ${PANEL_BORDER}`,
+                borderRadius: '14px',
+                boxShadow: '0 10px 30px rgba(0, 0, 0, 0.55)',
+                fontFamily: UI_FONT_FAMILY,
+                fontSize: '14px',
+                lineHeight: 1.4,
+                color: PANEL_TEXT,
             }}
             onPointerDown={e => e.stopPropagation()}
         >
-            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={title}>{title}</span>
-                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} title="close [esc]" onClick={onClose}>✕</button>
-            </div>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: 44 }}>
+                <Box component="span" sx={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={title}>{title}</Box>
+                <IconButton aria-label="close" title="close [esc]" onClick={onClose} sx={{ mr: '-8px' }}>✕</IconButton>
+            </Box>
             {SECTIONS[symbol.type].map((section, index) => (
-                <div key={section.title ?? index} style={SECTION_STYLE}>
-                    {section.title ? <div style={{ opacity: 0.6 }}>{section.title}</div> : null}
-                    {section.rows.filter(row => !hidden?.includes(row.prop)).map(row => (
-                        <div key={row.prop} style={ROW_STYLE}>
-                            <span style={{ ...rowTitleStyle, color: isOverridden(row.prop) ? ACCENT : undefined, opacity: isOverridden(row.prop) ? 1 : 0.6 }} title={isOverridden(row.prop) ? `set for this ${noun}` : value ? 'from the base symbol' : undefined}>{row.label}</span>
-                            {renderControl(row)}
-                            {value && isOverridden(row.prop) ? (
-                                <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={row.prop === 'color' && noun === 'value' ? "the scheme's color again" : 'from the base symbol again'} onClick={() => value.onReset(row.prop)}>↺</button>
-                            ) : null}
-                        </div>
-                    ))}
-                </div>
+                <Box key={section.title ?? index} sx={{ borderTop: `1px solid ${PANEL_DIVIDER}`, pt: '2px', mt: '4px' }}>
+                    {section.title ? <Box sx={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: PANEL_TEXT_DIM, mt: '8px' }}>{section.title}</Box> : null}
+                    {section.rows.filter(row => !hidden?.includes(row.prop)).map(row => {
+                        const overridden = isOverridden(row.prop);
+                        const label = section.title ? `${section.title} ${row.label}` : row.label;
+                        return (
+                            <Box key={row.prop} sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: 44 }}>
+                                <Box component="span" title={overridden ? `set for this ${noun}` : value ? 'from the base symbol' : row.title} sx={{ width: 64, flex: 'none', color: overridden ? ACCENT : PANE_LABEL_COLOR }}>{row.label}</Box>
+                                {renderControl(row, label)}
+                                {value && overridden ? (
+                                    <IconButton aria-label={`reset ${label}`} title={row.prop === 'color' && noun === 'value' ? "the scheme's color again" : 'from the base symbol again'} onClick={() => value.onReset(row.prop)} sx={{ mr: '-8px' }}><ResetIcon fontSize="small" /></IconButton>
+                                ) : null}
+                            </Box>
+                        );
+                    })}
+                </Box>
             ))}
             {value ? (
-                <div style={{ ...ROW_STYLE, ...SECTION_STYLE }}>
-                    <span style={{ opacity: 0.6 }}>{hasOverrides ? `highlighted: set for this ${noun}` : 'all from the base symbol'}</span>
-                    <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} disabled={!hasOverrides} title={noun === 'value' ? 'take everything from the base symbol and the scheme again' : 'take everything from the base symbol again'} onClick={() => value.onReset()}>reset</button>
-                </div>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', borderTop: `1px solid ${PANEL_DIVIDER}`, pt: '10px', mt: '4px' }}>
+                    <Box component="span" sx={{ ...DIM_SX, flex: 1 }}>{hasOverrides ? `highlighted: set for this ${noun}` : 'all from the base symbol'}</Box>
+                    <Button disabled={!hasOverrides} title={noun === 'value' ? 'take everything from the base symbol and the scheme again' : 'take everything from the base symbol again'} onClick={() => value.onReset()}>reset</Button>
+                </Box>
             ) : null}
-        </div>
+        </Box>
     );
 
 }

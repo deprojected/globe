@@ -3,7 +3,6 @@ import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { SymbolUtil, TSymbolProp, TSymbolValue } from "../utils/SymbolUtil";
 import { IDerivedColor, SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { ILabelSymbols } from "./types/ILabelSymbol";
-import { ROW_STYLE } from "./panelStyles";
 
 type TPart = 'text' | 'leader';
 
@@ -63,7 +62,7 @@ function LabelSymbolSwatches(props: ILabelSymbolSwatchesProps) {
     };
 
     return (
-        <span style={{ ...ROW_STYLE, flexShrink: 0 }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             <SymbolSwatch
                 symbol={resolved.text}
                 title={`text of the labels (${title})`}

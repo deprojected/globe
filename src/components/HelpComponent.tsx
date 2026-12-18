@@ -1,6 +1,7 @@
 import { ReactNode, useState } from "react";
 import { StorageUtil } from "../utils/StorageUtil";
-import { ACCENT, BUTTON_STYLE, WARNING_COLOR } from "./panelStyles";
+import { Button } from "@mui/material";
+import { ACCENT, WARNING_COLOR } from "./panelStyles";
 
 export interface IHelpProps {
     /**
@@ -174,15 +175,16 @@ function HelpComponent(props: IHelpProps) {
                     Layers are remembered in this browser; dropped layers are listed under "geodata files" in the content tab, "style ›" opens their look in the style tab, ✕ removes one. Whether a layer is shown and how it looks is set in the style's items (style tab), where ↻ sets a built-in layer back to its default look:
                 </P>
                 <Terms rows={[
-                    ['color', 'a single color, or "by" a field: every distinct value of the field gets a color from the scheme, click a swatch to change it'],
+                    ['symbol', '"by": a single symbol, or a field: every distinct value of the field gets a color from the scheme; the swatch after it opens the base symbol, each value\'s swatch its own symbol (a value can set any property, highlighted, ↻ takes it from the base symbol again)'],
                     ['scheme', 'categorical schemes give distinct colors in turn; continuous ramps (viridis, magma, ...) run from the lowest to the highest value, numbers by their value, text in order; "reverse" runs a ramp the other way'],
                     ['cyclic', 'ramps that end in the color they start with (hue-wheel, dusk), for values that wrap around like time zones or directions; with a numeric field, "period" sets the values one turn covers (24 for time zones in hours), so UTC-12 and UTC+12 get the same color at the date line'],
-                    ['label', 'the field a new label (+ in labels) takes the name of a feature from, "none" leaves the layer out; the ☑ after it shows these names on the ground, like printed on a globe, and the swatch sets their font (a serif like on a printed globe, or B612 Mono, the font of the frame info), style (plain, italic, bold or bold italic; lines start in italics, points and polygons plain), color, opacity and size (the height of the letters in km): points are named beside the point, on the first free side of it; lines above the line (the swatch\'s offset, in letter heights, moves them: 0 on the line, negative below it; the graticule\'s are on their lines; a line leaves a gap under a name on it, as do the outlines of polygons under their names), along a smoothed stretch of it that bends little, over the sea where it can, by the elevation of the terrain (i.e. the circles of latitude), names longer than the line are left out; polygons in capitals along the parallel through a point deep inside the largest polygon, larger polygons get larger letters (the size is that of the largest), names may reach into the water beside their polygon (up to the next coast, at most as far as the polygon is wide), over land a name is no wider than its polygon, it gets smaller to fit, names that would get too small are left out, where a name placed before is in the way the name moves to another place well inside its polygon, or gets smaller; the names of all layers are placed together, the names of large areas (250 000 km² and more, about the size of Germany or Japan) first, then a layer higher in the list first, within a layer by the rank, else points in their order and longer lines first, larger polygons first, names that would overlap one placed before are left out, unless the few names of points and lines in the way can move to other places of theirs (the names of areas stay where they are)'],
+                    ['names', '"field": the field a new label (+ in labels) takes the name of a feature from, "none" leaves the layer out; "on the ground" shows these names on the ground, like printed on a globe, and the swatch sets their font (a serif like on a printed globe, or B612 Mono, the font of the frame info), style (plain, italic, bold or bold italic; lines start in italics, points and polygons plain), color, opacity and size (the height of the letters in km): points are named beside the point, on the first free side of it; lines above the line (the swatch\'s offset, in letter heights, moves them: 0 on the line, negative below it; the graticule\'s are on their lines; a line leaves a gap under a name on it, as do the outlines of polygons under their names), along a smoothed stretch of it that bends little, over the sea where it can, by the elevation of the terrain (i.e. the circles of latitude), names longer than the line are left out; polygons in capitals along the parallel through a point deep inside the largest polygon, larger polygons get larger letters (the size is that of the largest), names may reach into the water beside their polygon (up to the next coast, at most as far as the polygon is wide), over land a name is no wider than its polygon, it gets smaller to fit, names that would get too small are left out, where a name placed before is in the way the name moves to another place well inside its polygon, or gets smaller; the names of all layers are placed together, the names of large areas (250 000 km² and more, about the size of Germany or Japan) first, then a layer higher in the list first, within a layer by the rank, else points in their order and longer lines first, larger polygons first, names that would overlap one placed before are left out, unless the few names of points and lines in the way can move to other places of theirs (the names of areas stay where they are)'],
                     ['rank', 'for points and lines, the numeric field that decides which names go first where they would overlap, ↓ the highest values first (i.e. the population of cities), ↑ the lowest first (i.e. the scale rank of rivers); none: points in their order, the longer lines first'],
                     ['marker', 'opacity of points in %, their diameter in pixels'],
                     ['line', 'opacity of lines and polygon outlines in %, their width in pixels; "dashed" draws them in dashes of about 55 km with gaps of about 35 km on the ground'],
                     ['fill', 'opacity of polygon fills in %'],
                     ['band', 'a band along the inside of polygon borders, as on a political globe: its opacity at the border in %, fading into the fill over its width in km (0 km for none); near the poles it is stretched east to west so it keeps its width on the ground'],
+                    ['opacity', 'of the whole layer, over the opacities of its symbols'],
                 ]} />
                 <P>
                     Labels: "+ place a label", then click on the globe to place a label there (dragging still turns the view, esc or the button again cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first.
@@ -254,15 +256,15 @@ function HelpComponent(props: IHelpProps) {
                     A reset removes all of them and starts over like a first visit.
                 </P>
                 {resetConfirm ? (
-                    <div style={{ margin: '6px 0', padding: '6px 8px', border: '1px solid rgba(230, 116, 74, 0.6)', borderRadius: '2px' }}>
+                    <div style={{ margin: '8px 0', padding: '8px 12px 12px 12px', border: '1px solid rgba(230, 116, 74, 0.6)', borderRadius: '10px' }}>
                         <P>Remove all flights, keyframes and settings? Export the keyframes first to keep them. This can not be undone.</P>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px', marginTop: '4px' }}>
-                            <button style={BUTTON_STYLE} onClick={() => setResetConfirm(false)}>cancel</button>
-                            <button style={{ ...BUTTON_STYLE, borderColor: WARNING_COLOR, color: WARNING_COLOR }} onClick={reset}>reset and reload</button>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+                            <Button onClick={() => setResetConfirm(false)}>cancel</Button>
+                            <Button sx={{ borderColor: WARNING_COLOR, color: WARNING_COLOR }} onClick={reset}>reset and reload</Button>
                         </div>
                     </div>
                 ) : (
-                    <button style={{ ...BUTTON_STYLE, marginTop: '4px' }} onClick={() => setResetConfirm(true)}>reset app …</button>
+                    <Button sx={{ mt: 1 }} onClick={() => setResetConfirm(true)}>reset app …</Button>
                 )}
             </Section>
 
