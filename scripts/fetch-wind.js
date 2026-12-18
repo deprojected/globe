@@ -5,6 +5,7 @@
  * and stores them as small images in public/wind/, with an index the app reads (see WindUtil)
  *
  * usage:
+ *   npm run fetch:weather -- 2025-01-15T00:00Z 2025-01-16T06:00Z         // all of it at once: the main level with the storms, every further level (500 and 850 hPa where none were fetched yet) and the clouds
  *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z            // every 3 hours from the first to the last instant (UTC)
  *   npm run fetch:wind -- 2025-01-15T00:00Z 2025-01-16T06:00Z --level 850 // a further pressure level in hPa (default 250, about 10.4 km, where airliners cruise; 850 is about 1.5 km)
  *   npm run fetch:wind -- ... --force                                    // download again, also where the image exists
@@ -44,6 +45,10 @@ const CLOUD_SCALE = 2.55;
  */
 const CLOUD_FIELDS = [['LCDC', 'low cloud layer'], ['MCDC', 'middle cloud layer'], ['HCDC', 'high cloud layer']];
 const MAIN_LEVEL = 250;
+/**
+ * the further levels fetched with --all where none were fetched before: the clouds move with 850 and 500 hPa, the storms with 500 hPa (see CloudUtil, StormComponent)
+ */
+const FURTHER_LEVELS = [500, 850];
 const STEP_HOURS = 3;
 const OFFSET = 128;
 const REFC_SCALE = 4;
@@ -419,10 +424,21 @@ const mainClouds = async (from, to, step, force) => {
 
 // ---------- main ----------
 
+/**
+ * the main level (the one public/wind holds already, else the default)
+ */
+const toMainLevel = () => fs.existsSync(MAIN_INDEX_FILE) ? JSON.parse(fs.readFileSync(MAIN_INDEX_FILE, 'utf8')).level ?? MAIN_LEVEL : MAIN_LEVEL;
+
+/**
+ * the further levels fetched so far (public/wind/levels.json)
+ */
+const toFurtherLevels = () => fs.existsSync(LEVELS_FILE) ? JSON.parse(fs.readFileSync(LEVELS_FILE, 'utf8')) : [];
+
 const main = async () => {
     const args = process.argv.slice(2);
     let force = false;
     let clouds = false;
+    let all = false;
     let level = MAIN_LEVEL;
     const times = [];
     for (let i = 0; i < args.length; i++) {
@@ -430,6 +446,8 @@ const main = async () => {
             force = true;
         } else if (args[i] === '--clouds') {
             clouds = true;
+        } else if (args[i] === '--all') {
+            all = true;
         } else if (args[i] === '--level') {
             level = Number(args[++i]);
         } else {
@@ -437,26 +455,38 @@ const main = async () => {
         }
     }
     if (times.length < 1 || times.length > 2 || times.some(t => Number.isNaN(t.getTime())) || !Number.isFinite(level)) {
-        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--clouds] [--force], instants in UTC, i.e. 2025-01-15T00:00Z');
+        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--clouds | --all] [--force], instants in UTC, i.e. 2025-01-15T00:00Z');
         process.exit(1);
     }
     const step = STEP_HOURS * 3600000;
     const from = Math.floor(times[0].getTime() / step) * step;
     const to = Math.ceil((times[1] ?? times[0]).getTime() / step) * step;
-    if (clouds) {
+    if (all) {
+        const further = toFurtherLevels();
+        for (const each of [toMainLevel(), ...(further.length > 0 ? further : FURTHER_LEVELS)]) {
+            console.log(`wind at ${each} hPa`);
+            await fetchLevel(from, to, step, each, force);
+        }
+        console.log('clouds');
         await mainClouds(from, to, step, force);
-        return;
+    } else if (clouds) {
+        await mainClouds(from, to, step, force);
+    } else {
+        await fetchLevel(from, to, step, level, force);
     }
+};
 
-    // the main level is the one public/wind holds already, else the default
-    const mainLevel = fs.existsSync(MAIN_INDEX_FILE) ? JSON.parse(fs.readFileSync(MAIN_INDEX_FILE, 'utf8')).level ?? MAIN_LEVEL : MAIN_LEVEL;
-    const isMain = level === mainLevel;
+/**
+ * the wind of a level (with the storms for the main level) of every step from to to, into public/wind/ or public/wind/<level>/
+ */
+const fetchLevel = async (from, to, step, level, force) => {
+    const isMain = level === toMainLevel();
     const TARGET_DIR = isMain ? MAIN_DIR : path.join(MAIN_DIR, String(level));
     const INDEX_FILE = path.join(TARGET_DIR, 'index.json');
     fs.mkdirSync(TARGET_DIR, { recursive: true });
     const index = fs.existsSync(INDEX_FILE) ? JSON.parse(fs.readFileSync(INDEX_FILE, 'utf8')) : { steps: [] };
     if (!isMain) {
-        const levels = fs.existsSync(LEVELS_FILE) ? JSON.parse(fs.readFileSync(LEVELS_FILE, 'utf8')) : [];
+        const levels = toFurtherLevels();
         if (!levels.includes(level)) {
             fs.writeFileSync(LEVELS_FILE, JSON.stringify([...levels, level].sort((a, b) => a - b)) + '\n');
         }

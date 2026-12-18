@@ -49,6 +49,7 @@
     "fetch:starlink": "node scripts/fetch-starlink.js",
     "fetch:wind": "node scripts/fetch-wind.js",
     "fetch:clouds": "node scripts/fetch-wind.js --clouds",
+    "fetch:weather": "node scripts/fetch-wind.js --all",
     "lint": "eslint ."
   }
 }
