@@ -44,6 +44,11 @@ const DIR = 'clouds';
 
 let indexPromise: Promise<ICloudIndex | undefined> | undefined;
 
+/**
+ * the default opacities of the first version, replaced by CloudUtil.DEFAULT_OPACITY
+ */
+const FIRST_DEFAULT_OPACITY: Record<TCloudLayer, number> = { low: 0.8, middle: 0.7, high: 0.5 };
+
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 /**
@@ -61,21 +66,29 @@ export class CloudUtil {
     ];
 
     /**
-     * all shown, the high clouds (thin cirrus) fainter than the low ones
+     * the opacity of every layer by default, faint, so the three layers together still let the ground show through
+     */
+    static readonly DEFAULT_OPACITY = 0.12;
+
+    /**
+     * all shown, all at DEFAULT_OPACITY
      */
     static defaults(): Record<TCloudLayer, ICloudLayerLook> {
         return {
-            low: { shown: true, opacity: 0.8 },
-            middle: { shown: true, opacity: 0.7 },
-            high: { shown: true, opacity: 0.5 },
+            low: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
+            middle: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
+            high: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
         };
     }
 
+    /**
+     * a stored look, the defaults for what is missing; the defaults of the first version (80, 70 and 50 %) are taken as not set, so styles saved with them get the current default
+     */
     static sanitize(value: any): Record<TCloudLayer, ICloudLayerLook> {
         const defaults = CloudUtil.defaults();
         return Object.fromEntries(CloudUtil.LAYERS.map(({ key }) => [key, {
             shown: typeof value?.[key]?.shown === 'boolean' ? value[key].shown : defaults[key].shown,
-            opacity: isFiniteNumber(value?.[key]?.opacity) ? Math.max(0, Math.min(1, value[key].opacity)) : defaults[key].opacity,
+            opacity: isFiniteNumber(value?.[key]?.opacity) && value[key].opacity !== FIRST_DEFAULT_OPACITY[key] ? Math.max(0, Math.min(1, value[key].opacity)) : defaults[key].opacity,
         }])) as Record<TCloudLayer, ICloudLayerLook>;
     }
 

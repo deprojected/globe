@@ -165,7 +165,7 @@ export class StyleUtil {
 
     /**
      * the styles that come with the app
-     * satellite: the look of the photographic globe with day and night, the layers in their default style
+     * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines)
      */
     static readonly BUILT_IN: IStyle[] = [
@@ -175,8 +175,20 @@ export class StyleUtil {
             builtIn: true,
             display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) },
             layers: builtInLayers(),
-            symbology: SymbologyUtil.defaults(),
-            visibility: emptyVisibility(),
+            symbology: {
+                ...SymbologyUtil.defaults(),
+                // faint, light grey particles moving far per step, the main level fainter still, so the clouds stay in front
+                wind: {
+                    '250': { opacity: 0.06, advance: 5 },
+                    '500': { advance: 5, color: 0xdcdcdc, shown: true },
+                    '850': { opacity: 0.02, advance: 5, color: 0xbebebe, shown: true },
+                },
+            },
+            visibility: {
+                ...emptyVisibility(),
+                // the range of the wind fetched locally from 01.12.2026, nothing where it was not fetched
+                wind: ['2026-12-01T00:00:00.000Z'],
+            },
         },
         {
             id: 'atlas',

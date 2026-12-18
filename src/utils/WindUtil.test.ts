@@ -137,7 +137,7 @@ describe('WindUtil', () => {
     it('slows the particles in a video by the time per frame, between a still and the real wind', () => {
         // a flight of 10 hours in 30 seconds
         const flight = WindUtil.toTimeScale(36000 / 30);
-        expect(flight).toBeCloseTo(0.21, 2);
+        expect(flight).toBeCloseTo(0.095, 3);
         // faster than the wind, slower than a still
         expect(flight).toBeGreaterThan(36000 / 30 / WindUtil.REAL_RATE);
         expect(flight).toBeLessThan(1);

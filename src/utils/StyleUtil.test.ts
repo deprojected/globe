@@ -92,7 +92,8 @@ describe('StyleUtil', () => {
     it('tells whether the globe looks as a style says', () => {
         const satellite = StyleUtil.BUILT_IN.find(s => s.id === 'satellite')!;
         const layers = builtIns();
-        const isApplied = (settings: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}) => StyleUtil.isApplied(satellite, toState(settings, geoJsonLayers, rest));
+        // the symbology and the ranges of the wind of the style itself, unless a test sets others
+        const isApplied = (settings: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}) => StyleUtil.isApplied(satellite, toState(settings, geoJsonLayers, { symbology: satellite.symbology, windRanges: satellite.visibility.wind, ...rest }));
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers)).toBe(true);
         // the rotation and shown layers the style does not know do not count
         expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
@@ -101,14 +102,16 @@ describe('StyleUtil', () => {
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
         // what is shown counts, as does the symbology
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l))).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...SYMBOLOGY, flight: { ...SYMBOLOGY.flight, labelShown: false } } })).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...SYMBOLOGY, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, flight: { ...satellite.symbology.flight, labelShown: false } } })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
         // content the style does not know is shown, eclipses and ranges of the wind only where it lists them
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml')], labels: [GroundLabelUtil.create(1, 2)] })).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { windRanges: ['2026-01-01T00:00:00Z'] })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { windRanges: [] })).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: SYMBOLOGY })).toBe(false);
         // override keys in another order are the same look
         const overrides = (o: Record<string, { color: number }>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);
         const saved = StyleUtil.capture('o', toState(DEFAULT_LAYER_SETTINGS, overrides({ a: { color: 1 }, b: { color: 2 } })));
