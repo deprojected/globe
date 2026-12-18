@@ -166,7 +166,7 @@ export class StyleUtil {
     /**
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind faint at all levels
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines)
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind faint and dark at all levels, the clouds faint and black
      */
     static readonly BUILT_IN: IStyle[] = [
         {
@@ -257,8 +257,26 @@ export class StyleUtil {
                     },
                 },
             }),
-            symbology: SymbologyUtil.defaults(),
-            visibility: emptyVisibility(),
+            symbology: {
+                ...SymbologyUtil.defaults(),
+                // faint, nearly black particles moving far per step, dark on the bright globe
+                wind: {
+                    '250': { opacity: 0.06, advance: 5, color: 0x171711 },
+                    '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: true },
+                    '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: true },
+                },
+                // dark clouds, fainter than by default, shadows on the bright globe rather than white over it
+                cloud: {
+                    low: { shown: true, opacity: 0.08, color: 0x000000 },
+                    middle: { shown: true, opacity: 0.08, color: 0x000000 },
+                    high: { shown: true, opacity: 0.08, color: 0x000000 },
+                },
+            },
+            visibility: {
+                ...emptyVisibility(),
+                // the range of the wind fetched locally from 01.12.2026, nothing where it was not fetched
+                wind: ['2026-12-01T00:00:00.000Z'],
+            },
         },
     ];
 

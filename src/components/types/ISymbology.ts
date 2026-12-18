@@ -45,11 +45,12 @@ export interface IWindLevelLook extends IWindStyle {
 export type TCloudLayer = 'low' | 'middle' | 'high';
 
 /**
- * whether a layer of the clouds is shown, and how opaque its full cover is (0..1)
+ * whether a layer of the clouds is shown, how opaque its full cover is (0..1) and its color by day (the night side stays a faint dark grey)
  */
 export interface ICloudLayerLook {
     shown: boolean;
     opacity: number;
+    color: number;
 }
 
 /**

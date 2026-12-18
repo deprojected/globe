@@ -164,8 +164,8 @@ describe('StyleUtil', () => {
         const atlas = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!;
         const { layers: settings, geoJsonLayers: layers } = StyleUtil.apply(atlas, toState(DEFAULT_LAYER_SETTINGS, builtIns()));
         const withOutline = (color: number, outlineFromFill: boolean) => layers.map(l => l.id === 'countries' && l.symbol.type === 'fill' ? { ...l, symbol: { ...l.symbol, outlineFromFill, outline: { ...l.symbol.outline, color } } } : l);
-        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, true), { symbology: atlas.symbology }))).toBe(true);
-        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, false), { symbology: atlas.symbology }))).toBe(false);
+        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, true), { symbology: atlas.symbology, windRanges: atlas.visibility.wind }))).toBe(true);
+        expect(StyleUtil.isApplied(atlas, toState(settings, withOutline(0x123456, false), { symbology: atlas.symbology, windRanges: atlas.visibility.wind }))).toBe(false);
     });
 
     it('shows the names of the countries on the ground in atlas, not in styles stored before there were names', () => {

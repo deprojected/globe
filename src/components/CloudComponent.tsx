@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Texture, Vector3 } from "three";
+import { Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Texture, Vector3 } from "three";
 import { CloudUtil, ICloudIndex, ICloudLayer } from "../utils/CloudUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { applyMoveUniforms, createMoveUniforms, MOVE_PARS, TMoveUniforms, useMoveWind } from "../utils/useMoveWind";
@@ -55,6 +55,7 @@ uniform vec2 uSize;
 uniform float uScale;
 uniform vec3 uChannel;
 uniform float uOpacity;
+uniform vec3 uColor;
 uniform vec3 uSun;
 uniform float uDayNight;
 ${MOVE_PARS}
@@ -71,7 +72,7 @@ void main() {
     vec2 rad = radians( lonLat );
     vec3 position = vec3( cos( rad.y ) * cos( rad.x ), cos( rad.y ) * sin( rad.x ), sin( rad.y ) );
     float day = mix( 1.0, smoothstep( -0.12, 0.12, dot( position, uSun ) ), uDayNight );
-    vec3 color = mix( vec3( ${NIGHT_COLOR.map(c => c.toFixed(2)).join(', ')} ), vec3( 1.0 ), day );
+    vec3 color = mix( vec3( ${NIGHT_COLOR.map(c => c.toFixed(2)).join(', ')} ), uColor, day );
     alpha *= mix( ${NIGHT_OPACITY.toFixed(2)}, 1.0, day );
     if ( alpha <= 0.002 ) {
         discard;
@@ -89,6 +90,7 @@ const createMaterial = (index: ICloudIndex, layer: ICloudLayer) => new ShaderMat
         uScale: { value: index.scale },
         uChannel: { value: new Vector3(layer.channel === 0 ? 1 : 0, layer.channel === 1 ? 1 : 0, layer.channel === 2 ? 1 : 0) },
         uOpacity: { value: 1 },
+        uColor: { value: new Color(1, 1, 1) },
         uSun: { value: new Vector3(1, 0, 0) },
         uDayNight: { value: 1 },
         ...createMoveUniforms(),
@@ -108,7 +110,7 @@ const createMaterial = (index: ICloudIndex, layer: ICloudLayer) => new ShaderMat
 /**
  * the cloud cover GFS gives for the instant (see scripts/fetch-wind.js, CloudUtil), in three shells, low, middle and high, each as opaque as the style says where its cover is full
  * between the 3 hourly images each layer moves with its level of the wind (see ICloudLayer.windLevel) and blends, so clouds drift rather than fade, clouds forming or dissolving still fade
- * white by day and faint dark grey by night
+ * in the style's color of the layer by day (white by default) and faint dark grey by night
  * a proof of concept: flat shells, no shadows, no lighting beyond day and night
  */
 function CloudComponent(props: ICloudProps) {
@@ -140,6 +142,7 @@ function CloudComponent(props: ICloudProps) {
             uniforms.uSun.value.copy(sun);
             uniforms.uDayNight.value = dayNight ? 1 : 0;
             uniforms.uOpacity.value = look[CloudUtil.LAYERS[i].key].opacity;
+            uniforms.uColor.value.setHex(look[CloudUtil.LAYERS[i].key].color);
             applyMoveUniforms(uniforms as TMoveUniforms, wind, pair, instant);
         });
         invalidate();

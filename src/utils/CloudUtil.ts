@@ -71,13 +71,18 @@ export class CloudUtil {
     static readonly DEFAULT_OPACITY = 0.12;
 
     /**
-     * all shown, all at DEFAULT_OPACITY
+     * the color of every layer by default, white
+     */
+    static readonly DEFAULT_COLOR = 0xffffff;
+
+    /**
+     * all shown, all at DEFAULT_OPACITY, all DEFAULT_COLOR
      */
     static defaults(): Record<TCloudLayer, ICloudLayerLook> {
         return {
-            low: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
-            middle: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
-            high: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY },
+            low: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
+            middle: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
+            high: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
         };
     }
 
@@ -89,6 +94,7 @@ export class CloudUtil {
         return Object.fromEntries(CloudUtil.LAYERS.map(({ key }) => [key, {
             shown: typeof value?.[key]?.shown === 'boolean' ? value[key].shown : defaults[key].shown,
             opacity: isFiniteNumber(value?.[key]?.opacity) && value[key].opacity !== FIRST_DEFAULT_OPACITY[key] ? Math.max(0, Math.min(1, value[key].opacity)) : defaults[key].opacity,
+            color: isFiniteNumber(value?.[key]?.color) && value[key].color >= 0 && value[key].color <= 0xffffff ? Math.round(value[key].color) : defaults[key].color,
         }])) as Record<TCloudLayer, ICloudLayerLook>;
     }
 

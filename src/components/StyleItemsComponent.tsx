@@ -305,7 +305,7 @@ interface ICloudRowsProps {
 }
 
 /**
- * the layers of the clouds, each shown or not and how opaque its full cover is
+ * the layers of the clouds, each shown or not, how opaque its full cover is and its color by day
  */
 function CloudRows(props: ICloudRowsProps) {
     const { look, onChange } = props;
@@ -340,6 +340,14 @@ function CloudRows(props: ICloudRowsProps) {
                         onChange={value => onChange({ ...look, [key]: { ...look[key], opacity: value / 100 } })}
                     />
                     <span style={{ opacity: 0.6 }}>%</span>
+                    <input
+                        type="color"
+                        style={COLOR_INPUT_STYLE}
+                        title={`color of the ${key} clouds by day, at night they are a faint dark grey`}
+                        aria-label={`${key} cloud color`}
+                        value={toCssColor(look[key].color)}
+                        onChange={e => onChange({ ...look, [key]: { ...look[key], color: parseInt(e.target.value.substring(1), 16) } })}
+                    />
                 </div>
             ))}
         </>
