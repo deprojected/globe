@@ -40,6 +40,19 @@ export interface IWindLevelLook extends IWindStyle {
 }
 
 /**
+ * the layers of the cloud cover GFS gives (see CloudUtil)
+ */
+export type TCloudLayer = 'low' | 'middle' | 'high';
+
+/**
+ * whether a layer of the clouds is shown, and how opaque its full cover is (0..1)
+ */
+export interface ICloudLayerLook {
+    shown: boolean;
+    opacity: number;
+}
+
+/**
  * how the items of the layers panel look, all items of a kind alike, part of a style (see StyleUtil)
  * the layers panel only decides which items are shown, the geojson layers keep their look with them (see IGeoJsonLayer), also part of a style
  *
@@ -58,4 +71,8 @@ export interface ISymbology {
      * by level (hPa), what a level sets, the level's defaults for the rest (see WindUtil.toLevelLook)
      */
     wind: Record<string, Partial<IWindLevelLook>>;
+    /**
+     * the clouds, where they were fetched (see CloudUtil), shown whenever there is data for the instant
+     */
+    cloud: Record<TCloudLayer, ICloudLayerLook>;
 }

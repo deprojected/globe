@@ -48,6 +48,7 @@
     "test:watch": "vitest",
     "fetch:starlink": "node scripts/fetch-starlink.js",
     "fetch:wind": "node scripts/fetch-wind.js",
+    "fetch:clouds": "node scripts/fetch-wind.js --clouds",
     "lint": "eslint ."
   }
 }

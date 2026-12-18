@@ -19,7 +19,12 @@
  * the main level (the first fetched, 250 hPa by default) goes to public/wind/ and holds the storms, further levels to public/wind/<level>/ without them (blue 0, REFC is not downloaded),
  * public/wind/levels.json lists the further levels for the app (see WindUtil.loadLevels)
  *
- * public/wind/ is not part of the repo (see .gitignore): the data is fetched for the instants at hand, the app shows the wind layer only where it finds the index
+ * with --clouds the low, middle and high cloud cover (LCDC, MCDC, HCDC, in %) go to public/clouds/ instead, one image per step (see CloudUtil):
+ *   npm run fetch:clouds -- 2026-12-17T00:00Z 2026-12-17T21:00Z
+ * red holds the low, green the middle, blue the high cloud cover in % times 2.55 (0..255), the mean of the 3 x 3 points of the 0.25° grid around each pixel
+ * both the analysis and the 3 hour forecast hold the cover at the instant, the forecast also its average over the 3 hours, which is not used (the wind is at the instant too)
+ *
+ * public/wind/ and public/clouds/ are not part of the repo (see .gitignore): the data is fetched for the instants at hand, the app shows the wind layer only where it finds the index
  * https://registry.opendata.aws/noaa-gfs-bdp-pds/
  */
 
@@ -31,6 +36,13 @@ const BUCKET_URL = 'https://noaa-gfs-bdp-pds.s3.amazonaws.com';
 const MAIN_DIR = path.resolve(__dirname, '..', 'public', 'wind');
 const MAIN_INDEX_FILE = path.join(MAIN_DIR, 'index.json');
 const LEVELS_FILE = path.join(MAIN_DIR, 'levels.json');
+const CLOUD_DIR = path.resolve(__dirname, '..', 'public', 'clouds');
+const CLOUD_INDEX_FILE = path.join(CLOUD_DIR, 'index.json');
+const CLOUD_SCALE = 2.55;
+/**
+ * the fields of the cloud cover by channel, as named in the .idx files
+ */
+const CLOUD_FIELDS = [['LCDC', 'low cloud layer'], ['MCDC', 'middle cloud layer'], ['HCDC', 'high cloud layer']];
 const MAIN_LEVEL = 250;
 const STEP_HOURS = 3;
 const OFFSET = 128;
@@ -229,12 +241,30 @@ const encodePng = (width, height, rgb) => {
 const pad = (v, n = 2) => String(v).padStart(n, '0');
 const toStamp = (date) => `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}${pad(date.getUTCHours())}`;
 
-const fetchOk = async (url, headers) => {
-    const response = await fetch(url, { headers });
-    if (!response.ok) {
-        throw new Error(`${response.status} ${response.statusText}: ${url}`);
+/**
+ * a download read whole (read(response), i.e. as text), tried again up to 3 times after a network error, a connection dropped while reading, or a server error (5xx),
+ * waiting a little longer each time, so one dropped request does not end a long run
+ */
+const fetchOk = async (url, headers, read) => {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await fetch(url, { headers });
+            if (!response.ok) {
+                const error = new Error(`${response.status} ${response.statusText}: ${url}`);
+                error.retry = response.status >= 500;
+                throw error;
+            }
+            return await read(response);
+        } catch (e) {
+            // fetch and reading the body throw a TypeError when the connection fails ("fetch failed", "terminated")
+            if ((e instanceof TypeError || e.retry) && attempt <= 3) {
+                console.warn(`${e.message}: ${url}, trying again`);
+            } else {
+                throw e;
+            }
+        }
+        await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
     }
-    return response;
 };
 
 /**
@@ -248,18 +278,18 @@ const toRunUrl = (run, forecastHour) => {
 };
 
 /**
- * one field of the run's file, by its name and level as the .idx file has them (i.e. UGRD, "250 mb")
+ * one field of the run's file, by its name and level as the .idx file has them (i.e. UGRD, "250 mb"), the value at the instant (a forecast may also hold an average over its hours, i.e. "0-3 hour ave fcst")
  */
 const fetchField = async (url, index, name, level) => {
     const lines = index.trim().split('\n');
-    const i = lines.findIndex(line => line.split(':')[3] === name && line.split(':')[4] === level);
+    const i = lines.findIndex(line => line.split(':')[3] === name && line.split(':')[4] === level && !line.split(':')[5].includes(' ave '));
     if (i < 0) {
         throw new Error(`${name} at ${level} not in ${url}.idx`);
     }
     const start = Number(lines[i].split(':')[1]);
     const end = i + 1 < lines.length ? Number(lines[i + 1].split(':')[1]) - 1 : undefined;
-    const response = await fetchOk(url, { Range: `bytes=${start}-${end ?? ''}` });
-    return decodeGrib2(Buffer.from(await response.arrayBuffer()));
+    const data = await fetchOk(url, { Range: `bytes=${start}-${end ?? ''}` }, response => response.arrayBuffer());
+    return decodeGrib2(Buffer.from(data));
 };
 
 /**
@@ -269,7 +299,7 @@ const fetchStep = async (time, level, withRefc) => {
     const forecastHour = time.getUTCHours() % 6;
     const run = new Date(time.getTime() - forecastHour * 3600000);
     const url = toRunUrl(run, forecastHour);
-    const index = await (await fetchOk(`${url}.idx`)).text();
+    const index = await fetchOk(`${url}.idx`, undefined, response => response.text());
     const u = await fetchField(url, index, 'UGRD', `${level} mb`);
     const v = await fetchField(url, index, 'VGRD', `${level} mb`);
     const refc = withRefc ? await fetchField(url, index, 'REFC', 'entire atmosphere') : undefined;
@@ -312,16 +342,94 @@ const fetchStep = async (time, level, withRefc) => {
     return { png: encodePng(width, height, rgb), max, maxRefc };
 };
 
+/**
+ * the cloud cover of one instant (on the 3 hour steps) as the image described at the top
+ */
+const fetchCloudStep = async (time) => {
+    const forecastHour = time.getUTCHours() % 6;
+    const run = new Date(time.getTime() - forecastHour * 3600000);
+    const url = toRunUrl(run, forecastHour);
+    const index = await fetchOk(`${url}.idx`, undefined, response => response.text());
+    const fields = [];
+    for (const [name, level] of CLOUD_FIELDS) {
+        fields.push(await fetchField(url, index, name, level));
+    }
+    for (const { grid: g } of fields) {
+        if (g.ni !== 1440 || g.nj !== 721 || g.la1 !== 90 || g.lo1 !== 0 || g.scanning !== 0) {
+            throw new Error(`unexpected grid ${JSON.stringify(g)}`);
+        }
+    }
+    const { ni, nj } = fields[0].grid;
+    const width = 720;
+    const height = 361;
+    const rgb = Buffer.alloc(width * height * 3);
+    const means = [0, 0, 0];
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const o = (y * width + x) * 3;
+            fields.forEach((field, c) => {
+                // the mean of the 3 x 3 points around (lon wraps, lat ends at the poles), cloud edges stay soft rather than aliased
+                let sum = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    const row = Math.max(0, Math.min(nj - 1, y * 2 + dy));
+                    for (let dx = -1; dx <= 1; dx++) {
+                        // x 0 is lon -180, the grid starts at lon 0
+                        sum += field.values[row * ni + ((x * 2 + 720 + dx + ni) % ni)];
+                    }
+                }
+                const cover = Math.max(0, Math.min(100, sum / 9));
+                rgb[o + c] = Math.round(cover * CLOUD_SCALE);
+                means[c] += cover / (width * height);
+            });
+        }
+    }
+    return { png: encodePng(width, height, rgb), means };
+};
+
+/**
+ * the cloud cover of every step from to to, into public/clouds/
+ */
+const mainClouds = async (from, to, step, force) => {
+    fs.mkdirSync(CLOUD_DIR, { recursive: true });
+    const index = fs.existsSync(CLOUD_INDEX_FILE) ? JSON.parse(fs.readFileSync(CLOUD_INDEX_FILE, 'utf8')) : { steps: [] };
+    for (let t = from; t <= to; t += step) {
+        const time = new Date(t);
+        const file = `gfs-${toStamp(time)}.png`;
+        const target = path.join(CLOUD_DIR, file);
+        if (!force && fs.existsSync(target)) {
+            console.log(`${time.toISOString()} present`);
+        } else {
+            const { png, means } = await fetchCloudStep(time);
+            fs.writeFileSync(target, png);
+            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, mean cover low ${means[0].toFixed(0)} %, middle ${means[1].toFixed(0)} %, high ${means[2].toFixed(0)} %`);
+        }
+        index.steps = index.steps.filter(s => s.file !== file).concat({ time: time.toISOString(), file });
+    }
+    index.steps.sort((a, b) => a.time.localeCompare(b.time));
+    const out = {
+        source: 'NOAA GFS 0.25°, analysis and 3 hour forecast, on AWS Open Data',
+        width: 720,
+        height: 361,
+        scale: CLOUD_SCALE,
+        steps: index.steps,
+    };
+    fs.writeFileSync(CLOUD_INDEX_FILE, JSON.stringify(out, null, 2) + '\n');
+    console.log(`${out.steps.length} steps in ${path.relative(process.cwd(), CLOUD_INDEX_FILE)}`);
+};
+
 // ---------- main ----------
 
 const main = async () => {
     const args = process.argv.slice(2);
     let force = false;
+    let clouds = false;
     let level = MAIN_LEVEL;
     const times = [];
     for (let i = 0; i < args.length; i++) {
         if (args[i] === '--force') {
             force = true;
+        } else if (args[i] === '--clouds') {
+            clouds = true;
         } else if (args[i] === '--level') {
             level = Number(args[++i]);
         } else {
@@ -329,12 +437,16 @@ const main = async () => {
         }
     }
     if (times.length < 1 || times.length > 2 || times.some(t => Number.isNaN(t.getTime())) || !Number.isFinite(level)) {
-        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--force], instants in UTC, i.e. 2025-01-15T00:00Z');
+        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--clouds] [--force], instants in UTC, i.e. 2025-01-15T00:00Z');
         process.exit(1);
     }
     const step = STEP_HOURS * 3600000;
     const from = Math.floor(times[0].getTime() / step) * step;
     const to = Math.ceil((times[1] ?? times[0]).getTime() / step) * step;
+    if (clouds) {
+        await mainClouds(from, to, step, force);
+        return;
+    }
 
     // the main level is the one public/wind holds already, else the default
     const mainLevel = fs.existsSync(MAIN_INDEX_FILE) ? JSON.parse(fs.readFileSync(MAIN_INDEX_FILE, 'utf8')).level ?? MAIN_LEVEL : MAIN_LEVEL;

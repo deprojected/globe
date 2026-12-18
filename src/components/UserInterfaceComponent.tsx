@@ -33,6 +33,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
+import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import { ISymbology } from "./types/ISymbology";
 import { SymbologyUtil } from "../utils/SymbologyUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
@@ -842,7 +843,10 @@ function UserInterfaceComponent() {
   const windLevels = useWindLevels();
   const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
   const windShown = WindUtil.isShownAt(windRangesAll, windRanges, sceneProps.instant);
-  const credit = WindUtil.toCredit(windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms);
+  const cloudIndex = useCloudIndex();
+  // the clouds come from GFS as well, credited alike
+  const credit = WindUtil.toCredit(windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms)
+    ?? (CloudUtil.isShownAt(cloudIndex, symbology.cloud, sceneProps.instant) ? WindUtil.GFS_CREDIT : undefined);
   const frameInfo = useMemo<IFrameInfo>(() => {
     const flight = frameFlight && keyFlights.includes(frameFlight) ? frameFlight : undefined;
     // rendering and the preview know the frame, otherwise the instant's place in the time span of the followed path's keys (none for a great circle, its keys share one instant)

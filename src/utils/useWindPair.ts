@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ClampToEdgeWrapping, LinearFilter, RepeatWrapping, Texture, TextureLoader } from "three";
-import { IWindIndex, IWindSpan, IWindStep, WindUtil } from "./WindUtil";
+import { IStepIndex, IWindIndex, IWindSpan, IWindStep, WindUtil } from "./WindUtil";
 
 /**
- * the wind images around the instant, as loaded, with their times
+ * the wind (or cloud) images around the instant, as loaded, with their times
  */
 export interface IWindPair {
     a: Texture;
@@ -70,7 +70,7 @@ const loadWindTexture = (url: string): Promise<Texture> => new TextureLoader().l
  * the wind images of the span's steps, loaded once each, the steps next to the pair ahead of time (a video moving on in time finds them loaded), the last pair stays until the next is loaded
  * the images are disposed when the component using them unmounts
  */
-export const useWindPair = (index: IWindIndex, span: IWindSpan | undefined): IWindPair | undefined => {
+export const useWindPair = (index: IStepIndex, span: IWindSpan | undefined): IWindPair | undefined => {
 
     const textures = useRef(new Map<string, Promise<Texture>>());
     const [pair, setPair] = useState<IWindPair>();

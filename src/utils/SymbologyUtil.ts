@@ -6,6 +6,7 @@ import { GroundLabelUtil } from "./GroundLabelUtil";
 import { LabelSymbolUtil } from "./LabelSymbolUtil";
 import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { WindUtil } from "./WindUtil";
+import { CloudUtil } from "./CloudUtil";
 
 const STORAGE_KEY = 'globe.symbology.v1';
 
@@ -45,6 +46,7 @@ export class SymbologyUtil {
             circle: toRouteLook('circle', FlightUtil.COLORS[1]),
             eclipse,
             wind: {},
+            cloud: CloudUtil.defaults(),
         };
     }
 
@@ -62,6 +64,7 @@ export class SymbologyUtil {
                 position: isFiniteNumber(value?.eclipse?.position) ? Math.max(0, Math.min(100, value.eclipse.position)) : defaults.eclipse.position,
             },
             wind: WindUtil.toSanitizedWind(value?.wind),
+            cloud: CloudUtil.sanitize(value?.cloud),
         };
     }
 

@@ -33,6 +33,17 @@ export interface IWindIndex {
     dir?: string;
 }
 
+/**
+ * images by time in a folder of public, the wind's levels and the clouds (see CloudUtil)
+ */
+export interface IStepIndex {
+    steps: IWindStep[];
+    /**
+     * the folder of the index and its images, "wind" where not set
+     */
+    dir?: string;
+}
+
 export interface IWindStep {
     /**
      * ISO 8601, UTC
@@ -153,7 +164,7 @@ export class WindUtil {
     /**
      * how far the flow in a video goes from the speed of a still towards the real speed, on a log scale: 0 as a still, 1 the real speed, 0.5 halfway
      */
-    static readonly TIME_EXPONENT = 0.5;
+    static readonly TIME_EXPONENT = 0.75;
 
     /**
      * the slowest the particles' time runs, also where the instant stands still (the trails fade in 8 bit, see WindComponent)
@@ -162,8 +173,8 @@ export class WindUtil {
 
     /**
      * how fast the particles' own time runs in a video (motion, fading and life alike, so the trails look as in a still), by the simulated seconds per second of video
-     * halfway on a log scale between the still's speed and the real speed of the wind: faster than the wind, slower than a still, never faster than a still
-     * i.e. a flight of 10 hours in 30 seconds (1200 simulated seconds per second) flows at about a fifth of the still's speed, about 5 times the wind's
+     * three quarters of the way on a log scale from the still's speed to the real speed of the wind (see TIME_EXPONENT): a little faster than the wind, so it keeps close to the clouds and storms, which move at its real speed (see MOVE_PARS), slower than a still, never faster than a still
+     * i.e. a flight of 10 hours in 30 seconds (1200 simulated seconds per second) flows at about a tenth of the still's speed, about 2.2 times the wind's
      */
     static toTimeScale(rate: number): number {
         const scale = Math.pow(Math.max(0, rate) / WindUtil.REAL_RATE, WindUtil.TIME_EXPONENT);
@@ -375,7 +386,7 @@ export class WindUtil {
      * the steps around the instant, undefined if there are none close enough (see MAX_GAP_MS)
      * before the first and after the last step that step is held, so is the earlier one across a gap that is too long
      */
-    static toSpan(index: IWindIndex | undefined, instant: number): IWindSpan | undefined {
+    static toSpan(index: IStepIndex | undefined, instant: number): IWindSpan | undefined {
         const steps = index?.steps ?? [];
         if (steps.length === 0) {
             return undefined;
@@ -480,6 +491,10 @@ export class WindUtil {
     }
 
     static readonly CREDIT = 'WIND NOAA GFS';
+    /**
+     * the credit for other data from GFS, i.e. the clouds without the wind (see CloudUtil)
+     */
+    static readonly GFS_CREDIT = 'NOAA GFS';
 
     /**
      * whether any step holds the reflectivity, the storms can be shown
@@ -488,7 +503,7 @@ export class WindUtil {
         return !!index?.refcScale && index.steps.some(step => step.refc);
     }
 
-    static toUrl(index: IWindIndex, step: IWindStep): string {
+    static toUrl(index: IStepIndex, step: IWindStep): string {
         return AssetUtil.url(`${index.dir ?? MAIN_DIR}/${step.file}`);
     }
 

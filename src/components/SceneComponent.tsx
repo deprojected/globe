@@ -28,6 +28,8 @@ import SunVirtualComponent from './SunVirtualComponent';
 import StormComponent from './StormComponent';
 import WindComponent from './WindComponent';
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
+import { useCloudIndex } from "../utils/CloudUtil";
+import CloudComponent from "./CloudComponent";
 import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 
 export const ID_CANVAS = 'dashcanvas';
@@ -76,6 +78,9 @@ function SceneComponent(props: ISceneProps) {
     // the levels shown while the style shows the range of the instant
     const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
     const windShown = WindUtil.isShownAt(windRangesAll, windRanges, instant);
+
+    // the clouds, where they were fetched locally (see CloudUtil)
+    const cloudIndex = useCloudIndex();
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
@@ -142,7 +147,12 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* the storms come with the wind's images (see StormComponent), unmounted when off */}
                     {
-                        globeComplete && layers.storms && windIndex && WindUtil.hasStorms(windIndex) ? <StormComponent index={windIndex} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && layers.storms && windIndex && WindUtil.hasStorms(windIndex) ? <StormComponent index={windIndex} windLevels={windLevels} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                    }
+
+                    {/* data from "npm run fetch:clouds", hidden where there is no data for the instant */}
+                    {
+                        globeComplete && cloudIndex ? <CloudComponent index={cloudIndex} windLevels={windLevels} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} look={symbology.cloud} /> : null
                     }
 
                     {/* data from "npm run fetch:starlink" */}

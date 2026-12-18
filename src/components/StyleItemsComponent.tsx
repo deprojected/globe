@@ -8,13 +8,14 @@ import { IKeyframeSample } from "../utils/IKeyframe";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
+import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { NumberField } from "./NumberFieldComponent";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { BUTTON_STYLE, CHECKBOX_STYLE, COLOR_INPUT_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, ROW_STYLE, SLIDER_SX, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { IEclipseItem } from "./types/IEclipseItem";
-import { ILabelLook, IRouteLook, IWindLevelLook } from "./types/ISymbology";
+import { ICloudLayerLook, ILabelLook, IRouteLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
     /**
@@ -62,6 +63,7 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string }[] = [
 
 const WIND_PREFIX = 'wind:';
 const WIND_RANGES = 'windRanges';
+const CLOUDS = 'clouds';
 const LAYER_PREFIX = 'layer:';
 
 /**
@@ -297,8 +299,55 @@ function WindLevelRows(props: IWindLevelLookProps) {
     );
 }
 
+interface ICloudRowsProps {
+    look: Record<TCloudLayer, ICloudLayerLook>;
+    onChange: (look: Record<TCloudLayer, ICloudLayerLook>) => void;
+}
+
 /**
- * what of the content is shown and how it looks, part of the style: a dropdown of the kinds of items (flights, labels, great circles, eclipses), the time ranges and levels of the wind and the geojson layers, the one chosen is edited below it
+ * the layers of the clouds, each shown or not and how opaque its full cover is
+ */
+function CloudRows(props: ICloudRowsProps) {
+    const { look, onChange } = props;
+    return (
+        <>
+            {CloudUtil.LAYERS.map(({ key, altitude }) => (
+                <div key={key} style={ROW_STYLE}>
+                    <span style={rowTitleStyle}>{key}</span>
+                    <input
+                        type="checkbox"
+                        style={CHECKBOX_STYLE}
+                        checked={look[key].shown}
+                        title={`show the ${key} clouds, at about ${(altitude / 1000).toFixed(1)} km, wherever there is data for the instant`}
+                        onChange={e => onChange({ ...look, [key]: { ...look[key], shown: e.target.checked } })}
+                    />
+                    <Slider
+                        size="small"
+                        sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(look[key].opacity * 100)}
+                        title={`opacity of the ${key} clouds where they cover the sky fully`}
+                        onChange={(_e, value) => onChange({ ...look, [key]: { ...look[key], opacity: (value as number) / 100 } })}
+                    />
+                    <NumberField
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(look[key].opacity * 100)}
+                        title={`opacity of the ${key} clouds where they cover the sky fully`}
+                        onChange={value => onChange({ ...look, [key]: { ...look[key], opacity: value / 100 } })}
+                    />
+                    <span style={{ opacity: 0.6 }}>%</span>
+                </div>
+            ))}
+        </>
+    );
+}
+
+/**
+ * what of the content is shown and how it looks, part of the style: a dropdown of the kinds of items (flights, labels, great circles, eclipses), the time ranges and levels of the wind, the clouds and the geojson layers, the one chosen is edited below it
  * all items of a kind look the same, the content panel only loads, places and removes them
  *
  * @author deprojected
@@ -312,6 +361,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const [itemKey, setItemKey] = useState<string>('');
     const windLevels = useWindLevels();
     const windRanges = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
+    const cloudIndex = useCloudIndex();
 
     // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
     const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
@@ -348,8 +398,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const layer = itemKey.startsWith(LAYER_PREFIX) ? geoJsonLayers.find(l => l.id === itemKey.substring(LAYER_PREFIX.length)) : undefined;
     const routeKind = ROUTE_KINDS.find(k => k.kind === itemKey);
     const windRangesChosen = itemKey === WIND_RANGES && windRanges.length > 0;
+    const cloudsChosen = itemKey === CLOUDS && !!cloudIndex;
     // an item that went away (i.e. a layer removed) falls back to none
-    const shownKey = routeKind || itemKey === 'label' || windLevel || layer || windRangesChosen ? itemKey : '';
+    const shownKey = routeKind || itemKey === 'label' || windLevel || layer || windRangesChosen || cloudsChosen ? itemKey : '';
 
     const changeWindLevel = (level: string, change: Partial<IWindLevelLook>) => {
         const merged: Record<string, unknown> = { ...symbology.wind[level], ...change };
@@ -372,7 +423,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                     title="choose what to show and how it looks: all flights, labels, great circles or eclipses look the same, the wind by its time ranges and levels, the geodata by its layer"
                     onChange={e => setItemKey(e.target.value)}
                 >
-                    <option value="">({ROUTE_KINDS.length + 1 + windLevels.length + geoJsonLayers.length})</option>
+                    <option value="">({ROUTE_KINDS.length + 1 + windLevels.length + (cloudIndex ? 1 : 0) + geoJsonLayers.length})</option>
                     <option value="flight">flights ({count(flights.filter(f => f.visible !== false).length, flights.length)})</option>
                     <option value="label">labels ({count(labels.filter(l => l.visible).length, labels.length)})</option>
                     <option value="circle">great circles ({count(circles.filter(c => c.visible).length, circles.length)})</option>
@@ -382,6 +433,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <option value={WIND_RANGES}>time ranges ({count(windRanges.filter(r => WindUtil.isRangeShown(windRangesShown, r)).length, windRanges.length)})</option>
                             {windLevels.map(index => <option key={index.level} value={`${WIND_PREFIX}${index.level}`}>{`${WindUtil.toLevelLook(symbology.wind, index).shown ? '☑' : '☐'} ${WindUtil.toLevelLabel(index.level)}`}</option>)}
                         </optgroup>
+                    ) : null}
+                    {cloudIndex ? (
+                        <option value={CLOUDS}>clouds ({CloudUtil.LAYERS.filter(({ key }) => symbology.cloud[key].shown).length}/{CloudUtil.LAYERS.length} layers)</option>
                     ) : null}
                     {geoJsonLayers.length > 0 ? (
                         <optgroup label="geodata">
@@ -522,6 +576,12 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         onChange={change => changeWindLevel(String(windLevel.level), change)}
                         autoColor={windAutoColor}
                     />
+                </div>
+            ) : null}
+
+            {cloudsChosen ? (
+                <div style={ITEM_STYLE}>
+                    <CloudRows look={symbology.cloud} onChange={cloud => onChange({ symbology: { ...symbology, cloud } })} />
                 </div>
             ) : null}
 
