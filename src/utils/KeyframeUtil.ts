@@ -62,6 +62,37 @@ export class KeyframeUtil {
     }
 
     /**
+     * the keys with the frames between them scaled proportionally, so the sequence has the given number of frames (see getTotalFrames)
+     * every gap keeps at least one frame, the gaps are rounded so they add up exactly (the largest remainders get the frames left over), the last key's own frames stay as they are
+     * fewer than two keys, or a total that does not change anything, return the keys as they are
+     */
+    static scaleFrames(keys: IKeyframe[], totalFrames: number): IKeyframe[] {
+        const gaps = keys.slice(0, -1).map(KeyframeUtil.getSegmentFrames);
+        if (gaps.length === 0 || !Number.isFinite(totalFrames)) {
+            return keys;
+        }
+        const target = Math.max(gaps.length, Math.round(totalFrames) - 1);
+        const sum = gaps.reduce((a, g) => a + g, 0);
+        if (target === sum) {
+            return keys;
+        }
+        const raw = gaps.map(g => g * target / sum);
+        const scaled = raw.map(r => Math.max(1, Math.floor(r)));
+        let rest = target - scaled.reduce((a, g) => a + g, 0);
+        // the frames left over go to the largest remainders, frames over (from gaps raised to one) come off the largest gaps
+        const order = raw.map((r, i) => ({ i, remainder: r - Math.floor(r) })).sort((a, b) => b.remainder - a.remainder || a.i - b.i);
+        for (let k = 0; rest > 0; k = (k + 1) % order.length, rest--) {
+            scaled[order[k].i]++;
+        }
+        while (rest < 0) {
+            const largest = scaled.reduce((best, g, i) => g > scaled[best] ? i : best, 0);
+            scaled[largest]--;
+            rest++;
+        }
+        return keys.map((key, i) => i < scaled.length ? { ...key, framesToNext: scaled[i] } : key);
+    }
+
+    /**
      * camera position relative to the target as [log(radius), polar, azimuth]
      * polar is measured from +y, azimuth is atan2(x, z) (three.js Spherical convention, as used by OrbitControls)
      */

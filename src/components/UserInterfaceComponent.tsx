@@ -760,6 +760,10 @@ function UserInterfaceComponent() {
    * a path chosen to follow in the content tab, the capture tab opens with it
    */
   const [followRequest, setFollowRequest] = useState<{ id: string, count: number }>();
+  /**
+   * the row pinned below the capture tab, the keyframe panel shows its preview and render there
+   */
+  const [captureFooter, setCaptureFooter] = useState<HTMLDivElement | null>(null);
   const handleFollow = (id: string) => {
     setFollowRequest(previous => ({ id, count: (previous?.count ?? 0) + 1 }));
     setPanelTab('capture');
@@ -942,7 +946,7 @@ function UserInterfaceComponent() {
         renderActive={!!renderProgress?.active}
         onCenter={() => CenterViewUtil.centerView(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation)}
         onScreenshot={() => handleActionRequested('p')}
-        footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} /> }}
+        footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} />, capture: <div ref={setCaptureFooter} /> }}
         panes={{
           view: (
             <ViewPanelComponent
@@ -1014,6 +1018,7 @@ function UserInterfaceComponent() {
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
               followRequest={followRequest}
+              footerTarget={captureFooter}
             />
           ),
           help: <HelpComponent active={panel.open && panel.tab === 'help'} />,

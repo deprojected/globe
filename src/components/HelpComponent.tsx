@@ -204,21 +204,23 @@ function HelpComponent(props: IHelpProps) {
             <Section title="capture">
                 <Terms rows={[
                     ['camera', 'save the current view as a single PNG [p], in the header of the panel'],
-                    ['frames', 'frames from a newly added key to the next one'],
-                    ['add key from view', 'store the instant, curvature and camera of the view tab as a key'],
-                    ['↓ frames', 'number of frames from a key to the next one'],
+                    ['from the view', 'store the instant, curvature and camera of the view tab as a key, 60 frames to the next one'],
+                    ['follow a path', 'add keys that follow a flight, a great circle or an eclipse, 30 frames between them'],
+                    ['↓ frames', 'number of frames from a key to the next one, with its seconds and the simulated minutes per frame'],
+                    ['total', 'frames of the whole animation, changing it scales all the frames between keys proportionally'],
                     ['smooth / stop', 'pass through a key, or slow down and stop at it'],
-                    ['go', 'jump to a key'],
+                    ['go', 'jump to a key (its time and azimuth are shown on it)'],
+                    ['⋯', 'export or import the keys as a JSON file, or remove all of them'],
                 ]} />
                 <P>
-                    With a flight or a great circle loaded or placed, or an eclipse shown once, choose it under "follow", then "add keys" appends keys that follow it ("remove all keys" first to start over).
-                    For flights and eclipses "key every" sets the simulated minutes between keys; the camera can follow from behind, follow it with north up, or keep the current view; when following, "dist" sets its distance, "tilt" its angle from straight down and "side" moves the view's center that many degrees away from what is followed, at right angles to its direction (positive to the right, east with north up), the camera turning with it, so the whole route is seen from its side, bending like the great circle it approximately follows.
-                    A great circle has no times of its own: its keys stay at the current instant and only the camera moves along it, "keys" sets how many.
+                    With a flight or a great circle loaded or placed, or an eclipse shown once, choose it under "follow a path" (or use "follow in capture" on it in the content tab), set the number of keys, then "add keys" appends keys spread evenly along it.
+                    The camera can follow from behind, follow it with north up, or keep the current view; when following, "distance" sets its distance, "tilt" its angle from straight down and "side" moves the view's center that many degrees away from what is followed, at right angles to its direction (positive to the right).
+                    A great circle has no times of its own: its keys stay at the current instant and only the camera moves along it.
                     A lunar eclipse has nothing on the ground to follow: its keys keep the current view and only move the time from the start to the end of the eclipse.
                 </P>
                 <P>
-                    The preview slider steps through the animation.
-                    "render" creates the animation, the output is chosen above the render button:
+                    The preview slider below the tab steps through the animation (◂ ▸ by one frame).
+                    "render" creates the animation, the output is chosen next to the render button:
                 </P>
                 <Terms rows={[
                     ['mp4 video', 'encoded in the browser, downloads as one file (globe_<date-time>.mp4) once complete, no other software needed'],
@@ -228,7 +230,6 @@ function HelpComponent(props: IHelpProps) {
                     Exported images and videos show the entered title and subtitle, if any (while a key follows a path, i.e. a flight, the title with its date of departure), the time, a progress bar under the title (how far the current frame, or else the current time, is through its keys),
                     and instruments for the view: the elevation on a scale along the moon's track (90 looking straight down, 0 level, -90 looking straight up), below it the azimuth on a dial (an arc from 0° at the top to the current value), and the curvature as a profile of the surface (a straight line when flat, a circle as a globe), its value above it and FLAT or GLOBE inside the circle.
                     The dashed capture frame marks the area that ends up in exported images, the overlay inside it previews them.
-                    "export" and "import" save and load the keys as a JSON file.
                 </P>
                 <P>PNG frames can be joined into a video with ffmpeg. After a render, the capture tab shows the command for its files with a copy button, for example:</P>
                 <pre style={{ margin: '4px 0', padding: '6px 8px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>

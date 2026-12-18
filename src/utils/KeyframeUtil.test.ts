@@ -113,4 +113,44 @@ describe('KeyframeUtil', () => {
         expect(zoomTrack.sample(1).position[2]).toBeCloseTo(10, 6);
     });
 
+
+    describe('scaleFrames', () => {
+
+        const keysWith = (...gaps: number[]): IKeyframe[] => [...gaps, 50].map((frames, i) => key(i * 1000, 180, [0, 0, 3], [0, 0, 0], frames));
+        const gapsOf = (keys: IKeyframe[]) => keys.slice(0, -1).map(k => k.framesToNext);
+
+        it('scales the gaps proportionally to the total', () => {
+            const scaled = KeyframeUtil.scaleFrames(keysWith(30, 60, 30), 241);
+            expect(gapsOf(scaled)).toEqual([60, 120, 60]);
+            expect(KeyframeUtil.getTotalFrames(scaled)).toBe(241);
+            // the last key's own frames are not a gap
+            expect(scaled[3].framesToNext).toBe(50);
+        });
+
+        it('rounds so the gaps add up exactly, the largest remainders first', () => {
+            const scaled = KeyframeUtil.scaleFrames(keysWith(10, 10, 10), 101);
+            expect(gapsOf(scaled)).toEqual([34, 33, 33]);
+            expect(KeyframeUtil.getTotalFrames(scaled)).toBe(101);
+            const uneven = KeyframeUtil.scaleFrames(keysWith(7, 13, 29, 1), 77);
+            expect(KeyframeUtil.getTotalFrames(uneven)).toBe(77);
+        });
+
+        it('keeps a frame in every gap', () => {
+            const scaled = KeyframeUtil.scaleFrames(keysWith(1, 1000), 20);
+            expect(gapsOf(scaled)).toEqual([1, 18]);
+            expect(KeyframeUtil.getTotalFrames(scaled)).toBe(20);
+            // fewer frames than gaps: one frame each
+            expect(gapsOf(KeyframeUtil.scaleFrames(keysWith(5, 5, 5), 2))).toEqual([1, 1, 1]);
+        });
+
+        it('returns the keys as they are with fewer than two keys or nothing to change', () => {
+            const one = keysWith();
+            expect(KeyframeUtil.scaleFrames(one, 100)).toBe(one);
+            const keys = keysWith(30, 30);
+            expect(KeyframeUtil.scaleFrames(keys, 61)).toBe(keys);
+            expect(KeyframeUtil.scaleFrames(keys, Number.NaN)).toBe(keys);
+        });
+
+    });
+
 });

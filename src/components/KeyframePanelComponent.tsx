@@ -1,5 +1,6 @@
-import { LinearProgress, Slider } from "@mui/material";
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, LinearProgress, Menu, MenuItem } from "@mui/material";
+import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack, TKeyframeMode } from "../utils/IKeyframe";
 import { FlightUtil, TFlightCameraMode } from "../utils/FlightUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
@@ -12,11 +13,12 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyPath, PathUtil } from "../utils/PathUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, FIELD_BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { FONT_FAMILY } from "../utils/FontUtil";
+import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { MoreIcon } from "./PanelIcons";
+import { Pane, PaneLabel, PaneNote, PaneNumberField, PaneRow, PaneSection, PaneSelect, PaneSlider, PaneToggleChip } from "./PaneUi";
+import { ACCENT } from "./panelStyles";
 
-/**
- * a camera drawn with lines in the color of the text, for the screenshot button
- */
 /**
  * set once the user chose not to see the download notice before rendering again
  */
@@ -125,6 +127,10 @@ export interface IKeyframePanelProps {
      * a flight, great circle or eclipse chosen to follow in the content tab, by its id, a new count chooses again
      */
     followRequest?: { id: string, count: number };
+    /**
+     * where the preview and the render are shown, pinned below the tab (see PanelComponent's footers), in the tab while undefined
+     */
+    footerTarget?: HTMLElement | null;
 }
 
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
@@ -140,9 +146,24 @@ const NO_CIRCLES: IGreatCircle[] = [];
 const NO_ECLIPSES: IEclipseItem[] = [];
 
 /**
- * keys along a path without times of its own (a great circle), at first
+ * keys along a path, at first
  */
 const DEFAULT_PATH_KEYS = 10;
+/**
+ * frames from a key added from the view to the next one, and between the keys added along a path
+ */
+const VIEW_KEY_FRAMES = 60;
+const PATH_KEY_FRAMES = 30;
+
+type TAddMode = 'view' | 'path';
+
+const CAMERA_MODES: { mode: TFlightCameraMode, label: string, title: string }[] = [
+    { mode: 'behind', label: 'behind', title: 'follow from behind, looking along the path' },
+    { mode: 'north', label: 'north up', title: 'follow with north up' },
+    { mode: 'current', label: 'current', title: 'keep the camera of the view, only the time moves' },
+];
+
+const MONO_SX = { fontFamily: FONT_FAMILY, fontSize: '13px' };
 
 /**
  * whether a key was generated from the given path
@@ -156,11 +177,30 @@ const isKeyOfPath = (key: IKeyframe, path: IKeyPath, remainingFlights: IFlightTr
     return !!flight && key.flight === flight.name && !remainingFlights.some(f => f.name === flight.name);
 };
 
-const labelStyle = toRowTitleStyle('60px');
 /**
- * name of a field after another control in a row, of the same width in the rows of the camera, so their fields line up
+ * a segmented control of two choices
  */
-const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', flexShrink: 0 };
+function Segments<T extends string>(props: { value: T, options: { value: T, label: string }[], label: string, disabled?: boolean, onChange: (value: T) => void }) {
+    const { value, options, label, disabled, onChange } = props;
+    return (
+        <Box role="group" aria-label={label} sx={{ display: 'flex', gap: '4px', mt: 2, p: '4px', background: '#22221f', border: '1px solid #33332f', borderRadius: '12px' }}>
+            {options.map(option => (
+                <Box
+                    key={option.value}
+                    component="button"
+                    aria-pressed={option.value === value}
+                    disabled={disabled}
+                    onClick={() => onChange(option.value)}
+                    sx={{
+                        flex: 1, height: 40, border: 0, borderRadius: '9px', cursor: 'pointer', font: 'inherit', fontWeight: 500,
+                        background: option.value === value ? '#3a3a33' : 'transparent', color: option.value === value ? '#f3dc80' : PANEL_TEXT_DIM,
+                        '&:disabled': { opacity: 0.5, cursor: 'default' },
+                    }}
+                >{option.label}</Box>
+            ))}
+        </Box>
+    );
+}
 
 /**
  * the capture tab of the panel: defining keys (instant, degS, camera) and rendering an interpolated frame sequence between them
@@ -171,11 +211,12 @@ const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', fl
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest, footerTarget } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
-    const [defaultFrames, setDefaultFrames] = useState<number>(KeyframeStorageUtil.DEFAULT_FRAMES);
+    const [addMode, setAddMode] = useState<TAddMode>('view');
+    const [keysMenu, setKeysMenu] = useState<HTMLElement | null>(null);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
     /**
      * notice about the downloads, shown in place of the render button before a render starts
@@ -213,9 +254,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     // generation of keys along a path: a flight's route, a great circle or an eclipse
     const keyPaths = useMemo(() => PathUtil.toKeyPaths(flights, greatCircles, eclipses), [flights, greatCircles, eclipses]);
     const [pathId, setPathId] = useState<string>('');
-    const [flightInterval, setFlightInterval] = useState<number>(30);
     const [pathKeys, setPathKeys] = useState<number>(DEFAULT_PATH_KEYS);
-    const [flightFrames, setFlightFrames] = useState<number>(600);
     const [flightCamera, setFlightCamera] = useState<TFlightCameraMode>('behind');
     const [flightDistance, setFlightDistance] = useState<number>(0.6);
     const [flightTilt, setFlightTilt] = useState<number>(45);
@@ -224,15 +263,15 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     useEffect(() => {
         if (followRequest) {
             setPathId(followRequest.id);
+            setAddMode('path');
         }
     }, [followRequest]);
     const selectedPath = keyPaths.find(p => p.id === pathId) ?? keyPaths[0];
     // an eclipse's track takes a while the first time, it is computed for the chosen path only
     const selectedTrack = useMemo(() => selectedPath?.toTrack(), [selectedPath]);
     const pathCamera: TFlightCameraMode = selectedPath?.fixedCamera ? 'current' : flightCamera;
-    const pathSegments = selectedTrack && selectedPath
-        ? selectedPath.timed ? Math.max(1, Math.round((selectedTrack.end - selectedTrack.start) / (flightInterval * 60000))) : Math.max(1, pathKeys - 1)
-        : 0;
+    // the keys spread evenly from the start to the end of the path
+    const pathSegments = Math.max(1, pathKeys - 1);
 
     // when paths are removed, their keys are removed as well
     const previousPathsRef = useRef<{ paths: IKeyPath[], flights: IFlightTrack[] }>({ paths: keyPaths, flights });
@@ -282,7 +321,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const addKey = () => {
         const current = captureCurrent();
         if (current) {
-            setKeys(prev => [...prev, { ...current, id: ObjectUtil.createId(), framesToNext: defaultFrames, mode: 'smooth' }]);
+            setKeys(prev => [...prev, { ...current, id: ObjectUtil.createId(), framesToNext: VIEW_KEY_FRAMES, mode: 'smooth' }]);
         }
     };
 
@@ -300,9 +339,10 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             return;
         }
         const pathKeyframes = FlightUtil.createKeyframes(selectedTrack, {
-            intervalMinutes: flightInterval,
+            // the simulated time between keys, the camera's heading is smoothed over half of it
+            intervalMinutes: Math.max(1, (selectedTrack.end - selectedTrack.start) / pathSegments / 60000),
             segmentCount: pathSegments,
-            totalFrames: flightFrames,
+            totalFrames: pathSegments * PATH_KEY_FRAMES + 1,
             degS,
             cameraMode: pathCamera,
             distance: flightDistance,
@@ -368,8 +408,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
     };
 
-    const durationSeconds = track.totalFrames / PREVIEW_FPS;
-
     // the notice belongs to the sequence it was opened for
     useEffect(() => {
         setRenderNoticeOpen(false);
@@ -398,6 +436,9 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const lastExport = ScreenshotUtil.getInstance().getLastExport();
     const lastExportBytes = lastExport?.type === 'png' ? lastExport.sizeBytes : undefined;
 
+    const lastFrame = Math.max(0, track.totalFrames - 1);
+    const seconds = (frames: number) => (frames / PREVIEW_FPS).toFixed(1);
+
     const renderProgressView = (() => {
         if (!renderProgress) {
             return null;
@@ -410,88 +451,118 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         const elapsed = updatedAt - startedAt;
         const remaining = frame > 0 ? elapsed / frame * (totalFrames - frame) : undefined;
         const status = renderActive
-            ? finishing ? 'completing video' : `${remaining !== undefined ? `~${formatDuration(remaining)} left` : 'starting'}`
+            ? finishing ? 'completing video' : `${remaining !== undefined ? `about ${formatDuration(remaining)} left` : 'starting'} · the view is locked`
             : `${stopReason ?? 'stopped'} after ${formatDuration(elapsed)}`;
         return (
-            <div style={{ marginTop: '6px' }}>
+            <Box sx={{ mt: renderActive ? 0 : 1 }}>
+                <Box sx={{ ...MONO_SX, display: 'flex', justifyContent: 'space-between', color: '#c9c6bf', mb: 1 }}>
+                    <span>{renderActive ? `rendering ${video ? 'mp4' : 'png frames'}` : 'last render'}</span>
+                    <span>{frame} / {totalFrames}</span>
+                </Box>
                 <LinearProgress
                     variant="determinate"
                     value={percent}
                     sx={{
-                        height: '4px',
-                        borderRadius: '2px',
-                        backgroundColor: 'rgba(255, 255, 255, 0.15)',
-                        '& .MuiLinearProgress-bar': {
-                            backgroundColor: renderActive ? ACCENT : 'rgba(255, 255, 255, 0.5)',
-                            transition: 'none',
-                        },
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: '#2a2a27',
+                        '& .MuiLinearProgress-bar': { backgroundColor: renderActive ? ACCENT : 'rgba(255, 255, 255, 0.4)', transition: 'none' },
                     }}
                 />
-                <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
-                    <span>{frame} / {totalFrames} ({Math.floor(percent)}%)</span>
-                    <span style={{ opacity: 0.6 }}>{status}</span>
-                </div>
+                <PaneRow>
+                    <Box component="span" sx={{ ...MONO_SX, flex: 1, color: PANEL_TEXT_DIM }}>{status}</Box>
+                    {renderActive ? <Button onClick={onStop} sx={{ borderColor: '#c8783c', color: '#f0a46a' }}>stop</Button> : null}
+                </PaneRow>
                 {fileNamePrefix ? (
-                    <div style={{ ...ROW_STYLE, opacity: 0.85 }}>
-                        <span style={{ opacity: 0.6 }}>{video ? 'file' : 'files'}</span>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {video ? `${fileNamePrefix}.mp4${!renderActive && stopReason !== 'complete' ? ' (discarded)' : ''}` : `${fileNamePrefix}_0000.png …`}
-                        </span>
-                    </div>
-                ) : null}
-                {video && encoder ? (
-                    <div style={{ ...ROW_STYLE, opacity: 0.85 }}>
-                        <span style={{ opacity: 0.6 }}>encoder</span>
-                        <span title="constant quality: like ffmpeg's crf, lower is better; Mbit/s: the encoder does not support constant quality and uses this bitrate">{encoder}</span>
-                    </div>
+                    <Box sx={{ ...MONO_SX, fontSize: '12px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={encoder ? `encoder ${encoder} (constant quality: like ffmpeg's crf, lower is better; Mbit/s: the encoder does not support constant quality and uses this bitrate)` : undefined}>
+                        {video ? `${fileNamePrefix}.mp4${!renderActive && stopReason !== 'complete' ? ' (discarded)' : ''}` : `${fileNamePrefix}_0000.png …`}{video && encoder ? ` · ${encoder}` : ''}
+                    </Box>
                 ) : null}
                 {!renderActive && ffmpegCommand && frame > 0 ? (
-                    <div style={{ ...ROW_STYLE, alignItems: 'flex-start' }}>
-                        <code style={{ flexGrow: 1, minWidth: 0, padding: '2px 4px', backgroundColor: 'rgba(255, 255, 255, 0.06)', borderRadius: '2px', wordBreak: 'break-all' }}>{ffmpegCommand}</code>
-                        <button
-                            style={BUTTON_STYLE}
-                            title="copy the ffmpeg command, run it in the download folder"
+                    <PaneRow>
+                        <Box component="span" sx={{ flex: 1, fontSize: '12px', color: PANEL_TEXT_DIM }}>one png per frame, joined with ffmpeg in the download folder</Box>
+                        <Button
+                            title={ffmpegCommand}
                             onClick={() => navigator.clipboard.writeText(ffmpegCommand).then(
                                 () => NotificationUtil.info('ffmpeg command copied'),
                                 error => NotificationUtil.error('could not copy to the clipboard', error),
                             )}
-                        >copy</button>
-                    </div>
+                        >copy command</Button>
+                    </PaneRow>
                 ) : null}
-            </div>
+            </Box>
         );
     })();
 
-    return (
-        <div>
+    const footer: ReactNode = (
+        <Box>
+            {renderActive ? renderProgressView : (
+                <>
+                    <PaneRow gap="6px">
+                        <IconButton aria-label="previous frame" disabled={!canRender || previewFrame <= 0} onClick={() => preview(previewFrame - 1)}>◂</IconButton>
+                        <PaneSlider
+                            min={0}
+                            max={lastFrame}
+                            step={1}
+                            value={previewFrame}
+                            disabled={!canRender}
+                            marks={track.keyFrames.map(value => ({ value }))}
+                            aria-label="preview frame"
+                            onChange={(_e, value) => setPreviewFrame(value as number)}
+                            onChangeCommitted={(_e, value) => preview(value as number)}
+                        />
+                        <IconButton aria-label="next frame" disabled={!canRender || previewFrame >= lastFrame} onClick={() => preview(previewFrame + 1)}>▸</IconButton>
+                        <Box component="span" sx={{ ...MONO_SX, width: 84, textAlign: 'right', color: PANEL_TEXT_DIM }}>{previewFrame} / {lastFrame}</Box>
+                    </PaneRow>
+                    <PaneRow gap="6px">
+                        <PaneToggleChip
+                            label="mp4"
+                            on={renderOutput === 'mp4'}
+                            disabled={videoSupported === false}
+                            title={videoSupported === false ? 'this browser can not encode video' : 'one video file, encoded in the browser'}
+                            onToggle={() => changeRenderOutput('mp4')}
+                        />
+                        <PaneToggleChip label="png" on={renderOutput === 'png'} title="one image per frame, to be joined with ffmpeg" onToggle={() => changeRenderOutput('png')} />
+                        <Button
+                            sx={{ flex: 1, borderColor: canRender ? ACCENT : undefined, color: canRender ? '#f3dc80' : undefined }}
+                            disabled={!canRender}
+                            title={`${track.totalFrames} frames ≈ ${seconds(track.totalFrames)} s at ${PREVIEW_FPS} fps`}
+                            onClick={requestRender}
+                        >render {track.totalFrames} frames</Button>
+                    </PaneRow>
+                    {renderProgressView}
+                </>
+            )}
+        </Box>
+    );
 
-            <div style={ROW_STYLE}>
-                <span style={labelStyle}>frames</span>
-                <input
-                    type="number"
-                    style={NUMBER_INPUT_STYLE}
-                    min={1}
-                    step={1}
-                    value={defaultFrames}
-                    title="frames to the next key, for newly added keys"
-                    onChange={e => setDefaultFrames(Math.max(1, Math.round(Number(e.target.value)) || 1))}
-                />
-                <span style={{ flexGrow: 1 }} />
-                <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="store the time, curvature and camera of the view panel as a key" onClick={addKey}>add key from view</button>
-            </div>
+    return (
+        <Pane>
+
+            <Segments<TAddMode>
+                label="how to add keys"
+                value={addMode}
+                options={[{ value: 'view', label: 'from the view' }, { value: 'path', label: 'follow a path' }]}
+                disabled={renderActive}
+                onChange={setAddMode}
+            />
+
+            {addMode === 'view' ? (
+                <>
+                    <PaneNote>Set the time, curvature and camera in view, then store them as a key, {VIEW_KEY_FRAMES} frames after the last one.</PaneNote>
+                    <Button fullWidth sx={{ mt: 1 }} disabled={renderActive} title="store the instant, curvature and camera of the view as a key" onClick={addKey}>+ add key from view</Button>
+                </>
+            ) : null}
 
             {/* keys along a path: a flight, a great circle or an eclipse (see PathUtil) */}
-            {selectedPath && selectedTrack ? (
-                <div style={SECTION_STYLE}>
-                    <div style={ROW_STYLE}>
-                        <span style={labelStyle}>follow</span>
-                        <select
-                            style={GROW_INPUT_STYLE}
-                            value={selectedPath.id}
-                            disabled={renderActive}
-                            title="the flight, great circle or eclipse the keys follow"
-                            onChange={e => setPathId(e.target.value)}
-                        >
+            {addMode === 'path' && !(selectedPath && selectedTrack) ? (
+                <PaneNote>Nothing to follow yet: drop a flight, place a great circle or show an eclipse in content.</PaneNote>
+            ) : null}
+            {addMode === 'path' && selectedPath && selectedTrack ? (
+                <>
+                    <PaneRow>
+                        <PaneLabel>follow</PaneLabel>
+                        <PaneSelect value={selectedPath.id} disabled={renderActive} aria-label="the path to follow" title="the flight, great circle or eclipse the keys follow" onChange={e => setPathId(e.target.value)}>
                             {(['flights', 'great circles', 'eclipses'] as const).map(group => {
                                 const paths = keyPaths.filter(p => p.group === group);
                                 return paths.length > 0 ? (
@@ -500,243 +571,132 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
                                     </optgroup>
                                 ) : null;
                             })}
-                        </select>
-                    </div>
-                    <div style={ROW_STYLE}>
-                        <span style={labelStyle}>frames</span>
-                        <input
-                            type="number"
-                            style={NUMBER_INPUT_STYLE}
-                            min={2}
-                            step={1}
-                            value={flightFrames}
-                            disabled={renderActive}
-                            title="frames of the whole sequence"
-                            onChange={e => setFlightFrames(Math.max(2, Math.round(Number(e.target.value)) || 2))}
-                        />
-                        {selectedPath.timed ? (
-                            <>
-                                <span style={{ opacity: 0.6, marginLeft: 'auto' }}>key every (min)</span>
-                                <input
-                                    type="number"
-                                    style={NUMBER_INPUT_STYLE}
-                                    min={1}
-                                    step={1}
-                                    value={flightInterval}
-                                    disabled={renderActive}
-                                    title="simulated minutes between keys, shorter intervals follow more closely"
-                                    onChange={e => setFlightInterval(Math.max(1, Math.round(Number(e.target.value)) || 1))}
-                                />
-                            </>
-                        ) : (
-                            <>
-                                <span style={{ opacity: 0.6, marginLeft: 'auto' }}>keys</span>
-                                <input
-                                    type="number"
-                                    style={NUMBER_INPUT_STYLE}
-                                    min={2}
-                                    step={1}
-                                    value={pathKeys}
-                                    disabled={renderActive}
-                                    title="keys spread evenly from the start to the end, more keys follow more closely"
-                                    onChange={e => setPathKeys(Math.max(2, Math.round(Number(e.target.value)) || 2))}
-                                />
-                            </>
-                        )}
-                    </div>
-                    <div style={ROW_STYLE}>
-                        <span style={labelStyle}>camera</span>
-                        {selectedPath.fixedCamera ? (
-                            <span style={{ opacity: 0.6 }} title="a lunar eclipse has nothing on the ground to follow, its keys only move the time">current view, time only</span>
-                        ) : (
-                            <>
-                                <select
-                                    style={GROW_INPUT_STYLE}
-                                    value={flightCamera}
-                                    title="behind: follow from behind, north up: follow with north up, current: keep the current view"
-                                    disabled={renderActive}
-                                    onChange={e => setFlightCamera(e.target.value as TFlightCameraMode)}
-                                >
-                                    <option value="behind">behind</option>
-                                    <option value="north">north up</option>
-                                    <option value="current">current</option>
-                                </select>
-                                {flightCamera !== 'current' ? (
-                                    <>
-                                        <span style={FIELD_LABEL_STYLE} title="camera distance from what is followed">dist</span>
-                                        <input
-                                            type="number"
-                                            style={NUMBER_INPUT_STYLE}
-                                            min={0.01}
-                                            step={0.1}
-                                            value={flightDistance}
-                                            disabled={renderActive}
-                                            onChange={e => setFlightDistance(Math.max(0.01, Number(e.target.value) || 0.01))}
-                                        />
-                                    </>
-                                ) : null}
-                            </>
-                        )}
-                    </div>
-                    {!selectedPath.fixedCamera && flightCamera !== 'current' ? (
-                        <div style={ROW_STYLE}>
-                            <span style={labelStyle} title="0° looks straight down">tilt</span>
-                            <input
-                                type="number"
-                                style={GROW_INPUT_STYLE}
-                                min={0}
-                                max={85}
-                                step={5}
-                                value={flightTilt}
-                                disabled={renderActive}
-                                onChange={e => setFlightTilt(Math.max(0, Math.min(85, Number(e.target.value) || 0)))}
-                            />
-                            <span style={FIELD_LABEL_STYLE} title="degrees the view's center moves away from what is followed, at right angles to its direction: positive to the right (east with north up), negative to the left; the camera turns with it, so the whole route is seen from its side, bending like the great circle it approximately follows">side</span>
-                            <input
-                                type="number"
-                                style={NUMBER_INPUT_STYLE}
-                                min={-90}
-                                max={90}
-                                step={5}
-                                value={flightSide}
-                                disabled={renderActive}
-                                onChange={e => setFlightSide(Math.max(-90, Math.min(90, Number(e.target.value) || 0)))}
-                            />
-                        </div>
-                    ) : null}
-                    <div style={ROW_STYLE}>
-                        <span style={{ flexGrow: 1, opacity: 0.6 }} title={selectedPath.timed ? undefined : 'a great circle has no times of its own, its keys keep the current instant'}>
-                            {pathSegments + 1} keys{selectedPath.timed ? '' : ' at the current time'}, curvature {degS.toFixed(1)}°
-                        </span>
-                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="append keys that follow the chosen flight, great circle or eclipse to the existing keys" onClick={addPathKeys}>add keys</button>
-                    </div>
-                </div>
+                        </PaneSelect>
+                    </PaneRow>
+                    <PaneRow>
+                        <PaneLabel title="keys spread evenly from the start to the end, more keys follow more closely">keys</PaneLabel>
+                        <PaneNumberField label="keys along the path" min={2} max={500} step={1} value={pathKeys} disabled={renderActive} onChange={setPathKeys} />
+                        <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>spread evenly</Box>
+                    </PaneRow>
+                    {!selectedPath.timed ? <PaneNote>A great circle has no times of its own: its keys keep the current time.</PaneNote> : null}
+                    <PaneSection title="camera" />
+                    {selectedPath.fixedCamera ? (
+                        <PaneNote>A lunar eclipse has nothing on the ground to follow: its keys only move the time, the camera stays where it is.</PaneNote>
+                    ) : (
+                        <>
+                            <Box role="group" aria-label="camera" sx={{ display: 'flex', gap: '6px' }}>
+                                {CAMERA_MODES.map(({ mode, label, title }) => (
+                                    <PaneToggleChip key={mode} label={label} title={title} on={flightCamera === mode} disabled={renderActive} onToggle={() => setFlightCamera(mode)} />
+                                ))}
+                            </Box>
+                            {flightCamera !== 'current' ? (
+                                <>
+                                    <PaneRow>
+                                        <PaneLabel title="camera distance from what is followed">distance</PaneLabel>
+                                        <PaneSlider min={0.05} max={3} step={0.05} value={flightDistance} disabled={renderActive} aria-label="distance" onChange={(_e, v) => setFlightDistance(v as number)} />
+                                        <PaneNumberField label="distance" min={0.01} step={0.01} value={flightDistance} disabled={renderActive} onChange={setFlightDistance} />
+                                    </PaneRow>
+                                    <PaneRow>
+                                        <PaneLabel title="0° looks straight down">tilt</PaneLabel>
+                                        <PaneSlider min={0} max={85} step={5} value={flightTilt} disabled={renderActive} aria-label="tilt" onChange={(_e, v) => setFlightTilt(v as number)} />
+                                        <PaneNumberField label="tilt in degrees" min={0} max={85} step={1} value={flightTilt} disabled={renderActive} onChange={setFlightTilt} />
+                                    </PaneRow>
+                                    <PaneRow>
+                                        <PaneLabel title="degrees the view's center moves away from what is followed, at right angles to its direction: positive to the right (east with north up), negative to the left; the camera turns with it, so the whole route is seen from its side, bending like the great circle it approximately follows">side</PaneLabel>
+                                        <PaneSlider min={-90} max={90} step={5} value={flightSide} disabled={renderActive} aria-label="side" onChange={(_e, v) => setFlightSide(v as number)} />
+                                        <PaneNumberField label="side in degrees" min={-90} max={90} step={1} value={flightSide} disabled={renderActive} onChange={setFlightSide} />
+                                    </PaneRow>
+                                </>
+                            ) : <PaneNote>The keys keep the camera of the view, only the time moves along the path.</PaneNote>}
+                        </>
+                    )}
+                    <Button fullWidth sx={{ mt: 1.5 }} disabled={renderActive} title="append keys that follow the chosen flight, great circle or eclipse to the existing keys" onClick={addPathKeys}>+ add {pathSegments + 1} keys</Button>
+                    <PaneNote>Appended to the keys below, {PATH_KEY_FRAMES} frames apart, at curvature {degS.toFixed(1)}°. The title becomes the path's name.</PaneNote>
+                </>
             ) : null}
 
             {/* key list */}
-            <div style={SECTION_STYLE}>
-                {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (
-                    <div style={ROW_STYLE}>
-                        <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>
-                        <button style={ADD_BUTTON_STYLE} disabled={renderActive} title="remove all keys (export first to keep them)" onClick={removeAllKeys}>remove all keys</button>
-                    </div>
-                )}
-                {keys.map((k, index) => {
-                    const isEnd = index === 0 || index === keys.length - 1;
-                    return (
-                        <div key={k.id}>
-                            <div style={ROW_STYLE}>
-                                <span style={{ opacity: 0.6, width: '18px' }}>#{index + 1}</span>
-                                <span style={{ flexGrow: 1 }} title={`camera ${k.position.map(v => v.toFixed(2)).join(', ')} → ${k.target.map(v => v.toFixed(2)).join(', ')}`}>
-                                    {formatInstant(k.instant)} · {k.degS.toFixed(1)}°{k.flight ? ` · ${k.flight}` : ''}
-                                </span>
-                                <select
-                                    style={{ ...INPUT_STYLE, paddingRight: '29px' }} // 25px wider than its content
-                                    value={isEnd ? 'stop' : k.mode}
-                                    disabled={isEnd || renderActive}
-                                    title={isEnd ? 'first and last key always stop' : 'smooth: pass through, stop: ease in and out'}
-                                    onChange={e => changeKey(index, { mode: e.target.value as TKeyframeMode })}
-                                >
-                                    <option value="smooth">smooth</option>
-                                    <option value="stop">stop</option>
-                                </select>
-                                <button style={BUTTON_STYLE} disabled={renderActive} title="go to this key" onClick={() => onApply(k)}>go</button>
-                                <button style={ICON_BUTTON_STYLE} disabled={renderActive} title="remove" onClick={() => removeKey(index)}>✕</button>
-                            </div>
-                            {index < keys.length - 1 ? (
-                                <div style={{ ...ROW_STYLE, paddingLeft: '24px', opacity: 0.85 }}>
-                                    <span style={{ opacity: 0.6 }}>↓ frames</span>
-                                    <input
-                                        type="number"
-                                        style={NUMBER_INPUT_STYLE}
-                                        min={1}
-                                        value={k.framesToNext}
-                                        disabled={renderActive}
-                                        onChange={e => changeKey(index, { framesToNext: Math.max(1, Math.round(Number(e.target.value)) || 1) })}
-                                    />
-                                    <span style={{ opacity: 0.6 }}>
-                                        {Math.round((keys[index + 1].instant - k.instant) / 60000 / k.framesToNext * 100) / 100} min/frame
-                                    </span>
-                                </div>
-                            ) : null}
-                        </div>
-                    );
-                })}
-            </div>
+            <Box sx={{ display: 'flex', alignItems: 'center', mt: '14px' }}>
+                <Box sx={{ flex: 1 }}><PaneSection title={`keys · ${keys.length}`} /></Box>
+                <IconButton aria-label="export, import, remove all keys" title="export, import, remove all keys" onClick={e => setKeysMenu(e.currentTarget)}><MoreIcon fontSize="small" /></IconButton>
+            </Box>
+            <Menu anchorEl={keysMenu} open={!!keysMenu} onClose={() => setKeysMenu(null)}>
+                <MenuItem disabled={renderActive || keys.length === 0} onClick={() => { setKeysMenu(null); exportKeys(); }}>export keys</MenuItem>
+                <MenuItem disabled={renderActive} onClick={() => { setKeysMenu(null); importRef.current?.click(); }}>import keys…</MenuItem>
+                <MenuItem disabled={renderActive || keys.length === 0} onClick={() => { setKeysMenu(null); removeAllKeys(); }}>remove all keys (export first to keep them)</MenuItem>
+            </Menu>
+            <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importKeys} />
 
-            {/* preview and render */}
-            <div style={SECTION_STYLE}>
-                <div style={ROW_STYLE}>
-                    <span style={labelStyle}>preview</span>
-                    <Slider
-                        size="small"
-                        sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
-                        min={0}
-                        max={Math.max(0, track.totalFrames - 1)}
-                        step={1}
-                        value={previewFrame}
-                        disabled={!canRender}
-                        marks={track.keyFrames.map(value => ({ value }))}
-                        onChange={(_e, value) => setPreviewFrame(value as number)}
-                        onChangeCommitted={(_e, value) => preview(value as number)}
-                    />
-                    <span style={{ width: '76px', textAlign: 'right' }}>{previewFrame} / {Math.max(0, track.totalFrames - 1)}</span>
-                </div>
-                <div style={ROW_STYLE}>
-                    <button style={BUTTON_STYLE} disabled={!canRender || previewFrame <= 0} onClick={() => preview(previewFrame - 1)}>◂</button>
-                    <button style={BUTTON_STYLE} disabled={!canRender || previewFrame >= track.totalFrames - 1} onClick={() => preview(previewFrame + 1)}>▸</button>
-                    <span style={{ flexGrow: 1, opacity: 0.6, textAlign: 'right' }}>
-                        {track.totalFrames} frames ≈ {durationSeconds.toFixed(1)} s @ {PREVIEW_FPS} fps
-                    </span>
-                </div>
-                <div style={ROW_STYLE}>
-                    <span style={labelStyle}>output</span>
-                    <select
-                        style={GROW_INPUT_STYLE}
-                        value={renderOutput}
-                        disabled={renderActive}
-                        title="mp4: one video file, encoded in the browser, png: one image per frame, to be joined with ffmpeg"
-                        onChange={e => changeRenderOutput(e.target.value as TSequenceOutput)}
-                    >
-                        <option value="mp4" disabled={videoSupported === false}>mp4 video{videoSupported === false ? ' (not supported by this browser)' : ''}</option>
-                        <option value="png">png frames</option>
-                    </select>
-                </div>
-                {renderNoticeOpen ? (
-                    <div style={{ marginTop: '4px', padding: '6px 8px', border: '1px solid rgba(230, 200, 74, 0.5)', borderRadius: '2px' }}>
-                        <div style={{ color: ACCENT }}>
-                            render {track.totalFrames} frames
-                            {lastExportBytes ? ` (about ${formatMegabytes(lastExportBytes * track.totalFrames)})` : ''}
-                        </div>
-                        <ul style={{ margin: '4px 0', paddingLeft: '16px', opacity: 0.85 }}>
-                            <li>every frame downloads as its own PNG file (globe_&lt;date-time&gt;_0000.png, ...) to the download folder, a new name for every render</li>
-                            <li>the browser may ask once to allow multiple downloads, allow it, otherwise only the first frame arrives</li>
-                            <li>if the browser asks where to save each file, turn that off in its download settings first</li>
-                            <li>keep this tab visible while rendering, the browser slows down hidden tabs</li>
-                        </ul>
-                        <label style={{ ...ROW_STYLE, cursor: 'pointer', opacity: 0.85 }}>
-                            <input type="checkbox" checked={renderNoticeSkip} onChange={e => setRenderNoticeSkip(e.target.checked)} />
-                            <span>do not show again</span>
-                        </label>
-                        <div style={{ ...ROW_STYLE, justifyContent: 'flex-end' }}>
-                            <button style={BUTTON_STYLE} onClick={() => setRenderNoticeOpen(false)}>cancel</button>
-                            <button style={{ ...BUTTON_STYLE, borderColor: ACCENT, color: ACCENT }} onClick={confirmRender}>start rendering</button>
-                        </div>
-                    </div>
-                ) : null}
-                <div style={{ ...ROW_STYLE, marginTop: '4px' }}>
-                    {renderActive
-                        ? <button style={{ ...BUTTON_STYLE, flexGrow: 1 }} onClick={onStop}>stop rendering</button>
-                        : <button style={{ ...BUTTON_STYLE, flexGrow: 1 }} disabled={!canRender || renderNoticeOpen} onClick={requestRender}>render {track.totalFrames} frames</button>
-                    }
-                    <button style={FIELD_BUTTON_STYLE} disabled={renderActive || keys.length === 0} onClick={exportKeys}>export</button>
-                    <button style={FIELD_BUTTON_STYLE} disabled={renderActive} onClick={() => importRef.current?.click()}>import</button>
-                    <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importKeys} />
-                </div>
-                {renderProgressView}
-            </div>
+            {keys.length > 1 ? (
+                <Box sx={{ borderBottom: `1px solid ${PANEL_DIVIDER}`, pb: '6px' }}>
+                    <PaneRow>
+                        <PaneLabel title="the frames of the whole sequence, a new total scales the frames between all keys alike">total</PaneLabel>
+                        <PaneNumberField label="total frames, scales the frames between the keys" min={keys.length} step={1} value={track.totalFrames} width={84} disabled={renderActive} onChange={total => setKeys(prev => KeyframeUtil.scaleFrames(prev, total))} />
+                        <Box component="span" sx={{ ...MONO_SX, color: PANEL_TEXT_DIM }}>frames · {seconds(track.totalFrames)} s</Box>
+                        <Box component="span" sx={{ ml: 'auto', fontSize: '12px', color: PANEL_TEXT_DIM }}>scales all</Box>
+                    </PaneRow>
+                </Box>
+            ) : null}
+            {keys.length === 0 ? <PaneNote>No keys yet: add one from the view or follow a path.</PaneNote> : null}
+            {keys.map((k, index) => {
+                const isEnd = index === 0 || index === keys.length - 1;
+                const mode = isEnd ? 'stop' : k.mode;
+                return (
+                    <Box key={k.id}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 44, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+                            <Box component="span" sx={{ ...MONO_SX, width: 28, flex: 'none', color: PANEL_TEXT_DIM }}>#{index + 1}</Box>
+                            <Box
+                                component="button"
+                                disabled={renderActive}
+                                title={`go to this key: camera ${k.position.map(v => v.toFixed(2)).join(', ')} → ${k.target.map(v => v.toFixed(2)).join(', ')}`}
+                                onClick={() => onApply(k)}
+                                sx={{ ...MONO_SX, flex: 1, minWidth: 0, height: 44, textAlign: 'left', background: 'transparent', border: 0, p: 0, color: 'inherit', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:disabled': { cursor: 'default', opacity: 0.6 } }}
+                            >
+                                {formatInstant(k.instant).substring(5)} · {k.degS.toFixed(1)}°{k.flight ? ` · ${k.flight}` : ''}
+                            </Box>
+                            <PaneToggleChip
+                                label={mode}
+                                on={mode === 'smooth'}
+                                disabled={isEnd || renderActive}
+                                title={isEnd ? 'the first and the last key always stop' : 'smooth: pass through, stop: ease in and out'}
+                                onToggle={() => changeKey(index, { mode: (mode === 'smooth' ? 'stop' : 'smooth') as TKeyframeMode })}
+                            />
+                            <IconButton aria-label={`remove key ${index + 1}`} title="remove this key" disabled={renderActive} onClick={() => removeKey(index)}>✕</IconButton>
+                        </Box>
+                        {index < keys.length - 1 ? (
+                            <Box sx={{ ...MONO_SX, display: 'flex', alignItems: 'center', gap: '8px', py: '4px', pl: '28px', color: PANEL_TEXT_DIM, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+                                ↓
+                                <PaneNumberField label={`frames from key ${index + 1} to the next`} min={1} step={1} value={KeyframeUtil.getSegmentFrames(k)} width={72} disabled={renderActive} onChange={framesToNext => changeKey(index, { framesToNext })} />
+                                <span>frames · {seconds(KeyframeUtil.getSegmentFrames(k))} s</span>
+                                <Box component="span" sx={{ ml: 'auto' }} title="simulated minutes per frame">{Math.round((keys[index + 1].instant - k.instant) / 60000 / KeyframeUtil.getSegmentFrames(k) * 100) / 100} min/f</Box>
+                            </Box>
+                        ) : null}
+                    </Box>
+                );
+            })}
 
-        </div>
+            {footerTarget ? createPortal(footer, footerTarget) : <Box sx={{ mt: 2 }}>{footer}</Box>}
+
+            <Dialog open={renderNoticeOpen} onClose={() => setRenderNoticeOpen(false)} slotProps={{ paper: { sx: { maxWidth: 420 } } }}>
+                <DialogTitle sx={{ fontSize: '17px' }}>
+                    render {track.totalFrames} frames{lastExportBytes ? ` (about ${formatMegabytes(lastExportBytes * track.totalFrames)})` : ''}
+                </DialogTitle>
+                <DialogContent sx={{ fontSize: '14px', lineHeight: 1.5 }}>
+                    <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                        <li>every frame downloads as its own PNG file (globe_&lt;date-time&gt;_0000.png, ...) to the download folder, a new name for every render</li>
+                        <li>the browser may ask once to allow multiple downloads, allow it, otherwise only the first frame arrives</li>
+                        <li>if the browser asks where to save each file, turn that off in its download settings first</li>
+                        <li>keep this tab visible while rendering, the browser slows down hidden tabs</li>
+                    </Box>
+                    <FormControlLabel sx={{ mt: 1 }} control={<Checkbox checked={renderNoticeSkip} onChange={e => setRenderNoticeSkip(e.target.checked)} />} label="do not show again" />
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setRenderNoticeOpen(false)}>cancel</Button>
+                    <Button sx={{ borderColor: ACCENT, color: '#f3dc80' }} onClick={confirmRender}>start rendering</Button>
+                </DialogActions>
+            </Dialog>
+
+        </Pane>
     );
 
 }
