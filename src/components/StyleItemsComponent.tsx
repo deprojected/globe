@@ -1,23 +1,18 @@
-import { Box, Button, IconButton, Switch } from "@mui/material";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Box, IconButton, Switch } from "@mui/material";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
-import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { FlightUtil } from "../utils/FlightUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
-import { IKeyframeSample } from "../utils/IKeyframe";
-import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
-import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSelect, PaneSlider } from "./PaneUi";
+import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { WARNING_COLOR } from "./panelStyles";
-import { IEclipseItem } from "./types/IEclipseItem";
 import { ILayerSettings } from "./types/ILayerSettings";
 import { ICloudLayerLook, ILabelLook, IRouteLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
@@ -36,25 +31,13 @@ export interface IStyleItemsProps {
      */
     windAutoColor: number;
     /**
-     * what could not be stored in the browser, lost on reload
+     * open the page of a geojson layer (from the content tab), a new count opens it again
      */
-    unstored: string[];
-    /**
-     * an eclipse clicked on the globe, its page opens with it chosen
-     */
-    selectRequest?: ISceneSelection & { count: number };
+    layerRequest?: { id: string, count: number };
     /**
      * shown above the list, not above a page (the display settings)
      */
     listHead?: ReactNode;
-    /**
-     * set the scene's instant ("go" to an eclipse's peak)
-     */
-    onApply: (state: Partial<IKeyframeSample>) => void;
-    /**
-     * true while a keyframe sequence renders, the instant can not be set then
-     */
-    renderActive: boolean;
 }
 
 type TRouteKind = 'flight' | 'circle' | 'eclipse';
@@ -79,27 +62,6 @@ type TPage =
     | { kind: 'geo', id: string };
 
 type TGroup = 'wind' | 'clouds' | 'geo';
-
-/**
- * the list of eclipses runs from this many years before today to this many years after
- */
-const ECLIPSE_LIST_YEARS_BACK = 3;
-const ECLIPSE_LIST_YEARS_AHEAD = 7;
-
-/**
- * today (the wall clock, not the instant) shifted by whole years, in epoch milliseconds
- */
-const toYearsFromToday = (years: number): number => {
-    const today = new Date();
-    return Date.UTC(today.getUTCFullYear() + years, today.getUTCMonth(), today.getUTCDate());
-};
-
-const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ') + ' UTC';
-
-const formatDuration = (millis: number): string => {
-    const minutes = Math.round(millis / 60000);
-    return `${Math.floor(minutes / 60)}h ${(minutes % 60).toString().padStart(2, '0')}m`;
-};
 
 const count = (shown: number, all: number) => `${shown} / ${all}`;
 
@@ -271,7 +233,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
  */
 function StyleItemsComponent(props: IStyleItemsProps) {
 
-    const { state, onChange, layers, windAutoColor, unstored, listHead, selectRequest, onApply, renderActive } = props;
+    const { state, onChange, layers, windAutoColor, listHead, layerRequest } = props;
     const { symbology, geoJsonLayers, flights, labels, circles, eclipses } = state;
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
@@ -281,35 +243,13 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const windLevels = useWindLevels();
     const cloudIndex = useCloudIndex();
 
-    // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
-    const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
-    const eclipseOptions = useMemo(() => {
-        const listed = new Map<string, IEclipse | IEclipseItem>(eclipseCatalog.map(e => [EclipseUtil.toKey(e), e]));
-        eclipses.forEach(e => listed.set(EclipseUtil.toKey(e), e));
-        return Array.from(listed.values()).sort((a, b) => a.peak - b.peak);
-    }, [eclipseCatalog, eclipses]);
-    const [eclipseKey, setEclipseKey] = useState<string>('');
-    const eclipseChosen = eclipseOptions.find(e => EclipseUtil.toKey(e) === eclipseKey);
-    /**
-     * show or hide an eclipse, one not stored yet is stored once shown, so its path is only built then
-     */
-    const showEclipse = (eclipse: IEclipse | IEclipseItem, visible: boolean) => {
-        const key = EclipseUtil.toKey(eclipse);
-        onChange({
-            eclipses: eclipses.some(e => EclipseUtil.toKey(e) === key)
-                ? eclipses.map(e => EclipseUtil.toKey(e) === key ? { ...e, visible } : e)
-                : [...eclipses, { ...EclipseUtil.createItem(eclipse), visible }].sort((a, b) => a.peak - b.peak),
-        });
-    };
-
-    // an eclipse clicked on the globe opens the page of the eclipses with it chosen
+    // a layer's page opened from the content tab
     useEffect(() => {
-        const eclipse = selectRequest?.kind === 'eclipse' ? eclipses.find(e => e.id === selectRequest.id) : undefined;
-        if (eclipse) {
-            setPage({ kind: 'route', route: 'eclipse' });
-            setEclipseKey(EclipseUtil.toKey(eclipse));
+        if (layerRequest) {
+            setGroups(prev => ({ ...prev, geo: true }));
+            setPage({ kind: 'geo', id: layerRequest.id });
         }
-    }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [layerRequest]);
 
     const changeWindLevel = (level: string, change: Partial<IWindLevelLook>) => {
         const merged: Record<string, unknown> = { ...symbology.wind[level], ...change };
@@ -355,8 +295,6 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const routeKind = page?.kind === 'route' ? ROUTE_KINDS.find(k => k.kind === page.route) : undefined;
     const back = () => setPage(undefined);
 
-    const warnings = unstored.map(what => <Box key={what} sx={{ color: WARNING_COLOR, mt: 1 }}>browser storage full, {what} shown will be lost on reload</Box>);
-
     if (routeKind) {
         const look = symbology[routeKind.kind];
         const setLook = (change: IRouteLook) => onChange({ symbology: { ...symbology, [routeKind.kind]: { ...look, ...change } } });
@@ -394,54 +332,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         }))}
                     />
                 ) : null}
-                {routeKind.kind === 'eclipse' ? (
-                    <>
-                        {/* moves to the content tab with its next rebuild */}
-                        <PaneSection title="shown" />
-                        <PaneRow gap="6px">
-                            <PaneSelect
-                                value={eclipseChosen ? eclipseKey : ''}
-                                title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead, and those shown before`}
-                                aria-label="eclipse"
-                                onChange={e => setEclipseKey(e.target.value)}
-                            >
-                                <option value="">choose one ({eclipseOptions.length})</option>
-                                {eclipseOptions.map(e => {
-                                    const stored = eclipses.find(o => EclipseUtil.toKey(o) === EclipseUtil.toKey(e));
-                                    return <option key={EclipseUtil.toKey(e)} value={EclipseUtil.toKey(e)}>{`${stored?.visible ? '● ' : ''}${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}`}</option>;
-                                })}
-                            </PaneSelect>
-                        </PaneRow>
-                        {eclipseChosen?.body === 'lunar' ? (
-                            <PaneNote>The track from entering to leaving the earth's half shadow: {(() => {
-                                const { start, end } = EclipseUtil.toLunarSpan(eclipseChosen.peak);
-                                return formatDuration(end - start);
-                            })()}</PaneNote>
-                        ) : null}
-                        <EachRows
-                            empty="none shown yet, choose one above"
-                            entries={eclipses.map(e => ({
-                                key: EclipseUtil.toKey(e),
-                                label: `${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}`,
-                                shown: e.visible,
-                                onToggle: () => showEclipse(e, !e.visible),
-                                children: (
-                                    <>
-                                        <Button sx={{ minHeight: 36 }} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: e.peak })}>go</Button>
-                                        <IconButton aria-label="forget this eclipse" title="forget this eclipse: hidden, its keyframes removed" onClick={() => onChange({ eclipses: eclipses.filter(o => o !== e) })}>✕</IconButton>
-                                    </>
-                                ),
-                            }))}
-                        />
-                        {eclipseChosen && !eclipses.some(e => EclipseUtil.toKey(e) === eclipseKey) ? (
-                            <PaneRow>
-                                <Button sx={{ flex: 1 }} onClick={() => showEclipse(eclipseChosen, true)}>show {formatInstant(eclipseChosen.peak).substring(0, 10)}</Button>
-                                <Button disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipseChosen.peak })}>go</Button>
-                            </PaneRow>
-                        ) : null}
-                    </>
-                ) : null}
-                {warnings}
+                {routeKind.kind === 'eclipse' ? <PaneNote>How all eclipses look. Which ones are shown is set in content.</PaneNote> : null}
             </Box>
         );
     }
@@ -461,7 +352,6 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         onToggle: () => onChange({ labels: labels.map(o => o.id === l.id ? { ...o, visible: !l.visible } : o) }),
                     }))}
                 />
-                {warnings}
             </Box>
         );
     }
@@ -544,7 +434,6 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 </>
             ) : null}
 
-            {warnings}
         </Box>
     );
 

@@ -754,8 +754,24 @@ function UserInterfaceComponent() {
   const [selectRequest, setSelectRequest] = useState<ISceneSelection & { count: number }>();
   const handleSelectElement = useCallback((selection: ISceneSelection) => {
     setSelectRequest(previous => ({ ...selection, count: (previous?.count ?? 0) + 1 }));
-    setPanelTabRef.current(selection.kind === 'eclipse' ? 'style' : 'content');
+    setPanelTabRef.current('content');
   }, []);
+  /**
+   * a path chosen to follow in the content tab, the capture tab opens with it
+   */
+  const [followRequest, setFollowRequest] = useState<{ id: string, count: number }>();
+  const handleFollow = (id: string) => {
+    setFollowRequest(previous => ({ id, count: (previous?.count ?? 0) + 1 }));
+    setPanelTab('capture');
+  };
+  /**
+   * a geojson layer whose look is opened in the style tab from the content tab
+   */
+  const [layerRequest, setLayerRequest] = useState<{ id: string, count: number }>();
+  const handleStyleLayer = (id: string) => {
+    setLayerRequest(previous => ({ id, count: (previous?.count ?? 0) + 1 }));
+    setPanelTab('style');
+  };
   // a render takes over the view, placing a label or great circle stops
   useEffect(() => {
     if (renderProgress?.active) {
@@ -945,16 +961,11 @@ function UserInterfaceComponent() {
           ),
           style: (
             <StylePanelComponent
-              renderActive={!!renderProgress?.active}
-              onApply={applyState}
               layers={layers}
               onLayersChange={setLayers}
               styleState={styleState}
               onStyleStateChange={changeStyleState}
-              unstored={[
-                ...(eclipsesStored ? [] : ['eclipses']),
-              ]}
-              selectRequest={selectRequest?.kind === 'eclipse' ? selectRequest : undefined}
+              layerRequest={layerRequest}
               windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
             />
           ),
@@ -976,8 +987,13 @@ function UserInterfaceComponent() {
               greatCircles={greatCircles}
               onGreatCirclesChange={setGreatCircles}
               greatCirclesStored={greatCirclesStored}
-              selectRequest={selectRequest?.kind === 'eclipse' ? undefined : selectRequest}
+              eclipses={eclipses}
+              onEclipsesChange={setEclipses}
+              eclipsesStored={eclipsesStored}
+              selectRequest={selectRequest}
               onApply={applyState}
+              onFollow={handleFollow}
+              onStyleLayer={handleStyleLayer}
               renderActive={!!renderProgress?.active}
             />
           ),
@@ -997,6 +1013,7 @@ function UserInterfaceComponent() {
               rotatingEarth={layers.rotation}
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
+              followRequest={followRequest}
             />
           ),
           help: <HelpComponent active={panel.open && panel.tab === 'help'} />,

@@ -121,6 +121,10 @@ export interface IKeyframePanelProps {
      */
     onTitleChange: (title: string) => void;
     onSubtitleChange: (subtitle: string) => void;
+    /**
+     * a flight, great circle or eclipse chosen to follow in the content tab, by its id, a new count chooses again
+     */
+    followRequest?: { id: string, count: number };
 }
 
 const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ');
@@ -167,7 +171,7 @@ const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', fl
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
@@ -216,6 +220,12 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
     const [flightDistance, setFlightDistance] = useState<number>(0.6);
     const [flightTilt, setFlightTilt] = useState<number>(45);
     const [flightSide, setFlightSide] = useState<number>(0);
+    // chosen in the content tab ("follow in capture")
+    useEffect(() => {
+        if (followRequest) {
+            setPathId(followRequest.id);
+        }
+    }, [followRequest]);
     const selectedPath = keyPaths.find(p => p.id === pathId) ?? keyPaths[0];
     // an eclipse's track takes a while the first time, it is computed for the chosen path only
     const selectedTrack = useMemo(() => selectedPath?.toTrack(), [selectedPath]);

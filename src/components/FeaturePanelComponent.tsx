@@ -1,17 +1,23 @@
-import { ChangeEvent, DragEvent, useEffect, useMemo, useRef, useState } from "react";
-import { FlightUtil } from "../utils/FlightUtil";
-import { KmlUtil } from "../utils/KmlUtil";
+import { Box, Button, IconButton } from "@mui/material";
+import { ChangeEvent, DragEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
-import { IFlightTrack } from "./types/IFlightTrack";
-import { IGroundLabel } from "./types/IGroundLabel";
-import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
-import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
-import { ACCENT, BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
-import { NotificationUtil } from "../utils/NotificationUtil";
+import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IKeyframeSample } from "../utils/IKeyframe";
+import { KmlUtil } from "../utils/KmlUtil";
+import { NotificationUtil } from "../utils/NotificationUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
+import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
+import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneRow, PaneSection } from "./PaneUi";
+import { ACCENT, blurOnEnter, WARNING_COLOR } from "./panelStyles";
+import { IEclipseItem } from "./types/IEclipseItem";
+import { IFlightTrack } from "./types/IFlightTrack";
+import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
+import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
+import { IGroundLabel } from "./types/IGroundLabel";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -58,182 +64,125 @@ export interface IFeaturePanelProps {
      */
     greatCirclesStored?: boolean;
     /**
-     * the element last clicked on the globe, selected in its section (the panel opens the content tab), a new count selects again
+     * the eclipses shown or shown before, stored with their keyframes
+     */
+    eclipses: IEclipseItem[];
+    onEclipsesChange: (eclipses: IEclipseItem[]) => void;
+    /**
+     * false if the eclipses could not be stored (they are lost on reload)
+     */
+    eclipsesStored?: boolean;
+    /**
+     * the element last clicked on the globe, unfolded and scrolled to in its section, a new count selects again
      */
     selectRequest?: ISceneSelection & { count: number };
     /**
-     * set the scene's instant ("go" to a flight's takeoff)
+     * set the scene's instant ("go" to a flight's takeoff, an eclipse's peak)
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
+    /**
+     * choose the flight, great circle or eclipse of this id to follow in the capture tab, which opens
+     */
+    onFollow: (id: string) => void;
+    /**
+     * open the page of a geojson layer in the style tab
+     */
+    onStyleLayer: (id: string) => void;
     /**
      * true while a keyframe sequence renders, no labels or great circles can be placed then
      */
     renderActive: boolean;
 }
 
-/**
- * the sections of this panel hold separated items, so their own separator is brighter
- */
-const sectionTitleStyle: React.CSSProperties = {
-    ...SECTION_STYLE,
-    borderTop: '1px solid rgba(255, 255, 255, 0.3)',
-};
-
-const formatInstant = (instant: number): string => {
-    return new Date(instant).toISOString().substring(0, 16).replace('T', ' ') + ' UTC';
-};
+const formatInstant = (instant: number): string => new Date(instant).toISOString().substring(0, 16).replace('T', ' ') + ' UTC';
 
 const formatDuration = (millis: number): string => {
     const minutes = Math.round(millis / 60000);
     return `${Math.floor(minutes / 60)}h ${(minutes % 60).toString().padStart(2, '0')}m`;
 };
 
+/**
+ * the list of eclipses runs from this many years before today to this many years after
+ */
+const ECLIPSE_LIST_YEARS_BACK = 3;
+const ECLIPSE_LIST_YEARS_AHEAD = 7;
 
 /**
- * the titles of the lines of an item: dep, arr, text, from, to
+ * today (the wall clock, not the instant) shifted by whole years, in epoch milliseconds
  */
-const styleLabelStyle = toRowTitleStyle('42px');
+const toYearsFromToday = (years: number): number => {
+    const today = new Date();
+    return Date.UTC(today.getUTCFullYear() + years, today.getUTCMonth(), today.getUTCDate());
+};
 
-
-interface ISectionOption {
-    value: string;
-    label: string;
-}
-
-interface ISectionRowProps {
-    /**
-     * the section's name, shown alone while it has no elements, else as the dropdown's empty entry, with the count
-     */
-    title: string;
-    /**
-     * after the title in the dropdown's empty entry, i.e. "3" or "2 shown"
-     */
-    count: string;
-    /**
-     * explains how to get elements, shown while there are none
-     */
-    hint?: string;
-    /**
-     * shown in place of the hint or the dropdown, i.e. while a label is placed on the globe
-     */
-    status?: string;
-    options: ISectionOption[];
-    /**
-     * the selected element, empty for none
-     */
-    value: string;
-    onChange: (value: string) => void;
-    /**
-     * tooltip of the dropdown
-     */
-    tooltip?: string;
-    /**
-     * buttons at the end of the row (add, go, ...)
-     */
-    children?: React.ReactNode;
-}
+const MONO_SX = { fontFamily: FONT_FAMILY, fontSize: '13px' };
 
 /**
- * the first row of a section: its title and a hint while it has no elements, a dropdown of its elements otherwise, the selected one is edited below it
+ * an element that unfolds: a chevron, its title, buttons at the end, and below it its details while open
  */
-function SectionRow(props: ISectionRowProps) {
-    const { title, count, hint, status, options, value, onChange, tooltip, children } = props;
+function FoldingItem(props: { id: string, kind: string, open: boolean, onToggle: () => void, title: ReactNode, actions?: ReactNode, children: ReactNode }) {
+    const { id, kind, open, onToggle, title, actions, children } = props;
     return (
-        <div style={{ ...ROW_STYLE, ...sectionTitleStyle }}>
-            {status ? (
-                <>
-                    <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</span>
-                    <span style={{ color: ACCENT, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{status}</span>
-                </>
-            ) : options.length === 0 ? (
-                <>
-                    <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</span>
-                    {hint ? <span style={{ opacity: 0.6, marginLeft: 'auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={hint}>{hint}</span> : null}
-                </>
-            ) : (
-                <select
-                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
-                    value={options.some(o => o.value === value) ? value : ''}
-                    title={tooltip}
-                    onChange={e => onChange(e.target.value)}
-                >
-                    <option value="">{title} ({count})</option>
-                    {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-            )}
-            {children}
-        </div>
+        <Box data-select={`${kind}:${id}`} sx={{ borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 56 }}>
+                <IconButton aria-expanded={open} aria-label={open ? 'fold' : 'unfold'} onClick={onToggle} sx={{ flex: 'none' }}>
+                    {open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                </IconButton>
+                <Box onClick={onToggle} sx={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>{title}</Box>
+                {actions}
+            </Box>
+            {open ? <Box sx={{ pl: '48px', pb: '12px' }}>{children}</Box> : null}
+        </Box>
     );
 }
 
 /**
- * the element selected in a section's dropdown, by id, empty for none
- * an element that appears (dropped, placed on the globe) is selected, unless autoSelect says otherwise, one that is removed falls back to none
+ * the button that places a label or a great circle, pressed (amber) while its place is picked on the globe, a click then stops picking
  */
-const useSelection = <T,>(items: T[], idOf: (item: T) => string, autoSelect: (item: T) => boolean = () => true): [string, (id: string) => void] => {
-    const [id, setId] = useState<string>('');
-    const previous = useRef<Set<string>>(new Set(items.map(idOf)));
-    useEffect(() => {
-        const added = items.filter(item => !previous.current.has(idOf(item)) && autoSelect(item));
-        previous.current = new Set(items.map(idOf));
-        if (added.length > 0) {
-            setId(idOf(added[added.length - 1]));
-        }
-    }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
-    return [items.some(item => idOf(item) === id) ? id : '', setId];
-};
-
-/**
- * the add button of labels and great circles, pressed while their place is picked on the globe, a click then stops picking
- */
-const toAddButtonStyle = (active: boolean): React.CSSProperties => ({
-    ...ICON_BUTTON_STYLE,
-    ...(active ? { color: ACCENT, border: `1px solid ${ACCENT}` } : {}),
-});
-
-interface IGeoJsonLayerItemProps {
-    layer: IGeoJsonLayer;
-    onRemove: () => void;
+function PickButton(props: { active: boolean, disabled: boolean, idle: string, picking: string, title: string, onClick: () => void }) {
+    const { active, disabled, idle, picking, title, onClick } = props;
+    return (
+        <Button
+            fullWidth
+            disabled={disabled}
+            title={active ? `${picking}, esc stops` : title}
+            aria-pressed={active}
+            onClick={onClick}
+            sx={active ? { borderColor: ACCENT, color: '#f3dc80', backgroundColor: 'rgba(230, 200, 74, 0.16)', '&:hover': { borderColor: ACCENT, backgroundColor: 'rgba(230, 200, 74, 0.24)' } } : undefined}
+        >
+            {active ? `${picking} · esc stops` : idle}
+        </Button>
+    );
 }
 
 /**
- * one geojson layer: what it holds, removing an uploaded one (built-in layers stay, the style can hide them)
+ * one geojson layer dropped here: what it holds, its look in the style tab, removing it (the built-in layers are only in the style tab)
  */
-function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
-
-    const { layer, onRemove } = props;
-
+function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onRemove: () => void }) {
+    const { layer, onStyle, onRemove } = props;
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const counts = useMemo(() => GeoJsonLayerUtil.countGeometries(layer), [layer.features]);
     const summary = [
         counts.polygons > 0 ? `${counts.polygons} polygons` : '',
         counts.lines > 0 ? `${counts.lines} lines` : '',
         counts.points > 0 ? `${counts.points} points` : '',
-    ].filter(text => text.length > 0).join(' · ') || (layer.builtIn === 'mgrs' ? 'made for the view' : layer.builtIn ? 'loading…' : '');
-
+    ].filter(text => text.length > 0).join(' · ');
     return (
-        <div style={ITEM_STYLE}>
-            <div style={ROW_STYLE}>
-                <span style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }} title={layer.fileName}>{layer.fileName}</span>
-                {/* the summary gets only the space the name leaves, so it is shortened first */}
-                <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 0', minWidth: 0 }} title={summary}>{summary}</span>
-                {layer.builtIn ? null : (
-                    <button style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</button>
-                )}
-            </div>
-        </div>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: 56, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Box sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={layer.fileName}>{layer.fileName}</Box>
+                <Box sx={{ ...MONO_SX, fontSize: '12px', color: PANEL_TEXT_DIM }}>{summary}</Box>
+            </Box>
+            <Button title="the look of this layer, in the style tab" onClick={onStyle}>style ›</Button>
+            <IconButton aria-label={`remove ${layer.fileName}`} title={`remove ${layer.fileName}`} onClick={onRemove}>✕</IconButton>
+        </Box>
     );
-
 }
 
 /**
- * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe
- * which of it is shown and how it looks is part of the style, set in the view panel (see StyleItemsComponent)
- * the content tab of the panel
+ * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe, and the eclipses
+ * which of it is shown and how it looks is part of the style, set in the style tab (see StyleItemsComponent), the eclipses are shown here
  * the drop target takes FlightAware style kml files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), files are read in the browser, nothing is sent to a server
- * flights: lists the uploaded flights with takeoff and landing times
- * layers: points, lines and polygons on the terrain (a layer per kind)
- * labels: placed by clicking the globe, their text is edited here
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -241,7 +190,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, selectRequest, onApply, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -257,33 +206,72 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         };
     }, []);
 
-    // the element selected in each section, the newest one when added
-    const [flightId, setFlightId] = useSelection(flights, f => f.id);
-    const flightSelected = flights.find(f => f.id === flightId);
-    // built-in layers come with the app, only dropped ones are selected when they appear
-    const [layerId, setLayerId] = useSelection(geoJsonLayers, l => l.id, l => !l.builtIn);
-    const [labelId, setLabelId] = useSelection(labels, l => l.id);
-    const [circleId, setCircleId] = useSelection(greatCircles, c => c.id);
+    // the flights and great circles unfolded, by id
+    const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+    const toggleUnfolded = (id: string) => setUnfolded(prev => {
+        const next = new Set(prev);
+        if (!next.delete(id)) {
+            next.add(id);
+        }
+        return next;
+    });
+    // the list of eclipses is long, it unfolds on demand
+    const [eclipsesOpen, setEclipsesOpen] = useState<boolean>(false);
 
-    // an element clicked on the globe is selected in its section
+    // an element clicked on the globe unfolds and is scrolled into the panel's view
     useEffect(() => {
         if (!selectRequest) {
             return;
         }
         const { kind, id } = selectRequest;
-        if (kind === 'flight') {
-            setFlightId(id);
-        } else if (kind === 'label') {
-            setLabelId(id);
-        } else if (kind === 'circle') {
-            setCircleId(id);
-        } else {
-            return;
+        if (kind === 'flight' || kind === 'circle') {
+            setUnfolded(prev => new Set(prev).add(id));
+        } else if (kind === 'eclipse') {
+            setEclipsesOpen(true);
         }
-        // once its editor is there, it is scrolled into the panel's view
-        const frame = requestAnimationFrame(() => document.querySelector(`[data-select="${kind}"]`)?.scrollIntoView({ block: 'nearest' }));
+        const key = kind === 'eclipse' ? eclipses.find(e => e.id === id) : undefined;
+        const selector = kind === 'eclipse' ? (key ? `[data-select="eclipse:${EclipseUtil.toKey(key)}"]` : undefined) : `[data-select="${kind}:${id}"]`;
+        // once it is there
+        const frame = requestAnimationFrame(() => {
+            if (selector) {
+                document.querySelector(selector)?.scrollIntoView({ block: 'nearest' });
+            }
+        });
         return () => cancelAnimationFrame(frame);
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // a flight or great circle just added unfolds
+    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles].map(item => item.id)));
+    useEffect(() => {
+        const added = [...flights, ...greatCircles].filter(item => !knownRef.current.has(item.id));
+        knownRef.current = new Set([...flights, ...greatCircles].map(item => item.id));
+        if (added.length > 0) {
+            setUnfolded(prev => new Set([...prev, ...added.map(item => item.id)]));
+        }
+    }, [flights, greatCircles]);
+
+    // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
+    const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
+    const eclipseOptions = useMemo(() => {
+        const listed = new Map<string, IEclipse | IEclipseItem>(eclipseCatalog.map(e => [EclipseUtil.toKey(e), e]));
+        eclipses.forEach(e => listed.set(EclipseUtil.toKey(e), e));
+        return Array.from(listed.values()).sort((a, b) => a.peak - b.peak);
+    }, [eclipseCatalog, eclipses]);
+    /**
+     * an eclipse shown or hidden, one not stored yet is stored once shown, so its path is only built then
+     * @returns the stored eclipse
+     */
+    const showEclipse = (eclipse: IEclipse | IEclipseItem, visible: boolean): IEclipseItem => {
+        const key = EclipseUtil.toKey(eclipse);
+        const existing = eclipses.find(e => EclipseUtil.toKey(e) === key);
+        if (existing) {
+            onEclipsesChange(eclipses.map(e => e === existing ? { ...e, visible } : e));
+            return { ...existing, visible };
+        }
+        const item = { ...EclipseUtil.createItem(eclipse), visible };
+        onEclipsesChange([...eclipses, item].sort((a, b) => a.peak - b.peak));
+        return item;
+    };
 
     const addFiles = async (files: File[]) => {
 
@@ -336,12 +324,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const changeGroundLabel = (id: string, change: Partial<IGroundLabel>) => {
         onLabelsChange(labels.map(l => l.id === id ? { ...l, ...change } : l));
     };
-
-    const changeGreatCircle = (id: string, change: Partial<IGreatCircle>) => {
-        onGreatCirclesChange(greatCircles.map(c => c.id === id ? { ...c, ...change } : c));
-    };
     const changeGreatCircleEnd = (circle: IGreatCircle, end: 'from' | 'to', change: Partial<IGreatCircleEnd>) => {
-        changeGreatCircle(circle.id, { [end]: { ...circle[end], ...change } });
+        onGreatCirclesChange(greatCircles.map(c => c.id === circle.id ? { ...c, [end]: { ...circle[end], ...change } } : c));
     };
 
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -356,10 +340,14 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         e.target.value = ''; // allow selecting the same file again
     };
 
-    return (
-        <div style={{ userSelect: 'none' }}>
+    const warning = (show: boolean, what: string) => show ? <Box sx={{ color: WARNING_COLOR, mt: '4px' }}>browser storage full, {what} will be lost on reload</Box> : null;
+    const uploadedLayers = geoJsonLayers.filter(l => !l.builtIn);
+    const pickingCircle = picking === 'circleFrom' || picking === 'circleTo';
 
-            <div
+    return (
+        <Pane>
+
+            <Box
                 onDragEnter={e => { e.preventDefault(); setDragOver(true); }}
                 onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
                 onDragLeave={e => {
@@ -369,199 +357,172 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     }
                 }}
                 onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                style={{
-                    margin: '4px 0',
-                    padding: '10px 6px',
-                    textAlign: 'center',
-                    border: `1px dashed ${dragOver ? ACCENT : 'rgba(255, 255, 255, 0.3)'}`,
-                    borderRadius: '2px',
+                sx={{
+                    mt: 2, p: '12px', display: 'flex', alignItems: 'center', gap: '12px', borderRadius: '12px',
+                    border: `1.5px dashed ${dragOver ? ACCENT : '#4a4a44'}`,
                     backgroundColor: dragOver ? 'rgba(230, 200, 74, 0.12)' : 'transparent',
-                    color: dragOver ? ACCENT : 'rgba(230, 230, 230, 0.6)',
-                    cursor: 'pointer',
+                    color: dragOver ? '#f3dc80' : '#c9c6bf',
                 }}
             >
-                drop FlightAware .kml or .geojson (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)}) here or click to choose
+                <Box component="svg" viewBox="0 0 24 24" sx={{ width: 24, height: 24, flex: 'none', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 }} aria-hidden="true">
+                    <path d="M12 16V4m-5 5 5-5 5 5" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+                </Box>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    drop FlightAware .kml or .geojson
+                    <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, mt: '2px' }}>.kml to flights, .geojson to geodata (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)})</Box>
+                </Box>
+                <Button onClick={() => fileInputRef.current?.click()}>browse</Button>
                 <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
-            </div>
+            </Box>
 
-            <SectionRow
-                title="flights"
-                count={String(flights.length)}
-                hint="drop a FlightAware .kml above"
-                options={flights.map(f => ({ value: f.id, label: `${FlightUtil.toListText(f)} ${f.route ?? ''}`.trim() }))}
-                value={flightId}
-                onChange={setFlightId}
-                tooltip="the flights dropped above, choose one to see it (which are shown and how they look is set in the style, view panel)"
-            >
-                {flights.length > 0 ? (
-                    <button
-                        style={BUTTON_STYLE}
-                        disabled={!flightSelected || renderActive}
-                        title={flightSelected ? 'set the instant to the takeoff of the flight' : 'choose a flight in the list first'}
-                        onClick={() => flightSelected && onApply({ instant: flightSelected.start })}
-                    >go</button>
-                ) : null}
-            </SectionRow>
-
-            {!stored ? (
-                <div style={{ color: WARNING_COLOR }}>browser storage full, flights will be lost on reload</div>
-            ) : null}
-
-            {flights.filter(f => f.id === flightId).map(flight => (
-                <div key={flight.id} style={ITEM_STYLE} data-select="flight">
-                    <div style={ROW_STYLE}>
-                        <span style={{ fontWeight: 'bold' }}>{flight.name}</span>
-                        <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flight.route}</span>
-                        <button
-                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
-                            title={`remove ${flight.fileName} and its keyframes`}
-                            onClick={() => onChange(flights.filter(f => f.id !== flight.id))}
-                        >✕</button>
-                    </div>
-                    <div style={ROW_STYLE}><span style={styleLabelStyle}>dep</span><span>{formatInstant(flight.start)}</span></div>
-                    <div style={ROW_STYLE}><span style={styleLabelStyle}>arr</span><span>{formatInstant(flight.end)}</span><span style={{ opacity: 0.6, marginLeft: 'auto' }}>{formatDuration(flight.end - flight.start)}</span></div>
-                </div>
+            <PaneSection title={`flights · ${flights.length}`} />
+            {flights.length === 0 ? <PaneNote>Drop a FlightAware .kml above. Which flights are shown and how they look is set in style.</PaneNote> : null}
+            {flights.map(flight => (
+                <FoldingItem
+                    key={flight.id}
+                    id={flight.id}
+                    kind="flight"
+                    open={unfolded.has(flight.id)}
+                    onToggle={() => toggleUnfolded(flight.id)}
+                    title={(
+                        <>
+                            <Box sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: flight.visible === false ? PANEL_TEXT_DIM : PANEL_TEXT }}>{flight.name}</Box>
+                            <Box sx={{ ...MONO_SX, fontSize: '12px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flight.route}</Box>
+                        </>
+                    )}
+                    actions={<Button disabled={renderActive} title="set the instant to the takeoff of the flight" onClick={() => onApply({ instant: flight.start })}>go</Button>}
+                >
+                    <Box sx={{ ...MONO_SX, lineHeight: '24px', color: '#c9c6bf' }}>
+                        <Box sx={{ display: 'flex' }}><Box component="span" sx={{ width: 40, color: PANEL_TEXT_DIM }}>dep</Box>{formatInstant(flight.start)}</Box>
+                        <Box sx={{ display: 'flex' }}><Box component="span" sx={{ width: 40, color: PANEL_TEXT_DIM }}>arr</Box><Box component="span" sx={{ flex: 1 }}>{formatInstant(flight.end)}</Box><Box component="span" sx={{ color: PANEL_TEXT_DIM }}>{formatDuration(flight.end - flight.start)}</Box></Box>
+                    </Box>
+                    <Box sx={{ display: 'flex', gap: '6px', mt: 1 }}>
+                        <Button sx={{ flex: 1 }} disabled={renderActive} title="choose this flight to follow in the capture tab" onClick={() => onFollow(flight.id)}>follow in capture ›</Button>
+                        <IconButton aria-label={`remove ${flight.fileName}`} title={`remove ${flight.fileName} and its keyframes`} onClick={() => onChange(flights.filter(f => f.id !== flight.id))}>✕</IconButton>
+                    </Box>
+                </FoldingItem>
             ))}
+            {warning(!stored, 'flights')}
 
-            {/* geojson layers */}
-            <SectionRow
-                title="geodata"
-                count={String(geoJsonLayers.length)}
-                hint="drop a .geojson above"
-                options={geoJsonLayers.map(l => ({ value: l.id, label: l.fileName }))}
-                value={layerId}
-                onChange={setLayerId}
-                tooltip="the layers that come with the app and those dropped above, listed as drawn (a layer higher in the list over those below it), choose one to see what it holds (which are shown and how they look is set in the style, view panel)"
+            <PaneSection title={`labels · ${labels.length}`} />
+            <PickButton
+                active={picking === 'label'}
+                disabled={renderActive}
+                idle="+ place a label"
+                picking="click on the globe"
+                title="place a label: click this, then click on the globe"
+                onClick={() => onPickingChange(picking === 'label' ? undefined : 'label')}
             />
-
-            {!geoJsonLayersStored ? (
-                <div style={{ color: WARNING_COLOR }}>browser storage full, layers will be lost on reload</div>
-            ) : null}
-
-            {geoJsonLayers.filter(l => l.id === layerId).map(layer => (
-                <GeoJsonLayerItem
-                    key={layer.id}
-                    layer={layer}
-                    onRemove={() => onGeoJsonLayersChange(geoJsonLayers.filter(l => l.id !== layer.id))}
-                />
+            {labels.map(label => (
+                <Box key={label.id} data-select={`label:${label.id}`} sx={{ display: 'flex', alignItems: 'center', gap: '6px', minHeight: 52, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+                    <PaneField
+                        mono={false}
+                        sx={{ flex: 1, minWidth: 0 }}
+                        value={label.text}
+                        placeholder={`label text, ${GroundLabelUtil.formatCoordinates(label.lon, label.lat)}`}
+                        title={GroundLabelUtil.formatCoordinates(label.lon, label.lat)}
+                        inputProps={{ 'aria-label': 'label text' }}
+                        inputRef={(element: HTMLInputElement | null) => {
+                            // a label just placed: focus its text, so typing replaces the coordinates
+                            if (element && label.id === focusLabelId) {
+                                element.focus();
+                                element.select();
+                                onLabelFocused();
+                            }
+                        }}
+                        onChange={e => changeGroundLabel(label.id, { text: e.target.value })}
+                        onKeyDown={blurOnEnter}
+                    />
+                    <IconButton aria-label="remove this label" title="remove this label" onClick={() => onLabelsChange(labels.filter(l => l.id !== label.id))}>✕</IconButton>
+                </Box>
             ))}
+            {warning(!labelsStored, 'labels')}
 
-            {/* labels on the ground */}
-            <SectionRow
-                title="labels"
-                count={String(labels.length)}
-                hint="+ then click on the globe"
-                status={picking === 'label' ? 'click on the globe' : undefined}
-                options={labels.map(l => ({ value: l.id, label: l.text || GroundLabelUtil.formatCoordinates(l.lon, l.lat) }))}
-                value={labelId}
-                onChange={setLabelId}
-                tooltip="the labels placed on the globe, choose one to edit its text (which are shown and how they look is set in the style, view panel)"
-            >
-                <button
-                    style={toAddButtonStyle(picking === 'label')}
-                    disabled={renderActive}
-                    title={picking === 'label' ? 'stop placing a label [esc]' : 'place a label: click this, then click on the globe'}
-                    onClick={() => onPickingChange(picking === 'label' ? undefined : 'label')}
-                >+</button>
-            </SectionRow>
-
-            {!labelsStored ? (
-                <div style={{ color: WARNING_COLOR }}>browser storage full, labels will be lost on reload</div>
-            ) : null}
-
-            {labels.filter(l => l.id === labelId).map(label => (
-                <div key={label.id} style={ITEM_STYLE} data-select="label">
-                    <div style={ROW_STYLE}>
-                        <span style={{ opacity: 0.6, whiteSpace: 'nowrap' }}>{GroundLabelUtil.formatCoordinates(label.lon, label.lat)}</span>
-                        <button
-                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
-                            title="remove this label"
-                            onClick={() => onLabelsChange(labels.filter(l => l.id !== label.id))}
-                        >✕</button>
-                    </div>
-                    <div style={ROW_STYLE}>
-                        <span style={styleLabelStyle}>text</span>
-                        <input
-                            type="text"
-                            style={GROW_INPUT_STYLE}
-                            value={label.text}
-                            placeholder="label text"
-                            ref={element => {
-                                // a label just placed: focus its text, so typing replaces the coordinates
-                                if (element && label.id === focusLabelId) {
-                                    element.focus();
-                                    element.select();
-                                    onLabelFocused();
-                                }
-                            }}
-                            onChange={e => changeGroundLabel(label.id, { text: e.target.value })}
-                            onKeyDown={e => {
-                                if (e.key === 'Enter') {
-                                    e.currentTarget.blur();
-                                }
-                            }}
-                        />
-                    </div>
-                </div>
-            ))}
-
-            {/* great circles */}
-            <SectionRow
-                title="great circles"
-                count={String(greatCircles.length)}
-                hint="+ then click its start and end"
-                status={picking === 'circleFrom' ? 'click the start' : picking === 'circleTo' ? 'click the end' : undefined}
-                options={greatCircles.map(c => ({ value: c.id, label: `${c.from.text} – ${c.to.text}` }))}
-                value={circleId}
-                onChange={setCircleId}
-                tooltip="the great circles placed on the globe, choose one to edit the texts of its ends (which are shown and how they look is set in the style, view panel)"
-            >
-                <button
-                    style={toAddButtonStyle(picking === 'circleFrom' || picking === 'circleTo')}
-                    disabled={renderActive}
-                    title={picking === 'circleFrom' || picking === 'circleTo' ? 'stop placing a great circle [esc]' : 'place a great circle: click this, then click its start and its end on the globe'}
-                    onClick={() => onPickingChange(picking === 'circleFrom' || picking === 'circleTo' ? undefined : 'circleFrom')}
-                >+</button>
-            </SectionRow>
-
-            {!greatCirclesStored ? (
-                <div style={{ color: WARNING_COLOR }}>browser storage full, great circles will be lost on reload</div>
-            ) : null}
-
-            {greatCircles.filter(c => c.id === circleId).map(circle => (
-                <div key={circle.id} style={ITEM_STYLE} data-select="circle">
-                    <div style={ROW_STYLE}>
-                        <span style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</span>
-                        <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{circle.from.text} – {circle.to.text}</span>
-                        <button
-                            style={{ ...ICON_BUTTON_STYLE, marginLeft: 'auto' }}
-                            title="remove this great circle"
-                            onClick={() => onGreatCirclesChange(greatCircles.filter(c => c.id !== circle.id))}
-                        >✕</button>
-                    </div>
+            <PaneSection title={`great circles · ${greatCircles.length}`} />
+            <PickButton
+                active={pickingCircle}
+                disabled={renderActive}
+                idle="+ place a great circle"
+                picking={picking === 'circleTo' ? 'click the end' : 'click the start'}
+                title="place a great circle: click this, then click its start and its end on the globe"
+                onClick={() => onPickingChange(pickingCircle ? undefined : 'circleFrom')}
+            />
+            {greatCircles.map(circle => (
+                <FoldingItem
+                    key={circle.id}
+                    id={circle.id}
+                    kind="circle"
+                    open={unfolded.has(circle.id)}
+                    onToggle={() => toggleUnfolded(circle.id)}
+                    title={(
+                        <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
+                            <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="distance between the ends, the short way">{Math.round(GreatCircleUtil.toDistanceKm(circle.from, circle.to)).toLocaleString('en-US')} km</Box>
+                            <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{circle.from.text} – {circle.to.text}</Box>
+                        </Box>
+                    )}
+                    actions={<IconButton aria-label="remove this great circle" title="remove this great circle and its keyframes" onClick={() => onGreatCirclesChange(greatCircles.filter(c => c.id !== circle.id))}>✕</IconButton>}
+                >
                     {(['from', 'to'] as const).map(end => (
-                        <div key={end} style={ROW_STYLE}>
-                            <span style={styleLabelStyle}>{end}</span>
-                            <input
-                                type="text"
-                                style={GROW_INPUT_STYLE}
+                        <PaneRow key={end}>
+                            <Box component="span" sx={{ width: 40, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{end}</Box>
+                            <PaneField
+                                mono={false}
+                                sx={{ flex: 1, minWidth: 0 }}
                                 value={circle[end].text}
                                 placeholder={`label text, ${GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}`}
                                 title={GroundLabelUtil.formatCoordinates(circle[end].lon, circle[end].lat)}
+                                inputProps={{ 'aria-label': `text of the ${end === 'from' ? 'start' : 'end'}` }}
                                 onChange={e => changeGreatCircleEnd(circle, end, { text: e.target.value })}
-                                onKeyDown={e => {
-                                    if (e.key === 'Enter') {
-                                        e.currentTarget.blur();
-                                    }
-                                }}
+                                onKeyDown={blurOnEnter}
                             />
-                        </div>
+                        </PaneRow>
                     ))}
-                </div>
+                    <Button fullWidth sx={{ mt: '6px' }} disabled={renderActive} title="choose this great circle to follow in the capture tab" onClick={() => onFollow(circle.id)}>follow in capture ›</Button>
+                </FoldingItem>
             ))}
+            {warning(!greatCirclesStored, 'great circles')}
 
-        </div>
+            <Box sx={{ mt: '18px' }}>
+                <PaneGroupHead
+                    open={eclipsesOpen}
+                    title="eclipses"
+                    note={`${eclipses.filter(e => e.visible).length} shown · ${ECLIPSE_LIST_YEARS_BACK} years back, ${ECLIPSE_LIST_YEARS_AHEAD} ahead`}
+                    onToggle={() => setEclipsesOpen(open => !open)}
+                />
+            </Box>
+            {eclipsesOpen ? eclipseOptions.map(eclipse => {
+                const key = EclipseUtil.toKey(eclipse);
+                const stored = eclipses.find(e => EclipseUtil.toKey(e) === key);
+                const shown = !!stored?.visible;
+                const label = `${formatInstant(eclipse.peak).substring(0, 10)} ${EclipseUtil.toLabel(eclipse)}`;
+                return (
+                    <Box key={key} data-select={`eclipse:${key}`} sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 52, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+                        <PaneEye shown={shown} label={label} onToggle={() => showEclipse(eclipse, !shown)} />
+                        <Box sx={{ flex: 1, minWidth: 0, color: shown ? PANEL_TEXT : '#8c8983' }} title={eclipse.body === 'lunar' ? 'shown as the track of the place where the moon stands overhead' : 'shown with its center line, limits, shadows and label'}>
+                            <Box sx={{ ...MONO_SX, fontSize: '14px', fontWeight: 500 }}>{formatInstant(eclipse.peak).substring(0, 10)}</Box>
+                            <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{EclipseUtil.toLabel(eclipse)}</Box>
+                        </Box>
+                        <Button sx={{ px: '12px' }} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipse.peak })}>go</Button>
+                        <Button sx={{ px: '12px' }} disabled={renderActive} title="show this eclipse and choose it to follow in the capture tab" onClick={() => onFollow(showEclipse(eclipse, true).id)}>follow ›</Button>
+                        {stored ? <IconButton aria-label={`forget ${label}`} title="forget this eclipse: hidden, its keyframes removed" onClick={() => onEclipsesChange(eclipses.filter(e => e !== stored))}>✕</IconButton> : null}
+                    </Box>
+                );
+            }) : null}
+            {warning(!eclipsesStored, 'eclipses')}
+
+            <PaneSection title={`geodata files · ${uploadedLayers.length}`} />
+            {uploadedLayers.map(layer => (
+                <GeoJsonLayerRow
+                    key={layer.id}
+                    layer={layer}
+                    onStyle={() => onStyleLayer(layer.id)}
+                    onRemove={() => onGeoJsonLayersChange(geoJsonLayers.filter(l => l.id !== layer.id))}
+                />
+            ))}
+            <PaneNote>{uploadedLayers.length === 0 ? 'Drop a .geojson above. ' : ''}The built-in layers (countries, cities …) are under style.</PaneNote>
+            {warning(!geoJsonLayersStored, 'layers')}
+
+        </Pane>
     );
 
 }

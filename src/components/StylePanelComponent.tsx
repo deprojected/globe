@@ -1,7 +1,5 @@
 import { Box } from "@mui/material";
 import { useState } from "react";
-import { IKeyframeSample } from "../utils/IKeyframe";
-import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import { Pane, PaneColor, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
@@ -30,14 +28,6 @@ const AMOUNT_LABELS: { key: TLayerAmountKey, label: string, title: string }[] = 
 ];
 
 export interface IStylePanelProps {
-    /**
-     * true while a keyframe sequence renders
-     */
-    renderActive: boolean;
-    /**
-     * apply (parts of) a state to the scene, without capturing (i.e. the instant of an eclipse)
-     */
-    onApply: (state: Partial<IKeyframeSample>) => void;
     layers: ILayerSettings;
     onLayersChange: (layers: ILayerSettings) => void;
     /**
@@ -46,13 +36,9 @@ export interface IStylePanelProps {
     styleState: IStyleState;
     onStyleStateChange: (change: Partial<IStyleState>) => void;
     /**
-     * what could not be stored in the browser (i.e. "eclipses"), lost on reload
+     * open the page of a geojson layer in the items (from the content tab)
      */
-    unstored: string[];
-    /**
-     * an eclipse clicked on the globe, its page opens in the items
-     */
-    selectRequest?: ISceneSelection & { count: number };
+    layerRequest?: { id: string, count: number };
     /**
      * the color of the wind's particles where a level sets none, by the base (see WindUtil.toTrailColor)
      */
@@ -69,7 +55,7 @@ export interface IStylePanelProps {
  */
 function StylePanelComponent(props: IStylePanelProps) {
 
-    const { renderActive, onApply, layers, onLayersChange, styleState, onStyleStateChange, unstored, selectRequest, windAutoColor } = props;
+    const { layers, onLayersChange, styleState, onStyleStateChange, layerRequest, windAutoColor } = props;
 
     // the storms can only be switched where the wind was fetched with the reflectivity, the wind where any was fetched (see WindUtil)
     const windIndex = useWindIndex();
@@ -86,10 +72,7 @@ function StylePanelComponent(props: IStylePanelProps) {
                 onChange={onStyleStateChange}
                 layers={layers}
                 windAutoColor={windAutoColor}
-                unstored={unstored}
-                selectRequest={selectRequest}
-                onApply={onApply}
-                renderActive={renderActive}
+                layerRequest={layerRequest}
                 listHead={(
                     <>
                         <Box sx={{ height: 8 }} />
