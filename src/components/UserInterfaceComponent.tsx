@@ -1,5 +1,5 @@
 import { IStyle, IStyleState, StyleUtil } from "../utils/StyleUtil";
-import { ThemeProvider } from "@mui/material";
+import { Box, Button, ThemeProvider } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
@@ -164,6 +164,8 @@ const VIEW_SAVE_DELAY_MS = 500;
  * how long the camera rests before the mgrs grid is made for the view
  */
 const MGRS_DELAY_MS = 250;
+
+const HOUR_MS = 60 * 60 * 1000;
 
 function UserInterfaceComponent() {
 
@@ -946,6 +948,17 @@ function UserInterfaceComponent() {
         renderActive={!!renderProgress?.active}
         onCenter={() => CenterViewUtil.centerView(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation)}
         onScreenshot={() => handleActionRequested('p')}
+        peek={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Button aria-label="one hour back" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant - HOUR_MS })}>−1 h</Button>
+            <Box sx={{ flex: 1, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONT_FAMILY, fontSize: '15px', background: '#2a2a27', border: '1px solid #3a3a36', borderRadius: '10px' }}>
+              {new Date(sceneProps.instant).toISOString().substring(5, 16).replace('T', ' ')} UTC
+            </Box>
+            <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
+          </Box>
+        }
+        picking={picking === 'label' ? 'Tap the place of the label' : picking === 'circleFrom' ? 'Tap the start of the great circle' : picking === 'circleTo' ? 'Tap the end of the great circle' : undefined}
+        onCancelPicking={() => setPicking(undefined)}
         footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} />, capture: <div ref={setCaptureFooter} /> }}
         panes={{
           view: (

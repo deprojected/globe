@@ -105,6 +105,10 @@ function HelpComponent(props: IHelpProps) {
                     ['right drag', 'move the view'],
                     ['mouse wheel', 'zoom in and out, down to about 3 km over the ground (over the terrain at its relief); the closer to the ground, the smaller the steps of the wheel and of dragging'],
                 ]} />
+                <P>
+                    On a phone the panel is a sheet at the bottom with its tabs below it: folded it shows the time with an hour back and on, a tab opens it halfway, a tap on its handle makes it larger or smaller again, a tap on the shown tab folds it.
+                    While a label or great circle is placed the sheet folds so the globe is free to tap, a banner at the top cancels.
+                </P>
             </Section>
 
             <Section title="keyboard">

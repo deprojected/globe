@@ -137,3 +137,8 @@ export class ThemeUtil {
     }
 
 }
+
+/**
+ * below this width the panel is a sheet at the bottom of the screen with its tabs in a bar
+ */
+export const PHONE_QUERY = '(max-width: 640px)';
