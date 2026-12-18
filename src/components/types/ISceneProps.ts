@@ -59,10 +59,6 @@ export interface ISceneProps {
      */
     symbology: ISymbology;
     /**
-     * the times of the ranges of the wind shown, switched in the layers panel (see WindUtil.isRangeShown)
-     */
-    windRanges?: string[];
-    /**
      * called when a flight, label, great circle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;

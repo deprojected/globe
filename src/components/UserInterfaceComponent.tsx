@@ -1,4 +1,4 @@
-import { IStyleState, StyleUtil } from "../utils/StyleUtil";
+import { IStyle, IStyleState, StyleUtil } from "../utils/StyleUtil";
 import { ThemeProvider } from "@mui/material";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
@@ -15,6 +15,7 @@ import HudComponent from "./HudComponent";
 import HelpComponent from "./HelpComponent";
 import PanelComponent from "./PanelComponent";
 import StylePanelComponent from "./StylePanelComponent";
+import StyleSectionComponent from "./StyleSectionComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
@@ -98,6 +99,10 @@ const loadLayers = (): ILayerSettings => {
         (layers as Record<string, unknown>)[key] = value;
       }
     });
+    // stored while the wind was shown by its time ranges: on if any range was shown
+    if (window.localStorage.getItem(LAYERS_STORAGE_KEY) !== null && typeof stored?.wind !== 'boolean') {
+      layers.wind = WindUtil.loadLegacyShown();
+    }
     return layers;
   } catch {
     return { ...DEFAULT_LAYER_SETTINGS };
@@ -549,15 +554,6 @@ function UserInterfaceComponent() {
   }, [eclipses]);
 
   /**
-   * the times of the ranges of the wind shown, switched in the style's items (see WindUtil.isRangeShown)
-   */
-  const [windRanges, setWindRanges] = useState<string[]>(WindUtil.loadShownRanges);
-  const [windRangesStored, setWindRangesStored] = useState<boolean>(true);
-  useEffect(() => {
-    setWindRangesStored(WindUtil.saveShownRanges(windRanges));
-  }, [windRanges]);
-
-  /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
    */
   const [symbology, setSymbology] = useState<ISymbology>(SymbologyUtil.load);
@@ -568,7 +564,7 @@ function UserInterfaceComponent() {
   /**
    * what a style decides about (see StyleUtil): set in the style section of the view panel
    */
-  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, eclipses, windRanges };
+  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, eclipses };
   const changeStyleState = (change: Partial<IStyleState>) => {
     if (change.layers) setLayers(change.layers);
     if (change.geoJsonLayers) setGeoJsonLayers(change.geoJsonLayers);
@@ -577,7 +573,19 @@ function UserInterfaceComponent() {
     if (change.labels) setGroundLabels(change.labels);
     if (change.circles) setGreatCircles(change.circles);
     if (change.eclipses) setEclipses(change.eclipses);
-    if (change.windRanges) setWindRanges(change.windRanges);
+  };
+
+  /**
+   * apply a style (see StyleUtil.apply), on the latest state, the features of the built-in layers may arrive in between
+   */
+  const applyStyle = (style: IStyle) => {
+    setLayers(prev => ({ ...prev, ...style.display }));
+    setGeoJsonLayers(prev => StyleUtil.applyGeoJsonLayers(style, prev));
+    setSymbology(JSON.parse(JSON.stringify(style.symbology)));
+    setFlights(prev => StyleUtil.applyFlights(style, prev));
+    setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
+    setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
+    setEclipses(prev => StyleUtil.applyEclipses(style, prev));
   };
 
   /**
@@ -833,7 +841,7 @@ function UserInterfaceComponent() {
   // the wind's data is credited while the wind or the storms are shown (see WindUtil.toCredit)
   const windLevels = useWindLevels();
   const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
-  const windShown = WindUtil.isShownAt(windRangesAll, windRanges, sceneProps.instant);
+  const windShown = WindUtil.isShownAt(windRangesAll, layers.wind, sceneProps.instant);
   const cloudIndex = useCloudIndex();
   // the clouds come from GFS as well, credited alike
   const credit = WindUtil.toCredit(windShown ? windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown) : [], windLevels.find(WindUtil.isMain), sceneProps.instant, layers.storms)
@@ -906,7 +914,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} symbology={symbology} windRanges={windRanges} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -918,6 +926,7 @@ function UserInterfaceComponent() {
         renderActive={!!renderProgress?.active}
         onCenter={() => CenterViewUtil.centerView(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation)}
         onScreenshot={() => handleActionRequested('p')}
+        footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} /> }}
         panes={{
           view: (
             <ViewPanelComponent
@@ -944,21 +953,9 @@ function UserInterfaceComponent() {
               onStyleStateChange={changeStyleState}
               unstored={[
                 ...(eclipsesStored ? [] : ['eclipses']),
-                ...(windRangesStored ? [] : ["the wind's ranges"]),
               ]}
               selectRequest={selectRequest?.kind === 'eclipse' ? selectRequest : undefined}
               windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
-              onApplyStyle={style => {
-                // on the latest state, the features of the built-in layers may arrive in between
-                setLayers(prev => ({ ...prev, ...style.display }));
-                setGeoJsonLayers(prev => StyleUtil.applyGeoJsonLayers(style, prev));
-                setSymbology(JSON.parse(JSON.stringify(style.symbology)));
-                setFlights(prev => StyleUtil.applyFlights(style, prev));
-                setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
-                setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
-                setEclipses(prev => StyleUtil.applyEclipses(style, prev));
-                setWindRanges([...style.visibility.wind]);
-              }}
             />
           ),
           content: (

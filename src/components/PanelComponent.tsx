@@ -1,6 +1,6 @@
 import { Badge, Box, IconButton, Tab, Tabs, Tooltip, Typography } from "@mui/material";
 import { ReactElement, ReactNode } from "react";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { FONT_FAMILY, UI_FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_BACKGROUND, PANEL_BORDER, PANEL_DIVIDER, PANEL_TEXT } from "../utils/ThemeUtil";
 import { TPanelTab } from "../utils/usePanelState";
 import { CaptureIcon, CenterIcon, ContentIcon, FoldIcon, HelpIcon, ScreenshotIcon, StyleIcon, UnfoldIcon, ViewIcon } from "./PanelIcons";
@@ -20,6 +20,10 @@ export interface IPanelProps {
      * the content of each tab, all stay mounted (hidden while another tab is shown), so they keep their state
      */
     panes: Record<TPanelTab, ReactNode>;
+    /**
+     * rows pinned below the content of a tab, outside its scrolling (i.e. the styles below the style tab), kept mounted like the panes
+     */
+    footers?: Partial<Record<TPanelTab, ReactNode>>;
     /**
      * true while a keyframe sequence renders: the capture tab is marked, center and screenshot are disabled
      */
@@ -57,7 +61,7 @@ const MARGIN = 12;
  */
 function PanelComponent(props: IPanelProps) {
 
-    const { tab, open, onTabChange, onOpenChange, panes, renderActive, onCenter, onScreenshot } = props;
+    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onScreenshot } = props;
 
     /**
      * a click on a tab shows it, on the tab already shown it folds the panel
@@ -143,6 +147,11 @@ function PanelComponent(props: IPanelProps) {
                         </Box>
                     ))}
                 </Box>
+                {(Object.keys(footers) as TPanelTab[]).map(key => (
+                    <Box key={key} sx={{ display: key === tab ? 'block' : 'none', px: 2, py: 1.5, borderTop: `1px solid ${PANEL_DIVIDER}`, background: '#1f1f1d', borderBottomRightRadius: 16, fontFamily: UI_FONT_FAMILY, fontSize: '14px', color: PANEL_TEXT }}>
+                        {footers[key]}
+                    </Box>
+                ))}
             </Box>
 
         </Box>

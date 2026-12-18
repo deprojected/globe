@@ -1,7 +1,11 @@
-import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem } from "@mui/material";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { IStyle, IStyleState, StyleUtil } from "../utils/StyleUtil";
-import { FIELD_BUTTON_STYLE, FIELD_WIDTH, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { MoreIcon, ResetIcon } from "./PanelIcons";
+import { PaneField, PaneSelect } from "./PaneUi";
+import { WARNING_COLOR } from "./panelStyles";
 
 export interface IStyleSectionProps {
     /**
@@ -9,40 +13,21 @@ export interface IStyleSectionProps {
      */
     state: IStyleState;
     /**
-     * opens the section, a new count opens it again
-     */
-    openRequest?: number;
-    /**
      * apply a style's display settings, layers, symbology and visibility (see StyleUtil.apply)
      */
     onApplyStyle: (style: IStyle) => void;
-    /**
-     * the display settings and the items, shown with the management of the styles when the section is opened
-     */
-    children?: ReactNode;
 }
 
 /**
- * the row titles of the view panel, so fields line up with those of the view above
- */
-const ROW_TITLE_STYLE = toRowTitleStyle('60px');
-const STYLE_TITLE_STYLE: React.CSSProperties = { ...ROW_TITLE_STYLE, opacity: 1 };
-/**
- * two icon buttons as wide together as one field button (with the gap between them), so they line up with the fields above
- */
-const PAIR_BUTTON_STYLE: React.CSSProperties = { ...ICON_BUTTON_STYLE, width: `calc((${FIELD_WIDTH} - 6px) / 2)` };
-
-
-/**
- * the style part of the style tab: a dropdown to switch between styles, opened (▾) the display settings, a name to save the look under (the chosen saved style's own name updates it, another name saves a new style) and deleting the chosen saved style
- * a style holds the display settings, the look of the layers and items and which of them are shown (see StyleUtil), the dropdown marks the chosen style as changed once the globe no longer looks as it says
+ * the row of the styles, pinned below the style tab: a dropdown to switch between styles, ↻ to apply the chosen one again once the globe no longer looks as it says, save (updates the chosen saved style, or names a new one for a built-in style), and a menu to save under a new name, export, import and delete
+ * a style holds the display settings, the look of the layers and items and which of them are shown (see StyleUtil)
  *
  * @author deprojected
  * @since 12.12.2026
  */
 function StyleSectionComponent(props: IStyleSectionProps) {
 
-    const { state, openRequest, onApplyStyle, children } = props;
+    const { state, onApplyStyle } = props;
 
     const [styles, setStyles] = useState<IStyle[]>(StyleUtil.load);
     const [stored, setStored] = useState<boolean>(true);
@@ -55,21 +40,17 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         StyleUtil.saveActiveId(activeId);
     }, [activeId]);
 
-    // open from the start, the style tab is where the settings of the style are edited
-    const [manageOpen, setManageOpen] = useState<boolean>(true);
-    useEffect(() => {
-        if (openRequest) {
-            setManageOpen(true);
-        }
-    }, [openRequest]);
-    /**
-     * the name the current look is saved under: the chosen saved style's name (save updates it), empty for a built-in style, a changed name saves a new style
-     */
-    const [name, setName] = useState<string>('');
-
     const allStyles = useMemo(() => [...StyleUtil.BUILT_IN, ...styles], [styles]);
     const active = allStyles.find(s => s.id === activeId);
     const changed = useMemo(() => !!active && !StyleUtil.isApplied(active, state), [active, state]);
+    const saved = active && !active.builtIn ? active : undefined;
+
+    const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+    /**
+     * the name entered in the dialog saving a new style, undefined while the dialog is closed
+     */
+    const [newName, setNewName] = useState<string | undefined>(undefined);
+    const trimmed = newName?.trim() ?? '';
 
     const choose = (id: string) => {
         const style = allStyles.find(s => s.id === id);
@@ -79,9 +60,6 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         }
     };
 
-    /**
-     * the current look saved under the given name, replacing a saved style of the same name
-     */
     /**
      * the current look saved under the given name, replacing a saved style of the same name, chosen in the dropdown
      */
@@ -95,42 +73,22 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         setActiveId(style.id);
     };
 
-    const saved = active && !active.builtIn ? active : undefined;
-    useEffect(() => {
-        setName(saved ? saved.name : '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [saved?.id, saved?.name]);
-    const trimmed = name.trim();
-    const updating = !!saved && trimmed === saved.name;
-
     /**
-     * by the name: the chosen saved style's own name updates it, any other name saves a new style (replacing a saved style of that name)
+     * the chosen saved style updated to the current look, a built-in style can not be changed: the look is saved under a new name
      */
     const save = () => {
-        if (trimmed.length === 0) {
-            return;
-        }
-        if (updating) {
-            setStyles(prev => prev.map(s => s.id === saved!.id ? { ...StyleUtil.capture(s.name, state), id: s.id } : s));
+        if (saved) {
+            setStyles(prev => prev.map(s => s.id === saved.id ? { ...StyleUtil.capture(s.name, state), id: s.id } : s));
         } else {
-            saveAs(trimmed);
+            setNewName('');
         }
     };
 
-    const saveTitle = trimmed.length === 0
-        ? 'enter a name to save the current look as a style'
-        : updating
-            ? `update ${trimmed} to the current display settings, look and visibility of the layers and items`
-            : styles.some(s => s.name === trimmed)
-                ? `replace the saved style ${trimmed} with the current look`
-                : `save the current look as a new style, ${trimmed}`;
-
     /**
-     * the current look as a style file, under the name entered (or the chosen style's), so an unchanged style exports as it is
+     * the current look as a style file, under the chosen style's name, so an unchanged style exports as it is
      */
-    const exportName = trimmed || active?.name || 'style';
     const exportStyle = () => {
-        const style = StyleUtil.capture(exportName, state);
+        const style = StyleUtil.capture(active?.name ?? 'style', state);
         const blob = new Blob([StyleUtil.toFileText(style)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -172,84 +130,73 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         setActiveId(StyleUtil.DEFAULT_ID);
     };
 
-    return (
-        <div style={{ ...SECTION_STYLE, userSelect: 'none' }}>
+    const closeMenu = () => setMenuAnchor(null);
 
-            <div style={ROW_STYLE}>
-                {/* as wide as the row titles below, so the dropdown lines up with the fields of the view (i.e. the instant) */}
-                <span style={STYLE_TITLE_STYLE}>style</span>
-                <select
-                    style={GROW_INPUT_STYLE}
+    return (
+        <Box sx={{ userSelect: 'none' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <PaneSelect
                     value={active ? active.id : ''}
+                    aria-label="style"
                     title="apply a style: the display settings, the look of the layers and items and which of them are shown"
                     onChange={e => choose(e.target.value)}
                 >
                     {active ? null : <option value="" disabled>(none)</option>}
                     {allStyles.map(style => (
                         <option key={style.id} value={style.id}>
-                            {style.name}{style.builtIn ? ' (built-in)' : ''}{style.id === activeId && changed ? ' (changed)' : ''}
+                            {style.name}{style.builtIn ? ' (built-in)' : ''}
                         </option>
                     ))}
-                </select>
+                </PaneSelect>
                 {active && changed ? (
-                    <button style={ICON_BUTTON_STYLE} title={`apply ${active.name} again, undoing the changes`} aria-label="reset" onClick={() => onApplyStyle(active)}>↻</button>
+                    <IconButton aria-label="apply the style again" title={`apply ${active.name} again, undoing the changes`} onClick={() => onApplyStyle(active)}><ResetIcon fontSize="small" /></IconButton>
                 ) : null}
-                <button style={ICON_BUTTON_STYLE} title={manageOpen ? 'hide the settings of the style' : 'show the settings of the style: display settings, the look and visibility of the items, saving a built-in style under a new name, renaming, updating or deleting a saved one'} onClick={() => setManageOpen(open => !open)}>{manageOpen ? '▴' : '▾'}</button>
-            </div>
+                <Button
+                    disabled={!!saved && !changed}
+                    title={saved ? `update ${saved.name} to the current look` : 'save the current look as a new style (a built-in style can not be changed)'}
+                    onClick={save}
+                >save</Button>
+                <IconButton aria-label="more: save as, export, import, delete" title="save as a new style, export, import, delete" onClick={e => setMenuAnchor(e.currentTarget)}><MoreIcon fontSize="small" /></IconButton>
+            </Box>
+            {changed ? <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, mt: '4px' }}>changed from {active?.name}, ↻ applies it again</Box> : null}
+            {!stored ? <Box sx={{ color: WARNING_COLOR, mt: '4px' }}>styles could not be stored in this browser</Box> : null}
 
-            {manageOpen ? (
-                <>
-                    <div style={{ marginTop: '6px' }}>
-                        {children}
-                    </div>
-                    {/* the name decides: the chosen saved style's own name updates it, a new name saves a new style */}
-                    <div style={{ ...SECTION_STYLE, userSelect: 'text' }}>
-                        <div style={ROW_STYLE}>
-                            <span style={ROW_TITLE_STYLE}>name</span>
-                            <input
-                                type="text"
-                                style={GROW_INPUT_STYLE}
-                                value={name}
-                                placeholder="name of a new style"
-                                title="the chosen style's own name updates it, a new name saves a new style"
-                                onChange={e => setName(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && save()}
-                            />
-                            <button
-                                style={{ ...PAIR_BUTTON_STYLE, opacity: trimmed.length > 0 ? 1 : 0.5 }}
-                                disabled={trimmed.length === 0}
-                                title={saveTitle}
-                                aria-label={updating ? 'update' : 'save'}
-                                onClick={save}
-                            >✓</button>
-                            <button
-                                style={{ ...PAIR_BUTTON_STYLE, opacity: saved ? 1 : 0.5 }}
-                                disabled={!saved}
-                                title={saved ? `delete ${saved.name}` : 'built-in styles can not be deleted'}
-                                aria-label="delete"
-                                onClick={deleteActive}
-                            >✕</button>
-                        </div>
-                        <div style={ROW_STYLE}>
-                            <span style={ROW_TITLE_STYLE}>file</span>
-                            <button
-                                style={{ ...FIELD_BUTTON_STYLE, marginLeft: 'auto' }}
-                                title={`download the current look as a style file, named ${exportName} (the name above, or the chosen style's)`}
-                                onClick={exportStyle}
-                            >export</button>
-                            <button
-                                style={FIELD_BUTTON_STYLE}
-                                title="load a style file: it is saved as a style (replacing a saved style of the same name) and applied"
-                                onClick={() => importRef.current?.click()}
-                            >import</button>
-                            <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importStyle} />
-                        </div>
-                        {!stored ? <div style={{ ...ROW_STYLE, color: WARNING_COLOR }}>styles could not be stored in this browser</div> : null}
-                    </div>
-                </>
-            ) : null}
+            <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={closeMenu} anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+                <MenuItem onClick={() => { closeMenu(); setNewName(''); }}>save as a new style…</MenuItem>
+                <MenuItem title="download the current look as a style file" onClick={() => { closeMenu(); exportStyle(); }}>export {active?.name ?? 'style'}</MenuItem>
+                <MenuItem title="load a style file: it is saved as a style (replacing a saved style of the same name) and applied" onClick={() => { closeMenu(); importRef.current?.click(); }}>import…</MenuItem>
+                <MenuItem disabled={!saved} onClick={() => { closeMenu(); deleteActive(); }}>{saved ? `delete ${saved.name}` : 'built-in styles can not be deleted'}</MenuItem>
+            </Menu>
+            <input ref={importRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importStyle} />
 
-        </div>
+            <Dialog open={newName !== undefined} onClose={() => setNewName(undefined)} slotProps={{ paper: { sx: { width: 340 } } }}>
+                <DialogTitle sx={{ fontSize: '17px' }}>save as a new style</DialogTitle>
+                <DialogContent>
+                    <PaneField
+                        mono={false}
+                        autoFocus
+                        fullWidth
+                        placeholder="name"
+                        value={newName ?? ''}
+                        inputProps={{ 'aria-label': 'name of the new style' }}
+                        onChange={e => setNewName(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && trimmed.length > 0) {
+                                saveAs(trimmed);
+                                setNewName(undefined);
+                            }
+                        }}
+                    />
+                    <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, mt: 1, minHeight: 18 }}>
+                        {styles.some(s => s.name === trimmed) ? `replaces the saved style ${trimmed}` : 'the display settings, the look of the layers and items and which of them are shown'}
+                    </Box>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, pb: 2 }}>
+                    <Button onClick={() => setNewName(undefined)}>cancel</Button>
+                    <Button disabled={trimmed.length === 0} onClick={() => { saveAs(trimmed); setNewName(undefined); }}>save</Button>
+                </DialogActions>
+            </Dialog>
+        </Box>
     );
 
 }

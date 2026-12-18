@@ -98,21 +98,15 @@ describe('WindUtil', () => {
         expect(WindUtil.toSanitizedWind(null)).toEqual({});
     });
 
-    it('shows the ranges switched on, of all levels together, a range that grew staying shown', () => {
+    it('shows the wind while switched on and fetched around the instant, the ranges of all levels together', () => {
         const high = index('2026-12-01T00:00:00Z', '2026-12-01T03:00:00Z', '2026-12-13T00:00:00Z', '2026-12-13T03:00:00Z');
         const low = { ...index('2026-12-13T03:00:00Z', '2026-12-13T06:00:00Z'), level: 850 };
         const ranges = WindUtil.toAllRanges([high, low]);
         expect(ranges.map(r => [r.key, r.steps])).toEqual([['2026-12-01T00:00:00Z', 2], ['2026-12-13T00:00:00Z', 3]]);
-        const shown = WindUtil.toShownRanges([], ranges[1], true);
-        expect(shown).toEqual(['2026-12-13T00:00:00Z']);
-        expect(WindUtil.isRangeShown(shown, ranges[1])).toBe(true);
-        expect(WindUtil.isRangeShown(shown, ranges[0])).toBe(false);
-        // a key stored inside a range that grew by a later fetch
-        expect(WindUtil.isRangeShown(['2026-12-13T03:00:00Z'], ranges[1])).toBe(true);
-        expect(WindUtil.toShownRanges(['2026-12-13T03:00:00Z', '2026-12-01T00:00:00Z'], ranges[1], false)).toEqual(['2026-12-01T00:00:00Z']);
-        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-13T04:00:00Z'))).toBe(true);
-        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-01T01:00:00Z'))).toBe(false);
-        expect(WindUtil.isShownAt(ranges, shown, Date.parse('2026-12-20T00:00:00Z'))).toBe(false);
+        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-13T04:00:00Z'))).toBe(true);
+        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-01T01:00:00Z'))).toBe(true);
+        expect(WindUtil.isShownAt(ranges, false, Date.parse('2026-12-13T04:00:00Z'))).toBe(false);
+        expect(WindUtil.isShownAt(ranges, true, Date.parse('2026-12-20T00:00:00Z'))).toBe(false);
     });
 
     it('makes the particles of slower levels fully opaque at slower winds', () => {

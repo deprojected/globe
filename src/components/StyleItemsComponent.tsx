@@ -1,20 +1,24 @@
-import { Slider } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { Box, Button, IconButton, Switch } from "@mui/material";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
+import { FONT_FAMILY } from "../utils/FontUtil";
 import { FlightUtil } from "../utils/FlightUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { IStyleState } from "../utils/StyleUtil";
+import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
-import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
-import { NumberField } from "./NumberFieldComponent";
+import { BackIcon, ResetIcon } from "./PanelIcons";
+import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSelect, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { BUTTON_STYLE, CHECKBOX_STYLE, COLOR_INPUT_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, ROW_STYLE, SLIDER_SX, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { WARNING_COLOR } from "./panelStyles";
 import { IEclipseItem } from "./types/IEclipseItem";
+import { ILayerSettings } from "./types/ILayerSettings";
 import { ICloudLayerLook, ILabelLook, IRouteLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
@@ -24,6 +28,10 @@ export interface IStyleItemsProps {
     state: IStyleState;
     onChange: (change: Partial<IStyleState>) => void;
     /**
+     * the display settings, whether the wind is switched on is noted at its group
+     */
+    layers: ILayerSettings;
+    /**
      * the color of the particles where a level sets none, by the base (see WindUtil.toTrailColor)
      */
     windAutoColor: number;
@@ -32,11 +40,15 @@ export interface IStyleItemsProps {
      */
     unstored: string[];
     /**
-     * an eclipse clicked on the globe, chosen here
+     * an eclipse clicked on the globe, its page opens with it chosen
      */
     selectRequest?: ISceneSelection & { count: number };
     /**
-     * set the scene's instant ("go" to an eclipse's peak, to the start of a wind range)
+     * shown above the list, not above a page (the display settings)
+     */
+    listHead?: ReactNode;
+    /**
+     * set the scene's instant ("go" to an eclipse's peak)
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
     /**
@@ -45,26 +57,28 @@ export interface IStyleItemsProps {
     renderActive: boolean;
 }
 
-/**
- * the row titles of the view panel, so the fields line up with those above
- */
-const rowTitleStyle = toRowTitleStyle('60px');
-
 type TRouteKind = 'flight' | 'circle' | 'eclipse';
 
 /**
- * the names of the kinds, in the dropdown and in the dialogs' titles, and of their owners, for the leader's "from ..." color
+ * the names of the kinds, in the list and in the dialogs' titles, and of their owners, for the leader's "from ..." color
  */
-const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string }[] = [
-    { kind: 'flight', name: 'flights', owner: 'flight' },
-    { kind: 'circle', name: 'great circles', owner: 'circle' },
-    { kind: 'eclipse', name: 'eclipses', owner: 'eclipse' },
+const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string }[] = [
+    { kind: 'flight', name: 'flights', owner: 'flight', line: 'route and marker' },
+    { kind: 'circle', name: 'great circles', owner: 'circle', line: 'between the ends, the rest thinner' },
+    { kind: 'eclipse', name: 'eclipses', owner: 'eclipse', line: 'center line, limits and shadows' },
 ];
 
-const WIND_PREFIX = 'wind:';
-const WIND_RANGES = 'windRanges';
-const CLOUDS = 'clouds';
-const LAYER_PREFIX = 'layer:';
+/**
+ * the page open in place of the list, undefined for the list
+ */
+type TPage =
+    | { kind: 'route', route: TRouteKind }
+    | { kind: 'label' }
+    | { kind: 'wind', level: string }
+    | { kind: 'cloud', layer: TCloudLayer }
+    | { kind: 'geo', id: string };
+
+type TGroup = 'wind' | 'clouds' | 'geo';
 
 /**
  * the list of eclipses runs from this many years before today to this many years after
@@ -87,125 +101,71 @@ const formatDuration = (millis: number): string => {
     return `${Math.floor(minutes / 60)}h ${(minutes % 60).toString().padStart(2, '0')}m`;
 };
 
-interface IShownEntry {
-    key: string;
-    label: string;
-    title?: string;
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    /**
-     * buttons at the end of the row (i.e. go)
-     */
-    children?: React.ReactNode;
-}
+const count = (shown: number, all: number) => `${shown} / ${all}`;
 
 /**
- * the elements of a kind, each shown or not
+ * the head of a page: back to the list, where the item belongs, its name, and an eye where it is shown or not
  */
-function ShownRows(props: { entries: IShownEntry[], empty: string }) {
-    const { entries, empty } = props;
-    if (entries.length === 0) {
-        return (
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>shown</span>
-                <span style={{ opacity: 0.6 }}>{empty}</span>
-            </div>
-        );
-    }
+function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?: { shown: boolean, onToggle: () => void } }) {
+    const { crumb, name, onBack, eye } = props;
+    // a page opened from far down the list starts at its top
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        // in braces: browsers may return a promise from scrollIntoView, which react would take for a clean-up
+        ref.current?.scrollIntoView({ block: 'nearest' });
+    }, []);
     return (
-        <>
-            {entries.map((entry, index) => (
-                <div key={entry.key} style={ROW_STYLE}>
-                    <span style={rowTitleStyle}>{index === 0 ? 'shown' : ''}</span>
-                    <label style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', minWidth: 0, flex: '1 1 auto' }} title={entry.title ?? entry.label}>
-                        <input type="checkbox" style={{ ...CHECKBOX_STYLE, flexShrink: 0 }} checked={entry.checked} onChange={e => entry.onChange(e.target.checked)} />
-                        <span style={{ opacity: entry.checked ? 1 : 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{entry.label}</span>
-                    </label>
-                    {entry.children}
-                </div>
-            ))}
-        </>
+        <Box ref={ref} sx={{ display: 'flex', alignItems: 'center', gap: '10px', py: '10px', borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+            <IconButton aria-label="back to the items" title="back to the items" onClick={onBack}><BackIcon fontSize="small" /></IconButton>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM }}>{crumb}</Box>
+                <Box sx={{ fontSize: '17px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
+            </Box>
+            {eye ? <PaneEye shown={eye.shown} label={name} onToggle={eye.onToggle} /> : null}
+        </Box>
     );
 }
 
-const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
-
-interface ILabelRowProps {
-    title: string;
-    look: ILabelLook;
-    onChange: (look: ILabelLook) => void;
-    owner?: string;
-    ownerColor?: number;
-    /**
-     * the labels shown, a checkbox before the length, left out for the labels on the ground (each is shown or not in their list)
-     */
-    shown?: {
-        checked: boolean;
-        onChange: (shown: boolean) => void;
-    };
-}
-
 /**
- * the labels of a kind: shown, the length of their leader lines, their text and leader symbols
+ * the labels of a kind: shown (unless always, as the labels on the ground), the length of their leader lines, their text and leader symbols
  */
-function LabelRow(props: ILabelRowProps) {
+function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look: ILabelLook) => void, owner?: string, ownerColor?: number, shown?: { checked: boolean, onChange: (shown: boolean) => void } }) {
     const { title, look, onChange, owner, ownerColor, shown } = props;
     return (
-        <div style={ROW_STYLE}>
-            <span style={rowTitleStyle}>label</span>
+        <>
             {shown ? (
-                <input
-                    type="checkbox"
-                    style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
-                    checked={shown.checked}
-                    title={`show the labels of the ${title}`}
-                    onChange={e => shown.onChange(e.target.checked)}
-                />
+                <PaneRow>
+                    <Box component="label" htmlFor={`label-shown-${title}`} sx={{ flex: 1, cursor: 'pointer' }}>labels shown</Box>
+                    <Switch id={`label-shown-${title}`} checked={shown.checked} onChange={e => shown.onChange(e.target.checked)} />
+                </PaneRow>
             ) : null}
-            <NumberField
-                min={0}
-                step={10}
-                value={look.length}
-                disabled={shown && !shown.checked}
-                title="length of the leader lines, which point away from the surface, in pixels of the exported frame (shorter when seen from above)"
-                onChange={length => onChange({ ...look, length })}
-            />
-            <span style={{ opacity: 0.6 }}>px</span>
-            <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-                <LabelSymbolSwatches
-                    title={title}
-                    symbols={look.symbols}
-                    owner={owner}
-                    ownerColor={ownerColor}
-                    onChange={symbols => onChange({ ...look, symbols })}
-                />
-            </span>
-        </div>
+            <PaneRow>
+                <PaneLabel title="length of the leader lines, which point away from the surface, in pixels of the exported frame (shorter when seen from above)">leader</PaneLabel>
+                <PaneNumberField label="length of the leader lines in pixels" min={0} step={10} value={look.length} disabled={shown && !shown.checked} onChange={length => onChange({ ...look, length })} />
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
+            </PaneRow>
+            <PaneRow>
+                <PaneLabel title="the symbols of the text and the leader line">symbols</PaneLabel>
+                <LabelSymbolSwatches title={title} symbols={look.symbols} owner={owner} ownerColor={ownerColor} onChange={symbols => onChange({ ...look, symbols })} />
+            </PaneRow>
+        </>
     );
-}
-
-interface IRouteLookProps {
-    name: string;
-    owner: string;
-    look: IRouteLook;
-    onChange: (look: IRouteLook) => void;
 }
 
 /**
  * the line of all flights, great circles or eclipses, and their labels
  */
-function RouteLookRows(props: IRouteLookProps) {
-    const { name, owner, look, onChange } = props;
+function RouteLookRows(props: { name: string, owner: string, line: string, look: IRouteLook, onChange: (look: IRouteLook) => void }) {
+    const { name, owner, line, look, onChange } = props;
     return (
         <>
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>line</span>
-                <span style={{ opacity: 0.6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{owner === 'flight' ? 'route and marker' : owner === 'circle' ? 'between the ends, the rest thinner' : 'center line, limits and shadows'}</span>
-                <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>
-                    <RouteSymbolSwatch title={name} symbol={look.route} onChange={route => onChange({ ...look, route })} />
-                </span>
-            </div>
-            <LabelRow
+            <PaneSection title="line" />
+            <PaneRow>
+                <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>{line}</Box>
+                <RouteSymbolSwatch title={name} symbol={look.route} onChange={route => onChange({ ...look, route })} />
+            </PaneRow>
+            <PaneSection title="label" />
+            <LabelLookRows
                 title={name}
                 look={look.label}
                 onChange={label => onChange({ ...look, label })}
@@ -217,158 +177,108 @@ function RouteLookRows(props: IRouteLookProps) {
     );
 }
 
-interface IWindLevelLookProps {
-    look: IWindLevelLook;
-    /**
-     * what the style sets for the level, the rest are the level's defaults
-     */
-    set: Partial<IWindLevelLook>;
-    onChange: (change: Partial<IWindLevelLook>) => void;
-    autoColor: number;
-}
-
 /**
- * a level of the wind: shown, how its particles look and move
+ * a level of the wind: how its particles look and move
  */
-function WindLevelRows(props: IWindLevelLookProps) {
+function WindLevelRows(props: { look: IWindLevelLook, set: Partial<IWindLevelLook>, onChange: (change: Partial<IWindLevelLook>) => void, autoColor: number }) {
     const { look, set, onChange, autoColor } = props;
     return (
         <>
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>shown</span>
-                <input
-                    type="checkbox"
-                    style={CHECKBOX_STYLE}
-                    checked={look.shown}
-                    title="show the particles of this level, while the range of the instant is shown (see the time ranges above)"
-                    onChange={e => onChange({ shown: e.target.checked })}
-                />
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>opacity</span>
-                <NumberField
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={Math.round(look.opacity * 100)}
-                    title="opacity of the particles and their trails"
-                    onChange={value => onChange({ opacity: value / 100 })}
-                />
-                <span style={{ opacity: 0.6 }}>%</span>
-                <span style={{ ...rowTitleStyle, marginLeft: '8px' }}>advance</span>
-                <NumberField
-                    min={WindUtil.ADVANCE_MIN * 100}
-                    max={WindUtil.ADVANCE_MAX * 100}
-                    step={10}
-                    value={Math.round(look.advance * 100)}
-                    title="how far the particles move per step, 100 % as by default; more gives longer trails and faster motion in videos"
-                    onChange={value => onChange({ advance: value / 100 })}
-                />
-                <span style={{ opacity: 0.6 }}>%</span>
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>color</span>
-                <input
-                    type="color"
-                    style={COLOR_INPUT_STYLE}
+            <PaneSection title="look" />
+            <PanePercentRow label="opacity" title="opacity of the particles and their trails" value={look.opacity} step={1} onChange={opacity => onChange({ opacity })} />
+            <PaneRow>
+                <PaneLabel>color</PaneLabel>
+                <PaneColor
+                    label="wind color"
                     title={look.color === undefined ? 'color of the particles, now chosen by the base (dark on bright, white on dark)' : 'color of the particles'}
-                    aria-label="wind color"
-                    value={toCssColor(look.color ?? autoColor)}
-                    onChange={e => onChange({ color: parseInt(e.target.value.substring(1), 16) })}
+                    value={look.color ?? autoColor}
+                    onChange={color => onChange({ color })}
                 />
                 {/* the level's default color unless the style sets its own (see WindUtil.DEFAULT_STYLE, FURTHER_STYLE) */}
                 {set.color !== undefined ? (
-                    <button style={ICON_BUTTON_STYLE} title="back to the default color of the level" onClick={() => onChange({ color: undefined })}>↻</button>
-                ) : <span style={{ opacity: 0.6 }}>{look.color === undefined ? 'by the base' : 'default'}</span>}
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle}>count</span>
-                <Slider
-                    size="small"
-                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+                    <IconButton aria-label="back to the default color of the level" title="back to the default color of the level" onClick={() => onChange({ color: undefined })}><ResetIcon fontSize="small" /></IconButton>
+                ) : <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>{look.color === undefined ? 'by the base' : 'default'}</Box>}
+            </PaneRow>
+            <PaneSection title="particles" />
+            <PaneRow>
+                <PaneLabel title="the number of particles">count</PaneLabel>
+                <PaneSlider
                     min={WindUtil.PARTICLES_MIN}
                     max={WindUtil.PARTICLES_MAX}
                     step={WindUtil.PARTICLES_MIN}
                     value={look.particles}
-                    title="the number of particles"
+                    aria-label="count"
                     onChange={(_e, value) => onChange({ particles: value as number })}
                 />
-                <span style={{ opacity: 0.6, minWidth: '36px', textAlign: 'right' }}>{Math.round(look.particles / 1024)}k</span>
-            </div>
+                <Box component="span" sx={{ fontFamily: FONT_FAMILY, width: 52, textAlign: 'right', color: PANEL_TEXT_DIM }}>{Math.round(look.particles / 1024)}k</Box>
+            </PaneRow>
+            <PaneRow>
+                <PaneLabel title="how far the particles move per step, 100 % as by default; more gives longer trails and faster motion in videos">advance</PaneLabel>
+                <PaneSlider
+                    min={WindUtil.ADVANCE_MIN * 100}
+                    max={WindUtil.ADVANCE_MAX * 100}
+                    step={10}
+                    value={Math.round(look.advance * 100)}
+                    aria-label="advance"
+                    onChange={(_e, value) => onChange({ advance: (value as number) / 100 })}
+                />
+                <PaneNumberField label="advance in percent" min={WindUtil.ADVANCE_MIN * 100} max={WindUtil.ADVANCE_MAX * 100} step={10} value={Math.round(look.advance * 100)} width={64} onChange={value => onChange({ advance: value / 100 })} />
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM, width: 12 }}>%</Box>
+            </PaneRow>
         </>
     );
 }
 
-interface ICloudRowsProps {
-    look: Record<TCloudLayer, ICloudLayerLook>;
-    onChange: (look: Record<TCloudLayer, ICloudLayerLook>) => void;
+/**
+ * a layer of the clouds: how opaque its full cover is and its color by day
+ */
+function CloudLayerRows(props: { name: string, look: ICloudLayerLook, onChange: (look: ICloudLayerLook) => void }) {
+    const { name, look, onChange } = props;
+    return (
+        <>
+            <PaneSection title="look" />
+            <PanePercentRow label="opacity" title={`opacity of the ${name} clouds where they cover the sky fully`} value={look.opacity} onChange={opacity => onChange({ ...look, opacity })} />
+            <PaneRow>
+                <PaneLabel>color</PaneLabel>
+                <PaneColor label={`${name} cloud color`} title={`color of the ${name} clouds by day, at night they are a faint dark grey`} value={look.color} onChange={color => onChange({ ...look, color })} />
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>by day, a faint grey at night</Box>
+            </PaneRow>
+        </>
+    );
 }
 
 /**
- * the layers of the clouds, each shown or not, how opaque its full cover is and its color by day
+ * the elements of a kind, each with an eye
  */
-function CloudRows(props: ICloudRowsProps) {
-    const { look, onChange } = props;
+function EachRows(props: { empty: string, entries: { key: string, label: string, shown: boolean, onToggle: () => void, children?: ReactNode }[] }) {
+    const { empty, entries } = props;
     return (
         <>
-            {CloudUtil.LAYERS.map(({ key, altitude }) => (
-                <div key={key} style={ROW_STYLE}>
-                    <span style={rowTitleStyle}>{key}</span>
-                    <input
-                        type="checkbox"
-                        style={CHECKBOX_STYLE}
-                        checked={look[key].shown}
-                        title={`show the ${key} clouds, at about ${(altitude / 1000).toFixed(1)} km, wherever there is data for the instant`}
-                        onChange={e => onChange({ ...look, [key]: { ...look[key], shown: e.target.checked } })}
-                    />
-                    <Slider
-                        size="small"
-                        sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(look[key].opacity * 100)}
-                        title={`opacity of the ${key} clouds where they cover the sky fully`}
-                        onChange={(_e, value) => onChange({ ...look, [key]: { ...look[key], opacity: (value as number) / 100 } })}
-                    />
-                    <NumberField
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(look[key].opacity * 100)}
-                        title={`opacity of the ${key} clouds where they cover the sky fully`}
-                        onChange={value => onChange({ ...look, [key]: { ...look[key], opacity: value / 100 } })}
-                    />
-                    <span style={{ opacity: 0.6 }}>%</span>
-                    <input
-                        type="color"
-                        style={COLOR_INPUT_STYLE}
-                        title={`color of the ${key} clouds by day, at night they are a faint dark grey`}
-                        aria-label={`${key} cloud color`}
-                        value={toCssColor(look[key].color)}
-                        onChange={e => onChange({ ...look, [key]: { ...look[key], color: parseInt(e.target.value.substring(1), 16) } })}
-                    />
-                </div>
+            <PaneSection title="each one" />
+            {entries.length === 0 ? <PaneNote>{empty}</PaneNote> : entries.map(entry => (
+                <PaneItemRow key={entry.key} label={entry.label} shown={entry.shown} onToggle={entry.onToggle}>{entry.children}</PaneItemRow>
             ))}
         </>
     );
 }
 
 /**
- * what of the content is shown and how it looks, part of the style: a dropdown of the kinds of items (flights, labels, great circles, eclipses), the time ranges and levels of the wind, the clouds and the geojson layers, the one chosen is edited below it
- * all items of a kind look the same, the content panel only loads, places and removes them
+ * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, eclipses) and groups that fold for the levels of the wind, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
+ * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
  * @since 17.12.2026
  */
 function StyleItemsComponent(props: IStyleItemsProps) {
 
-    const { state, onChange, windAutoColor, unstored, selectRequest, onApply, renderActive } = props;
-    const { symbology, geoJsonLayers, flights, labels, circles, eclipses, windRanges: windRangesShown } = state;
+    const { state, onChange, layers, windAutoColor, unstored, listHead, selectRequest, onApply, renderActive } = props;
+    const { symbology, geoJsonLayers, flights, labels, circles, eclipses } = state;
 
-    const [itemKey, setItemKey] = useState<string>('');
+    const [page, setPage] = useState<TPage | undefined>(undefined);
+    const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
+    const toggleGroup = (group: TGroup) => setGroups(prev => ({ ...prev, [group]: !prev[group] }));
+
     const windLevels = useWindLevels();
-    const windRanges = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
     const cloudIndex = useCloudIndex();
 
     // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
@@ -380,7 +290,6 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     }, [eclipseCatalog, eclipses]);
     const [eclipseKey, setEclipseKey] = useState<string>('');
     const eclipseChosen = eclipseOptions.find(e => EclipseUtil.toKey(e) === eclipseKey);
-    const eclipseStored = eclipses.find(e => EclipseUtil.toKey(e) === eclipseKey);
     /**
      * show or hide an eclipse, one not stored yet is stored once shown, so its path is only built then
      */
@@ -393,22 +302,14 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         });
     };
 
-    // an eclipse clicked on the globe is chosen
+    // an eclipse clicked on the globe opens the page of the eclipses with it chosen
     useEffect(() => {
         const eclipse = selectRequest?.kind === 'eclipse' ? eclipses.find(e => e.id === selectRequest.id) : undefined;
         if (eclipse) {
-            setItemKey('eclipse');
+            setPage({ kind: 'route', route: 'eclipse' });
             setEclipseKey(EclipseUtil.toKey(eclipse));
         }
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const windLevel = itemKey.startsWith(WIND_PREFIX) ? windLevels.find(index => String(index.level) === itemKey.substring(WIND_PREFIX.length)) : undefined;
-    const layer = itemKey.startsWith(LAYER_PREFIX) ? geoJsonLayers.find(l => l.id === itemKey.substring(LAYER_PREFIX.length)) : undefined;
-    const routeKind = ROUTE_KINDS.find(k => k.kind === itemKey);
-    const windRangesChosen = itemKey === WIND_RANGES && windRanges.length > 0;
-    const cloudsChosen = itemKey === CLOUDS && !!cloudIndex;
-    // an item that went away (i.e. a layer removed) falls back to none
-    const shownKey = routeKind || itemKey === 'label' || windLevel || layer || windRangesChosen || cloudsChosen ? itemKey : '';
 
     const changeWindLevel = (level: string, change: Partial<IWindLevelLook>) => {
         const merged: Record<string, unknown> = { ...symbology.wind[level], ...change };
@@ -417,193 +318,234 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const sanitized = WindUtil.toSanitizedWind({ [level]: merged })[level] ?? {};
         onChange({ symbology: { ...symbology, wind: { ...symbology.wind, [level]: sanitized } } });
     };
+    const changeCloud = (layer: TCloudLayer, look: ICloudLayerLook) => onChange({ symbology: { ...symbology, cloud: { ...symbology.cloud, [layer]: look } } });
+    const toggleLayer = (id: string) => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === id ? { ...l, visible: !l.visible } : l) });
 
-    const count = (shown: number, all: number) => `${shown}/${all}`;
+    /**
+     * all elements of a kind shown or hidden: hidden if any is shown, else all shown
+     */
+    const kinds = {
+        flight: {
+            shown: flights.filter(f => f.visible !== false).length, all: flights.length,
+            toggle: () => {
+                const visible = !flights.some(f => f.visible !== false);
+                onChange({ flights: flights.map(f => ({ ...f, visible })) });
+            },
+        },
+        label: {
+            shown: labels.filter(l => l.visible).length, all: labels.length,
+            toggle: () => {
+                const visible = !labels.some(l => l.visible);
+                onChange({ labels: labels.map(l => ({ ...l, visible })) });
+            },
+        },
+        circle: {
+            shown: circles.filter(c => c.visible).length, all: circles.length,
+            toggle: () => {
+                const visible = !circles.some(c => c.visible);
+                onChange({ circles: circles.map(c => ({ ...c, visible })) });
+            },
+        },
+    };
+
+    // a page whose item went away (i.e. a layer removed) falls back to the list
+    const windLevel = page?.kind === 'wind' ? windLevels.find(index => String(index.level) === page.level) : undefined;
+    const cloudLayer = page?.kind === 'cloud' && cloudIndex ? CloudUtil.LAYERS.find(l => l.key === page.layer) : undefined;
+    const geoLayer = page?.kind === 'geo' ? geoJsonLayers.find(l => l.id === page.id) : undefined;
+    const routeKind = page?.kind === 'route' ? ROUTE_KINDS.find(k => k.kind === page.route) : undefined;
+    const back = () => setPage(undefined);
+
+    const warnings = unstored.map(what => <Box key={what} sx={{ color: WARNING_COLOR, mt: 1 }}>browser storage full, {what} shown will be lost on reload</Box>);
+
+    if (routeKind) {
+        const look = symbology[routeKind.kind];
+        const setLook = (change: IRouteLook) => onChange({ symbology: { ...symbology, [routeKind.kind]: { ...look, ...change } } });
+        const kindToggle = routeKind.kind === 'eclipse' ? undefined : kinds[routeKind.kind];
+        return (
+            <Box>
+                <PageHead crumb="style › items" name={routeKind.name} onBack={back} eye={kindToggle && kindToggle.all > 0 ? { shown: kindToggle.shown > 0, onToggle: kindToggle.toggle } : undefined} />
+                <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} />
+                {routeKind.kind === 'eclipse' ? (
+                    <PaneRow>
+                        <PaneLabel title="where the leader line of a solar eclipse's label attaches, in percent of the center line's length (lunar eclipses have no label)">position</PaneLabel>
+                        <PaneNumberField label="position of the label in percent of the center line" min={0} max={100} step={1} value={symbology.eclipse.position} disabled={!symbology.eclipse.labelShown} onChange={position => onChange({ symbology: { ...symbology, eclipse: { ...symbology.eclipse, position } } })} />
+                        <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>%</Box>
+                    </PaneRow>
+                ) : null}
+                {routeKind.kind === 'flight' ? (
+                    <EachRows
+                        empty="none yet, drop a FlightAware .kml in content"
+                        entries={flights.map(f => ({
+                            key: f.id,
+                            label: `${FlightUtil.toListText(f)} ${f.route ?? ''}`.trim(),
+                            shown: f.visible !== false,
+                            onToggle: () => onChange({ flights: flights.map(o => o.id === f.id ? { ...o, visible: f.visible === false } : o) }),
+                        }))}
+                    />
+                ) : null}
+                {routeKind.kind === 'circle' ? (
+                    <EachRows
+                        empty="none yet, place one in content"
+                        entries={circles.map(c => ({
+                            key: c.id,
+                            label: `${c.from.text} – ${c.to.text} · ${Math.round(GreatCircleUtil.toDistanceKm(c.from, c.to)).toLocaleString('en-US')} km`,
+                            shown: c.visible,
+                            onToggle: () => onChange({ circles: circles.map(o => o.id === c.id ? { ...o, visible: !c.visible } : o) }),
+                        }))}
+                    />
+                ) : null}
+                {routeKind.kind === 'eclipse' ? (
+                    <>
+                        {/* moves to the content tab with its next rebuild */}
+                        <PaneSection title="shown" />
+                        <PaneRow gap="6px">
+                            <PaneSelect
+                                value={eclipseChosen ? eclipseKey : ''}
+                                title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead, and those shown before`}
+                                aria-label="eclipse"
+                                onChange={e => setEclipseKey(e.target.value)}
+                            >
+                                <option value="">choose one ({eclipseOptions.length})</option>
+                                {eclipseOptions.map(e => {
+                                    const stored = eclipses.find(o => EclipseUtil.toKey(o) === EclipseUtil.toKey(e));
+                                    return <option key={EclipseUtil.toKey(e)} value={EclipseUtil.toKey(e)}>{`${stored?.visible ? '● ' : ''}${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}`}</option>;
+                                })}
+                            </PaneSelect>
+                        </PaneRow>
+                        {eclipseChosen?.body === 'lunar' ? (
+                            <PaneNote>The track from entering to leaving the earth's half shadow: {(() => {
+                                const { start, end } = EclipseUtil.toLunarSpan(eclipseChosen.peak);
+                                return formatDuration(end - start);
+                            })()}</PaneNote>
+                        ) : null}
+                        <EachRows
+                            empty="none shown yet, choose one above"
+                            entries={eclipses.map(e => ({
+                                key: EclipseUtil.toKey(e),
+                                label: `${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}`,
+                                shown: e.visible,
+                                onToggle: () => showEclipse(e, !e.visible),
+                                children: (
+                                    <>
+                                        <Button sx={{ minHeight: 36 }} disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: e.peak })}>go</Button>
+                                        <IconButton aria-label="forget this eclipse" title="forget this eclipse: hidden, its keyframes removed" onClick={() => onChange({ eclipses: eclipses.filter(o => o !== e) })}>✕</IconButton>
+                                    </>
+                                ),
+                            }))}
+                        />
+                        {eclipseChosen && !eclipses.some(e => EclipseUtil.toKey(e) === eclipseKey) ? (
+                            <PaneRow>
+                                <Button sx={{ flex: 1 }} onClick={() => showEclipse(eclipseChosen, true)}>show {formatInstant(eclipseChosen.peak).substring(0, 10)}</Button>
+                                <Button disabled={renderActive} title="set the instant to the greatest eclipse" onClick={() => onApply({ instant: eclipseChosen.peak })}>go</Button>
+                            </PaneRow>
+                        ) : null}
+                    </>
+                ) : null}
+                {warnings}
+            </Box>
+        );
+    }
+
+    if (page?.kind === 'label') {
+        return (
+            <Box>
+                <PageHead crumb="style › items" name="labels" onBack={back} eye={kinds.label.all > 0 ? { shown: kinds.label.shown > 0, onToggle: kinds.label.toggle } : undefined} />
+                <PaneSection title="look" />
+                <LabelLookRows title="labels" look={symbology.label} onChange={label => onChange({ symbology: { ...symbology, label } })} />
+                <EachRows
+                    empty="none yet, place one in content"
+                    entries={labels.map(l => ({
+                        key: l.id,
+                        label: l.text || GroundLabelUtil.formatCoordinates(l.lon, l.lat),
+                        shown: l.visible,
+                        onToggle: () => onChange({ labels: labels.map(o => o.id === l.id ? { ...o, visible: !l.visible } : o) }),
+                    }))}
+                />
+                {warnings}
+            </Box>
+        );
+    }
+
+    if (windLevel) {
+        const key = String(windLevel.level);
+        const look = WindUtil.toLevelLook(symbology.wind, windLevel);
+        return (
+            <Box>
+                <PageHead crumb="style › wind" name={WindUtil.toLevelLabel(windLevel.level)} onBack={back} eye={{ shown: look.shown, onToggle: () => changeWindLevel(key, { shown: !look.shown }) }} />
+                {!layers.wind ? <PaneNote>The wind is off in display, switch it on there to see this level.</PaneNote> : null}
+                <WindLevelRows look={look} set={symbology.wind[key] ?? {}} onChange={change => changeWindLevel(key, change)} autoColor={windAutoColor} />
+            </Box>
+        );
+    }
+
+    if (cloudLayer) {
+        const look = symbology.cloud[cloudLayer.key];
+        return (
+            <Box>
+                <PageHead crumb="style › clouds" name={`${cloudLayer.key} · ${(cloudLayer.altitude / 1000).toFixed(1)} km`} onBack={back} eye={{ shown: look.shown, onToggle: () => changeCloud(cloudLayer.key, { ...look, shown: !look.shown }) }} />
+                <CloudLayerRows name={cloudLayer.key} look={look} onChange={change => changeCloud(cloudLayer.key, change)} />
+            </Box>
+        );
+    }
+
+    if (geoLayer) {
+        return (
+            <Box>
+                <PageHead crumb="style › geodata" name={geoLayer.fileName} onBack={back} eye={{ shown: geoLayer.visible, onToggle: () => toggleLayer(geoLayer.id) }} />
+                {/* the editor of a layer's look, in the compact look of the earlier panels until it is rebuilt */}
+                <Box sx={{ fontFamily: FONT_FAMILY, fontSize: '11px', lineHeight: '17px', color: '#e6e6e6', pt: 1 }}>
+                    <GeoJsonLayerStyleComponent
+                        key={geoLayer.id}
+                        layer={geoLayer}
+                        onChange={change => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === geoLayer.id ? { ...l, ...change } : l) })}
+                    />
+                </Box>
+            </Box>
+        );
+    }
+
+    const windShown = windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown).length;
+    const cloudsShown = CloudUtil.LAYERS.filter(({ key }) => symbology.cloud[key].shown).length;
 
     return (
-        <div>
+        <Box>
+            {listHead}
+            <PaneSection title="items" />
+            <PaneItemRow label="flights" note={count(kinds.flight.shown, kinds.flight.all)} shown={kinds.flight.all === 0 || kinds.flight.shown > 0} onToggle={kinds.flight.all > 0 ? kinds.flight.toggle : undefined} onOpen={() => setPage({ kind: 'route', route: 'flight' })} />
+            <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} onToggle={kinds.label.all > 0 ? kinds.label.toggle : undefined} onOpen={() => setPage({ kind: 'label' })} />
+            <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} onToggle={kinds.circle.all > 0 ? kinds.circle.toggle : undefined} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
+            <PaneItemRow label="eclipses" note={`${eclipses.filter(e => e.visible).length} shown`} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
 
-            <div style={ROW_STYLE}>
-                <span style={rowTitleStyle} title="how the content looks and which of it is shown, all items of a kind look alike">items</span>
-                <select
-                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
-                    value={shownKey}
-                    title="choose what to show and how it looks: all flights, labels, great circles or eclipses look the same, the wind by its time ranges and levels, the geodata by its layer"
-                    onChange={e => setItemKey(e.target.value)}
-                >
-                    <option value="">({ROUTE_KINDS.length + 1 + windLevels.length + (cloudIndex ? 1 : 0) + geoJsonLayers.length})</option>
-                    <option value="flight">flights ({count(flights.filter(f => f.visible !== false).length, flights.length)})</option>
-                    <option value="label">labels ({count(labels.filter(l => l.visible).length, labels.length)})</option>
-                    <option value="circle">great circles ({count(circles.filter(c => c.visible).length, circles.length)})</option>
-                    <option value="eclipse">eclipses ({eclipses.filter(e => e.visible).length} shown)</option>
-                    {windLevels.length > 0 ? (
-                        <optgroup label="wind">
-                            <option value={WIND_RANGES}>time ranges ({count(windRanges.filter(r => WindUtil.isRangeShown(windRangesShown, r)).length, windRanges.length)})</option>
-                            {windLevels.map(index => <option key={index.level} value={`${WIND_PREFIX}${index.level}`}>{`${WindUtil.toLevelLook(symbology.wind, index).shown ? '☑' : '☐'} ${WindUtil.toLevelLabel(index.level)}`}</option>)}
-                        </optgroup>
-                    ) : null}
-                    {cloudIndex ? (
-                        <option value={CLOUDS}>clouds ({CloudUtil.LAYERS.filter(({ key }) => symbology.cloud[key].shown).length}/{CloudUtil.LAYERS.length} layers)</option>
-                    ) : null}
-                    {geoJsonLayers.length > 0 ? (
-                        <optgroup label="geodata">
-                            {geoJsonLayers.map(l => <option key={l.id} value={`${LAYER_PREFIX}${l.id}`}>{`${l.visible ? '☑' : '☐'} ${l.fileName}`}</option>)}
-                        </optgroup>
-                    ) : null}
-                </select>
-            </div>
-
-            {routeKind ? (
-                <div style={ITEM_STYLE}>
-                    <RouteLookRows
-                        name={routeKind.name}
-                        owner={routeKind.owner}
-                        look={symbology[routeKind.kind]}
-                        onChange={look => onChange({ symbology: { ...symbology, [routeKind.kind]: { ...symbology[routeKind.kind], ...look } } })}
-                    />
-                    {routeKind.kind === 'eclipse' ? (
-                        <div style={ROW_STYLE}>
-                            <span style={rowTitleStyle}>position</span>
-                            <NumberField
-                                min={0}
-                                max={100}
-                                step={1}
-                                value={symbology.eclipse.position}
-                                disabled={!symbology.eclipse.labelShown}
-                                title="where the leader line of a solar eclipse's label attaches, in percent of the center line's length (lunar eclipses have no label)"
-                                onChange={position => onChange({ symbology: { ...symbology, eclipse: { ...symbology.eclipse, position } } })}
-                            />
-                            <span style={{ opacity: 0.6 }}>%</span>
-                        </div>
-                    ) : null}
-                    {routeKind.kind === 'flight' ? (
-                        <ShownRows
-                            empty="none, drop a kml in content"
-                            entries={flights.map(f => ({
-                                key: f.id,
-                                label: `${FlightUtil.toListText(f)} ${f.route ?? ''}`.trim(),
-                                checked: f.visible !== false,
-                                onChange: visible => onChange({ flights: flights.map(o => o.id === f.id ? { ...o, visible } : o) }),
-                            }))}
-                        />
-                    ) : null}
-                    {routeKind.kind === 'circle' ? (
-                        <ShownRows
-                            empty="none, place one in content"
-                            entries={circles.map(c => ({
-                                key: c.id,
-                                label: `${c.from.text} – ${c.to.text}`,
-                                title: `${c.from.text} – ${c.to.text}, ${Math.round(GreatCircleUtil.toDistanceKm(c.from, c.to)).toLocaleString('en-US')} km`,
-                                checked: c.visible,
-                                onChange: visible => onChange({ circles: circles.map(o => o.id === c.id ? { ...o, visible } : o) }),
-                            }))}
-                        />
-                    ) : null}
-                    {routeKind.kind === 'eclipse' ? (
-                        <>
-                            <div style={ROW_STYLE}>
-                                <span style={rowTitleStyle}>shown</span>
-                                <input
-                                    type="checkbox"
-                                    style={{ ...CHECKBOX_STYLE, flexShrink: 0 }}
-                                    checked={!!eclipseStored?.visible}
-                                    disabled={!eclipseChosen}
-                                    title={eclipseChosen?.body === 'lunar' ? 'show the track of the place where the moon stands overhead during the eclipse' : 'show the center line, the limits, the shadows and the label'}
-                                    onChange={e => eclipseChosen && showEclipse(eclipseChosen, e.target.checked)}
-                                />
-                                <select
-                                    style={{ ...GROW_INPUT_STYLE, minWidth: 0 }}
-                                    value={eclipseChosen ? eclipseKey : ''}
-                                    title={`total and annular solar eclipses (with a path on the ground) and lunar eclipses from ${ECLIPSE_LIST_YEARS_BACK} years ago to ${ECLIPSE_LIST_YEARS_AHEAD} years ahead, and those shown before, choose one to show it`}
-                                    onChange={e => setEclipseKey(e.target.value)}
-                                >
-                                    <option value="">({eclipseOptions.length})</option>
-                                    {eclipseOptions.map(e => {
-                                        const stored = eclipses.find(o => EclipseUtil.toKey(o) === EclipseUtil.toKey(e));
-                                        return <option key={EclipseUtil.toKey(e)} value={EclipseUtil.toKey(e)}>{`${stored?.visible ? '☑' : '☐'} ${formatInstant(e.peak).substring(0, 10)} ${EclipseUtil.toLabel(e)}`}</option>;
-                                    })}
-                                </select>
-                                <button style={BUTTON_STYLE} disabled={!eclipseChosen || renderActive} title="set the instant to the greatest eclipse" onClick={() => eclipseChosen && onApply({ instant: eclipseChosen.peak })}>go</button>
-                                <button
-                                    style={ICON_BUTTON_STYLE}
-                                    disabled={!eclipseStored}
-                                    title="forget this eclipse: hidden, its keyframes removed"
-                                    onClick={() => onChange({ eclipses: eclipses.filter(e => e !== eclipseStored) })}
-                                >↻</button>
-                            </div>
-                            {eclipseChosen?.body === 'lunar' ? (
-                                <div style={ROW_STYLE}>
-                                    <span style={rowTitleStyle}>track</span>
-                                    <span style={{ opacity: 0.6 }} title="from entering to leaving the earth's half shadow">{(() => {
-                                        const { start, end } = EclipseUtil.toLunarSpan(eclipseChosen.peak);
-                                        return formatDuration(end - start);
-                                    })()}</span>
-                                </div>
-                            ) : null}
-                        </>
-                    ) : null}
-                </div>
+            {windLevels.length > 0 ? (
+                <>
+                    <PaneGroupHead open={groups.wind} title="wind" note={layers.wind ? count(windShown, windLevels.length) : 'off in display'} onToggle={() => toggleGroup('wind')} />
+                    {groups.wind ? windLevels.map(index => {
+                        const shown = WindUtil.toLevelLook(symbology.wind, index).shown;
+                        return <PaneItemRow key={index.level} indent label={WindUtil.toLevelLabel(index.level)} shown={shown} onToggle={() => changeWindLevel(String(index.level), { shown: !shown })} onOpen={() => setPage({ kind: 'wind', level: String(index.level) })} />;
+                    }) : null}
+                </>
             ) : null}
 
-            {shownKey === 'label' ? (
-                <div style={ITEM_STYLE}>
-                    <LabelRow title="labels" look={symbology.label} onChange={label => onChange({ symbology: { ...symbology, label } })} />
-                    <ShownRows
-                        empty="none, place one in content"
-                        entries={labels.map(l => ({
-                            key: l.id,
-                            label: l.text || GroundLabelUtil.formatCoordinates(l.lon, l.lat),
-                            checked: l.visible,
-                            onChange: visible => onChange({ labels: labels.map(o => o.id === l.id ? { ...o, visible } : o) }),
-                        }))}
-                    />
-                </div>
+            {cloudIndex ? (
+                <>
+                    <PaneGroupHead open={groups.clouds} title="clouds" note={count(cloudsShown, CloudUtil.LAYERS.length)} onToggle={() => toggleGroup('clouds')} />
+                    {groups.clouds ? CloudUtil.LAYERS.map(({ key, altitude }) => (
+                        <PaneItemRow key={key} indent label={`${key} · ${(altitude / 1000).toFixed(1)} km`} shown={symbology.cloud[key].shown} onToggle={() => changeCloud(key, { ...symbology.cloud[key], shown: !symbology.cloud[key].shown })} onOpen={() => setPage({ kind: 'cloud', layer: key })} />
+                    )) : null}
+                </>
             ) : null}
 
-            {windRangesChosen ? (
-                <div style={ITEM_STYLE}>
-                    <ShownRows
-                        empty=""
-                        entries={windRanges.map(range => ({
-                            key: range.key,
-                            label: `${formatInstant(range.start).substring(0, 16)} – ${formatInstant(range.end)}`,
-                            title: `${range.steps} ${range.steps === 1 ? 'step' : 'steps'}, the particles of the levels shown while the instant is in this range`,
-                            checked: WindUtil.isRangeShown(windRangesShown, range),
-                            onChange: shown => onChange({ windRanges: WindUtil.toShownRanges(windRangesShown, range, shown) }),
-                            children: <button style={BUTTON_STYLE} disabled={renderActive} title="set the instant to the start of the range" onClick={() => onApply({ instant: range.start })}>go</button>,
-                        }))}
-                    />
-                </div>
+            {geoJsonLayers.length > 0 ? (
+                <>
+                    <PaneGroupHead open={groups.geo} title="geodata" note={count(geoJsonLayers.filter(l => l.visible).length, geoJsonLayers.length)} onToggle={() => toggleGroup('geo')} />
+                    {groups.geo ? geoJsonLayers.map(l => (
+                        <PaneItemRow key={l.id} indent label={l.fileName} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
+                    )) : null}
+                </>
             ) : null}
 
-            {windLevel ? (
-                <div style={ITEM_STYLE}>
-                    <WindLevelRows
-                        look={WindUtil.toLevelLook(symbology.wind, windLevel)}
-                        set={symbology.wind[String(windLevel.level)] ?? {}}
-                        onChange={change => changeWindLevel(String(windLevel.level), change)}
-                        autoColor={windAutoColor}
-                    />
-                </div>
-            ) : null}
-
-            {cloudsChosen ? (
-                <div style={ITEM_STYLE}>
-                    <CloudRows look={symbology.cloud} onChange={cloud => onChange({ symbology: { ...symbology, cloud } })} />
-                </div>
-            ) : null}
-
-            {layer ? (
-                <GeoJsonLayerStyleComponent
-                    key={layer.id}
-                    layer={layer}
-                    onChange={change => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === layer.id ? { ...l, ...change } : l) })}
-                />
-            ) : null}
-
-            {unstored.map(what => <div key={what} style={{ color: WARNING_COLOR }}>browser storage full, {what} shown will be lost on reload</div>)}
-
-        </div>
+            {warnings}
+        </Box>
     );
 
 }

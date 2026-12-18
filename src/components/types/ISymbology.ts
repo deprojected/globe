@@ -33,7 +33,7 @@ export interface IEclipseLook extends IRouteLook {
 }
 
 /**
- * how a level of the wind looks, and whether it is shown (while the range of the instant is shown in the layers panel, see WindUtil.isRangeShown)
+ * how a level of the wind looks, and whether it is shown (while the wind is switched on in the display settings, see ILayerSettings.wind)
  */
 export interface IWindLevelLook extends IWindStyle {
     shown: boolean;

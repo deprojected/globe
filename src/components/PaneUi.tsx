@@ -1,8 +1,9 @@
-import { Box, InputBase, InputBaseProps, Slider, SliderProps, Typography } from "@mui/material";
-import { ReactNode } from "react";
+import { Box, ButtonBase, Chip, IconButton, InputBase, InputBaseProps, Slider, SliderProps, Typography } from "@mui/material";
+import { ReactNode, SelectHTMLAttributes, useEffect, useRef, useState } from "react";
 import { FONT_FAMILY, UI_FONT_FAMILY } from "../utils/FontUtil";
-import { PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
-import { ACCENT } from "./panelStyles";
+import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon } from "./PanelIcons";
+import { ACCENT, blurOnEnter } from "./panelStyles";
 
 /**
  * the building blocks of the panel's tabs, sized for touch: rows of at least 44px, fields of 40px
@@ -101,3 +102,189 @@ export const PaneSlider = ({ sx, ...props }: SliderProps) => (
         }}
     />
 );
+
+export interface IPaneNumberFieldProps {
+    value: number;
+    min?: number;
+    max?: number;
+    /**
+     * the value is rounded to this step when applied
+     */
+    step: number;
+    disabled?: boolean;
+    title?: string;
+    label: string;
+    width?: number;
+    onChange: (value: number) => void;
+}
+
+/**
+ * a number edited locally and applied on blur or enter (clamped and rounded to the step), changes from outside show while not editing
+ */
+export const PaneNumberField = (props: IPaneNumberFieldProps) => {
+    const { value, min = -Infinity, max = Infinity, step, disabled, title, label, width = 76, onChange } = props;
+    const [input, setInput] = useState<string>(String(value));
+    const editingRef = useRef<boolean>(false);
+    useEffect(() => {
+        if (!editingRef.current) {
+            setInput(String(value));
+        }
+    }, [value]);
+    return (
+        <PaneField
+            type="number"
+            sx={{ width, flex: 'none' }}
+            value={input}
+            disabled={disabled}
+            title={title}
+            inputProps={{ min, max, step, 'aria-label': label }}
+            onFocus={() => editingRef.current = true}
+            onChange={e => setInput(e.target.value)}
+            onBlur={() => {
+                editingRef.current = false;
+                const parsed = parseFloat(input);
+                if (Number.isFinite(parsed)) {
+                    const decimals = (String(step).split('.')[1] ?? '').length;
+                    const rounded = Number((Math.round(parsed / step) * step).toFixed(decimals));
+                    const clamped = Math.max(min, Math.min(max, rounded));
+                    onChange(clamped);
+                    setInput(String(clamped));
+                } else {
+                    setInput(String(value));
+                }
+            }}
+            onKeyDown={blurOnEnter}
+        />
+    );
+};
+
+/**
+ * a row of a slider in percent for a value 0..1 and its field
+ */
+export const PanePercentRow = (props: { label: string, title?: string, value: number, step?: number, disabled?: boolean, before?: ReactNode, onChange: (value: number) => void }) => {
+    const { label, title, value, step = 5, disabled, before, onChange } = props;
+    return (
+        <PaneRow>
+            <PaneLabel title={title}>{label}</PaneLabel>
+            {before}
+            <PaneSlider min={0} max={100} step={step} value={Math.round(value * 100)} disabled={disabled} aria-label={label} onChange={(_e, v) => onChange((v as number) / 100)} />
+            <PaneNumberField label={`${label} in percent`} min={0} max={100} step={1} value={Math.round(value * 100)} disabled={disabled} width={64} onChange={v => onChange(v / 100)} />
+            <Box component="span" sx={{ color: PANEL_TEXT_DIM, width: 12 }}>%</Box>
+        </PaneRow>
+    );
+};
+
+const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
+
+/**
+ * a color swatch, the browser's color picker opens on a click
+ */
+export const PaneColor = (props: { value: number, label: string, title?: string, disabled?: boolean, onChange: (color: number) => void }) => (
+    <Box
+        component="input"
+        type="color"
+        aria-label={props.label}
+        title={props.title ?? props.label}
+        disabled={props.disabled}
+        value={toCssColor(props.value)}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => props.onChange(parseInt(e.target.value.substring(1), 16))}
+        sx={{
+            width: PANE_FIELD_HEIGHT, height: PANE_FIELD_HEIGHT, flex: 'none', p: '3px', boxSizing: 'border-box', cursor: 'pointer',
+            border: `1px solid ${PANE_FIELD_BORDER}`, borderRadius: '8px', background: PANE_FIELD_BACKGROUND,
+            '&::-webkit-color-swatch-wrapper': { p: 0 }, '&::-webkit-color-swatch': { border: 'none', borderRadius: '5px' }, '&::-moz-color-swatch': { border: 'none', borderRadius: '5px' },
+            '&:disabled': { opacity: 0.5, cursor: 'default' },
+        }}
+    />
+);
+
+/**
+ * an eye that shows or hides something, amber while shown
+ */
+export const PaneEye = (props: { shown: boolean, label: string, disabled?: boolean, onToggle: () => void }) => (
+    <IconButton
+        aria-label={`${props.shown ? 'hide' : 'show'} ${props.label}`}
+        aria-pressed={props.shown}
+        title={`${props.shown ? 'hide' : 'show'} ${props.label}`}
+        disabled={props.disabled}
+        onClick={props.onToggle}
+        sx={{ color: props.shown ? '#f3dc80' : '#8c8983', flex: 'none' }}
+    >
+        {props.shown ? <EyeIcon fontSize="small" /> : <EyeOffIcon fontSize="small" />}
+    </IconButton>
+);
+
+/**
+ * a chip switched on and off, amber while on
+ */
+export const PaneToggleChip = (props: { on: boolean, label: string, title?: string, disabled?: boolean, onToggle: () => void }) => (
+    <Chip
+        variant="outlined"
+        label={props.label}
+        title={props.title}
+        aria-pressed={props.on}
+        disabled={props.disabled}
+        onClick={props.onToggle}
+        sx={props.on ? { borderColor: ACCENT, backgroundColor: 'rgba(230, 200, 74, 0.16)', color: '#f3dc80', '&&:hover': { backgroundColor: 'rgba(230, 200, 74, 0.24)' } } : undefined}
+    />
+);
+
+/**
+ * the head of a group that folds, with a note at its end (i.e. a count)
+ */
+export const PaneGroupHead = (props: { open: boolean, title: string, note?: string, onToggle: () => void }) => (
+    <ButtonBase
+        aria-expanded={props.open}
+        onClick={props.onToggle}
+        sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}`, justifyContent: 'flex-start', textAlign: 'left', color: PANEL_TEXT, fontFamily: UI_FONT_FAMILY, fontSize: '14px', fontWeight: 600 }}
+    >
+        {props.open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+        <Box component="span" sx={{ flex: 1 }}>{props.title}</Box>
+        {props.note ? <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', fontWeight: 400, color: PANEL_TEXT_DIM, pr: '12px' }}>{props.note}</Box> : null}
+    </ButtonBase>
+);
+
+/**
+ * an item of a list: an optional eye, the name, a note and a button opening its page
+ */
+export const PaneItemRow = (props: { label: string, note?: string, indent?: boolean, shown?: boolean, onToggle?: () => void, onOpen?: () => void, children?: ReactNode }) => {
+    const { label, note, indent, shown, onToggle, onOpen, children } = props;
+    const dim = shown === false;
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}`, pl: indent ? '20px' : 0 }}>
+            {onToggle && shown !== undefined ? <PaneEye shown={shown} label={label} onToggle={onToggle} /> : null}
+            <Box
+                component="span"
+                title={label}
+                onClick={onOpen}
+                sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: dim ? '#8c8983' : PANEL_TEXT, cursor: onOpen ? 'pointer' : 'default', pl: onToggle ? 0 : '8px' }}
+            >
+                {label}
+            </Box>
+            {note ? <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', color: PANEL_TEXT_DIM, whiteSpace: 'nowrap' }}>{note}</Box> : null}
+            {children}
+            {onOpen ? (
+                <IconButton aria-label={`open ${label}`} title={`open ${label}`} onClick={onOpen} sx={{ flex: 'none' }}><ChevronRightIcon fontSize="small" /></IconButton>
+            ) : null}
+        </Box>
+    );
+};
+
+/**
+ * the browser's select, looking like the fields (its list stays the system's, which suits touch best)
+ */
+export const PaneSelect = (props: SelectHTMLAttributes<HTMLSelectElement> & { grow?: boolean }) => {
+    const { grow = true, ...rest } = props;
+    return (
+        <Box
+            component="select"
+            {...rest}
+            sx={{
+                height: PANE_FIELD_HEIGHT, flex: grow ? 1 : 'none', minWidth: 0, boxSizing: 'border-box', px: '8px', cursor: 'pointer',
+                borderRadius: '8px', border: `1px solid ${PANE_FIELD_BORDER}`, background: PANE_FIELD_BACKGROUND, color: PANEL_TEXT,
+                fontFamily: UI_FONT_FAMILY, fontSize: '14px', colorScheme: 'dark', outline: 'none',
+                '&:focus-visible': { borderColor: ACCENT },
+                '&:disabled': { opacity: 0.5, cursor: 'default' },
+            }}
+        />
+    );
+};

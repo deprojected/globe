@@ -115,7 +115,7 @@ const MAIN_DIR = 'wind';
  */
 const LEVELS_PATH = `${MAIN_DIR}/levels.json`;
 /**
- * the ranges shown, by the time of a step inside each (see WindUtil.isRangeShown)
+ * the ranges shown one by one, before the wind became one display setting (see WindUtil.loadLegacyShown)
  */
 const RANGES_KEY = 'globe.windRanges.v1';
 
@@ -268,29 +268,10 @@ export class WindUtil {
     }
 
     /**
-     * whether a range is shown: one of the times stored as shown lies inside it (a range that grows by a later fetch stays shown)
+     * whether the wind is shown at an instant: switched on (see ILayerSettings.wind) and fetched for a range around the instant (see toRangeAt)
      */
-    static isRangeShown(shown: string[], range: IWindRange): boolean {
-        return shown.some(key => {
-            const time = Date.parse(key);
-            return time >= range.start && time <= range.end;
-        });
-    }
-
-    /**
-     * the times stored as shown with a range switched, the range's own key added, or every time inside it removed
-     */
-    static toShownRanges(shown: string[], range: IWindRange, on: boolean): string[] {
-        const others = shown.filter(key => !WindUtil.isRangeShown([key], range));
-        return on ? [...others, range.key] : others;
-    }
-
-    /**
-     * whether the wind is shown at an instant: the range shown then (see toRangeAt) is switched on
-     */
-    static isShownAt(ranges: IWindRange[], shown: string[], instant: number): boolean {
-        const range = WindUtil.toRangeAt(ranges, instant);
-        return !!range && WindUtil.isRangeShown(shown, range);
+    static isShownAt(ranges: IWindRange[], on: boolean, instant: number): boolean {
+        return on && !!WindUtil.toRangeAt(ranges, instant);
     }
 
     /**
@@ -328,26 +309,13 @@ export class WindUtil {
     }
 
     /**
-     * the times of the ranges shown (see isRangeShown), none until switched on
+     * whether any range of the wind was shown one by one, as stored before the wind became one display setting (see ILayerSettings.wind)
      */
-    static loadShownRanges(): string[] {
+    static loadLegacyShown(): boolean {
         try {
             const stored = JSON.parse(window.localStorage.getItem(RANGES_KEY) ?? '[]');
-            return Array.isArray(stored) ? stored.filter(key => typeof key === 'string' && Number.isFinite(Date.parse(key))) : [];
+            return Array.isArray(stored) && stored.length > 0;
         } catch {
-            return [];
-        }
-    }
-
-    /**
-     * false if the ranges could not be stored
-     */
-    static saveShownRanges(shown: string[]): boolean {
-        try {
-            window.localStorage.setItem(RANGES_KEY, JSON.stringify(shown));
-            return true;
-        } catch (error) {
-            console.warn('failed to store the wind ranges shown', error);
             return false;
         }
     }

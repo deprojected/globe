@@ -13,7 +13,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'wind', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
 
@@ -38,7 +38,7 @@ export interface IStyleLayer {
 
 /**
  * which elements of the content a style shows, by what identifies them across browsers where it can
- * elements a style does not know are shown, eclipses and ranges of the wind only where the style lists them
+ * elements a style does not know are shown, eclipses only where the style lists them (the wind is a display setting)
  */
 export interface IStyleVisibility {
     /**
@@ -54,10 +54,6 @@ export interface IStyleVisibility {
      * the eclipses shown
      */
     eclipses: Pick<IEclipse, 'body' | 'kind' | 'peak'>[];
-    /**
-     * the times of the ranges of the wind shown (see WindUtil.isRangeShown)
-     */
-    wind: string[];
 }
 
 /**
@@ -71,7 +67,6 @@ export interface IStyleState {
     labels: IGroundLabel[];
     circles: IGreatCircle[];
     eclipses: IEclipseItem[];
-    windRanges: string[];
 }
 
 /**
@@ -111,9 +106,9 @@ const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: bool
     }));
 
 /**
- * every element shown, no eclipse nor range of the wind
+ * every element shown, no eclipse
  */
-const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, eclipses: [], wind: [] });
+const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, eclipses: [] });
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -128,7 +123,6 @@ const sanitizeVisibility = (value: any): IStyleVisibility => ({
     eclipses: (Array.isArray(value?.eclipses) ? value.eclipses : [])
         .filter((e: any) => (e?.body === 'solar' || e?.body === 'lunar') && typeof e.kind === 'string' && isFiniteNumber(e.peak))
         .map((e: any) => ({ body: e.body, kind: e.kind, peak: e.peak })),
-    wind: (Array.isArray(value?.wind) ? value.wind : []).filter((key: unknown) => typeof key === 'string' && Number.isFinite(Date.parse(key))),
 });
 
 /**
@@ -165,8 +159,8 @@ export class StyleUtil {
 
     /**
      * the styles that come with the app
-     * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind faint at all levels
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind faint and dark at all levels, the clouds faint and black
+     * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind shown, faint at all levels
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind shown, faint and dark at all levels, the clouds faint and black
      */
     static readonly BUILT_IN: IStyle[] = [
         {
@@ -184,17 +178,13 @@ export class StyleUtil {
                     '850': { opacity: 0.02, advance: 5, color: 0xbebebe, shown: true },
                 },
             },
-            visibility: {
-                ...emptyVisibility(),
-                // the range of the wind fetched locally from 01.12.2026, nothing where it was not fetched
-                wind: ['2026-12-01T00:00:00.000Z'],
-            },
+            visibility: emptyVisibility(),
         },
         {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, wind: true, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
             layers: builtInLayers({
                 cities: {
                     look: {
@@ -272,11 +262,7 @@ export class StyleUtil {
                     high: { shown: true, opacity: 0.08, color: 0x000000 },
                 },
             },
-            visibility: {
-                ...emptyVisibility(),
-                // the range of the wind fetched locally from 01.12.2026, nothing where it was not fetched
-                wind: ['2026-12-01T00:00:00.000Z'],
-            },
+            visibility: emptyVisibility(),
         },
     ];
 
@@ -300,7 +286,6 @@ export class StyleUtil {
                 labels: Object.fromEntries(state.labels.map(l => [l.id, l.visible])),
                 circles: Object.fromEntries(state.circles.map(c => [c.id, c.visible])),
                 eclipses: state.eclipses.filter(e => e.visible).map(({ body, kind, peak }) => ({ body, kind, peak })),
-                wind: [...state.windRanges],
             },
         };
     }
@@ -351,7 +336,6 @@ export class StyleUtil {
             labels: StyleUtil.applyLabels(style, state.labels),
             circles: StyleUtil.applyCircles(style, state.circles),
             eclipses: StyleUtil.applyEclipses(style, state.eclipses),
-            windRanges: [...style.visibility.wind],
         };
     }
 
@@ -372,7 +356,6 @@ export class StyleUtil {
             labels: s.labels.map(l => l.visible),
             circles: s.circles.map(c => c.visible),
             eclipses: s.eclipses.filter(e => e.visible).map(EclipseUtil.toKey).sort(),
-            windRanges: [...s.windRanges].sort(),
         });
         return toText(applied) === toText(state);
     }
@@ -392,6 +375,10 @@ export class StyleUtil {
                 (display as Record<string, unknown>)[key] = stored;
             }
         });
+        // saved while the wind was shown by its time ranges: on if the style showed any of them
+        if (typeof value.display?.wind !== 'boolean') {
+            display.wind = Array.isArray(value.visibility?.wind) && value.visibility.wind.length > 0;
+        }
         const layers: IStyleLayer[] = (Array.isArray(value.layers) ? value.layers : []).flatMap((layer: any): IStyleLayer[] => {
             const builtIn = typeof layer?.builtIn === 'string' && layer.builtIn in GeoJsonLayerUtil.BUILT_IN ? layer.builtIn as TBuiltInLayer : undefined;
             const fileName = typeof layer?.fileName === 'string' ? layer.fileName : undefined;

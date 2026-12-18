@@ -54,3 +54,27 @@ export const FoldIcon = (props: SvgIconProps) => (
 export const UnfoldIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><path d="m9 6 6 6-6 6" /></LineIcon>
 );
+
+export const EyeIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></LineIcon>
+);
+
+export const EyeOffIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><path d="M4 4l16 16" /></LineIcon>
+);
+
+export const ChevronRightIcon = UnfoldIcon;
+
+export const ChevronDownIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="m6 9 6 6 6-6" /></LineIcon>
+);
+
+export const BackIcon = FoldIcon;
+
+export const ResetIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></LineIcon>
+);
+
+export const MoreIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} /></LineIcon>
+);

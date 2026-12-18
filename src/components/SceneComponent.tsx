@@ -34,7 +34,6 @@ import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 
 export const ID_CANVAS = 'dashcanvas';
 
-const NO_WIND_RANGES: string[] = [];
 
 /**
  * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
@@ -56,7 +55,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, symbology, windRanges = NO_WIND_RANGES, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, symbology, onSelectElement } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -75,9 +74,9 @@ function SceneComponent(props: ISceneProps) {
     // the wind, where it was fetched locally, at every level shown (see WindUtil), the storms come with the main level
     const windLevels = useWindLevels();
     const windIndex = windLevels.find(WindUtil.isMain);
-    // the levels shown while the style shows the range of the instant
+    // the levels shown while the wind is switched on and was fetched around the instant
     const windRangesAll = useMemo(() => WindUtil.toAllRanges(windLevels), [windLevels]);
-    const windShown = WindUtil.isShownAt(windRangesAll, windRanges, instant);
+    const windShown = WindUtil.isShownAt(windRangesAll, layers.wind, instant);
 
     // the clouds, where they were fetched locally (see CloudUtil)
     const cloudIndex = useCloudIndex();
