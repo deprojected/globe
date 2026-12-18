@@ -1,12 +1,14 @@
-import { Slider } from "@mui/material";
+import { Box, Button, Chip, Switch } from "@mui/material";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
 import { EclipticTiltUtil } from "../utils/EclipticTiltUtil";
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
-import { CHECKBOX_STYLE, CONTROL_HEIGHT, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, ROW_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { Pane, PaneField, PaneLabel, PaneNote, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
+import { blurOnEnter } from "./panelStyles";
 
 const RAD_TO_DEG = 180 / Math.PI;
 const DEG_TO_RAD = Math.PI / 180;
@@ -52,6 +54,13 @@ export interface IViewPanelProps {
      */
     layers: ILayerSettings;
     onLayersChange: (layers: ILayerSettings) => void;
+    /**
+     * the title of the frame info and the subtitle below it, empty for none (set to a path's name and "follow" when keys are added along it in capture)
+     */
+    title: string;
+    onTitleChange: (title: string) => void;
+    subtitle: string;
+    onSubtitleChange: (subtitle: string) => void;
 }
 
 /**
@@ -63,11 +72,20 @@ const fromInputValue = (value: string): number | undefined => {
     return Number.isFinite(instant) ? instant : undefined;
 };
 
-const labelStyle = toRowTitleStyle('60px');
 /**
- * checkboxes start where the slider tracks above them start (the sliders have a margin of this width, so their thumbs stay inside the row)
+ * the value fields next to the sliders
  */
-const CHECKBOX_INSET = '6px';
+const VALUE_FIELD_SX = { width: 76, flex: 'none' };
+const HOUR_MS = 60 * 60 * 1000;
+/**
+ * the buttons below the instant
+ */
+const INSTANT_STEPS = [
+    { label: '−1 d', hours: -24 },
+    { label: '−1 h', hours: -1 },
+    { label: '+1 h', hours: 1 },
+    { label: '+1 d', hours: 24 },
+];
 /**
  * curvature, azimuth and polar are shown and applied with one decimal
  */
@@ -75,7 +93,7 @@ const DECIMALS = 1;
 const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMALS) / 10 ** DECIMALS;
 
 /**
- * the view tab of the panel: instant, curvature, camera angles and the motion
+ * the view tab of the panel: instant, curvature, camera angles, the motion and the titles of the frame info
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -83,7 +101,7 @@ const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMA
  */
 function ViewPanelComponent(props: IViewPanelProps) {
 
-    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange } = props;
+    const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, title, onTitleChange, subtitle, onSubtitleChange } = props;
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -198,22 +216,19 @@ function ViewPanelComponent(props: IViewPanelProps) {
         }
     };
 
-    const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') {
-            e.currentTarget.blur();
-        }
-    };
+    const stepInstant = (hours: number) => onApply({ instant: instant + hours * HOUR_MS });
 
     return (
-        <div>
+        <Pane>
 
-            <div style={ROW_STYLE}>
-                <span style={labelStyle}>instant</span>
-                <input
+            <PaneSection title="time" />
+            <PaneRow>
+                <PaneField
                     type="datetime-local"
-                    style={{ ...INPUT_STYLE, flexGrow: 1 }}
+                    sx={{ flex: 1, minWidth: 0 }}
                     value={toInputValue(instant)}
                     disabled={renderActive}
+                    inputProps={{ 'aria-label': 'instant (UTC)' }}
                     onChange={e => {
                         const value = fromInputValue(e.target.value);
                         if (value !== undefined) {
@@ -221,56 +236,57 @@ function ViewPanelComponent(props: IViewPanelProps) {
                         }
                     }}
                 />
-                <span style={{ opacity: 0.6 }}>UTC</span>
-                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} disabled={renderActive} title="now: set to the current time" aria-label="now" onClick={() => onApply({ instant: Date.now() })}>↻</button>
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={labelStyle} title="0° flat, 180° globe">curvature</span>
-                <Slider
-                    size="small"
-                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>UTC</Box>
+                <Button disabled={renderActive} title="set the instant to the current time" onClick={() => onApply({ instant: Date.now() })}>now</Button>
+            </PaneRow>
+            <PaneRow gap="6px">
+                {INSTANT_STEPS.map(step => (
+                    <Button key={step.label} sx={{ flex: 1, px: 0 }} disabled={renderActive} title={`move the instant by ${step.label}`} onClick={() => stepInstant(step.hours)}>{step.label}</Button>
+                ))}
+            </PaneRow>
+
+            <PaneSection title="camera" />
+            <PaneRow>
+                <PaneLabel title="0° flat, 180° globe">curvature</PaneLabel>
+                <PaneSlider
                     min={KeyframeUtil.DEG_S_MIN}
                     max={KeyframeUtil.DEG_S_MAX}
                     step={0.1}
                     value={degSSlider}
                     disabled={renderActive}
+                    aria-label="curvature"
                     onChange={(_e, value) => {
                         setDegSSlider(value as number);
                         setDegSInput((value as number).toFixed(DECIMALS));
                     }}
                     onChangeCommitted={(_e, value) => applyDegS(value as number)}
                 />
-                <input
+                <PaneField
                     type="number"
-                    style={NUMBER_INPUT_STYLE}
-                    min={KeyframeUtil.DEG_S_MIN}
-                    max={KeyframeUtil.DEG_S_MAX}
-                    step={0.1}
+                    sx={VALUE_FIELD_SX}
+                    inputProps={{ min: KeyframeUtil.DEG_S_MIN, max: KeyframeUtil.DEG_S_MAX, step: 0.1, 'aria-label': 'curvature in degrees' }}
                     value={degSInput}
                     disabled={renderActive}
                     onChange={e => setDegSInput(e.target.value)}
                     onBlur={() => applyDegS(parseFloat(degSInput))}
                     onKeyDown={blurOnEnter}
                 />
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={labelStyle}>azimuth</span>
-                <Slider
-                    size="small"
-                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+            </PaneRow>
+            <PaneRow>
+                <PaneLabel>azimuth</PaneLabel>
+                <PaneSlider
                     min={-180}
                     max={180}
                     step={0.1}
                     value={angles.azimuth}
                     disabled={renderActive}
+                    aria-label="azimuth"
                     onChange={(_e, value) => applyAngles({ azimuth: value as number })}
                 />
-                <input
+                <PaneField
                     type="number"
-                    style={NUMBER_INPUT_STYLE}
-                    min={-180}
-                    max={180}
-                    step={0.1}
+                    sx={VALUE_FIELD_SX}
+                    inputProps={{ min: -180, max: 180, step: 0.1, 'aria-label': 'azimuth in degrees' }}
                     value={azimuthInput}
                     disabled={renderActive}
                     onFocus={() => anglesEditingRef.current = true}
@@ -288,25 +304,22 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     }}
                     onKeyDown={blurOnEnter}
                 />
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={labelStyle} title="the camera's height above the scene's horizontal plane: 90° looking straight down, 0° level, -90° looking straight up; on the globe the horizontal plane is the ecliptic (the earth's axis leans by about 23.4°), on the flat disc it is the equator">elevation</span>
-                <Slider
-                    size="small"
-                    sx={{ ...SLIDER_SX, flexGrow: 1, margin: '0 6px' }}
+            </PaneRow>
+            <PaneRow>
+                <PaneLabel title="the camera's height above the scene's horizontal plane: 90° looking straight down, 0° level, -90° looking straight up; on the globe the horizontal plane is the ecliptic (the earth's axis leans by about 23.4°), on the flat disc it is the equator">elevation</PaneLabel>
+                <PaneSlider
                     min={ELEVATION_MIN_DEG}
                     max={ELEVATION_MAX_DEG}
                     step={0.1}
                     value={toElevation(angles.polar)}
                     disabled={renderActive}
+                    aria-label="elevation"
                     onChange={(_e, value) => applyAngles({ polar: toPolar(value as number) })}
                 />
-                <input
+                <PaneField
                     type="number"
-                    style={NUMBER_INPUT_STYLE}
-                    min={ELEVATION_MIN_DEG}
-                    max={ELEVATION_MAX_DEG}
-                    step={0.1}
+                    sx={VALUE_FIELD_SX}
+                    inputProps={{ min: ELEVATION_MIN_DEG, max: ELEVATION_MAX_DEG, step: 0.1, 'aria-label': 'elevation in degrees' }}
                     value={elevationInput}
                     disabled={renderActive}
                     onFocus={() => anglesEditingRef.current = true}
@@ -324,25 +337,57 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     }}
                     onKeyDown={blurOnEnter}
                 />
-            </div>
-            <div style={ROW_STYLE}>
-                <span style={labelStyle}>motion</span>
-                {/* not stored in keys either, like the display settings */}
-                <label
-                    style={{ ...ROW_STYLE, gap: '4px', cursor: 'pointer', userSelect: 'none', marginLeft: CHECKBOX_INSET }}
-                    title="on: the earth turns under a resting sun, off: the earth rests and the sun moves around it (not stored in keys, applies to every rendered frame)"
-                >
-                    <input
-                        type="checkbox"
-                        style={CHECKBOX_STYLE}
-                        checked={layers.rotation}
-                        onChange={e => changeLayer('rotation', e.target.checked)}
-                    />
-                    <span style={{ opacity: layers.rotation ? 1 : 0.6 }}>rotation</span>
-                </label>
-            </div>
+            </PaneRow>
+            <PaneRow gap="6px">
+                <PaneLabel>presets</PaneLabel>
+                <Chip variant="outlined" label="globe" disabled={renderActive} title="curvature 180°: the full globe" onClick={() => applyDegS(KeyframeUtil.DEG_S_MAX)} />
+                <Chip variant="outlined" label="flat" disabled={renderActive} title="curvature 0°: a flat map" onClick={() => applyDegS(KeyframeUtil.DEG_S_MIN)} />
+                <Chip variant="outlined" label="above" disabled={renderActive} title="elevation 90°: looking straight down" onClick={() => applyAngles({ polar: POLAR_MIN_DEG })} />
+            </PaneRow>
 
-        </div>
+            <PaneSection title="motion" />
+            {/* not stored in keys either, like the display settings */}
+            <PaneRow>
+                <Box component="label" htmlFor="view-rotation" sx={{ flex: 1, cursor: 'pointer' }} title="on: the earth turns under a resting sun, off: the earth rests and the sun moves around it (not stored in keys, applies to every rendered frame)">
+                    {layers.rotation ? 'earth rotates, sun rests' : 'earth rests, sun moves'}
+                </Box>
+                <Switch
+                    id="view-rotation"
+                    checked={layers.rotation}
+                    onChange={e => changeLayer('rotation', e.target.checked)}
+                />
+            </PaneRow>
+
+            <PaneSection title="titles" />
+            <PaneRow>
+                <PaneLabel>title</PaneLabel>
+                <PaneField
+                    mono={false}
+                    sx={{ flex: 1, minWidth: 0 }}
+                    placeholder="none"
+                    value={title}
+                    disabled={renderActive}
+                    inputProps={{ 'aria-label': 'title' }}
+                    onChange={e => onTitleChange(e.target.value)}
+                    onKeyDown={blurOnEnter}
+                />
+            </PaneRow>
+            <PaneRow>
+                <PaneLabel>subtitle</PaneLabel>
+                <PaneField
+                    mono={false}
+                    sx={{ flex: 1, minWidth: 0 }}
+                    placeholder="none"
+                    value={subtitle}
+                    disabled={renderActive}
+                    inputProps={{ 'aria-label': 'subtitle' }}
+                    onChange={e => onSubtitleChange(e.target.value)}
+                    onKeyDown={blurOnEnter}
+                />
+            </PaneRow>
+            <PaneNote>Shown in the top left corner of screenshots and videos. Following a path in capture sets them to its name and "follow".</PaneNote>
+
+        </Pane>
     );
 
 }

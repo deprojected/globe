@@ -62,6 +62,47 @@ export class ThemeUtil {
                         },
                     },
                 },
+                MuiButton: {
+                    defaultProps: {
+                        variant: 'outlined',
+                        disableElevation: true,
+                    },
+                    styleOverrides: {
+                        root: {
+                            minHeight: 44,
+                            minWidth: 44,
+                            padding: '0 14px',
+                            borderRadius: 10,
+                            fontSize: '14px',
+                            fontWeight: 500,
+                            textTransform: 'none',
+                            whiteSpace: 'nowrap',
+                        },
+                        outlined: {
+                            color: PANEL_TEXT,
+                            borderColor: '#3a3a36',
+                            backgroundColor: '#2a2a27',
+                            '&:hover': {
+                                borderColor: '#55554e',
+                                backgroundColor: '#33332f',
+                            },
+                        },
+                    },
+                },
+                MuiChip: {
+                    styleOverrides: {
+                        root: {
+                            height: 40,
+                            borderRadius: 20,
+                            fontSize: '14px',
+                            fontWeight: 500,
+                            color: PANEL_TEXT_DIM,
+                        },
+                        outlined: {
+                            borderColor: '#3a3a36',
+                        },
+                    },
+                },
                 MuiSlider: {
                     styleOverrides: {
                         root: {

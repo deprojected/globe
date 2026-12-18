@@ -217,7 +217,7 @@ function UserInterfaceComponent() {
   const [framePathDate, setFramePathDate] = useState<number | undefined>(initialStateRef.current.pathDate);
 
   /**
-   * the title of the frame info, entered in the capture panel (set to a path's name when keys are added along it), persisted to local storage
+   * the title of the frame info, entered in the view tab (set to a path's name when keys are added along it), persisted to local storage
    */
   const [title, setTitle] = useState<string>(() => loadText(TITLE_STORAGE_KEY));
   useEffect(() => storeText(TITLE_STORAGE_KEY, title), [title]);
@@ -928,6 +928,10 @@ function UserInterfaceComponent() {
               onApply={applyState}
               layers={layers}
               onLayersChange={setLayers}
+              title={title}
+              onTitleChange={setTitle}
+              subtitle={subtitle}
+              onSubtitleChange={setSubtitle}
             />
           ),
           style: (
@@ -994,9 +998,7 @@ function UserInterfaceComponent() {
               eclipses={eclipses}
               onKeysChange={handleKeysChange}
               rotatingEarth={layers.rotation}
-              title={title}
               onTitleChange={setTitle}
-              subtitle={subtitle}
               onSubtitleChange={setSubtitle}
             />
           ),

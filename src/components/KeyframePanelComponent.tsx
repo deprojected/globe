@@ -117,14 +117,9 @@ export interface IKeyframePanelProps {
      */
     rotatingEarth?: boolean;
     /**
-     * the title of the frame info, empty for none, set to the path's name when keys are added along it
+     * set the title of the frame info (edited in the view tab) to the path's name, and the subtitle to "follow", when keys are added along a path
      */
-    title: string;
     onTitleChange: (title: string) => void;
-    /**
-     * the subtitle below the title, empty for none, set to "follow" when keys are added along a path
-     */
-    subtitle: string;
     onSubtitleChange: (subtitle: string) => void;
 }
 
@@ -172,7 +167,7 @@ const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', fl
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange, subtitle, onSubtitleChange } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
@@ -610,30 +605,6 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
             {/* key list */}
             <div style={SECTION_STYLE}>
-                <div style={ROW_STYLE}>
-                    <span style={labelStyle}>title</span>
-                    <input
-                        type="text"
-                        style={GROW_INPUT_STYLE}
-                        value={title}
-                        placeholder="none"
-                        disabled={renderActive}
-                        title="the title in the top left corner of the frames, empty: no title; adding keys from follow sets it to the path's name"
-                        onChange={e => onTitleChange(e.target.value)}
-                    />
-                </div>
-                <div style={ROW_STYLE}>
-                    <span style={labelStyle}>subtitle</span>
-                    <input
-                        type="text"
-                        style={GROW_INPUT_STYLE}
-                        value={subtitle}
-                        placeholder="none"
-                        disabled={renderActive}
-                        title="the small line below the title, empty: none; adding keys from follow sets it to &quot;follow&quot;"
-                        onChange={e => onSubtitleChange(e.target.value)}
-                    />
-                </div>
                 {keys.length === 0 ? <div style={{ opacity: 0.6 }}>no keys yet, set up the view and press "add key from view"</div> : (
                     <div style={ROW_STYLE}>
                         <span style={{ flexGrow: 1, opacity: 0.6 }}>{keys.length} keys</span>

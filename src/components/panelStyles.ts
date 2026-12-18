@@ -1,3 +1,4 @@
+import { KeyboardEvent } from "react";
 import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
@@ -181,4 +182,13 @@ export const SLIDER_SX = {
     color: ACCENT,
     padding: '8px 0',
     '& .MuiSlider-thumb': { width: 10, height: 10 },
+};
+
+/**
+ * blur a field on enter, so its value is applied (the fields apply on blur)
+ */
+export const blurOnEnter = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === 'Enter') {
+        e.currentTarget.blur();
+    }
 };
