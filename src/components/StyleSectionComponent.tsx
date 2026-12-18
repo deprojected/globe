@@ -34,7 +34,7 @@ const PAIR_BUTTON_STYLE: React.CSSProperties = { ...ICON_BUTTON_STYLE, width: `c
 
 
 /**
- * the style part of the view panel: a dropdown to switch between styles, opened (▾) the display settings, a name to save the look under (the chosen saved style's own name updates it, another name saves a new style) and deleting the chosen saved style
+ * the style part of the style tab: a dropdown to switch between styles, opened (▾) the display settings, a name to save the look under (the chosen saved style's own name updates it, another name saves a new style) and deleting the chosen saved style
  * a style holds the display settings, the look of the layers and items and which of them are shown (see StyleUtil), the dropdown marks the chosen style as changed once the globe no longer looks as it says
  *
  * @author deprojected
@@ -55,7 +55,8 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         StyleUtil.saveActiveId(activeId);
     }, [activeId]);
 
-    const [manageOpen, setManageOpen] = useState<boolean>(false);
+    // open from the start, the style tab is where the settings of the style are edited
+    const [manageOpen, setManageOpen] = useState<boolean>(true);
     useEffect(() => {
         if (openRequest) {
             setManageOpen(true);

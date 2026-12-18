@@ -13,12 +13,13 @@ import { ThemeUtil } from "../utils/ThemeUtil";
 import CaptureFrameComponent from "./CaptureFrameComponent";
 import HudComponent from "./HudComponent";
 import HelpComponent from "./HelpComponent";
-import ToolbarComponent from "./ToolbarComponent";
+import PanelComponent from "./PanelComponent";
+import StylePanelComponent from "./StylePanelComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
-import WelcomeComponent from "./WelcomeComponent";
-import { WelcomeStorageUtil } from "../utils/WelcomeStorageUtil";
+import { usePanelState } from "../utils/usePanelState";
+import { CenterViewUtil } from "../utils/CenterViewUtil";
 import FeaturePanelComponent from "./FeaturePanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
 import { KeyframeStorageUtil } from "../utils/KeyframeStorageUtil";
@@ -195,27 +196,16 @@ function UserInterfaceComponent() {
   const captureResolveRef = useRef<() => void>(undefined);
 
   /**
-   * visibility of the help popup ("h", "esc")
+   * the shown tab of the panel and whether it is open, the help on the first visit (see usePanelState)
+   * mirrored to refs for the keyboard handler (registered once)
    */
-  const [helpOpen, setHelpOpen] = useState<boolean>(false);
-
-  /**
-   * visibility of the welcome card, shown until dismissed once (remembered in local storage)
-   * mirrored to a ref for the keyboard handler (registered once)
-   */
-  const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !WelcomeStorageUtil.isDismissed());
-  const welcomeOpenRef = useRef<boolean>(welcomeOpen);
-  welcomeOpenRef.current = welcomeOpen;
-  const closeWelcome = () => {
-    WelcomeStorageUtil.storeDismissed();
-    setWelcomeOpen(false);
-  };
-  // opening the help (button or key) also counts as having seen the welcome
-  useEffect(() => {
-    if (helpOpen && welcomeOpenRef.current) {
-      closeWelcome();
-    }
-  }, [helpOpen]);
+  const [panel, setPanelTab, setPanelOpen] = usePanelState();
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  const setPanelTabRef = useRef(setPanelTab);
+  setPanelTabRef.current = setPanelTab;
+  const setPanelOpenRef = useRef(setPanelOpen);
+  setPanelOpenRef.current = setPanelOpen;
 
   /**
    * flight number of the current key, shown in the frame info
@@ -751,11 +741,12 @@ function UserInterfaceComponent() {
     };
   }, [picking, circleFrom]);
   /**
-   * the element last clicked on the globe, the content panel selects it (counted, so clicking the same element again selects it again)
+   * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
   const [selectRequest, setSelectRequest] = useState<ISceneSelection & { count: number }>();
   const handleSelectElement = useCallback((selection: ISceneSelection) => {
     setSelectRequest(previous => ({ ...selection, count: (previous?.count ?? 0) + 1 }));
+    setPanelTabRef.current(selection.kind === 'eclipse' ? 'style' : 'content');
   }, []);
   // a render takes over the view, placing a label or great circle stops
   useEffect(() => {
@@ -872,7 +863,7 @@ function UserInterfaceComponent() {
     console.log('✨ building user interface component (no-props)');
 
     // p: export a single png of the current view, a / d: rotate
-    // h: show / hide the help popup, esc: close it
+    // h: show / hide the help tab, esc: fold the panel while the help is shown
     const handleKeyUp = (e: KeyboardEvent) => {
       // typing into the keyframe panel must not trigger shortcuts
       const target = e.target as HTMLElement | null;
@@ -880,14 +871,18 @@ function UserInterfaceComponent() {
         return;
       }
       // help is available at all times, also while rendering
+      const helpShown = panelRef.current.open && panelRef.current.tab === 'help';
       if (e.key === 'h') {
-        setHelpOpen(open => !open);
+        if (helpShown) {
+          setPanelOpenRef.current(false);
+        } else {
+          setPanelTabRef.current('help');
+        }
         return;
       } else if (e.key === 'Escape') {
-        if (welcomeOpenRef.current) {
-          closeWelcome();
+        if (helpShown) {
+          setPanelOpenRef.current(false);
         }
-        setHelpOpen(false);
         return;
       }
       // while a keyframe sequence renders, shortcuts are ignored (stop from the panel)
@@ -915,73 +910,98 @@ function UserInterfaceComponent() {
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
-      <ViewPanelComponent
-        instant={sceneProps.instant}
-        degS={sceneProps.degS}
+      <PanelComponent
+        tab={panel.tab}
+        open={panel.open}
+        onTabChange={setPanelTab}
+        onOpenChange={setPanelOpen}
         renderActive={!!renderProgress?.active}
-        getViewApi={() => viewApiRef.current}
-        onApply={applyState}
-        layers={layers}
-        onLayersChange={setLayers}
-        styleState={styleState}
-        onStyleStateChange={changeStyleState}
-        unstored={[
-          ...(eclipsesStored ? [] : ['eclipses']),
-          ...(windRangesStored ? [] : ["the wind's ranges"]),
-        ]}
-        selectRequest={selectRequest?.kind === 'eclipse' ? selectRequest : undefined}
-        windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
-        onApplyStyle={style => {
-          // on the latest state, the features of the built-in layers may arrive in between
-          setLayers(prev => ({ ...prev, ...style.display }));
-          setGeoJsonLayers(prev => StyleUtil.applyGeoJsonLayers(style, prev));
-          setSymbology(JSON.parse(JSON.stringify(style.symbology)));
-          setFlights(prev => StyleUtil.applyFlights(style, prev));
-          setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
-          setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
-          setEclipses(prev => StyleUtil.applyEclipses(style, prev));
-          setWindRanges([...style.visibility.wind]);
-        }}
-      />
-      <FeaturePanelComponent
-        flights={flights}
-        onChange={setFlights}
-        stored={flightsStored}
-        geoJsonLayers={geoJsonLayers}
-        onGeoJsonLayersChange={layers => setGeoJsonLayers(GeoJsonLayerUtil.sortByKind(layers))}
-        geoJsonLayersStored={geoJsonLayersStored}
-        labels={groundLabels}
-        onLabelsChange={setGroundLabels}
-        labelsStored={groundLabelsStored}
-        picking={picking}
-        onPickingChange={setPicking}
-        focusLabelId={focusLabelId}
-        onLabelFocused={() => setFocusLabelId(undefined)}
-        greatCircles={greatCircles}
-        onGreatCirclesChange={setGreatCircles}
-        greatCirclesStored={greatCirclesStored}
-        selectRequest={selectRequest?.kind === 'eclipse' ? undefined : selectRequest}
-        onApply={applyState}
-        renderActive={!!renderProgress?.active}
-      />
-      <KeyframePanelComponent
-        instant={sceneProps.instant}
-        degS={sceneProps.degS}
-        renderProgress={renderProgress}
-        getViewApi={() => viewApiRef.current}
-        onApply={applyState}
-        onRender={renderKeyframes}
+        onCenter={() => CenterViewUtil.centerView(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation)}
         onScreenshot={() => handleActionRequested('p')}
-        onStop={() => stopRender('stopped')}
-        flights={flights}
-        greatCircles={greatCircles}
-        eclipses={eclipses}
-        onKeysChange={handleKeysChange}
-        rotatingEarth={layers.rotation}
-        title={title}
-        onTitleChange={setTitle}
-        subtitle={subtitle}
-        onSubtitleChange={setSubtitle}
+        panes={{
+          view: (
+            <ViewPanelComponent
+              instant={sceneProps.instant}
+              degS={sceneProps.degS}
+              renderActive={!!renderProgress?.active}
+              getViewApi={() => viewApiRef.current}
+              onApply={applyState}
+              layers={layers}
+              onLayersChange={setLayers}
+            />
+          ),
+          style: (
+            <StylePanelComponent
+              renderActive={!!renderProgress?.active}
+              onApply={applyState}
+              layers={layers}
+              onLayersChange={setLayers}
+              styleState={styleState}
+              onStyleStateChange={changeStyleState}
+              unstored={[
+                ...(eclipsesStored ? [] : ['eclipses']),
+                ...(windRangesStored ? [] : ["the wind's ranges"]),
+              ]}
+              selectRequest={selectRequest?.kind === 'eclipse' ? selectRequest : undefined}
+              windAutoColor={WindUtil.toTrailColor(layers.wash, layers.washColor)}
+              onApplyStyle={style => {
+                // on the latest state, the features of the built-in layers may arrive in between
+                setLayers(prev => ({ ...prev, ...style.display }));
+                setGeoJsonLayers(prev => StyleUtil.applyGeoJsonLayers(style, prev));
+                setSymbology(JSON.parse(JSON.stringify(style.symbology)));
+                setFlights(prev => StyleUtil.applyFlights(style, prev));
+                setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
+                setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
+                setEclipses(prev => StyleUtil.applyEclipses(style, prev));
+                setWindRanges([...style.visibility.wind]);
+              }}
+            />
+          ),
+          content: (
+            <FeaturePanelComponent
+              flights={flights}
+              onChange={setFlights}
+              stored={flightsStored}
+              geoJsonLayers={geoJsonLayers}
+              onGeoJsonLayersChange={layers => setGeoJsonLayers(GeoJsonLayerUtil.sortByKind(layers))}
+              geoJsonLayersStored={geoJsonLayersStored}
+              labels={groundLabels}
+              onLabelsChange={setGroundLabels}
+              labelsStored={groundLabelsStored}
+              picking={picking}
+              onPickingChange={setPicking}
+              focusLabelId={focusLabelId}
+              onLabelFocused={() => setFocusLabelId(undefined)}
+              greatCircles={greatCircles}
+              onGreatCirclesChange={setGreatCircles}
+              greatCirclesStored={greatCirclesStored}
+              selectRequest={selectRequest?.kind === 'eclipse' ? undefined : selectRequest}
+              onApply={applyState}
+              renderActive={!!renderProgress?.active}
+            />
+          ),
+          capture: (
+            <KeyframePanelComponent
+              instant={sceneProps.instant}
+              degS={sceneProps.degS}
+              renderProgress={renderProgress}
+              getViewApi={() => viewApiRef.current}
+              onApply={applyState}
+              onRender={renderKeyframes}
+              onStop={() => stopRender('stopped')}
+              flights={flights}
+              greatCircles={greatCircles}
+              eclipses={eclipses}
+              onKeysChange={handleKeysChange}
+              rotatingEarth={layers.rotation}
+              title={title}
+              onTitleChange={setTitle}
+              subtitle={subtitle}
+              onSubtitleChange={setSubtitle}
+            />
+          ),
+          help: <HelpComponent active={panel.open && panel.tab === 'help'} />,
+        }}
       />
       {picking && pickHover ? (
         <div style={{
@@ -1003,13 +1023,6 @@ function UserInterfaceComponent() {
         }}>{pickHover.text ?? 'off the globe'}</div>
       ) : null}
       <LoadingComponent />
-      <WelcomeComponent
-        open={welcomeOpen}
-        onClose={() => setWelcomeOpen(false)}
-        onOpenHelp={() => setHelpOpen(true)}
-      />
-      <ToolbarComponent onOpenHelp={() => setHelpOpen(true)} />
-      <HelpComponent open={helpOpen} onOpenChange={setHelpOpen} />
       <NotificationComponent />
 
     </ThemeProvider >

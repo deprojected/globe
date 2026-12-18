@@ -15,6 +15,12 @@ import { useEffect, useState } from "react";
 export const FONT_FAMILY = 'Consolas, ui-monospace, Menlo, "DejaVu Sans Mono", monospace';
 
 /**
+ * the proportional font of the panel's frame: tabs, titles and buttons (the values stay in FONT_FAMILY), the first one available is used
+ * Inter where it is installed, else the font of the system (Segoe UI on Windows, San Francisco on macOS and iOS, Roboto on Android), nothing is loaded
+ */
+export const UI_FONT_FAMILY = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/**
  * the technical font of everything drawn over or into the scene: the instruments, title and time of the frame info (see FrameInfoUtil), the moon's phase and the labels on the map
  * B612 Mono was made for cockpit displays (Airbus, SIL Open Font License), it is bundled with the app (@fontsource/b612-mono, imported in index.tsx), so no font service is contacted
  * the system monospace fonts stand in until it is loaded

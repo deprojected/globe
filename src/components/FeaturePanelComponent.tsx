@@ -8,8 +8,7 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
-import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, BUTTON_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, ITEM_STYLE, ROW_STYLE, SECTION_STYLE, WARNING_COLOR, toRowTitleStyle } from "./panelStyles";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
@@ -59,7 +58,7 @@ export interface IFeaturePanelProps {
      */
     greatCirclesStored?: boolean;
     /**
-     * the element last clicked on the globe, selected in its section (the panel opens if it is collapsed), a new count selects again
+     * the element last clicked on the globe, selected in its section (the panel opens the content tab), a new count selects again
      */
     selectRequest?: ISceneSelection & { count: number };
     /**
@@ -72,13 +71,6 @@ export interface IFeaturePanelProps {
     renderActive: boolean;
 }
 
-const panelStyle: React.CSSProperties = {
-    ...PANEL_STYLE,
-    bottom: '12px',
-    left: '12px',
-    maxHeight: 'calc(50% - 24px)',
-    userSelect: 'none',
-};
 /**
  * the sections of this panel hold separated items, so their own separator is brighter
  */
@@ -237,6 +229,7 @@ function GeoJsonLayerItem(props: IGeoJsonLayerItemProps) {
 /**
  * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe
  * which of it is shown and how it looks is part of the style, set in the view panel (see StyleItemsComponent)
+ * the content tab of the panel
  * the drop target takes FlightAware style kml files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), files are read in the browser, nothing is sent to a server
  * flights: lists the uploaded flights with takeoff and landing times
  * layers: points, lines and polygons on the terrain (a layer per kind)
@@ -251,7 +244,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, selectRequest, onApply, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
-    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('features');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // a file dropped next to the panel would make the browser navigate to it (and lose the scene), so drops elsewhere are swallowed
@@ -288,7 +280,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         } else {
             return;
         }
-        setCollapsed(false);
         // once its editor is there, it is scrolled into the panel's view
         const frame = requestAnimationFrame(() => document.querySelector(`[data-select="${kind}"]`)?.scrollIntoView({ block: 'nearest' }));
         return () => cancelAnimationFrame(frame);
@@ -365,21 +356,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         e.target.value = ''; // allow selecting the same file again
     };
 
-    if (collapsed) {
-        return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, zIndex }}>
-                <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)}>content ({flights.length + geoJsonLayers.length + labels.length + greatCircles.length}) ▴</button>
-            </div>
-        );
-    }
-
     return (
-        <div style={{ ...panelStyle, zIndex }}>
-
-            <div style={{ ...ROW_STYLE, justifyContent: 'space-between' }}>
-                <span>content</span>
-                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} onClick={() => setCollapsed(true)} title="collapse">▾</button>
-            </div>
+        <div style={{ userSelect: 'none' }}>
 
             <div
                 onDragEnter={e => { e.preventDefault(); setDragOver(true); }}

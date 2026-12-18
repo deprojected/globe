@@ -12,18 +12,11 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyPath, PathUtil } from "../utils/PathUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
-import { usePanelCollapsed } from "../utils/usePanelCollapsed";
-import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, COLLAPSED_PANEL_STYLE, CONTROL_HEIGHT, FIELD_BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, PANEL_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
+import { ACCENT, ADD_BUTTON_STYLE, BUTTON_STYLE, FIELD_BUTTON_STYLE, GROW_INPUT_STYLE, ICON_BUTTON_STYLE, INPUT_STYLE, NUMBER_INPUT_STYLE, ROW_STYLE, SECTION_STYLE, SLIDER_SX, toRowTitleStyle } from "./panelStyles";
 
 /**
  * a camera drawn with lines in the color of the text, for the screenshot button
  */
-const CameraIcon = () => (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-        <path d="M1.5 5.5 h3 l1.2 -2 h4.6 l1.2 2 h3 v8 h-13 z" />
-        <circle cx="8" cy="9.3" r="2.6" />
-    </svg>
-);
 /**
  * set once the user chose not to see the download notice before rendering again
  */
@@ -107,10 +100,6 @@ export interface IKeyframePanelProps {
     onRender: (track: IKeyframeTrack, output: TSequenceOutput) => void;
     onStop: () => void;
     /**
-     * save the current view as a single png, the camera button is shown while the panel is collapsed too
-     */
-    onScreenshot: () => void;
-    /**
      * uploaded flights, keys can be generated along their routes
      */
     flights?: IFlightTrack[];
@@ -168,12 +157,6 @@ const isKeyOfPath = (key: IKeyframe, path: IKeyPath, remainingFlights: IFlightTr
     return !!flight && key.flight === flight.name && !remainingFlights.some(f => f.name === flight.name);
 };
 
-const panelStyle: React.CSSProperties = {
-    ...PANEL_STYLE,
-    top: '12px',
-    right: '12px',
-    maxHeight: 'calc(100% - 60px)', // leaves room for the help button below
-};
 const labelStyle = toRowTitleStyle('60px');
 /**
  * name of a field after another control in a row, of the same width in the rows of the camera, so their fields line up
@@ -181,7 +164,7 @@ const labelStyle = toRowTitleStyle('60px');
 const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', flexShrink: 0 };
 
 /**
- * ui for defining keys (instant, degS, camera) and rendering an interpolated frame sequence between them
+ * the capture tab of the panel: defining keys (instant, degS, camera) and rendering an interpolated frame sequence between them
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -189,13 +172,12 @@ const FIELD_LABEL_STYLE: React.CSSProperties = { opacity: 0.6, width: '28px', fl
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, onScreenshot, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange, subtitle, onSubtitleChange } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, title, onTitleChange, subtitle, onSubtitleChange } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
     const [defaultFrames, setDefaultFrames] = useState<number>(KeyframeStorageUtil.DEFAULT_FRAMES);
     const [previewFrame, setPreviewFrame] = useState<number>(0);
-    const [collapsed, setCollapsed, zIndex] = usePanelCollapsed('keyframes');
     /**
      * notice about the downloads, shown in place of the render button before a render starts
      */
@@ -475,52 +457,8 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         );
     })();
 
-    // the screenshot button, in the panel's header and next to the open button of the collapsed panel
-    const screenshotButton = (
-        <button
-            style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }}
-            disabled={renderActive}
-            onClick={onScreenshot}
-            title="screenshot: save the current view as a PNG [p]"
-            aria-label="screenshot"
-        >
-            <CameraIcon />
-        </button>
-    );
-    const openButton = (
-        <button style={BUTTON_STYLE} onClick={() => setCollapsed(false)} title="keys, animation and video">capture ({keys.length} {keys.length === 1 ? 'key' : 'keys'}) ▾</button>
-    );
-
-    if (collapsed && !renderActive) {
-        return (
-            <div style={{ ...panelStyle, ...COLLAPSED_PANEL_STYLE, gap: '4px', zIndex }}>
-                {screenshotButton}
-                {openButton}
-            </div>
-        );
-    }
-
-    // while rendering, the collapsed panel keeps the stop button and the progress
-    if (collapsed) {
-        return (
-            <div style={{ ...panelStyle, zIndex }}>
-                <div style={ROW_STYLE}>
-                    {openButton}
-                    {renderActive ? <button style={{ ...BUTTON_STYLE, marginLeft: 'auto' }} onClick={onStop}>stop rendering</button> : null}
-                </div>
-                {renderActive ? renderProgressView : null}
-            </div>
-        );
-    }
-
     return (
-        <div style={{ ...panelStyle, zIndex }}>
-
-            <div style={ROW_STYLE}>
-                <span style={{ flexGrow: 1 }}>capture</span>
-                {screenshotButton}
-                <button style={{ ...ICON_BUTTON_STYLE, height: CONTROL_HEIGHT }} onClick={() => setCollapsed(true)} title="collapse">▴</button>
-            </div>
+        <div>
 
             <div style={ROW_STYLE}>
                 <span style={labelStyle}>frames</span>

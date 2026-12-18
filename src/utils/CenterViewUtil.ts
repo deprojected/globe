@@ -1,6 +1,8 @@
 import { Vector3 } from "three";
 import { GeoUtil } from "./GeoUtil";
 import { TVec3 } from "./IKeyframe";
+import { EclipticTiltUtil } from "./EclipticTiltUtil";
+import { IViewApi } from "../components/types/IControlsProps";
 
 /**
  * sampling of the globe surface for its outline on screen, in degrees
@@ -130,6 +132,23 @@ export class CenterViewUtil {
     static isCentered(position: TVec3, target: TVec3, degS: number): boolean {
         const centered = CenterViewUtil.toCenteredView(position, target, degS);
         return Math.hypot(centered.target[0] - target[0], centered.target[1] - target[1], centered.target[2] - target[2]) < CENTERED_TOLERANCE;
+    }
+
+    /**
+     * center the globe in the view (panning moves it away), azimuth, polar and distance stay the same
+     * the target goes back to the globe's center, for a tilted flat or curved display it is then moved along the ground until the outline is centered on screen (see toCenteredView)
+     * centering works in the geographic frame, which is turned in the scene (see EclipticTiltUtil)
+     * @param viewApi the camera, nothing happens while it is not available yet
+     * @param rotation whether the earth turns under a resting sun (see ILayerSettings.rotation)
+     */
+    static centerView(viewApi: IViewApi | undefined, instant: number, degS: number, rotation: boolean): void {
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
+        const local = EclipticTiltUtil.toLocalView(view, tilt);
+        viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(local.position, local.target, degS), tilt));
     }
 
 }

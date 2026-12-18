@@ -1,8 +1,8 @@
 import { FONT_FAMILY } from "../utils/FontUtil";
 
 /**
- * styles shared by the view, keyframes and layers panels, the toolbar and the dialogs (help, welcome, loading, notifications, scene error), so they look alike and change together
- * a panel spreads these and adds only what is its own (i.e. its position or the width of its row titles)
+ * styles shared by the tabs of the panel and the dialogs (loading, notifications, scene error), so they look alike and change together
+ * a tab spreads these and adds only what is its own (i.e. the width of its row titles)
  *
  * @author deprojected
  * @since 09.12.2026
@@ -35,7 +35,7 @@ export const ICON_WIDTH = '22px';
 export const ADD_BUTTON_WIDTH = '152px';
 
 /**
- * the frame of an open panel, without its position
+ * the frame of a floating box (i.e. the symbol editor), without its position
  */
 export const PANEL_STYLE: React.CSSProperties = {
     position: 'absolute',
@@ -50,19 +50,6 @@ export const PANEL_STYLE: React.CSSProperties = {
     fontSize: '11px',
     lineHeight: '17px',
     boxSizing: 'border-box',
-};
-
-/**
- * container of a collapsed panel (only its open button), the same frame as the toolbar, so all corners look alike
- * flex layout, so the line height of the open panels does not change the height
- */
-export const COLLAPSED_PANEL_STYLE: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '4px',
-    width: 'auto',
-    minWidth: 0,
-    padding: '4px',
 };
 
 /**
