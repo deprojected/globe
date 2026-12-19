@@ -233,6 +233,14 @@ export class TriangleUtil {
     }
 
     /**
+     * an angle in decimal degrees, as needed in a formula: two decimals, three digits that count below 1°
+     */
+    static formatDegrees(degrees: number): string {
+        const decimals = degrees > 0 && degrees < 1 ? Math.min(12, 2 - Math.floor(Math.log10(degrees))) : 2;
+        return `${degrees.toFixed(decimals)}°`;
+    }
+
+    /**
      * an excess as text, in degrees from 1 degree on, in minutes and seconds below, in seconds below 1 minute
      */
     static formatExcess(excess: number): string {

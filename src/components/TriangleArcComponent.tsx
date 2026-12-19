@@ -90,9 +90,10 @@ function TriangleArcComponent(props: ITriangleArcProps) {
         if (!arc) {
             return '';
         }
+        // true as written, a degree is π / 180
         return [
-            `${TriangleUtil.formatKm(arc.lengthKm)} / ${TriangleUtil.formatExcess(arc.verticalsDeg)} → R ${TriangleUtil.formatKm(arc.radiusKm)}`,
-            `${TriangleUtil.formatArea(survey.areaKm2)} / ${TriangleUtil.formatExcess(survey.excess)} → R ${TriangleUtil.formatKm(survey.radiusKm)}`,
+            `R = ${TriangleUtil.formatKm(arc.lengthKm)} / ${TriangleUtil.formatDegrees(arc.verticalsDeg)} = ${TriangleUtil.formatKm(arc.radiusKm)}`,
+            `R = √(${TriangleUtil.formatArea(survey.areaKm2)} / ${TriangleUtil.formatDegrees(survey.excess)}) = ${TriangleUtil.formatKm(survey.radiusKm)}`,
         ].join('\n');
     }, [arc, survey]);
 

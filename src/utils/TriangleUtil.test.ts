@@ -128,4 +128,12 @@ describe('TriangleUtil', () => {
         expect(TriangleUtil.load()).toEqual([]);
     });
 
+    it('writes angles in decimal degrees for formulas', () => {
+        expect(TriangleUtil.formatDegrees(47.7)).toBe('47.70°');
+        expect(TriangleUtil.formatDegrees(1)).toBe('1.00°');
+        expect(TriangleUtil.formatDegrees(0.24611)).toBe('0.246°');
+        expect(TriangleUtil.formatDegrees(0.0000012345)).toBe('0.00000123°');
+        expect(TriangleUtil.formatDegrees(0)).toBe('0.00°');
+    });
+
 });
