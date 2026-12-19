@@ -15,6 +15,7 @@ import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
 import TriangleComponent from './TriangleComponent';
+import { TriangleUtil } from '../utils/TriangleUtil';
 import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
 import MoonComponent from './MoonComponent';
@@ -69,6 +70,8 @@ function SceneComponent(props: ISceneProps) {
     const flightLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(flightLook.label.symbols, flightLook.route.color), [flightLook.label.symbols, flightLook.route.color]);
     const circleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(circleLook.label.symbols, circleLook.route.color), [circleLook.label.symbols, circleLook.route.color]);
     const triangleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(triangleLook.label.symbols, triangleLook.route.color), [triangleLook.label.symbols, triangleLook.route.color]);
+    // a corner shared by triangles is labelled once
+    const triangleLabelled = useMemo(() => TriangleUtil.toLabelled(triangles ?? []), [triangles]);
     const eclipseLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(eclipseLook.label.symbols, eclipseLook.route.color), [eclipseLook.label.symbols, eclipseLook.route.color]);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
@@ -193,7 +196,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* triangles placed through the content panel */}
                     {
-                        triangles?.map((triangle, index) => <TriangleComponent key={triangle.id} triangle={triangle} stencilRef={LineStencilUtil.triangleRef(index)} routeSymbol={triangleLook.route} restShown={triangleLook.restShown} labelSymbols={triangleLabelSymbols} labelShown={triangleLook.labelShown} labelLength={triangleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('triangle', triangle.id)} />)
+                        triangles?.map((triangle, index) => <TriangleComponent key={triangle.id} triangle={triangle} stencilRef={LineStencilUtil.triangleRef(index)} routeSymbol={triangleLook.route} index={index} labelled={triangleLabelled[index]} angleShown={triangleLook.angleShown} angleSize={triangleLook.angleSize} restShown={triangleLook.restShown} labelSymbols={triangleLabelSymbols} labelShown={triangleLook.labelShown} labelLength={triangleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('triangle', triangle.id)} />)
                     }
 
                     {/* eclipses the style shows, their paths are built when they are first shown */}

@@ -333,6 +333,16 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <Box component="label" htmlFor="triangle-rest" sx={{ flex: 1, cursor: 'pointer' }} title="the great circles the sides lie on all around the globe, as thin lines in the same color">full great circles</Box>
                             <Switch id="triangle-rest" checked={symbology.triangle.restShown} onChange={e => changeTriangle({ restShown: e.target.checked })} />
                         </PaneRow>
+                        <PaneSection title="angles" />
+                        <PaneRow>
+                            <Box component="label" htmlFor="triangle-angles" sx={{ flex: 1, cursor: 'pointer' }} title="the angle at each corner, with an arc, and the spherical excess in the middle">angles and excess shown</Box>
+                            <Switch id="triangle-angles" checked={symbology.triangle.angleShown} onChange={e => changeTriangle({ angleShown: e.target.checked })} />
+                        </PaneRow>
+                        <PaneRow>
+                            <PaneLabel title="font size of the angles and the excess, in pixels of the exported frame, otherwise they look like the labels">text size</PaneLabel>
+                            <PaneNumberField label="text size of the angles in pixels" min={4} max={100} step={1} value={symbology.triangle.angleSize} disabled={!symbology.triangle.angleShown} onChange={angleSize => changeTriangle({ angleSize })} />
+                            <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
+                        </PaneRow>
                         <PaneSection title="fill" />
                         <PanePercentRow label="opacity" title="opacity of the fill, 0 % for none" value={symbology.triangle.fillOpacity} onChange={fillOpacity => changeTriangle({ fillOpacity })} />
                         <PaneRow>

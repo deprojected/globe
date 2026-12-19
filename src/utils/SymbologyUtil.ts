@@ -18,6 +18,10 @@ const isColor = (value: unknown): value is number => isFiniteNumber(value) && Nu
  * a light fill, the ground stays readable below it
  */
 const TRIANGLE_FILL_OPACITY = 0.2;
+/**
+ * smaller than the labels (17 px)
+ */
+const TRIANGLE_ANGLE_SIZE = 14;
 
 const toLabelLook = (kind: TLabelKind): ILabelLook => ({ symbols: LabelSymbolUtil.defaults(kind), length: GroundLabelUtil.DEFAULT_LENGTH });
 
@@ -51,7 +55,7 @@ export class SymbologyUtil {
             flight: toRouteLook('flight', FlightUtil.COLORS[0]),
             label: toLabelLook('ground'),
             circle: toRouteLook('circle', FlightUtil.COLORS[1]),
-            triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, fillOpacity: TRIANGLE_FILL_OPACITY },
+            triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, angleShown: true, angleSize: TRIANGLE_ANGLE_SIZE, fillOpacity: TRIANGLE_FILL_OPACITY },
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
@@ -70,6 +74,8 @@ export class SymbologyUtil {
             triangle: {
                 ...sanitizeRouteLook(value?.triangle, defaults.triangle, 'triangle'),
                 restShown: typeof value?.triangle?.restShown === 'boolean' ? value.triangle.restShown : defaults.triangle.restShown,
+                angleShown: typeof value?.triangle?.angleShown === 'boolean' ? value.triangle.angleShown : defaults.triangle.angleShown,
+                angleSize: isFiniteNumber(value?.triangle?.angleSize) ? Math.max(4, value.triangle.angleSize) : defaults.triangle.angleSize,
                 fillOpacity: isFiniteNumber(value?.triangle?.fillOpacity) ? Math.max(0, Math.min(1, value.triangle.fillOpacity)) : defaults.triangle.fillOpacity,
                 // left out rather than undefined, as in the defaults
                 ...(isColor(value?.triangle?.fillColor) ? { fillColor: value.triangle.fillColor } : {}),

@@ -11,6 +11,20 @@ const STORAGE_KEY = 'globe.triangles.v1';
  */
 const MIN_SIN_ANGLE = 0.001;
 
+/**
+ * radius of the arc that marks an angle, as a share of the shorter side at the corner, and how it varies from triangle to triangle, so the arcs of overlapping triangles stay apart
+ */
+const ARC_SHARE = 0.22;
+const ARC_FACTORS = [1, 0.8, 1.2];
+/**
+ * the arc keeps at least this share of the way to the opposite side clear (at a wide angle that side is close)
+ */
+const ARC_MAX_SHARE = 0.5;
+/**
+ * corners with the same text closer than this (degrees) are the same place, labelled once
+ */
+const SAME_PLACE_DEG = 0.2;
+
 interface ILonLat {
     lon: number;
     lat: number;
@@ -37,6 +51,14 @@ export interface ITriangleMeasures {
      * proportional to the excess: excess (in radians) times the square of the radius
      */
     areaKm2: number;
+}
+
+/**
+ * the mark of the angle at a corner: an arc from side to side, as runs that do not cross the antimeridian, and the middle of the arc, the number goes beyond it (see LeaderLabelComponent)
+ */
+export interface IAngleMark {
+    arc: TLonLat[][];
+    middle: TLonLat;
 }
 
 /**
@@ -102,6 +124,65 @@ export class TriangleUtil {
     static toCenter(corners: TCorners): TLonLat {
         const [a, b, c] = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
         return GreatCircleUtil.toLonLat(a.add(b).add(c).normalize());
+    }
+
+    /**
+     * the marks of the angles at the corners
+     * @param index of the triangle, the radius varies with it (see ARC_FACTORS)
+     */
+    static toAngleMarks(corners: TCorners, index = 0): IAngleMark[] {
+        const units = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
+        return units.map((p, i) => {
+            const q = units[(i + 1) % 3];
+            const r = units[(i + 2) % 3];
+            const opposite = q.angleTo(r);
+            const across = r.clone().addScaledVector(q, -q.dot(r)).normalize();
+            let clear = Infinity;
+            for (let step = 0; step <= 64; step++) {
+                const t = opposite * step / 64;
+                clear = Math.min(clear, p.angleTo(q.clone().multiplyScalar(Math.cos(t)).addScaledVector(across, Math.sin(t))));
+            }
+            const radius = Math.min(ARC_SHARE * ARC_FACTORS[index % ARC_FACTORS.length] * Math.min(p.angleTo(q), p.angleTo(r)), ARC_MAX_SHARE * clear);
+
+            // directions on the ground at the corner: toward q, and at a right angle to it on the side of r
+            const along = q.clone().addScaledVector(p, -p.dot(q)).normalize();
+            const towardR = r.clone().addScaledVector(p, -p.dot(r)).normalize();
+            const angle = along.angleTo(towardR);
+            const side = towardR.clone().addScaledVector(along, -along.dot(towardR)).normalize();
+            const at = (distance: number, turn: number): TLonLat => {
+                const direction = along.clone().multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
+                return GreatCircleUtil.toLonLat(p.clone().multiplyScalar(Math.cos(distance)).addScaledVector(direction, Math.sin(distance)));
+            };
+            // fine enough for a smooth arc, and to follow the ground
+            const steps = Math.max(24, Math.ceil(angle * Math.sin(radius) * GeoUtil.RAD_TO_GRAD / GreatCircleUtil.STEP_DEG));
+            const arc = Array.from({ length: steps + 1 }, (_, step) => at(radius, angle * step / steps));
+            return {
+                arc: GreatCircleUtil.splitAtAntimeridian(arc),
+                middle: at(radius, angle / 2),
+            };
+        });
+    }
+
+    /**
+     * the corner closest to the middle
+     */
+    static toCornerNearCenter<T extends ILonLat>(corners: readonly [T, T, T]): T {
+        const [lon, lat] = TriangleUtil.toCenter(corners);
+        return [...corners].sort((a, b) => GreatCircleUtil.toAngleDeg(a, { lon, lat }) - GreatCircleUtil.toAngleDeg(b, { lon, lat }))[0];
+    }
+
+    /**
+     * per triangle and corner, whether the place gets its label: a place shared by visible triangles is labelled by the first of them only
+     */
+    static toLabelled(triangles: ITriangle[]): boolean[][] {
+        const labelled: IGreatCircleEnd[] = [];
+        return triangles.map(({ corners, visible }) => corners.map(corner => {
+            if (!visible || labelled.some(other => other.text === corner.text && GreatCircleUtil.toAngleDeg(other, corner) < SAME_PLACE_DEG)) {
+                return false;
+            }
+            labelled.push(corner);
+            return true;
+        }));
     }
 
     /**

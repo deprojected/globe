@@ -35,7 +35,35 @@ export interface ILeaderLabelProps {
      * called on a click on the text or the dot, which selects it in the content panel (see SceneSelectUtil), none while it can not be selected
      */
     onSelect?: () => void;
+    /**
+     * the text centered on the anchor, without leader line and dot
+     */
+    centered?: boolean;
+    /**
+     * a scene position the centered text must not cover: it fades out as it gets too close to it on screen, i.e. zoomed far out
+     */
+    clearOf?: Vector3;
+    /**
+     * the centered text not over the anchor, but beyond it as seen from clearOf, with the same gap on screen whatever the distance of the two (i.e. the number of an angle beyond its arc)
+     */
+    beyond?: boolean;
 }
+
+/**
+ * gap in output pixels between the anchor and a text beyond it
+ */
+const BEYOND_GAP = 10;
+
+/**
+ * how far a centered text must be from the position it must not cover (see clearOf), in widths of the text: hidden up to the first, fully shown from the second on
+ */
+const CLEAR_HIDDEN = 0.88;
+const CLEAR_SHOWN = 0.98;
+/**
+ * the same for a text beyond its anchor, by the distance of the anchor
+ */
+const BEYOND_HIDDEN = 0.33;
+const BEYOND_SHOWN = 0.43;
 
 /**
  * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), the same unit as the frame info
@@ -72,6 +100,10 @@ const FADE_RANGE = 0.2;
  */
 const SIZE_MIN = 0.55;
 /**
+ * height of the digits relative to the font size
+ */
+const TEXT_HEIGHT = 0.75;
+/**
  * size of the suffix relative to the text
  */
 const SUFFIX_SCALE = 0.75;
@@ -83,7 +115,7 @@ const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, 
  * by default the look and font of the frame info: light text with a soft dark halo, readable on the day and the night side
  * the halo is the text's shadow, drawn on its own (the text far outside the canvas, its shadow moved back in), so its opacity does not depend on the text's
  */
-const createTextTexture = (text: string, suffix: string | undefined, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number } => {
+const createTextTexture = (text: string, suffix: string | undefined, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number, textWidth: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
     const family = toFontFamily(symbol.font);
@@ -135,7 +167,7 @@ const createTextTexture = (text: string, suffix: string | undefined, symbol: ITe
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
     texture.generateMipmaps = false;
-    return { texture, width, height };
+    return { texture, width, height, textWidth: (leadWidth + suffixWidth) / SUPERSAMPLE };
 };
 
 /**
@@ -155,6 +187,24 @@ const createDashTexture = (): CanvasTexture => {
     return texture;
 };
 
+/**
+ * how far to move a text of the given half size in the direction x, y, from the arc of the radius around clearOf outward, so that its closest point (a corner or an edge, without the room for the halo) is BEYOND_GAP away from the arc
+ */
+const toBeyondReach = (x: number, y: number, radius: number, halfWidth: number, halfHeight: number): number => {
+    let lo = 0;
+    let hi = BEYOND_GAP + halfWidth + halfHeight;
+    for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        const closest = Math.hypot(Math.max(0, Math.abs(x) * (radius + mid) - halfWidth), Math.max(0, Math.abs(y) * (radius + mid) - halfHeight));
+        if (closest < radius + BEYOND_GAP) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return hi;
+};
+
 const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 
 /**
@@ -162,13 +212,14 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  * the leader line points away from the surface (along its normal), the text sits beyond its end, faces the camera and keeps its size on screen at any zoom
  * the line keeps its length in output pixels at any zoom, seen from above it gets shorter, until the text sits over the anchor
  * the whole label gets smaller as its ground turns away from the camera (see SIZE_MIN), and fades out towards the horizon (see FADE_RANGE), hidden beyond it
+ * a centered label has no leader line, its text lies over the anchor (i.e. the angles of a triangle)
  *
  * @author deprojected
  * @since 06.12.2026
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
-    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect } = props;
+    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
@@ -196,11 +247,12 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     // the canvas renders on demand
     useEffect(() => {
         invalidate();
-    }, [visible, anchor, up, length, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
+    }, [visible, anchor, up, length, centered, clearOf, beyond, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
 
     const toCamera = useMemo(() => new Vector3(), []);
     const viewDirection = useMemo(() => new Vector3(), []);
     const upOnScreen = useMemo(() => new Vector3(), []);
+    const offset = useMemo(() => new Vector3(), []);
     const inverseCamera = useMemo(() => new Quaternion(), []);
     const cameraPosition = useMemo(() => new Vector3(), []);
     const cameraRotation = useMemo(() => new Quaternion(), []);
@@ -231,7 +283,22 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         if (!group.visible) {
             return;
         }
-        const fade = Math.min(1, facing / FADE_RANGE);
+        const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt(facing);
+        const perspective = camera as PerspectiveCamera;
+        const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
+        const unitsPerPixel = viewHeight / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale;
+        let fade = Math.min(1, facing / FADE_RANGE);
+        if (clearOf) {
+            // across the view only, as seen on screen (both are about as far away)
+            offset.copy(anchor).sub(clearOf).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
+            const distance = Math.hypot(offset.x, offset.y) / unitsPerPixel / textImage.width;
+            const [hidden, shown] = beyond ? [BEYOND_HIDDEN, BEYOND_SHOWN] : [CLEAR_HIDDEN, CLEAR_SHOWN];
+            fade *= Math.max(0, Math.min(1, (distance - hidden) / (shown - hidden)));
+            if (fade === 0) {
+                group.visible = false;
+                return;
+            }
+        }
         if (lineMaterialRef.current) {
             lineMaterialRef.current.opacity = leaderOpacity * fade;
         }
@@ -241,12 +308,21 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         if (boxMaterialRef.current) {
             boxMaterialRef.current.opacity = fade;
         }
-        const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt(facing);
-        const perspective = camera as PerspectiveCamera;
-        const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
         group.position.copy(anchor);
         group.quaternion.copy(cameraRotation);
-        group.scale.setScalar(viewHeight / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale);
+        group.scale.setScalar(unitsPerPixel);
+        if (centered) {
+            line.visible = false;
+            box.position.set(0, 0, 0);
+            if (beyond && clearOf) {
+                offset.z = 0;
+                const radius = offset.length() / unitsPerPixel;
+                offset.normalize();
+                const reach = toBeyondReach(offset.x, offset.y, radius, textImage.textWidth / 2, size * TEXT_HEIGHT / 2);
+                box.position.set(offset.x * reach, offset.y * reach, 0);
+            }
+            return;
+        }
 
         // the surface normal as seen on screen: x right, y up, its length shrinks to 0 when looking straight down on the anchor
         upOnScreen.copy(up).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
@@ -276,7 +352,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     return (
         <group ref={groupRef} frustumCulled={false}>
-            {dotSize > 0 ? (
+            {dotSize > 0 && !centered ? (
                 <mesh renderOrder={10} frustumCulled={false} {...selectHandlers}>
                     <circleGeometry args={[dotSize / 2, 24]} />
                     <meshBasicMaterial ref={dotMaterialRef} color={color} transparent={true} opacity={leaderOpacity} depthTest={false} depthWrite={false} toneMapped={false} />

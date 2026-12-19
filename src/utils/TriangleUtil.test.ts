@@ -56,6 +56,39 @@ describe('TriangleUtil', () => {
         expect(lat).toBeLessThan(15);
     });
 
+    it('marks the angles with arcs from side to side, within the triangle', () => {
+        const corners = [at(0, 0), at(40, 0), at(20, 40)] as const;
+        const marks = TriangleUtil.toAngleMarks(corners);
+        const { angles } = TriangleUtil.toMeasures(corners);
+        marks.forEach(({ arc, middle }, i) => {
+            const corner = corners[i];
+            const points = arc.flat();
+            const end = ([lon, lat]: [number, number]) => ({ lon, lat });
+            const radius = GreatCircleUtil.toAngleDeg(corner, end(points[0]));
+            points.forEach(p => expect(GreatCircleUtil.toAngleDeg(corner, end(p))).toBeCloseTo(radius, 6));
+            // the arc spans the angle
+            expect(TriangleUtil.toMeasures([corner, end(points[0]), end(points[points.length - 1])]).angles[0]).toBeCloseTo(angles[i], 4);
+            expect(TriangleUtil.toMeasures([corner, end(points[0]), end(middle)]).angles[0]).toBeCloseTo(angles[i] / 2, 4);
+        });
+        // another triangle's arcs have another radius
+        const other = TriangleUtil.toAngleMarks(corners, 1)[0].arc[0][0];
+        expect(GreatCircleUtil.toAngleDeg(corners[0], { lon: other[0], lat: other[1] })).toBeLessThan(GreatCircleUtil.toAngleDeg(corners[0], { lon: marks[0].arc[0][0][0], lat: marks[0].arc[0][0][1] }));
+    });
+
+    it('keeps the arc of a wide angle clear of the opposite side', () => {
+        const corners = [at(-20, 0), at(20, 0), at(0, 2)] as const;
+        const [, , wide] = TriangleUtil.toAngleMarks(corners);
+        wide.arc.flat().forEach(([, lat]) => expect(lat).toBeGreaterThan(0.9));
+    });
+
+    it('labels a place shared by visible triangles once', () => {
+        const named = (text: string, lon: number, lat: number) => ({ text, lon, lat });
+        const first = TriangleUtil.create([named('Rome', 12.5, 41.9), named('Oslo', 10.7, 59.9), named('Cairo', 31.2, 30)]);
+        const second = TriangleUtil.create([named('Oslo', 10.7, 59.9), named('Rome', 12.5, 41.9), named('Paris', 2.3, 48.9)]);
+        expect(TriangleUtil.toLabelled([first, second])).toEqual([[true, true, true], [false, false, true]]);
+        expect(TriangleUtil.toLabelled([{ ...first, visible: false }, second])).toEqual([[false, false, false], [true, true, true]]);
+    });
+
     it('formats the numbers by their size', () => {
         expect(TriangleUtil.formatExcess(90)).toBe('90.00°');
         expect(TriangleUtil.formatExcess(0.5)).toBe(`30' 00"`);

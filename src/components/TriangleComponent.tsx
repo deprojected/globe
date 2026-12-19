@@ -6,6 +6,7 @@ import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundLabelComponent from "./GroundLabelComponent";
+import { IGreatCircleEnd } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { ILabelSymbols } from "./types/ILabelSymbol";
 import { IRouteSymbol } from "./types/IRouteSymbol";
@@ -18,9 +19,25 @@ export interface ITriangleProps {
      */
     labelSymbols: ILabelSymbols;
     /**
-     * the labels at the corners (text and angle) and in the middle (excess) shown (while the item is)
+     * the labels of the places at the corners shown (while the item is)
      */
     labelShown: boolean;
+    /**
+     * per corner, false where another triangle labels the same place already (see TriangleUtil.toLabelled)
+     */
+    labelled: boolean[];
+    /**
+     * the angles, each with an arc, and the excess in the middle shown (while the item is)
+     */
+    angleShown: boolean;
+    /**
+     * font size of the angles and the excess in output pixels, otherwise they look like the labels
+     */
+    angleSize: number;
+    /**
+     * place in the list of triangles, the size of the arcs varies with it, so they stay apart where triangles overlap
+     */
+    index: number;
     /**
      * length of the leader lines in output pixels, seen from the side (it points away from the surface)
      */
@@ -49,14 +66,19 @@ export interface ITriangleProps {
 }
 
 /**
- * a spherical triangle on the ground: its sides like great circles (see GreatCircleComponent), a label with the angle at each corner and one with the spherical excess in the middle
+ * width of the arcs at the angles, as a share of that of the sides
+ */
+const ARC_WIDTH_SHARE = 0.5;
+
+/**
+ * a spherical triangle on the ground: its sides like great circles (see GreatCircleComponent), a label at each corner, an arc with the angle inside of it, and the spherical excess in the middle
  *
  * @author deprojected
  * @since 19.12.2026
  */
 function TriangleComponent(props: ITriangleProps) {
 
-    const { triangle, labelSymbols, labelShown, labelLength, restShown, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
+    const { triangle, labelSymbols, labelShown, labelLength, labelled, angleShown, angleSize, restShown, index, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
     const { id, corners, visible } = triangle;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
     const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
@@ -73,23 +95,27 @@ function TriangleComponent(props: ITriangleProps) {
         };
     }, [corners, restShown, degS, rasterData, reliefHeight]);
 
-    const labels = useMemo<IGroundLabel[]>(() => {
-        const { angles } = TriangleUtil.toMeasures(corners);
-        return corners.map((corner, index) => ({
-            id: `${id}-${index}`,
-            text: [corner.text.trim(), `${angles[index].toFixed(1)}°`].filter(text => text.length > 0).join(' · '),
-            lon: corner.lon,
-            lat: corner.lat,
-            visible: visible && labelShown,
-        }));
-    }, [id, corners, visible, labelShown]);
+    // the places, labelled like those of great circles
+    const labels = useMemo<IGroundLabel[]>(() => corners.map((corner, i) => ({
+        id: `${id}-${i}`,
+        text: corner.text,
+        lon: corner.lon,
+        lat: corner.lat,
+        visible: visible && labelShown && labelled[i],
+    })), [id, corners, visible, labelShown, labelled]);
 
-    const centerLabel = useMemo<IGroundLabel>(() => {
-        const [lon, lat] = TriangleUtil.toCenter(corners);
-        return { id: `${id}-excess`, text: `excess ${TriangleUtil.formatExcess(TriangleUtil.toMeasures(corners).excess)}`, lon, lat, visible: visible && labelShown };
-    }, [id, corners, visible, labelShown]);
-    // no dot, it would look like a fourth place
-    const centerSymbols = useMemo<ILabelSymbols>(() => ({ ...labelSymbols, leader: { ...labelSymbols.leader, dotSize: 0 } }), [labelSymbols]);
+    // the numbers: the angles at their arcs, the excess in the middle
+    const marks = useMemo(() => TriangleUtil.toAngleMarks(corners, index), [corners, index]);
+    const arcs = useMemo(() => angleShown ? marks.flatMap(mark => mark.arc.map(run => GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight))) : [], [marks, angleShown, degS, rasterData, reliefHeight]);
+    const numbers = useMemo<{ label: IGroundLabel, clearOf: IGreatCircleEnd, beyond: boolean }[]>(() => {
+        const { angles, excess } = TriangleUtil.toMeasures(corners);
+        const toNumber = (key: string, text: string, [lon, lat]: TLonLat, clearOf: IGreatCircleEnd, beyond: boolean) => ({ label: { id: `${id}-${key}`, text, lon, lat, visible: visible && angleShown }, clearOf, beyond });
+        return [
+            ...corners.map((corner, i) => toNumber(`angle-${i}`, `${angles[i].toFixed(1)}°`, marks[i].middle, corner, true)),
+            toNumber('excess', `excess ${TriangleUtil.formatExcess(excess)}`, TriangleUtil.toCenter(corners), TriangleUtil.toCornerNearCenter(corners), false),
+        ];
+    }, [id, corners, marks, visible, angleShown]);
+    const numberSymbols = useMemo<ILabelSymbols>(() => ({ ...labelSymbols, text: { ...labelSymbols.text, size: angleSize } }), [labelSymbols, angleSize]);
 
     return (
         <group frustumCulled={false}>
@@ -97,12 +123,15 @@ function TriangleComponent(props: ITriangleProps) {
                 {sides.map((points, index) => (
                     <Line key={`side-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
+                {arcs.map((points, i) => (
+                    <Line key={`arc-${i}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(1, routeSymbol.width * ARC_WIDTH_SHARE)} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
+                ))}
                 {rests.map((points, index) => (
                     <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * GreatCircleUtil.REST_WIDTH_SHARE)} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
             </group>
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} length={labelLength} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
-            <GroundLabelComponent label={centerLabel} symbols={centerSymbols} length={labelLength} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />
+            {numbers.map(({ label, clearOf, beyond }) => <GroundLabelComponent key={label.id} label={label} clearOf={clearOf} beyond={beyond} centered={true} symbols={numberSymbols} length={0} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
         </group>
     );
 

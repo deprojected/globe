@@ -38,6 +38,14 @@ export interface ITriangleLook extends IRouteLook {
      */
     restShown: boolean;
     /**
+     * the angles at the corners, each with an arc, and the excess in the middle shown
+     */
+    angleShown: boolean;
+    /**
+     * font size of these numbers in output pixels, otherwise they look like the labels
+     */
+    angleSize: number;
+    /**
      * 0..1, 0 for no fill (see TriangleFillUtil)
      */
     fillOpacity: number;

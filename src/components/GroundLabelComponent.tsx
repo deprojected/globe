@@ -25,6 +25,18 @@ export interface IGroundLabelProps {
      * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
+    /**
+     * the text centered on the position, without leader line and dot
+     */
+    centered?: boolean;
+    /**
+     * a place the centered text must not cover (see LeaderLabelComponent)
+     */
+    clearOf?: { lon: number, lat: number };
+    /**
+     * the centered text beyond the position, seen from clearOf (see LeaderLabelComponent)
+     */
+    beyond?: boolean;
 }
 
 /**
@@ -35,7 +47,7 @@ export interface IGroundLabelProps {
  */
 function GroundLabelComponent(props: IGroundLabelProps) {
 
-    const { label, symbols, length, degS, reliefHeight, onSelect } = props;
+    const { label, symbols, length, degS, reliefHeight, onSelect, centered, clearOf, beyond } = props;
     const { lon, lat } = label;
 
     // the anchor sits on the terrain, where the layers' points and lines are
@@ -49,6 +61,11 @@ function GroundLabelComponent(props: IGroundLabelProps) {
         };
     }, [lon, lat, degS, rasterData, reliefHeight]);
 
+    const clearOfPosition = useMemo(
+        () => clearOf && GeoUtil.degToSphereCapPos(clearOf.lon - 180, clearOf.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(clearOf.lon, clearOf.lat, rasterData, reliefHeight))),
+        [clearOf, degS, rasterData, reliefHeight],
+    );
+
     return (
         <LeaderLabelComponent
             anchor={anchor}
@@ -59,6 +76,9 @@ function GroundLabelComponent(props: IGroundLabelProps) {
             visible={label.visible && label.text.trim().length > 0}
             length={length}
             onSelect={onSelect}
+            centered={centered}
+            clearOf={clearOfPosition}
+            beyond={beyond}
         />
     );
 
