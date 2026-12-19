@@ -151,6 +151,10 @@ function GlobeComponent(props: IGlobeProps) {
         invalidate();
     }, [triangleFillOpacity, triangleFillColor, triangleFillUniforms, invalidate]);
     useEffect(() => {
+        TriangleFillUtil.updateCurvature(triangleFillUniforms, degS);
+        invalidate();
+    }, [degS, triangleFillUniforms, invalidate]);
+    useEffect(() => {
         return () => triangleFillUniforms.uTriangleSides.value.dispose();
     }, [triangleFillUniforms]);
     /**
@@ -164,7 +168,7 @@ function GlobeComponent(props: IGlobeProps) {
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
             // after the ground fill, so its code runs before the fills
             BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
-            TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms);
+            TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms, TERRAIN_OFF_H);
         },
         customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-trianglefill`,
     }), [atmosphereLand, groundFillUniform, baseStyleUniforms, triangleFillUniforms]);

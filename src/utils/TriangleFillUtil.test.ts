@@ -49,6 +49,18 @@ describe('TriangleFillUtil', () => {
         expect(inside / all * 720).toBeCloseTo(TriangleUtil.toMeasures(corners).excess, 0);
     });
 
+    it('describes the curved surface without infinite values on the flat disc', () => {
+        const uniforms = TriangleFillUtil.createUniforms();
+        TriangleFillUtil.updateCurvature(uniforms, 180);
+        expect(uniforms.uTriangleCap.value.toArray()).toEqual([1, 1, 1].map(v => expect.closeTo(v, 9)));
+        TriangleFillUtil.updateCurvature(uniforms, 0);
+        const [invRadius, length] = uniforms.uTriangleCap.value.toArray();
+        expect(invRadius).toBeGreaterThan(0);
+        expect(invRadius).toBeLessThan(1e-3);
+        // from the pole to the rim, pi of these are the disc's radius
+        expect(length * Math.PI).toBeCloseTo(Math.SQRT2, 3);
+    });
+
     it('updates the uniforms and finds its places in the shader of the land', () => {
         const uniforms = TriangleFillUtil.createUniforms();
         expect(uniforms.uTriangleCount.value).toBe(0);
@@ -56,8 +68,9 @@ describe('TriangleFillUtil', () => {
         expect(uniforms.uTriangleCount.value).toBe(2);
         expect(uniforms.uTriangleSides.value.image).toMatchObject({ width: 3, height: 2 });
         const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
-        TriangleFillUtil.patchTerrainShader(shader, uniforms);
+        TriangleFillUtil.patchTerrainShader(shader, uniforms, -0.0195);
         expect(shader.uniforms.uTriangleSides).toBe(uniforms.uTriangleSides);
+        expect(shader.vertexShader).toContain('vTriangleHeight = -0.019500;');
         expect(shader.fragmentShader.indexOf('triangleCover')).toBeLessThan(shader.fragmentShader.indexOf('#include <opaque_fragment>'));
     });
 
