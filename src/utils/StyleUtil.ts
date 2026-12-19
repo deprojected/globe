@@ -8,6 +8,7 @@ import { SymbologyUtil } from "./SymbologyUtil";
 import { IFlightTrack } from "../components/types/IFlightTrack";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle } from "../components/types/IGreatCircle";
+import { ITriangle } from "../components/types/ITriangle";
 import { IEclipseItem } from "../components/types/IEclipseItem";
 import { EclipseUtil, IEclipse } from "./EclipseUtil";
 
@@ -47,10 +48,11 @@ export interface IStyleVisibility {
      */
     flights: Record<string, boolean>;
     /**
-     * labels and great circles by their id (they are placed in this browser)
+     * labels, great circles and triangles by their id (they are placed in this browser)
      */
     labels: Record<string, boolean>;
     circles: Record<string, boolean>;
+    triangles: Record<string, boolean>;
     /**
      * the eclipses shown
      */
@@ -67,6 +69,7 @@ export interface IStyleState {
     flights: IFlightTrack[];
     labels: IGroundLabel[];
     circles: IGreatCircle[];
+    triangles: ITriangle[];
     eclipses: IEclipseItem[];
 }
 
@@ -109,7 +112,7 @@ const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: bool
 /**
  * every element shown, no eclipse
  */
-const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, eclipses: [] });
+const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, triangles: {}, eclipses: [] });
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -121,6 +124,7 @@ const sanitizeVisibility = (value: any): IStyleVisibility => ({
     flights: sanitizeFlags(value?.flights),
     labels: sanitizeFlags(value?.labels),
     circles: sanitizeFlags(value?.circles),
+    triangles: sanitizeFlags(value?.triangles),
     eclipses: (Array.isArray(value?.eclipses) ? value.eclipses : [])
         .filter((e: any) => (e?.body === 'solar' || e?.body === 'lunar') && typeof e.kind === 'string' && isFiniteNumber(e.peak))
         .map((e: any) => ({ body: e.body, kind: e.kind, peak: e.peak })),
@@ -286,6 +290,7 @@ export class StyleUtil {
                 flights: Object.fromEntries(state.flights.map(f => [f.fileName, f.visible !== false])),
                 labels: Object.fromEntries(state.labels.map(l => [l.id, l.visible])),
                 circles: Object.fromEntries(state.circles.map(c => [c.id, c.visible])),
+                triangles: Object.fromEntries(state.triangles.map(t => [t.id, t.visible])),
                 eclipses: state.eclipses.filter(e => e.visible).map(({ body, kind, peak }) => ({ body, kind, peak })),
             },
         };
@@ -313,6 +318,10 @@ export class StyleUtil {
         return circles.map(c => ({ ...c, visible: style.visibility.circles[c.id] ?? true }));
     }
 
+    static applyTriangles(style: IStyle, triangles: ITriangle[]): ITriangle[] {
+        return triangles.map(t => ({ ...t, visible: style.visibility.triangles[t.id] ?? true }));
+    }
+
     /**
      * the eclipses the style lists shown (added where they are not stored yet), all others hidden (they stay stored, with their keys)
      */
@@ -336,6 +345,7 @@ export class StyleUtil {
             flights: StyleUtil.applyFlights(style, state.flights),
             labels: StyleUtil.applyLabels(style, state.labels),
             circles: StyleUtil.applyCircles(style, state.circles),
+            triangles: StyleUtil.applyTriangles(style, state.triangles),
             eclipses: StyleUtil.applyEclipses(style, state.eclipses),
         };
     }
@@ -356,6 +366,7 @@ export class StyleUtil {
             flights: s.flights.map(f => f.visible !== false),
             labels: s.labels.map(l => l.visible),
             circles: s.circles.map(c => c.visible),
+            triangles: s.triangles.map(t => t.visible),
             eclipses: s.eclipses.filter(e => e.visible).map(EclipseUtil.toKey).sort(),
         });
         return toText(applied) === toText(state);

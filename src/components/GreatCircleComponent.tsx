@@ -1,9 +1,6 @@
 import { Line } from "@react-three/drei";
 import { useMemo } from "react";
-import { Vector3 } from "three";
-import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
-import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
@@ -47,15 +44,6 @@ export interface IGreatCircleProps {
 }
 
 /**
- * after the water's sun glint (2), like flight routes: lines write depth, the additive glint drawn after them would be missing under them and they would show dark on it
- */
-const LINE_RENDER_ORDER = 3;
-/**
- * the rest of the circle is this much as wide as the part between the ends (the route symbol's width)
- */
-const REST_WIDTH_SHARE = 1 / 3;
-
-/**
  * a great circle on the ground: the short way between its ends like a flight route, the rest of the circle as a thin line in the same color, a label at each end
  * the line follows the terrain at the height of the labels' anchors (see GroundLabelUtil.toOffH), so it meets the dots of the labels
  *
@@ -73,12 +61,7 @@ function GreatCircleComponent(props: IGreatCircleProps) {
     const rasterData = useElevationRaster();
 
     const { arc, rest } = useMemo(() => {
-        const baseGeo = GeoUtil.toSphereCapGeo(degS, 0);
-        const sphereCapGeo = { ...baseGeo };
-        const toPoints = (run: TLonLat[]): Vector3[] => run.map(([lon, lat]) => {
-            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
-            return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
-        });
+        const toPoints = (run: TLonLat[]) => GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight);
         const path = GreatCircleUtil.toPath(from, to);
         return { arc: path.arc.map(toPoints), rest: path.rest.map(toPoints) };
     }, [from, to, degS, rasterData, reliefHeight]);
@@ -95,10 +78,10 @@ function GreatCircleComponent(props: IGreatCircleProps) {
         <group frustumCulled={false}>
             <group visible={visible}>
                 {arc.map((points, index) => (
-                    <Line key={`arc-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
+                    <Line key={`arc-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
                 {rest.map((points, index) => (
-                    <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * REST_WIDTH_SHARE)} {...dash} renderOrder={LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
+                    <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * GreatCircleUtil.REST_WIDTH_SHARE)} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
             </group>
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} length={labelLength} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}

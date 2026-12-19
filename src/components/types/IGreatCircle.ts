@@ -26,6 +26,6 @@ export interface IGreatCircle {
 }
 
 /**
- * what the next click on the globe does: place a label, or the start or the end of a great circle
+ * what the next click on the globe does: place a label, the start or the end of a great circle, or a corner of a triangle
  */
-export type TPickMode = 'label' | 'circleFrom' | 'circleTo';
+export type TPickMode = 'label' | 'circleFrom' | 'circleTo' | 'triangleA' | 'triangleB' | 'triangleC';

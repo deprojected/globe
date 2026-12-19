@@ -6,6 +6,7 @@
  * @since 26.08.2023
  */
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
+import { ITriangle } from "./ITriangle";
 
 export interface IGlobeProps {
     instant: number;
@@ -42,5 +43,14 @@ export interface IGlobeProps {
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)
      */
     fillLayers?: IGeoJsonLayer[];
+    /**
+     * the spherical triangles, the visible ones are filled (see TriangleFillUtil)
+     */
+    triangles?: ITriangle[];
+    /**
+     * 0..1, 0 for no fill
+     */
+    triangleFillOpacity: number;
+    triangleFillColor: number;
     completeCallback: (canvas?: HTMLCanvasElement) => void;
 }

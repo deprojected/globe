@@ -12,6 +12,13 @@ const STORAGE_KEY = 'globe.symbology.v1';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
+const isColor = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
+
+/**
+ * a light fill, the ground stays readable below it
+ */
+const TRIANGLE_FILL_OPACITY = 0.2;
+
 const toLabelLook = (kind: TLabelKind): ILabelLook => ({ symbols: LabelSymbolUtil.defaults(kind), length: GroundLabelUtil.DEFAULT_LENGTH });
 
 const toRouteLook = (kind: TLabelKind, color: number): IRouteLook => ({ route: RouteSymbolUtil.create(color), label: toLabelLook(kind), labelShown: true });
@@ -36,7 +43,7 @@ const sanitizeRouteLook = (value: any, defaults: IRouteLook, kind: TLabelKind): 
 export class SymbologyUtil {
 
     /**
-     * flights in the yellow of the first flight, great circles in its cyan, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
+     * flights in the yellow of the first flight, great circles in its cyan, triangles in orange, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
      */
     static defaults(): ISymbology {
         const eclipse: IEclipseLook = { ...toRouteLook('eclipse', EclipseUtil.SOLAR_COLOR), position: 50 };
@@ -44,6 +51,7 @@ export class SymbologyUtil {
             flight: toRouteLook('flight', FlightUtil.COLORS[0]),
             label: toLabelLook('ground'),
             circle: toRouteLook('circle', FlightUtil.COLORS[1]),
+            triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, fillOpacity: TRIANGLE_FILL_OPACITY },
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
@@ -59,6 +67,13 @@ export class SymbologyUtil {
             flight: sanitizeRouteLook(value?.flight, defaults.flight, 'flight'),
             label: sanitizeLabelLook(value?.label, defaults.label, 'ground'),
             circle: sanitizeRouteLook(value?.circle, defaults.circle, 'circle'),
+            triangle: {
+                ...sanitizeRouteLook(value?.triangle, defaults.triangle, 'triangle'),
+                restShown: typeof value?.triangle?.restShown === 'boolean' ? value.triangle.restShown : defaults.triangle.restShown,
+                fillOpacity: isFiniteNumber(value?.triangle?.fillOpacity) ? Math.max(0, Math.min(1, value.triangle.fillOpacity)) : defaults.triangle.fillOpacity,
+                // left out rather than undefined, as in the defaults
+                ...(isColor(value?.triangle?.fillColor) ? { fillColor: value.triangle.fillColor } : {}),
+            },
             eclipse: {
                 ...sanitizeRouteLook(value?.eclipse, defaults.eclipse, 'eclipse'),
                 position: isFiniteNumber(value?.eclipse?.position) ? Math.max(0, Math.min(100, value.eclipse.position)) : defaults.eclipse.position,

@@ -3,6 +3,7 @@ import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
+import { ITriangle } from "./ITriangle";
 import { ISymbology } from "./ISymbology";
 import { ISceneSelection } from "../../utils/SceneSelectUtil";
 import { IGroundLabel } from "./IGroundLabel";
@@ -51,6 +52,10 @@ export interface ISceneProps {
      */
     greatCircles?: IGreatCircle[];
     /**
+     * spherical triangles through three places picked on the globe
+     */
+    triangles?: ITriangle[];
+    /**
      * eclipses added through the layers panel
      */
     eclipses?: IEclipseItem[];
@@ -59,7 +64,7 @@ export interface ISceneProps {
      */
     symbology: ISymbology;
     /**
-     * called when a flight, label, great circle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
+     * called when a flight, label, great circle, triangle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;
 

@@ -33,6 +33,7 @@ import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { TriangleUtil } from "../utils/TriangleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
@@ -43,6 +44,7 @@ import { MgrsViewUtil } from "../utils/MgrsViewUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
+import { ITriangle } from "./types/ITriangle";
 import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { AssetUtil } from "../utils/AssetUtil";
@@ -189,6 +191,18 @@ const VIEW_SAVE_DELAY_MS = 500;
 const MGRS_DELAY_MS = 250;
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * what the next click on the globe places, for the hints while picking
+ */
+const PICK_SUBJECTS: Record<TPickMode, string> = {
+  label: 'the label',
+  circleFrom: 'the start of the great circle',
+  circleTo: 'the end of the great circle',
+  triangleA: 'corner A of the triangle',
+  triangleB: 'corner B of the triangle',
+  triangleC: 'corner C of the triangle',
+};
 
 function UserInterfaceComponent() {
 
@@ -568,6 +582,14 @@ function UserInterfaceComponent() {
   useEffect(() => {
     setGreatCirclesStored(GreatCircleUtil.save(greatCircles));
   }, [greatCircles]);
+  /**
+   * spherical triangles through three places picked on the globe
+   */
+  const [triangles, setTriangles] = useState<ITriangle[]>(TriangleUtil.load);
+  const [trianglesStored, setTrianglesStored] = useState<boolean>(true);
+  useEffect(() => {
+    setTrianglesStored(TriangleUtil.save(triangles));
+  }, [triangles]);
 
   /**
    * solar and lunar eclipses shown through the style
@@ -593,7 +615,7 @@ function UserInterfaceComponent() {
   /**
    * what a style decides about (see StyleUtil): set in the style section of the view panel
    */
-  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, eclipses };
+  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, triangles, eclipses };
   const changeStyleState = (change: Partial<IStyleState>) => {
     if (change.layers) setLayers(change.layers);
     if (change.geoJsonLayers) setGeoJsonLayers(change.geoJsonLayers);
@@ -601,6 +623,7 @@ function UserInterfaceComponent() {
     if (change.flights) setFlights(change.flights);
     if (change.labels) setGroundLabels(change.labels);
     if (change.circles) setGreatCircles(change.circles);
+    if (change.triangles) setTriangles(change.triangles);
     if (change.eclipses) setEclipses(change.eclipses);
   };
 
@@ -614,20 +637,21 @@ function UserInterfaceComponent() {
     setFlights(prev => StyleUtil.applyFlights(style, prev));
     setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
     setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
+    setTriangles(prev => StyleUtil.applyTriangles(style, prev));
     setEclipses(prev => StyleUtil.applyEclipses(style, prev));
   };
 
   /**
-   * while set, the next click on the globe places a label, or the start or the end of a great circle (a drag still rotates the view)
+   * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
    */
   const [picking, setPicking] = useState<TPickMode>();
   /**
-   * the start of the great circle being placed, while its end is picked
+   * the places picked so far: the start of the great circle being placed, or the first corners of the triangle
    */
-  const [circleFrom, setCircleFrom] = useState<IGreatCircleEnd>();
+  const [picked, setPicked] = useState<IGreatCircleEnd[]>([]);
   useEffect(() => {
-    if (picking !== 'circleTo') {
-      setCircleFrom(undefined);
+    if (picking !== 'circleTo' && picking !== 'triangleB' && picking !== 'triangleC') {
+      setPicked(prev => prev.length > 0 ? [] : prev);
     }
   }, [picking]);
   /**
@@ -652,7 +676,7 @@ function UserInterfaceComponent() {
       setPicking(undefined);
       return;
     }
-    const subject = picking === 'label' ? 'the label' : picking === 'circleFrom' ? 'the start of the great circle' : 'the end of the great circle';
+    const subject = PICK_SUBJECTS[picking];
     const canvas = viewApi.getCanvas();
     const previousCursor = canvas.style.cursor;
     canvas.style.cursor = 'crosshair';
@@ -706,7 +730,8 @@ function UserInterfaceComponent() {
           }
           const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
           const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
-          const text = name !== undefined && picking !== 'label' ? `${picking === 'circleFrom' ? 'from' : `${circleFrom?.text ?? ''} →`} ${name}`.trim() : name;
+          const before = picking === 'circleFrom' ? 'from ' : picking === 'triangleA' ? 'A: ' : picked.map(end => `${end.text} → `).join('');
+          const text = name !== undefined ? `${before}${name}` : name;
           setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
         });
       }
@@ -741,16 +766,37 @@ function UserInterfaceComponent() {
         setFocusLabelId(label.id);
         setPicking(undefined);
       } else if (picking === 'circleFrom') {
-        setCircleFrom(end);
+        setPicked([end]);
         setPicking('circleTo');
-      } else if (circleFrom) {
-        if (!GreatCircleUtil.isDefined(circleFrom, end)) {
+      } else if (picking === 'circleTo') {
+        const [from] = picked;
+        if (!GreatCircleUtil.isDefined(from, end)) {
           NotificationUtil.info('the end must not be the start or opposite to it, pick another place');
           return;
         }
-        const from = circleFrom;
         console.log(`◯ great circle placed from ${from.text} to ${end.text}`);
         setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end)]);
+        setPicking(undefined);
+      } else {
+        // a corner without a named place is just A, B or C, its coordinates show in the panel
+        const corner: IGreatCircleEnd = named ? end : { ...end, text: TriangleUtil.CORNER_NAMES[picked.length] };
+        if (picked.some(other => !GreatCircleUtil.isDefined(other, corner))) {
+          NotificationUtil.info('a corner must not be another corner or opposite to it, pick another place');
+          return;
+        }
+        if (picked.length < 2) {
+          setPicked([...picked, corner]);
+          setPicking(picked.length === 0 ? 'triangleB' : 'triangleC');
+          return;
+        }
+        const corners: ITriangle['corners'] = [picked[0], picked[1], corner];
+        if (!TriangleUtil.isDefined(corners)) {
+          NotificationUtil.info('the three corners lie on one great circle, pick another place');
+          return;
+        }
+        const triangle = TriangleUtil.create(corners);
+        console.log(`△ triangle placed at ${TriangleUtil.toListText(triangle)}`);
+        setTriangles(prev => [...prev, triangle]);
         setPicking(undefined);
       }
     };
@@ -776,7 +822,7 @@ function UserInterfaceComponent() {
       canvas.style.cursor = previousCursor;
       setPickHover(undefined);
     };
-  }, [picking, circleFrom]);
+  }, [picking, picked]);
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -805,7 +851,7 @@ function UserInterfaceComponent() {
     setLayerRequest(previous => ({ id, count: (previous?.count ?? 0) + 1 }));
     setPanelTab('style');
   };
-  // a render takes over the view, placing a label or great circle stops
+  // a render takes over the view, placing a label, great circle or triangle stops
   useEffect(() => {
     if (renderProgress?.active) {
       setPicking(undefined);
@@ -963,7 +1009,7 @@ function UserInterfaceComponent() {
     <ThemeProvider theme={ThemeUtil.getTheme()}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -984,7 +1030,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking === 'label' ? 'Tap the place of the label' : picking === 'circleFrom' ? 'Tap the start of the great circle' : picking === 'circleTo' ? 'Tap the end of the great circle' : undefined}
+        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : undefined}
         onCancelPicking={() => setPicking(undefined)}
         footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} />, capture: <div ref={setCaptureFooter} /> }}
         panes={{
@@ -1031,6 +1077,9 @@ function UserInterfaceComponent() {
               greatCircles={greatCircles}
               onGreatCirclesChange={setGreatCircles}
               greatCirclesStored={greatCirclesStored}
+              triangles={triangles}
+              onTrianglesChange={setTriangles}
+              trianglesStored={trianglesStored}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}
               eclipsesStored={eclipsesStored}

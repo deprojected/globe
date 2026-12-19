@@ -4,7 +4,7 @@ import { Object3D } from "three";
 /**
  * the kinds of elements of the layers panel that can be selected by clicking them on the globe
  */
-export type TSceneSelectKind = 'flight' | 'label' | 'circle' | 'eclipse';
+export type TSceneSelectKind = 'flight' | 'label' | 'circle' | 'triangle' | 'eclipse';
 
 export interface ISceneSelection {
     kind: TSceneSelectKind;

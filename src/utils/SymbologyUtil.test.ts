@@ -13,6 +13,12 @@ describe('SymbologyUtil', () => {
         const defaults = SymbologyUtil.defaults();
         expect(defaults.flight.route.color).toBe(FlightUtil.COLORS[0]);
         expect(defaults.circle.route.color).toBe(FlightUtil.COLORS[1]);
+        expect(defaults.triangle).toMatchObject({ route: { color: FlightUtil.COLORS[2] }, restShown: false });
+        expect(SymbologyUtil.sanitize({ triangle: { restShown: true } }).triangle).toEqual({ ...defaults.triangle, restShown: true });
+        expect(defaults.triangle.fillOpacity).toBe(0.2);
+        expect(defaults.triangle).not.toHaveProperty('fillColor');
+        expect(SymbologyUtil.sanitize({ triangle: { fillOpacity: 3, fillColor: 0x00ff00 } }).triangle).toMatchObject({ fillOpacity: 1, fillColor: 0x00ff00 });
+        expect(SymbologyUtil.sanitize({ triangle: { fillOpacity: 'x', fillColor: -1 } }).triangle).toEqual(defaults.triangle);
         expect(defaults.eclipse.route.color).toBe(EclipseUtil.SOLAR_COLOR);
         expect(defaults.label.symbols).toEqual(LabelSymbolUtil.defaults('ground'));
         expect(defaults.flight.label.symbols).toEqual(LabelSymbolUtil.defaults('flight'));

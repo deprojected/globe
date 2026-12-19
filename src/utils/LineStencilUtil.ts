@@ -6,7 +6,7 @@ import { NotEqualStencilFunc, ReplaceStencilOp } from "three";
  * with these material settings every pixel of a line is blended once: the first fragment writes the line's stencil value, later fragments of the same value are discarded
  * lines with different values do not hide each other, the stencil is cleared every frame (autoClear, requires stencil: true on the canvas)
  *
- * stencil values: flights 1-7, great circles 8-11, eclipses 12-15, geojson layers 16-255 (see SceneComponent)
+ * stencil values: flights 1-7, great circles 8-11, eclipses 12-15, triangles 16-19, geojson layers 20-255
  *
  * @author deprojected
  * @since 13.12.2026
@@ -23,6 +23,14 @@ export class LineStencilUtil {
 
     static eclipseRef(index: number): number {
         return 12 + index % 4;
+    }
+
+    static triangleRef(index: number): number {
+        return 16 + index % 4;
+    }
+
+    static geoJsonRef(index: number): number {
+        return 20 + index % 236;
     }
 
     /**

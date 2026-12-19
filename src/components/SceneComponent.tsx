@@ -14,6 +14,7 @@ import ViewLightComponent from './ViewLightComponent';
 import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
+import TriangleComponent from './TriangleComponent';
 import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
 import MoonComponent from './MoonComponent';
@@ -55,7 +56,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, eclipses, symbology, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, eclipses, symbology, onSelectElement } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -64,9 +65,10 @@ function SceneComponent(props: ISceneProps) {
     const groundNames = useGroundNames(geoJsonLayers);
 
     // every item of a kind looks the same (see ISymbology), leader lines may take the color of their item's line
-    const { flight: flightLook, label: labelLook, circle: circleLook, eclipse: eclipseLook } = symbology;
+    const { flight: flightLook, label: labelLook, circle: circleLook, triangle: triangleLook, eclipse: eclipseLook } = symbology;
     const flightLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(flightLook.label.symbols, flightLook.route.color), [flightLook.label.symbols, flightLook.route.color]);
     const circleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(circleLook.label.symbols, circleLook.route.color), [circleLook.label.symbols, circleLook.route.color]);
+    const triangleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(triangleLook.label.symbols, triangleLook.route.color), [triangleLook.label.symbols, triangleLook.route.color]);
     const eclipseLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(eclipseLook.label.symbols, eclipseLook.route.color), [eclipseLook.label.symbols, eclipseLook.route.color]);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
@@ -128,7 +130,7 @@ function SceneComponent(props: ISceneProps) {
                         globeComplete ? <MoonComponent instant={instant} degS={degS} lineVisible={layers.axis} /> : null
                     }
 
-                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} dayNight={layers.dayNight} gloss={!layers.dayNight} reliefHeight={layers.reliefHeight} reliefShading={layers.reliefShading} wash={layers.wash} washColor={layers.washColor} fillLayers={geoJsonLayers} completeCallback={globeCompleteCallback} />
+                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} dayNight={layers.dayNight} gloss={!layers.dayNight} reliefHeight={layers.reliefHeight} reliefShading={layers.reliefShading} wash={layers.wash} washColor={layers.washColor} fillLayers={geoJsonLayers} triangles={triangles} triangleFillOpacity={triangleLook.fillOpacity} triangleFillColor={triangleLook.fillColor ?? triangleLook.route.color} completeCallback={globeCompleteCallback} />
 
                     {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
 
@@ -157,12 +159,12 @@ function SceneComponent(props: ISceneProps) {
                     {/* data from "npm run fetch:starlink" */}
                     {/* <StarlinkComponent instant={instant} degS={degS} heightScale={1} color={0xffffff} size={2} opacity={0.50} trailMinutes={10} trailSteps={8} trailOpacity={0.15} /> */}
 
-                    {/* geojson layers of the content panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (16 and up, below are the other lines and the terrain) */}
+                    {/* geojson layers of the content panel (points, lines, polygons, see GeoJsonLayerUtil.sortByKind), hidden rather than unmounted (see layers above), each with its own stencil value for its lines (see LineStencilUtil) */}
                     {/* the higher in the list, the later drawn, up to 240 layers stay within 0.024 of their render order */}
                     {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
-                                <GeoJsonLayerComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} stencilRef={16 + index % 240} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+                                <GeoJsonLayerComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} stencilRef={LineStencilUtil.geoJsonRef(index)} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                                 <GroundNameComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
@@ -187,6 +189,11 @@ function SceneComponent(props: ISceneProps) {
                     {/* great circles placed through the content panel */}
                     {
                         greatCircles?.map((circle, index) => <GreatCircleComponent key={circle.id} circle={circle} stencilRef={LineStencilUtil.circleRef(index)} routeSymbol={circleLook.route} labelSymbols={circleLabelSymbols} labelShown={circleLook.labelShown} labelLength={circleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('circle', circle.id)} />)
+                    }
+
+                    {/* triangles placed through the content panel */}
+                    {
+                        triangles?.map((triangle, index) => <TriangleComponent key={triangle.id} triangle={triangle} stencilRef={LineStencilUtil.triangleRef(index)} routeSymbol={triangleLook.route} restShown={triangleLook.restShown} labelSymbols={triangleLabelSymbols} labelShown={triangleLook.labelShown} labelLength={triangleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('triangle', triangle.id)} />)
                     }
 
                     {/* eclipses the style shows, their paths are built when they are first shown */}

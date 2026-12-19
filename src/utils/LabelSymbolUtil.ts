@@ -16,12 +16,13 @@ const DEFAULT_TEXT: ITextSymbol = { type: 'text', font: 'hud', fontStyle: 'plain
 const DEFAULT_LEADER: ILeaderSymbol = { type: 'leader', color: 0xe6e6e6, opacity: 0.9, width: 1.5, dashed: false, dotSize: 0, colorFromOwner: false };
 
 /**
- * the leader per kind: a dot where a label marks a place (on the ground, at the ends of a great circle), the owner's color where it is attached to a line of it (flights, eclipses)
+ * the leader per kind: a dot where a label marks a place (on the ground, at the ends of a great circle, at the corners of a triangle), the owner's color where it is attached to a line of it (flights, eclipses)
  */
 const DEFAULTS: Record<TLabelKind, ILabelSymbols> = {
     ground: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
     flight: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
     circle: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
+    triangle: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
     eclipse: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
 };
 
@@ -63,7 +64,7 @@ const sanitizeProps = <T extends object>(value: any, defaults: T, props: Record<
 };
 
 /**
- * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, labels on the ground), all labels of a kind look the same (see ISymbology)
+ * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, triangles, labels on the ground), all labels of a kind look the same (see ISymbology)
  *
  * @author deprojected
  * @since 13.12.2026

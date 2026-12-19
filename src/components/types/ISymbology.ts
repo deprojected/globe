@@ -14,7 +14,7 @@ export interface ILabelLook {
 }
 
 /**
- * how all flights, all great circles or all eclipses look: the line (in one color for all), and their labels
+ * how all flights, all great circles, all triangles or all eclipses look: the line (in one color for all), and their labels
  */
 export interface IRouteLook {
     route: IRouteSymbol;
@@ -30,6 +30,21 @@ export interface IEclipseLook extends IRouteLook {
      * where the leader line of a solar eclipse's label attaches, in percent of the center line's length (lunar eclipses have no label)
      */
     position: number;
+}
+
+export interface ITriangleLook extends IRouteLook {
+    /**
+     * the rest of the great circles the sides lie on shown too, as thin lines
+     */
+    restShown: boolean;
+    /**
+     * 0..1, 0 for no fill (see TriangleFillUtil)
+     */
+    fillOpacity: number;
+    /**
+     * undefined for the color of the sides
+     */
+    fillColor?: number;
 }
 
 /**
@@ -67,6 +82,7 @@ export interface ISymbology {
      */
     label: ILabelLook;
     circle: IRouteLook;
+    triangle: ITriangleLook;
     eclipse: IEclipseLook;
     /**
      * by level (hPa), what a level sets, the level's defaults for the rest (see WindUtil.toLevelLook)

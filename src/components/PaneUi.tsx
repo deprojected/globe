@@ -243,14 +243,14 @@ export const PaneGroupHead = (props: { open: boolean, title: string, note?: stri
 );
 
 /**
- * an item of a list: an optional eye, the name, a note and a button opening its page
+ * an item of a list: an optional eye (disabled where there is nothing to show or hide yet), the name, a note and a button opening its page
  */
-export const PaneItemRow = (props: { label: string, note?: string, indent?: boolean, shown?: boolean, onToggle?: () => void, onOpen?: () => void, children?: ReactNode }) => {
-    const { label, note, indent, shown, onToggle, onOpen, children } = props;
+export const PaneItemRow = (props: { label: string, note?: string, indent?: boolean, shown?: boolean, toggleDisabled?: boolean, onToggle?: () => void, onOpen?: () => void, children?: ReactNode }) => {
+    const { label, note, indent, shown, toggleDisabled, onToggle, onOpen, children } = props;
     const dim = shown === false;
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}`, pl: indent ? '20px' : 0 }}>
-            {onToggle && shown !== undefined ? <PaneEye shown={shown} label={label} onToggle={onToggle} /> : null}
+            {onToggle && shown !== undefined ? <PaneEye shown={shown} label={label} disabled={toggleDisabled} onToggle={onToggle} /> : null}
             <Box
                 component="span"
                 title={label}

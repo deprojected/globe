@@ -10,6 +10,7 @@ import { KmlUtil } from "../utils/KmlUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { TriangleUtil } from "../utils/TriangleUtil";
 import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
 import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneRow, PaneSection } from "./PaneUi";
 import { ACCENT, blurOnEnter, WARNING_COLOR } from "./panelStyles";
@@ -18,6 +19,7 @@ import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
+import { ITriangle } from "./types/ITriangle";
 
 export interface IFeaturePanelProps {
     flights: IFlightTrack[];
@@ -45,7 +47,7 @@ export interface IFeaturePanelProps {
      */
     labelsStored?: boolean;
     /**
-     * set while the next click on the globe places a label, or the start or end of a great circle
+     * set while the next click on the globe places a label, the start or end of a great circle, or a corner of a triangle
      */
     picking?: TPickMode;
     onPickingChange: (picking?: TPickMode) => void;
@@ -63,6 +65,15 @@ export interface IFeaturePanelProps {
      * false if the great circles could not be stored (they are lost on reload)
      */
     greatCirclesStored?: boolean;
+    /**
+     * spherical triangles through three places picked on the globe
+     */
+    triangles: ITriangle[];
+    onTrianglesChange: (triangles: ITriangle[]) => void;
+    /**
+     * false if the triangles could not be stored (they are lost on reload)
+     */
+    trianglesStored?: boolean;
     /**
      * the eclipses shown or shown before, stored with their keyframes
      */
@@ -89,7 +100,7 @@ export interface IFeaturePanelProps {
      */
     onStyleLayer: (id: string) => void;
     /**
-     * true while a keyframe sequence renders, no labels or great circles can be placed then
+     * true while a keyframe sequence renders, no labels, great circles or triangles can be placed then
      */
     renderActive: boolean;
 }
@@ -190,7 +201,7 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -206,7 +217,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         };
     }, []);
 
-    // the flights and great circles unfolded, by id
+    // the flights, great circles and triangles unfolded, by id
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
     const toggleUnfolded = (id: string) => setUnfolded(prev => {
         const next = new Set(prev);
@@ -224,7 +235,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             return;
         }
         const { kind, id } = selectRequest;
-        if (kind === 'flight' || kind === 'circle') {
+        if (kind === 'flight' || kind === 'circle' || kind === 'triangle') {
             setUnfolded(prev => new Set(prev).add(id));
         } else if (kind === 'eclipse') {
             setEclipsesOpen(true);
@@ -240,15 +251,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return () => cancelAnimationFrame(frame);
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // a flight or great circle just added unfolds
-    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles].map(item => item.id)));
+    // a flight, great circle or triangle just added unfolds
+    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles, ...triangles].map(item => item.id)));
     useEffect(() => {
-        const added = [...flights, ...greatCircles].filter(item => !knownRef.current.has(item.id));
-        knownRef.current = new Set([...flights, ...greatCircles].map(item => item.id));
+        const items = [...flights, ...greatCircles, ...triangles];
+        const added = items.filter(item => !knownRef.current.has(item.id));
+        knownRef.current = new Set(items.map(item => item.id));
         if (added.length > 0) {
             setUnfolded(prev => new Set([...prev, ...added.map(item => item.id)]));
         }
-    }, [flights, greatCircles]);
+    }, [flights, greatCircles, triangles]);
 
     // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
     const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
@@ -328,6 +340,11 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         onGreatCirclesChange(greatCircles.map(c => c.id === circle.id ? { ...c, [end]: { ...circle[end], ...change } } : c));
     };
 
+    const changeTriangleText = (triangle: ITriangle, index: number, text: string) => {
+        const corners = triangle.corners.map((corner, i) => i === index ? { ...corner, text } : corner) as ITriangle['corners'];
+        onTrianglesChange(triangles.map(t => t.id === triangle.id ? { ...t, corners } : t));
+    };
+
     const handleDrop = (e: DragEvent<HTMLDivElement>) => {
         e.preventDefault();
         e.stopPropagation();
@@ -343,6 +360,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const warning = (show: boolean, what: string) => show ? <Box sx={{ color: WARNING_COLOR, mt: '4px' }}>browser storage full, {what} will be lost on reload</Box> : null;
     const uploadedLayers = geoJsonLayers.filter(l => !l.builtIn);
     const pickingCircle = picking === 'circleFrom' || picking === 'circleTo';
+    const pickingTriangle = picking === 'triangleA' || picking === 'triangleB' || picking === 'triangleC';
 
     return (
         <Pane>
@@ -481,6 +499,65 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 </FoldingItem>
             ))}
             {warning(!greatCirclesStored, 'great circles')}
+
+            <PaneSection title={`triangles · ${triangles.length}`} />
+            <PickButton
+                active={pickingTriangle}
+                disabled={renderActive}
+                idle="+ place a triangle"
+                picking={`click corner ${picking === 'triangleC' ? 'C' : picking === 'triangleB' ? 'B' : 'A'}`}
+                title="place a spherical triangle: click this, then click its three corners on the globe"
+                onClick={() => onPickingChange(pickingTriangle ? undefined : 'triangleA')}
+            />
+            {triangles.map(triangle => {
+                const measures = TriangleUtil.toMeasures(triangle.corners);
+                return (
+                    <FoldingItem
+                        key={triangle.id}
+                        id={triangle.id}
+                        kind="triangle"
+                        open={unfolded.has(triangle.id)}
+                        onToggle={() => toggleUnfolded(triangle.id)}
+                        title={(
+                            <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
+                                <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="spherical excess: the sum of the angles less 180°">{TriangleUtil.formatExcess(measures.excess)}</Box>
+                                <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{TriangleUtil.toListText(triangle)}</Box>
+                            </Box>
+                        )}
+                        actions={<IconButton aria-label="remove this triangle" title="remove this triangle" onClick={() => onTrianglesChange(triangles.filter(t => t.id !== triangle.id))}>✕</IconButton>}
+                    >
+                        {triangle.corners.map((corner, index) => (
+                            <PaneRow key={index}>
+                                <Box component="span" sx={{ width: 14, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{TriangleUtil.CORNER_NAMES[index]}</Box>
+                                <PaneField
+                                    mono={false}
+                                    sx={{ flex: 1, minWidth: 0 }}
+                                    value={corner.text}
+                                    placeholder={GroundLabelUtil.formatCoordinates(corner.lon, corner.lat)}
+                                    title={GroundLabelUtil.formatCoordinates(corner.lon, corner.lat)}
+                                    inputProps={{ 'aria-label': `text of corner ${TriangleUtil.CORNER_NAMES[index]}` }}
+                                    onChange={e => changeTriangleText(triangle, index, e.target.value)}
+                                    onKeyDown={blurOnEnter}
+                                />
+                                <Box component="span" sx={{ ...MONO_SX, width: 64, flex: 'none', textAlign: 'right' }} title="the angle at this corner">{measures.angles[index].toFixed(2)}°</Box>
+                            </PaneRow>
+                        ))}
+                        <Box sx={{ ...MONO_SX, lineHeight: '24px', color: '#c9c6bf', mt: '6px' }}>
+                            {[
+                                ...TriangleUtil.SIDE_NAMES.map((name, index) => ({ name: `side ${name}`, value: `${Math.round(measures.sidesKm[index]).toLocaleString('en-US')} km`, title: undefined })),
+                                { name: 'angle sum', value: TriangleUtil.formatSum(measures.excess), title: 'the sum of the three angles, 180° on a flat surface' },
+                                { name: 'excess', value: TriangleUtil.formatExcess(measures.excess), title: 'spherical excess: the sum of the angles less 180°' },
+                                { name: 'area', value: TriangleUtil.formatArea(measures.areaKm2), title: 'the excess in radians times the square of the earth\'s radius (a sphere of 6371 km)' },
+                            ].map(({ name, value, title }) => (
+                                <Box key={name} title={title} sx={{ display: 'flex' }}>
+                                    <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM }}>{name}</Box>{value}
+                                </Box>
+                            ))}
+                        </Box>
+                    </FoldingItem>
+                );
+            })}
+            {warning(!trianglesStored, 'triangles')}
 
             <Box sx={{ mt: '18px' }}>
                 <PaneGroupHead

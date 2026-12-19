@@ -1,6 +1,8 @@
 import { Vector3 } from "three";
 import { IGreatCircle, IGreatCircleEnd } from "../components/types/IGreatCircle";
+import { IRasterData } from "../raster/IRasterData";
 import { GeoUtil } from "./GeoUtil";
+import { GroundLabelUtil } from "./GroundLabelUtil";
 import { ObjectUtil } from "./ObjectUtil";
 
 const STORAGE_KEY = 'globe.greatCircles.v1';
@@ -88,6 +90,17 @@ export class GreatCircleUtil {
      * ends closer than this (or closer than this to opposite each other), in degrees, do not define a circle
      */
     static readonly MIN_ANGLE_DEG = 0.01;
+    /**
+     * after the water's sun glint (2), like flight routes: lines write depth, the additive glint drawn after them would be missing under them and they would show dark on it
+     */
+    static readonly LINE_RENDER_ORDER = 3;
+    /**
+     * the rest of the circle is this much as wide as the part between the ends (the route symbol's width)
+     */
+    static readonly REST_WIDTH_SHARE = 1 / 3;
+
+    static readonly toUnit = toUnit;
+    static readonly toLonLat = toLonLat;
 
     /**
      * angle between two positions, in degrees
@@ -166,6 +179,18 @@ export class GreatCircleUtil {
         return runs.filter(r => r.length > 1);
     }
 
+    /**
+     * positions in the geographic frame, on the terrain at the height of the labels' anchors (see GroundLabelUtil.toOffH), so a line meets the dots of the labels
+     */
+    static toScenePoints(run: TLonLat[], degS: number, rasterData: IRasterData | undefined, reliefHeight: number): Vector3[] {
+        const baseGeo = GeoUtil.toSphereCapGeo(degS, 0);
+        const sphereCapGeo = { ...baseGeo };
+        return run.map(([lon, lat]) => {
+            sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
+            return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
+        });
+    }
+
     static create(from: IGreatCircleEnd, to: IGreatCircleEnd): IGreatCircle {
         return {
             id: ObjectUtil.createId(),
@@ -201,5 +226,6 @@ export class GreatCircleUtil {
     }
 
     static readonly sanitize = sanitizeCircle;
+    static readonly sanitizeEnd = sanitizeEnd;
 
 }

@@ -11,6 +11,7 @@ import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { PngUtil } from "../utils/PngUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
 import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
+import { TriangleFillUtil } from "../utils/TriangleFillUtil";
 import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
 import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
 import { GlossUtil } from "../utils/GlossUtil";
@@ -92,7 +93,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -137,6 +138,22 @@ function GlobeComponent(props: IGlobeProps) {
      */
     const baseStyleUniforms = useMemo(() => BaseStyleShaderUtil.createUniforms(), []);
     /**
+     * the fill of the triangles (see TriangleFillUtil), uniforms only too
+     */
+    const triangleFillUniforms = useMemo(() => TriangleFillUtil.createUniforms(), []);
+    useEffect(() => {
+        TriangleFillUtil.updateTriangles(triangleFillUniforms, (triangles ?? []).filter(t => t.visible));
+        invalidate();
+    }, [triangles, triangleFillUniforms, invalidate]);
+    useEffect(() => {
+        triangleFillUniforms.uTriangleOpacity.value = triangleFillOpacity;
+        triangleFillUniforms.uTriangleColor.value.setHex(triangleFillColor);
+        invalidate();
+    }, [triangleFillOpacity, triangleFillColor, triangleFillUniforms, invalidate]);
+    useEffect(() => {
+        return () => triangleFillUniforms.uTriangleSides.value.dispose();
+    }, [triangleFillUniforms]);
+    /**
      * how dark the washed base is, the gloss is softened on a dark one (see GlossUtil)
      */
     const washDarkness = BaseStyleShaderUtil.toDarkness(wash, washColor);
@@ -147,9 +164,10 @@ function GlobeComponent(props: IGlobeProps) {
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
             // after the ground fill, so its code runs before the fills
             BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
+            TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle`,
-    }), [atmosphereLand, groundFillUniform, baseStyleUniforms]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-trianglefill`,
+    }), [atmosphereLand, groundFillUniform, baseStyleUniforms, triangleFillUniforms]);
 
     /**
      * the environment the gloss reflects, created when the gloss is first switched on

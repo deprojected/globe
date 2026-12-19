@@ -7,13 +7,14 @@ import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { TriangleUtil } from "../utils/TriangleUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
 import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { ICloudLayerLook, ILabelLook, IRouteLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
+import { ICloudLayerLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
     /**
@@ -35,7 +36,7 @@ export interface IStyleItemsProps {
     listHead?: ReactNode;
 }
 
-type TRouteKind = 'flight' | 'circle' | 'eclipse';
+type TRouteKind = 'flight' | 'circle' | 'triangle' | 'eclipse';
 
 /**
  * the names of the kinds, in the list and in the dialogs' titles, and of their owners, for the leader's "from ..." color
@@ -43,6 +44,7 @@ type TRouteKind = 'flight' | 'circle' | 'eclipse';
 const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string }[] = [
     { kind: 'flight', name: 'flights', owner: 'flight', line: 'route and marker' },
     { kind: 'circle', name: 'great circles', owner: 'circle', line: 'between the ends, the rest thinner' },
+    { kind: 'triangle', name: 'triangles', owner: 'triangle', line: 'the sides' },
     { kind: 'eclipse', name: 'eclipses', owner: 'eclipse', line: 'center line, limits and shadows' },
 ];
 
@@ -63,7 +65,7 @@ const count = (shown: number, all: number) => `${shown} / ${all}`;
 /**
  * the head of a page: back to the list, where the item belongs, its name, and an eye where it is shown or not
  */
-function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?: { shown: boolean, onToggle: () => void } }) {
+function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?: { shown: boolean, disabled?: boolean, onToggle: () => void } }) {
     const { crumb, name, onBack, eye } = props;
     // a page opened from far down the list starts at its top
     const ref = useRef<HTMLDivElement>(null);
@@ -78,7 +80,7 @@ function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?
                 <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM }}>{crumb}</Box>
                 <Box sx={{ fontSize: '17px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
             </Box>
-            {eye ? <PaneEye shown={eye.shown} label={name} onToggle={eye.onToggle} /> : null}
+            {eye ? <PaneEye shown={eye.shown} label={name} disabled={eye.disabled} onToggle={eye.onToggle} /> : null}
         </Box>
     );
 }
@@ -110,10 +112,10 @@ function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look
 }
 
 /**
- * the line of all flights, great circles or eclipses, and their labels
+ * the line of all flights, great circles, triangles or eclipses, and their labels
  */
-function RouteLookRows(props: { name: string, owner: string, line: string, look: IRouteLook, onChange: (look: IRouteLook) => void }) {
-    const { name, owner, line, look, onChange } = props;
+function RouteLookRows(props: { name: string, owner: string, line: string, look: IRouteLook, onChange: (look: IRouteLook) => void, lineRows?: ReactNode }) {
+    const { name, owner, line, look, onChange, lineRows } = props;
     return (
         <>
             <PaneSection title="line" />
@@ -121,6 +123,7 @@ function RouteLookRows(props: { name: string, owner: string, line: string, look:
                 <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>{line}</Box>
                 <RouteSymbolSwatch title={name} symbol={look.route} onChange={route => onChange({ ...look, route })} />
             </PaneRow>
+            {lineRows}
             <PaneSection title="label" />
             <LabelLookRows
                 title={name}
@@ -220,7 +223,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 }
 
 /**
- * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, eclipses) and groups that fold for the levels of the wind, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
+ * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, eclipses) and groups that fold for the levels of the wind, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
  * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
@@ -229,7 +232,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 function StyleItemsComponent(props: IStyleItemsProps) {
 
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
-    const { symbology, geoJsonLayers, flights, labels, circles, eclipses } = state;
+    const { symbology, geoJsonLayers, flights, labels, circles, triangles, eclipses } = state;
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
     const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
@@ -254,6 +257,14 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         onChange({ symbology: { ...symbology, wind: { ...symbology.wind, [level]: sanitized } } });
     };
     const changeCloud = (layer: TCloudLayer, look: ICloudLayerLook) => onChange({ symbology: { ...symbology, cloud: { ...symbology.cloud, [layer]: look } } });
+    const changeTriangle = (change: Partial<ITriangleLook>) => {
+        const triangle: ITriangleLook = { ...symbology.triangle, ...change };
+        // the color of the sides again
+        if (triangle.fillColor === undefined) {
+            delete triangle.fillColor;
+        }
+        onChange({ symbology: { ...symbology, triangle } });
+    };
     const toggleLayer = (id: string) => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === id ? { ...l, visible: !l.visible } : l) });
 
     /**
@@ -281,7 +292,27 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 onChange({ circles: circles.map(c => ({ ...c, visible })) });
             },
         },
+        triangle: {
+            shown: triangles.filter(t => t.visible).length, all: triangles.length,
+            toggle: () => {
+                const visible = !triangles.some(t => t.visible);
+                onChange({ triangles: triangles.map(t => ({ ...t, visible })) });
+            },
+        },
+        // those stored, i.e. shown once in content
+        eclipse: {
+            shown: eclipses.filter(e => e.visible).length, all: eclipses.length,
+            toggle: () => {
+                const visible = !eclipses.some(e => e.visible);
+                onChange({ eclipses: eclipses.map(e => ({ ...e, visible })) });
+            },
+        },
     };
+
+    /**
+     * the eye of a kind, as in its row of the list
+     */
+    const toEye = (kind: keyof typeof kinds) => ({ shown: kinds[kind].all === 0 || kinds[kind].shown > 0, disabled: kinds[kind].all === 0, onToggle: kinds[kind].toggle });
 
     // a page whose item went away (i.e. a layer removed) falls back to the list
     const windLevel = page?.kind === 'wind' ? windLevels.find(index => String(index.level) === page.level) : undefined;
@@ -293,11 +324,26 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     if (routeKind) {
         const look = symbology[routeKind.kind];
         const setLook = (change: IRouteLook) => onChange({ symbology: { ...symbology, [routeKind.kind]: { ...look, ...change } } });
-        const kindToggle = routeKind.kind === 'eclipse' ? undefined : kinds[routeKind.kind];
         return (
             <Box>
-                <PageHead crumb="style › items" name={routeKind.name} onBack={back} eye={kindToggle && kindToggle.all > 0 ? { shown: kindToggle.shown > 0, onToggle: kindToggle.toggle } : undefined} />
-                <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} />
+                <PageHead crumb="style › items" name={routeKind.name} onBack={back} eye={toEye(routeKind.kind)} />
+                <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} lineRows={routeKind.kind === 'triangle' ? (
+                    <>
+                        <PaneRow>
+                            <Box component="label" htmlFor="triangle-rest" sx={{ flex: 1, cursor: 'pointer' }} title="the great circles the sides lie on all around the globe, as thin lines in the same color">full great circles</Box>
+                            <Switch id="triangle-rest" checked={symbology.triangle.restShown} onChange={e => changeTriangle({ restShown: e.target.checked })} />
+                        </PaneRow>
+                        <PaneSection title="fill" />
+                        <PanePercentRow label="opacity" title="opacity of the fill, 0 % for none" value={symbology.triangle.fillOpacity} onChange={fillOpacity => changeTriangle({ fillOpacity })} />
+                        <PaneRow>
+                            <PaneLabel>color</PaneLabel>
+                            <PaneColor label="fill color" title="color of the fill" value={symbology.triangle.fillColor ?? look.route.color} disabled={symbology.triangle.fillOpacity === 0} onChange={fillColor => changeTriangle({ fillColor })} />
+                            {symbology.triangle.fillColor !== undefined ? (
+                                <IconButton aria-label="back to the color of the sides" title="back to the color of the sides" onClick={() => changeTriangle({ fillColor: undefined })}><ResetIcon fontSize="small" /></IconButton>
+                            ) : <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>as the sides</Box>}
+                        </PaneRow>
+                    </>
+                ) : undefined} />
                 {routeKind.kind === 'eclipse' ? (
                     <PaneRow>
                         <PaneLabel title="where the leader line of a solar eclipse's label attaches, in percent of the center line's length (lunar eclipses have no label)">position</PaneLabel>
@@ -327,6 +373,17 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         }))}
                     />
                 ) : null}
+                {routeKind.kind === 'triangle' ? (
+                    <EachRows
+                        empty="none yet, place one in content"
+                        entries={triangles.map(t => ({
+                            key: t.id,
+                            label: `${TriangleUtil.toListText(t)} · ${TriangleUtil.formatExcess(TriangleUtil.toMeasures(t.corners).excess)}`,
+                            shown: t.visible,
+                            onToggle: () => onChange({ triangles: triangles.map(o => o.id === t.id ? { ...o, visible: !t.visible } : o) }),
+                        }))}
+                    />
+                ) : null}
                 {routeKind.kind === 'eclipse' ? <PaneNote>How all eclipses look. Which ones are shown is set in content.</PaneNote> : null}
             </Box>
         );
@@ -335,7 +392,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     if (page?.kind === 'label') {
         return (
             <Box>
-                <PageHead crumb="style › items" name="labels" onBack={back} eye={kinds.label.all > 0 ? { shown: kinds.label.shown > 0, onToggle: kinds.label.toggle } : undefined} />
+                <PageHead crumb="style › items" name="labels" onBack={back} eye={toEye('label')} />
                 <PaneSection title="look" />
                 <LabelLookRows title="labels" look={symbology.label} onChange={label => onChange({ symbology: { ...symbology, label } })} />
                 <EachRows
@@ -392,10 +449,11 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         <Box>
             {listHead}
             <PaneSection title="items" />
-            <PaneItemRow label="flights" note={count(kinds.flight.shown, kinds.flight.all)} shown={kinds.flight.all === 0 || kinds.flight.shown > 0} onToggle={kinds.flight.all > 0 ? kinds.flight.toggle : undefined} onOpen={() => setPage({ kind: 'route', route: 'flight' })} />
-            <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} onToggle={kinds.label.all > 0 ? kinds.label.toggle : undefined} onOpen={() => setPage({ kind: 'label' })} />
-            <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} onToggle={kinds.circle.all > 0 ? kinds.circle.toggle : undefined} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
-            <PaneItemRow label="eclipses" note={`${eclipses.filter(e => e.visible).length} shown`} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
+            <PaneItemRow label="flights" note={count(kinds.flight.shown, kinds.flight.all)} shown={kinds.flight.all === 0 || kinds.flight.shown > 0} toggleDisabled={kinds.flight.all === 0} onToggle={kinds.flight.toggle} onOpen={() => setPage({ kind: 'route', route: 'flight' })} />
+            <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} toggleDisabled={kinds.label.all === 0} onToggle={kinds.label.toggle} onOpen={() => setPage({ kind: 'label' })} />
+            <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} toggleDisabled={kinds.circle.all === 0} onToggle={kinds.circle.toggle} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
+            <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
+            <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
 
             {windLevels.length > 0 ? (
                 <>

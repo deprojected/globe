@@ -4,6 +4,7 @@ import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from '../components/types/ILay
 import { EclipseUtil } from './EclipseUtil';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
+import { TriangleUtil } from './TriangleUtil';
 import { GroundLabelUtil } from './GroundLabelUtil';
 import { IStyleState, StyleUtil } from './StyleUtil';
 import { SymbologyUtil } from './SymbologyUtil';
@@ -18,7 +19,7 @@ const flight = (fileName: string, visible?: boolean): IFlightTrack => ({ id: fil
  * what a style decides, with nothing but the given layers and settings
  */
 const toState = (layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}): IStyleState => ({
-    layers, geoJsonLayers, symbology: SYMBOLOGY, flights: [], labels: [], circles: [], eclipses: [], ...rest,
+    layers, geoJsonLayers, symbology: SYMBOLOGY, flights: [], labels: [], circles: [], triangles: [], eclipses: [], ...rest,
 });
 
 /**
@@ -45,10 +46,11 @@ describe('StyleUtil', () => {
         const layers = [...builtIns(), upload('cables.geojson')];
         const label = GroundLabelUtil.create(1, 2, 'here');
         const circle = { ...GreatCircleUtil.create({ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 10 }), visible: false };
+        const triangle = { ...TriangleUtil.create([{ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 0 }, { text: 'c', lon: 0, lat: 10 }]), visible: false };
         const solar = EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 });
         const lunar = { ...EclipseUtil.createItem({ body: 'lunar', kind: 'partial', peak: 2000 }), visible: false };
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
-            flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], eclipses: [solar, lunar],
+            flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
@@ -56,7 +58,7 @@ describe('StyleUtil', () => {
         expect(style.layers[7].look).not.toHaveProperty('visible');
         expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
         expect(style.visibility).toEqual({
-            flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false },
+            flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false },
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
         expect(style.layers[7].look.labelField).toBe('name');
@@ -136,7 +138,7 @@ describe('StyleUtil', () => {
         expect(loaded[1].display).toMatchObject({ wash: 1, axis: false, washColor: 0xffffff });
         // a style stored before it held the symbology or what is shown takes the defaults
         expect(loaded[1].symbology).toEqual(SYMBOLOGY);
-        expect(loaded[1].visibility).toEqual({ flights: {}, labels: {}, circles: {}, eclipses: [] });
+        expect(loaded[1].visibility).toEqual({ flights: {}, labels: {}, circles: {}, triangles: {}, eclipses: [] });
         // the built-in layer shown as by its default
         expect(loaded[1].layers[0].visible).toBe(true);
         // a look stored before symbols, for an upload of unknown kind, gives a look per kind
@@ -181,26 +183,28 @@ describe('StyleUtil', () => {
     it('applies what of the content a style shows, flights by file name, labels and circles by id, eclipses by body and peak', () => {
         const label = GroundLabelUtil.create(1, 2, 'here');
         const circle = GreatCircleUtil.create({ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 10 });
+        const triangle = TriangleUtil.create([{ text: 'a', lon: 0, lat: 0 }, { text: 'b', lon: 10, lat: 0 }, { text: 'c', lon: 0, lat: 10 }]);
         const stored = { ...EclipseUtil.createItem({ body: 'lunar', kind: 'partial', peak: 3000 }), visible: true };
         const style = StyleUtil.sanitize({
             name: 'shows', visibility: {
-                flights: { 'b.kml': false, 'x.kml': 'no' }, labels: { [label.id]: false }, circles: { [circle.id]: false },
+                flights: { 'b.kml': false, 'x.kml': 'no' }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false },
                 eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }, { body: 'mars', kind: 'total', peak: 1 }, { body: 'solar', kind: 'annular' }],
                 wind: ['2026-01-01T00:00:00Z', 'never', 7],
             },
         })!;
         expect(style.visibility).toEqual({
-            flights: { 'b.kml': false }, labels: { [label.id]: false }, circles: { [circle.id]: false },
+            flights: { 'b.kml': false }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false },
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
         const applied = StyleUtil.apply(style, toState(DEFAULT_LAYER_SETTINGS, [], {
             flights: [{ ...flight('a.kml', false), id: 'one' }, { ...flight('b.kml'), id: 'two' }],
-            labels: [label, GroundLabelUtil.create(3, 4)], circles: [circle], eclipses: [stored],
+            labels: [label, GroundLabelUtil.create(3, 4)], circles: [circle], triangles: [triangle], eclipses: [stored],
         }));
         // a flight unknown to the style is shown, a flight of the file name it hides is hidden whatever its id
         expect(applied.flights.map(f => f.visible)).toEqual([true, false]);
         expect(applied.labels.map(l => l.visible)).toEqual([false, true]);
         expect(applied.circles[0].visible).toBe(false);
+        expect(applied.triangles[0].visible).toBe(false);
         // the eclipse it shows is added, the stored one is hidden, not removed, in the order of their peaks
         expect(applied.eclipses.map(e => [e.body, e.peak, e.visible])).toEqual([['solar', 1000, true], ['lunar', 3000, false]]);
         expect(applied.eclipses[1]).toEqual({ ...stored, visible: false });
