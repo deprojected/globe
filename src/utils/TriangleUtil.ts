@@ -30,6 +30,10 @@ interface ILonLat {
     lat: number;
 }
 type TCorners = readonly [ILonLat, ILonLat, ILonLat];
+/**
+ * the corners of one triangle of a strip
+ */
+export type TFaceCorners = [IGreatCircleEnd, IGreatCircleEnd, IGreatCircleEnd];
 
 /**
  * the numbers of a spherical triangle, angles in degrees
@@ -65,16 +69,30 @@ export interface IAngleMark {
  * validate a stored triangle, undefined if it is not usable
  */
 const sanitizeTriangle = (value: any): ITriangle | undefined => {
-    const corners: (IGreatCircleEnd | undefined)[] = Array.isArray(value?.corners) && value.corners.length === 3 ? value.corners.map(GreatCircleUtil.sanitizeEnd) : [];
+    const corners: (IGreatCircleEnd | undefined)[] = Array.isArray(value?.corners) ? value.corners.map(GreatCircleUtil.sanitizeEnd) : [];
     const [a, b, c] = corners;
     if (!a || !b || !c || !TriangleUtil.isDefined([a, b, c])) {
         return undefined;
     }
-    return {
+    const triangle: ITriangle = {
         id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),
         corners: [a, b, c],
+        joins: [],
         visible: typeof value.visible === 'boolean' ? value.visible : true,
     };
+    // the strip as far as it is valid: each corner joined to a side that has one triangle yet
+    for (let i = 3; i < corners.length; i++) {
+        const corner = corners[i];
+        const join = Array.isArray(value.joins) ? value.joins[i - 3] : undefined;
+        const [from, to] = Array.isArray(join) ? join : [];
+        const sharing = TriangleUtil.toFaces(triangle).filter(face => from !== to && face.includes(from) && face.includes(to)).length;
+        if (!corner || sharing !== 1 || !TriangleUtil.isDefined([triangle.corners[from], triangle.corners[to], corner])) {
+            break;
+        }
+        triangle.corners.push(corner);
+        triangle.joins.push([from, to]);
+    }
+    return triangle;
 };
 
 /**
@@ -88,8 +106,35 @@ export class TriangleUtil {
     /**
      * the names of the corners, and their texts where no named place was picked
      */
-    static readonly CORNER_NAMES = ['A', 'B', 'C'] as const;
-    static readonly SIDE_NAMES = ['AB', 'BC', 'CA'] as const;
+    static toCornerName(index: number): string {
+        return String.fromCharCode(65 + index % 26) + (index >= 26 ? Math.floor(index / 26) : '');
+    }
+
+    /**
+     * the triangles of the strip, as the places of their corners in the corners, the side shared with one before them first
+     */
+    static toFaces({ joins }: Pick<ITriangle, 'joins'>): [number, number, number][] {
+        return [[0, 1, 2], ...joins.map(([from, to], i): [number, number, number] => [from, to, i + 3])];
+    }
+
+    static toFaceCorners(triangle: ITriangle): TFaceCorners[] {
+        return TriangleUtil.toFaces(triangle).map(([a, b, c]) => [triangle.corners[a], triangle.corners[b], triangle.corners[c]]);
+    }
+
+    /**
+     * the sides of the strip, each once, the first between the first two corners (the baseline, see TriangleStripUtil.toSurvey)
+     */
+    static toSides(triangle: Pick<ITriangle, 'joins'>): [number, number][] {
+        return TriangleUtil.toFaces(triangle).flatMap(([a, b, c], i): [number, number][] => i === 0 ? [[a, b], [b, c], [c, a]] : [[b, c], [c, a]]);
+    }
+
+    /**
+     * the excess and the area of all triangles of the strip
+     */
+    static toTotals(triangle: ITriangle): Pick<ITriangleMeasures, 'excess' | 'areaKm2'> {
+        const measures = TriangleUtil.toFaceCorners(triangle).map(TriangleUtil.toMeasures);
+        return { excess: measures.reduce((sum, m) => sum + m.excess, 0), areaKm2: measures.reduce((sum, m) => sum + m.areaKm2, 0) };
+    }
 
     /**
      * the angles, sides, excess and area
@@ -220,16 +265,18 @@ export class TriangleUtil {
     }
 
     /**
-     * the corners' texts, for lists
+     * the corners' texts, for lists, of a strip the first and the last one
      */
-    static toListText(triangle: ITriangle): string {
-        return triangle.corners.map((corner, index) => corner.text.trim() || TriangleUtil.CORNER_NAMES[index]).join(' – ');
+    static toListText({ corners, joins }: ITriangle): string {
+        const texts = corners.map((corner, index) => corner.text.trim() || TriangleUtil.toCornerName(index));
+        return joins.length === 0 ? texts.join(' – ') : `${texts[0]} … ${texts[texts.length - 1]} · ${joins.length + 1} triangles`;
     }
 
-    static create(corners: ITriangle['corners']): ITriangle {
+    static create(corners: TFaceCorners): ITriangle {
         return {
             id: ObjectUtil.createId(),
             corners,
+            joins: [],
             visible: true,
         };
     }

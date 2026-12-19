@@ -3,11 +3,12 @@ import { ITriangle } from "../components/types/ITriangle";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
+import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 import { TwilightShaderUtil } from "./TwilightShaderUtil";
 
 export interface ITriangleFillUniforms {
     /**
-     * a row per triangle, a pixel per side: the normal of the plane of its great circle, pointing to the inside of the triangle
+     * a row per triangle (each one of a strip), a pixel per side: the normal of the plane of its great circle, pointing to the inside of the triangle
      */
     uTriangleSides: IUniform<Texture>;
     /**
@@ -23,9 +24,10 @@ export interface ITriangleFillUniforms {
 }
 
 const toTexture = (triangles: ITriangle[]): DataTexture => {
-    const data = new Float32Array(Math.max(1, triangles.length) * 3 * 4);
-    triangles.forEach((triangle, row) => TriangleFillUtil.toSides(triangle.corners).forEach((side, col) => data.set(side, (row * 3 + col) * 4)));
-    const texture = new DataTexture(data, 3, Math.max(1, triangles.length), RGBAFormat, FloatType);
+    const faces = triangles.flatMap(TriangleUtil.toFaceCorners);
+    const data = new Float32Array(Math.max(1, faces.length) * 3 * 4);
+    faces.forEach((corners, row) => TriangleFillUtil.toSides(corners).forEach((side, col) => data.set(side, (row * 3 + col) * 4)));
+    const texture = new DataTexture(data, 3, Math.max(1, faces.length), RGBAFormat, FloatType);
     texture.minFilter = NearestFilter;
     texture.magFilter = NearestFilter;
     texture.needsUpdate = true;
@@ -58,7 +60,7 @@ export class TriangleFillUtil {
      * the unit normals of the planes of the three sides, pointing to the inside: a place is inside where it is on the positive side of all three
      * (the sides are shorter than half a circle, so the triangle is the intersection of three half spheres)
      */
-    static toSides(corners: ITriangle['corners']): [number, number, number][] {
+    static toSides(corners: TFaceCorners): [number, number, number][] {
         const units = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
         return units.map((unit, index) => {
             const normal = unit.clone().cross(units[(index + 1) % 3]).normalize();
@@ -75,7 +77,7 @@ export class TriangleFillUtil {
     static updateTriangles(uniforms: ITriangleFillUniforms, triangles: ITriangle[]): void {
         uniforms.uTriangleSides.value.dispose();
         uniforms.uTriangleSides.value = toTexture(triangles);
-        uniforms.uTriangleCount.value = triangles.length;
+        uniforms.uTriangleCount.value = triangles.reduce((sum, { joins }) => sum + 1 + joins.length, 0);
     }
 
     static updateCurvature(uniforms: ITriangleFillUniforms, degS: number): void {
@@ -172,7 +174,8 @@ const FRAGMENT_MAIN = /* glsl */`
                 dot( trianglePlace, texelFetch( uTriangleSides, ivec2( 0, i ), 0 ).xyz ),
                 dot( trianglePlace, texelFetch( uTriangleSides, ivec2( 1, i ), 0 ).xyz ) ),
                 dot( trianglePlace, texelFetch( uTriangleSides, ivec2( 2, i ), 0 ).xyz ) );
-            triangleCover = max( triangleCover, smoothstep( - triangleSoft, triangleSoft, triangleInside ) );
+            // added up, so there is no seam along a side shared by two triangles
+            triangleCover = min( 1.0, triangleCover + smoothstep( - triangleSoft, triangleSoft, triangleInside ) );
         }
         outgoingLight = mix( outgoingLight, uTriangleColor, triangleCover * uTriangleOpacity );
     }

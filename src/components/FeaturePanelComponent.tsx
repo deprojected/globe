@@ -10,6 +10,7 @@ import { KmlUtil } from "../utils/KmlUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
 import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneRow, PaneSection } from "./PaneUi";
@@ -51,6 +52,11 @@ export interface IFeaturePanelProps {
      */
     picking?: TPickMode;
     onPickingChange: (picking?: TPickMode) => void;
+    /**
+     * the triangle whose next corners are picked, so it grows into a strip, undefined stops
+     */
+    extendTriangleId?: string;
+    onExtendTriangle: (id?: string) => void;
     /**
      * a label just placed, its text field is focused once
      */
@@ -201,7 +207,7 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const [dragOver, setDragOver] = useState<boolean>(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -341,7 +347,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     };
 
     const changeTriangleText = (triangle: ITriangle, index: number, text: string) => {
-        const corners = triangle.corners.map((corner, i) => i === index ? { ...corner, text } : corner) as ITriangle['corners'];
+        const corners = triangle.corners.map((corner, i) => i === index ? { ...corner, text } : corner);
         onTrianglesChange(triangles.map(t => t.id === triangle.id ? { ...t, corners } : t));
     };
 
@@ -510,7 +516,17 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 onClick={() => onPickingChange(pickingTriangle ? undefined : 'triangleA')}
             />
             {triangles.map(triangle => {
-                const measures = TriangleUtil.toMeasures(triangle.corners);
+                const faces = TriangleUtil.toFaces(triangle);
+                const measures = TriangleUtil.toFaceCorners(triangle).map(TriangleUtil.toMeasures);
+                const [first] = measures;
+                const { excess, areaKm2 } = TriangleUtil.toTotals(triangle);
+                const single = triangle.joins.length === 0;
+                const toNames = (indices: number[]) => indices.map(TriangleUtil.toCornerName).join('');
+                const last = triangle.corners.length - 1;
+                const survey = TriangleStripUtil.toSurvey(first.sidesKm[0], faces, measures);
+                const verticals = TriangleStripUtil.toVerticalsDeg(triangle);
+                const ends = `${TriangleUtil.toCornerName(0)} – ${TriangleUtil.toCornerName(last)}`;
+                const formatKm = (km: number) => `${Math.round(km).toLocaleString('en-US')} km`;
                 return (
                     <FoldingItem
                         key={triangle.id}
@@ -520,7 +536,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         onToggle={() => toggleUnfolded(triangle.id)}
                         title={(
                             <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
-                                <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="spherical excess: the sum of the angles less 180°">{TriangleUtil.formatExcess(measures.excess)}</Box>
+                                <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="spherical excess: the sum of the angles less 180°">{TriangleUtil.formatExcess(excess)}</Box>
                                 <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{TriangleUtil.toListText(triangle)}</Box>
                             </Box>
                         )}
@@ -528,26 +544,48 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     >
                         {triangle.corners.map((corner, index) => (
                             <PaneRow key={index}>
-                                <Box component="span" sx={{ width: 14, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{TriangleUtil.CORNER_NAMES[index]}</Box>
+                                <Box component="span" sx={{ width: index >= 26 ? 24 : 14, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{TriangleUtil.toCornerName(index)}</Box>
                                 <PaneField
                                     mono={false}
                                     sx={{ flex: 1, minWidth: 0 }}
                                     value={corner.text}
                                     placeholder={GroundLabelUtil.formatCoordinates(corner.lon, corner.lat)}
                                     title={GroundLabelUtil.formatCoordinates(corner.lon, corner.lat)}
-                                    inputProps={{ 'aria-label': `text of corner ${TriangleUtil.CORNER_NAMES[index]}` }}
+                                    inputProps={{ 'aria-label': `text of corner ${TriangleUtil.toCornerName(index)}` }}
                                     onChange={e => changeTriangleText(triangle, index, e.target.value)}
                                     onKeyDown={blurOnEnter}
                                 />
-                                <Box component="span" sx={{ ...MONO_SX, width: 64, flex: 'none', textAlign: 'right' }} title="the angle at this corner">{measures.angles[index].toFixed(2)}°</Box>
+                                {single ? (
+                                    <Box component="span" sx={{ ...MONO_SX, width: 64, flex: 'none', textAlign: 'right' }} title="the angle at this corner">{first.angles[index].toFixed(2)}°</Box>
+                                ) : index === last ? (
+                                    <IconButton aria-label={`remove corner ${TriangleUtil.toCornerName(index)}`} title="remove the last corner and its triangle" onClick={() => onTrianglesChange(triangles.map(t => t.id === triangle.id ? TriangleStripUtil.shorten(t) : t))}>✕</IconButton>
+                                ) : <Box component="span" sx={{ width: 44, flex: 'none' }} />}
                             </PaneRow>
                         ))}
+                        <Box sx={{ mt: '6px' }}>
+                            <PickButton
+                                active={extendTriangleId === triangle.id}
+                                disabled={renderActive}
+                                idle="+ add a corner"
+                                picking={`click corner ${TriangleUtil.toCornerName(last + 1)}`}
+                                title="grow the triangle into a strip: click further corners on the globe, each forms another triangle with the side giving the best angles"
+                                onClick={() => onExtendTriangle(extendTriangleId === triangle.id ? undefined : triangle.id)}
+                            />
+                        </Box>
                         <Box sx={{ ...MONO_SX, lineHeight: '24px', color: '#c9c6bf', mt: '6px' }}>
                             {[
-                                ...TriangleUtil.SIDE_NAMES.map((name, index) => ({ name: `side ${name}`, value: `${Math.round(measures.sidesKm[index]).toLocaleString('en-US')} km`, title: undefined })),
-                                { name: 'angle sum', value: TriangleUtil.formatSum(measures.excess), title: 'the sum of the three angles, 180° on a flat surface' },
-                                { name: 'excess', value: TriangleUtil.formatExcess(measures.excess), title: 'spherical excess: the sum of the angles less 180°' },
-                                { name: 'area', value: TriangleUtil.formatArea(measures.areaKm2), title: 'the excess in radians times the square of the earth\'s radius (a sphere of 6371 km)' },
+                                { name: 'baseline AB', value: formatKm(first.sidesKm[0]), title: 'the one length the radius below is worked out from, everything else comes from the angles' },
+                                ...(single ? [
+                                    { name: 'side BC', value: formatKm(first.sidesKm[1]), title: undefined },
+                                    { name: 'side CA', value: formatKm(first.sidesKm[2]), title: undefined },
+                                    { name: 'angle sum', value: TriangleUtil.formatSum(excess), title: 'the sum of the three angles, 180° on a flat surface' },
+                                ] : faces.map((face, f) => ({ name: `excess ${toNames(face)}`, value: TriangleUtil.formatExcess(measures[f].excess), title: `angles ${measures[f].angles.map(angle => `${angle.toFixed(2)}°`).join(', ')}` }))),
+                                { name: single ? 'excess' : 'total excess', value: TriangleUtil.formatExcess(excess), title: 'spherical excess: the sum of the angles less 180°' },
+                                { name: single ? 'area' : 'total area', value: TriangleUtil.formatArea(areaKm2), title: 'the excess in radians times the square of the earth\'s radius (a sphere of 6371 km)' },
+                                { name: 'radius by excess', value: formatKm(survey.radiusKm), title: 'the square root of area / excess (in radians), the area worked out from the baseline and the angles, no radius assumed' },
+                                { name: `arc ${ends}`, value: formatKm(survey.arcKm), title: 'the distance from the first to the last corner, worked out through the triangles from the baseline and the angles' },
+                                { name: 'verticals turn by', value: `${verticals.toFixed(2)}°`, title: 'the angle between the verticals at the first and the last corner, as measured by the stars, along a meridian the difference of the latitudes' },
+                                { name: 'radius by arc', value: formatKm(survey.arcKm / (verticals * Math.PI / 180)), title: 'the arc divided by the angle of the verticals (in radians), the classic arc measurement' },
                             ].map(({ name, value, title }) => (
                                 <Box key={name} title={title} sx={{ display: 'flex' }}>
                                     <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM }}>{name}</Box>{value}

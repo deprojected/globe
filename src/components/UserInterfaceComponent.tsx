@@ -33,7 +33,8 @@ import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
-import { TriangleUtil } from "../utils/TriangleUtil";
+import { TJoinRefusal, TriangleStripUtil } from "../utils/TriangleStripUtil";
+import { TFaceCorners, TriangleUtil } from "../utils/TriangleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
@@ -193,6 +194,15 @@ const MGRS_DELAY_MS = 250;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
+ * why a corner can not be added to a strip of triangles (see TriangleStripUtil.toJoin)
+ */
+const JOIN_REFUSALS: Record<TJoinRefusal, string> = {
+  corner: 'there is a corner of the strip already, pick another place',
+  inside: 'that place is inside of the strip, pick one outside of it',
+  overlap: 'a triangle to there would overlap the strip, pick another place',
+};
+
+/**
  * what the next click on the globe places, for the hints while picking
  */
 const PICK_SUBJECTS: Record<TPickMode, string> = {
@@ -202,6 +212,7 @@ const PICK_SUBJECTS: Record<TPickMode, string> = {
   triangleA: 'corner A of the triangle',
   triangleB: 'corner B of the triangle',
   triangleC: 'corner C of the triangle',
+  triangleNext: 'the next corner of the strip',
 };
 
 function UserInterfaceComponent() {
@@ -655,6 +666,23 @@ function UserInterfaceComponent() {
     }
   }, [picking]);
   /**
+   * the triangle growing into a strip while its next corners are picked, one after the other until picking is stopped
+   */
+  const [extendTriangleId, setExtendTriangleId] = useState<string>();
+  const trianglesRef = useRef<ITriangle[]>(triangles);
+  trianglesRef.current = triangles;
+  const handleExtendTriangle = (id?: string) => {
+    setExtendTriangleId(id);
+    setPicking(id !== undefined ? 'triangleNext' : undefined);
+  };
+  const extending = picking === 'triangleNext';
+  const extendable = triangles.some(t => t.id === extendTriangleId);
+  useEffect(() => {
+    if (extending && !extendable) {
+      setPicking(undefined);
+    }
+  }, [extending, extendable]);
+  /**
    * the label just placed, its text field gets the focus
    */
   const [focusLabelId, setFocusLabelId] = useState<string>();
@@ -730,6 +758,14 @@ function UserInterfaceComponent() {
           }
           const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
           const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
+          const strip = picking === 'triangleNext' ? trianglesRef.current.find(t => t.id === extendTriangleId) : undefined;
+          if (strip && (named || ground)) {
+            // the side it would be joined to
+            const side = TriangleStripUtil.toJoin(strip, named ?? ground!);
+            const before = typeof side === 'string' ? '' : `${side.map(TriangleUtil.toCornerName).join('')} → `;
+            setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: `${before}${name}`, named: !!named && typeof side !== 'string' });
+            return;
+          }
           const before = picking === 'circleFrom' ? 'from ' : picking === 'triangleA' ? 'A: ' : picked.map(end => `${end.text} → `).join('');
           const text = name !== undefined ? `${before}${name}` : name;
           setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
@@ -777,9 +813,26 @@ function UserInterfaceComponent() {
         console.log(`◯ great circle placed from ${from.text} to ${end.text}`);
         setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end)]);
         setPicking(undefined);
+      } else if (picking === 'triangleNext') {
+        const strip = trianglesRef.current.find(t => t.id === extendTriangleId);
+        if (!strip) {
+          setPicking(undefined);
+          return;
+        }
+        const side = TriangleStripUtil.toJoin(strip, end);
+        if (typeof side === 'string') {
+          NotificationUtil.info(JOIN_REFUSALS[side]);
+          return;
+        }
+        const name = TriangleUtil.toCornerName(strip.corners.length);
+        const extended = TriangleStripUtil.extend(strip, named ? end : { ...end, text: name }, side);
+        console.log(`△ corner ${name} joined to ${side.map(TriangleUtil.toCornerName).join('')}`);
+        // at once, for a second click before the next render
+        trianglesRef.current = trianglesRef.current.map(t => t.id === strip.id ? extended : t);
+        setTriangles(prev => prev.map(t => t.id === strip.id ? extended : t));
       } else {
         // a corner without a named place is just A, B or C, its coordinates show in the panel
-        const corner: IGreatCircleEnd = named ? end : { ...end, text: TriangleUtil.CORNER_NAMES[picked.length] };
+        const corner: IGreatCircleEnd = named ? end : { ...end, text: TriangleUtil.toCornerName(picked.length) };
         if (picked.some(other => !GreatCircleUtil.isDefined(other, corner))) {
           NotificationUtil.info('a corner must not be another corner or opposite to it, pick another place');
           return;
@@ -789,7 +842,7 @@ function UserInterfaceComponent() {
           setPicking(picked.length === 0 ? 'triangleB' : 'triangleC');
           return;
         }
-        const corners: ITriangle['corners'] = [picked[0], picked[1], corner];
+        const corners: TFaceCorners = [picked[0], picked[1], corner];
         if (!TriangleUtil.isDefined(corners)) {
           NotificationUtil.info('the three corners lie on one great circle, pick another place');
           return;
@@ -822,7 +875,7 @@ function UserInterfaceComponent() {
       canvas.style.cursor = previousCursor;
       setPickHover(undefined);
     };
-  }, [picking, picked]);
+  }, [picking, picked, extendTriangleId]);
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -1072,6 +1125,8 @@ function UserInterfaceComponent() {
               labelsStored={groundLabelsStored}
               picking={picking}
               onPickingChange={setPicking}
+              extendTriangleId={extending ? extendTriangleId : undefined}
+              onExtendTriangle={handleExtendTriangle}
               focusLabelId={focusLabelId}
               onLabelFocused={() => setFocusLabelId(undefined)}
               greatCircles={greatCircles}

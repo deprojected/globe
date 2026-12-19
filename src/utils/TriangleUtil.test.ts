@@ -89,6 +89,13 @@ describe('TriangleUtil', () => {
         expect(TriangleUtil.toLabelled([{ ...first, visible: false }, second])).toEqual([[false, false, false], [true, true, true]]);
     });
 
+    it('lists a triangle by its corners, a strip by its first and last one', () => {
+        const triangle = TriangleUtil.create([at(0, 0), { text: 'Rome', lon: 10, lat: 0 }, at(0, 10)]);
+        expect(TriangleUtil.toListText(triangle)).toBe('A – Rome – C');
+        expect(TriangleUtil.toListText({ ...triangle, corners: [...triangle.corners, at(10, 10)], joins: [[1, 2]] })).toBe('A … D · 2 triangles');
+        expect([0, 25, 26, 53].map(TriangleUtil.toCornerName)).toEqual(['A', 'Z', 'A1', 'B2']);
+    });
+
     it('formats the numbers by their size', () => {
         expect(TriangleUtil.formatExcess(90)).toBe('90.00°');
         expect(TriangleUtil.formatExcess(0.5)).toBe(`30' 00"`);
@@ -109,6 +116,14 @@ describe('TriangleUtil', () => {
         const line = TriangleUtil.create([at(0, 0), at(10, 0), at(20, 0)]);
         expect(TriangleUtil.save([triangle, line])).toBe(true);
         expect(TriangleUtil.load()).toEqual([triangle]);
+        // one stored before there were strips
+        const { joins: _joins, ...earlier } = triangle;
+        map.set('globe.triangles.v1', JSON.stringify([earlier]));
+        expect(TriangleUtil.load()).toEqual([triangle]);
+        // a strip, and one whose second join is to a side between two triangles: its valid part
+        const strip = { ...triangle, corners: [...triangle.corners, at(10, 10), at(20, 5)], joins: [[1, 2], [1, 3]] as [number, number][] };
+        map.set('globe.triangles.v1', JSON.stringify([strip, { ...strip, joins: [[1, 2], [1, 2]] }, { ...strip, joins: [[1, 9]] }]));
+        expect(TriangleUtil.load()).toEqual([strip, { ...strip, corners: strip.corners.slice(0, 4), joins: [[1, 2]] }, triangle]);
         map.set('globe.triangles.v1', '[{"corners":[1,2]},null]');
         expect(TriangleUtil.load()).toEqual([]);
     });

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
-import { TriangleUtil } from "../utils/TriangleUtil";
+import { TFaceCorners, TriangleUtil } from "../utils/TriangleUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundLabelComponent from "./GroundLabelComponent";
 import { IGreatCircleEnd } from "./types/IGreatCircle";
@@ -69,9 +69,14 @@ export interface ITriangleProps {
  * width of the arcs at the angles, as a share of that of the sides
  */
 const ARC_WIDTH_SHARE = 0.5;
+/**
+ * width of the baseline of a strip, by that of the other sides
+ */
+const BASELINE_WIDTH_FACTOR = 2.5;
 
 /**
- * a spherical triangle on the ground: its sides like great circles (see GreatCircleComponent), a label at each corner, an arc with the angle inside of it, and the spherical excess in the middle
+ * a spherical triangle, or a strip of them, on the ground: its sides like great circles (see GreatCircleComponent, those shared by two triangles drawn once), a label at each corner, an arc with the angle inside of each triangle, and the spherical excess in its middle
+ * the first side of a strip is its baseline (see TriangleStripUtil.toSurvey), drawn wider
  *
  * @author deprojected
  * @since 19.12.2026
@@ -79,7 +84,7 @@ const ARC_WIDTH_SHARE = 0.5;
 function TriangleComponent(props: ITriangleProps) {
 
     const { triangle, labelSymbols, labelShown, labelLength, labelled, angleShown, angleSize, restShown, index, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
-    const { id, corners, visible } = triangle;
+    const { id, corners, joins, visible } = triangle;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
     const dash = routeSymbol.dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
     const stencil = LineStencilUtil.toProps(stencilRef);
@@ -87,13 +92,13 @@ function TriangleComponent(props: ITriangleProps) {
     const rasterData = useElevationRaster();
 
     const { sides, rests } = useMemo(() => {
-        const paths = corners.map((corner, index) => GreatCircleUtil.toPath(corner, corners[(index + 1) % 3]));
+        const paths = TriangleUtil.toSides({ joins }).map(([a, b]) => GreatCircleUtil.toPath(corners[a], corners[b]));
         const toPoints = (run: TLonLat[]) => GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight);
         return {
-            sides: paths.flatMap(path => path.arc.map(toPoints)),
+            sides: paths.flatMap((path, i) => path.arc.map(run => ({ points: toPoints(run), baseline: i === 0 && joins.length > 0 }))),
             rests: restShown ? paths.flatMap(path => path.rest.map(toPoints)) : [],
         };
-    }, [corners, restShown, degS, rasterData, reliefHeight]);
+    }, [corners, joins, restShown, degS, rasterData, reliefHeight]);
 
     // the places, labelled like those of great circles
     const labels = useMemo<IGroundLabel[]>(() => corners.map((corner, i) => ({
@@ -105,23 +110,28 @@ function TriangleComponent(props: ITriangleProps) {
     })), [id, corners, visible, labelShown, labelled]);
 
     // the numbers: the angles at their arcs, the excess in the middle
-    const marks = useMemo(() => TriangleUtil.toAngleMarks(corners, index), [corners, index]);
-    const arcs = useMemo(() => angleShown ? marks.flatMap(mark => mark.arc.map(run => GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight))) : [], [marks, angleShown, degS, rasterData, reliefHeight]);
+    const faces = useMemo(() => TriangleUtil.toFaces({ joins }).map(([a, b, c]) => {
+        const face: TFaceCorners = [corners[a], corners[b], corners[c]];
+        return { face, marks: TriangleUtil.toAngleMarks(face, index) };
+    }), [corners, joins, index]);
+    const arcs = useMemo(() => angleShown ? faces.flatMap(({ marks }) => marks).flatMap(mark => mark.arc.map(run => GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight))) : [], [faces, angleShown, degS, rasterData, reliefHeight]);
     const numbers = useMemo<{ label: IGroundLabel, clearOf: IGreatCircleEnd, beyond: boolean }[]>(() => {
-        const { angles, excess } = TriangleUtil.toMeasures(corners);
         const toNumber = (key: string, text: string, [lon, lat]: TLonLat, clearOf: IGreatCircleEnd, beyond: boolean) => ({ label: { id: `${id}-${key}`, text, lon, lat, visible: visible && angleShown }, clearOf, beyond });
-        return [
-            ...corners.map((corner, i) => toNumber(`angle-${i}`, `${angles[i].toFixed(1)}°`, marks[i].middle, corner, true)),
-            toNumber('excess', `excess ${TriangleUtil.formatExcess(excess)}`, TriangleUtil.toCenter(corners), TriangleUtil.toCornerNearCenter(corners), false),
-        ];
-    }, [id, corners, marks, visible, angleShown]);
+        return faces.flatMap(({ face, marks }, f) => {
+            const { angles, excess } = TriangleUtil.toMeasures(face);
+            return [
+                ...face.map((corner, i) => toNumber(`angle-${f}-${i}`, `${angles[i].toFixed(1)}°`, marks[i].middle, corner, true)),
+                toNumber(`excess-${f}`, `excess ${TriangleUtil.formatExcess(excess)}`, TriangleUtil.toCenter(face), TriangleUtil.toCornerNearCenter(face), false),
+            ];
+        });
+    }, [id, faces, visible, angleShown]);
     const numberSymbols = useMemo<ILabelSymbols>(() => ({ ...labelSymbols, text: { ...labelSymbols.text, size: angleSize } }), [labelSymbols, angleSize]);
 
     return (
         <group frustumCulled={false}>
             <group visible={visible}>
-                {sides.map((points, index) => (
-                    <Line key={`side-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
+                {sides.map(({ points, baseline }, index) => (
+                    <Line key={`side-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={routeSymbol.width * (baseline ? BASELINE_WIDTH_FACTOR : 1)} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
                 {arcs.map((points, i) => (
                     <Line key={`arc-${i}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(1, routeSymbol.width * ARC_WIDTH_SHARE)} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />

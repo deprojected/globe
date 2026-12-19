@@ -391,7 +391,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         empty="none yet, place one in content"
                         entries={triangles.map(t => ({
                             key: t.id,
-                            label: `${TriangleUtil.toListText(t)} · ${TriangleUtil.formatExcess(TriangleUtil.toMeasures(t.corners).excess)}`,
+                            label: `${TriangleUtil.toListText(t)} · ${TriangleUtil.formatExcess(TriangleUtil.toTotals(t).excess)}`,
                             shown: t.visible,
                             onToggle: () => onChange({ triangles: triangles.map(o => o.id === t.id ? { ...o, visible: !t.visible } : o) }),
                         }))}
