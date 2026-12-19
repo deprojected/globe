@@ -206,9 +206,19 @@ function ViewPanelComponent(props: IViewPanelProps) {
         onLayersChange({ ...layers, [key]: value });
     };
 
+    /**
+     * change the curvature, the surface stays at its place on screen (see CenterViewUtil.toViewAtDegS)
+     * the camera moves before the scene updates, like when the rotation is switched
+     */
     const applyDegS = (value: number) => {
         if (Number.isFinite(value)) {
-            onApply({ degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, roundDecimals(value))) });
+            const nextDegS = Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, roundDecimals(value)));
+            const viewApi = getViewApi();
+            const view = viewApi?.getView();
+            if (viewApi && view && nextDegS !== degS) {
+                viewApi.setView(CenterViewUtil.toViewAtDegS(view, instant, degS, nextDegS, layers.rotation));
+            }
+            onApply({ degS: nextDegS });
             // the field shows the rounded value even if the curvature did not change (i.e. 120.04 typed while at 120.0)
             setDegSInput(roundDecimals(value).toFixed(DECIMALS));
         } else {

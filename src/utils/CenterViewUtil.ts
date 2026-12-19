@@ -66,6 +66,16 @@ const toOutlineMiddle = (samples: Vector3[], position: Vector3, target: Vector3)
 };
 
 /**
+ * true if the whole surface is in front of the camera, so it has an outline on screen
+ */
+const isInFront = (samples: Vector3[], view: { position: TVec3, target: TVec3 }): boolean => {
+    const position = new Vector3(...view.position);
+    const forward = new Vector3(...view.target).sub(position).normalize();
+    const v = new Vector3();
+    return samples.every(sample => v.subVectors(sample, position).dot(forward) > 1e-6);
+};
+
+/**
  * centering of the globe in the view (the "center" button)
  *
  * @author deprojected
@@ -84,6 +94,11 @@ export class CenterViewUtil {
         // relative to the target, kept while moving
         const offset = new Vector3(position[0] - target[0], position[1] - target[1], position[2] - target[2]);
         const centered = { position: [offset.x, offset.y, offset.z] as TVec3, target: [0, 0, 0] as TVec3 };
+
+        // the full globe is centered on its center, without the error of the sampled outline
+        if (Math.abs(degS) >= 180) {
+            return centered;
+        }
 
         // direction along the ground towards the camera, none when looking straight down or up
         const ground = new Vector3(offset.x, 0, offset.z);
@@ -132,6 +147,30 @@ export class CenterViewUtil {
     static isCentered(position: TVec3, target: TVec3, degS: number): boolean {
         const centered = CenterViewUtil.toCenteredView(position, target, degS);
         return Math.hypot(centered.target[0] - target[0], centered.target[1] - target[1], centered.target[2] - target[2]) < CENTERED_TOLERANCE;
+    }
+
+    /**
+     * the view for another curvature with the surface at the same place on screen, at the same camera angles and distance
+     * perspective shows the near half of a tilted flat disk larger than its far half, so with an unchanged camera its outline is lower on screen than the globe's (the geometry itself is centered at every curvature)
+     * the view moves by as much as the centered view moves from one curvature to the other: a centered view stays centered, a panned one keeps its pan, switching back restores the view
+     * where the surface reaches behind the camera (zoomed in) there is no outline to keep in place, the view is left as it is
+     * @param view in the scene
+     * @param rotation whether the earth turns under a resting sun (see ILayerSettings.rotation)
+     */
+    static toViewAtDegS(view: { position: TVec3, target: TVec3 }, instant: number, degSFrom: number, degSTo: number, rotation: boolean): { position: TVec3, target: TVec3 } {
+        const targets: TVec3[] = [];
+        for (const degS of [degSFrom, degSTo]) {
+            const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
+            const local = EclipticTiltUtil.toLocalView(view, tilt);
+            const centered = CenterViewUtil.toCenteredView(local.position, local.target, degS);
+            if (!isInFront(toSurfaceSamples(degS), centered)) {
+                return view;
+            }
+            targets.push(EclipticTiltUtil.toScene(centered.target, tilt));
+        }
+        const [from, to] = targets;
+        const move = (v: TVec3): TVec3 => [v[0] + to[0] - from[0], v[1] + to[1] - from[1], v[2] + to[2] - from[2]];
+        return { position: move(view.position), target: move(view.target) };
     }
 
     /**

@@ -126,7 +126,7 @@ function HelpComponent(props: IHelpProps) {
             <Section title="view and style">
                 <Terms rows={[
                     ['instant', 'the moment shown, in UTC ("now" sets the current time, the buttons below it move it by a day or an hour)'],
-                    ['curvature', '0° shows a flat map, 180° the full globe'],
+                    ['curvature', '0° shows a flat map, 180° the full globe; the surface stays at its place on screen when it changes (the camera is moved along, except where it is zoomed in so far that a part of the surface is behind it)'],
                     ['presets', '"globe" sets the curvature to 180°, "flat" to 0°, "above" the elevation to 90°'],
                     ['azimuth, elevation', 'camera angles around the globe: the azimuth around the vertical, the elevation is the camera\'s height above the scene\'s horizontal plane: 90° looking straight down, 0° level, -90° looking straight up; on the globe the horizontal plane is the ecliptic (the earth\'s axis leans by about 23.4°), on the flat disc it is the equator; neither is a geographic coordinate, the earth turns under the camera'],
                     ['center', 'crosshair button in the header of the panel: center the globe in the view, after moving it with right drag; a tilted flat disk is shifted until its outline is in the middle (its near half looks larger than its far half, so its center point then sits a little above the middle)'],

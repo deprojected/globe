@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { CenterViewUtil } from './CenterViewUtil';
+import { EclipticTiltUtil } from './EclipticTiltUtil';
 import { GeoUtil } from './GeoUtil';
 import { TVec3 } from './IKeyframe';
 
@@ -49,6 +50,41 @@ describe('CenterViewUtil', () => {
         const view = CenterViewUtil.toCenteredView(position, target, 180);
         // within the sampling of the surface (3°), far below a pixel
         view.target.forEach(c => expect(c).toBeCloseTo(0, 4));
+    });
+
+    describe('toViewAtDegS', () => {
+
+        const instant = Date.UTC(2026, 11, 18, 12);
+        const start = { position: [-2.99, 2.17, -2.04] as TVec3, target: [0, 0, 0] as TVec3 };
+
+        it('keeps a centered view centered from the globe to the flat disc and back', () => {
+            for (const rotation of [false, true]) {
+                const flat = CenterViewUtil.toViewAtDegS(start, instant, 180, 0, rotation);
+                const tilt = EclipticTiltUtil.toQuaternion(instant, 0, rotation);
+                const local = EclipticTiltUtil.toLocalView(flat, tilt);
+                expect(CenterViewUtil.isCentered(local.position, local.target, 0)).toBe(true);
+                // moved towards the camera, whose angles and distance stay
+                expect(Math.hypot(...flat.target)).toBeGreaterThan(0.2);
+                flat.position.forEach((c, i) => expect(c - flat.target[i]).toBeCloseTo(start.position[i], 9));
+                const back = CenterViewUtil.toViewAtDegS(flat, instant, 0, 180, rotation);
+                back.position.forEach((c, i) => expect(c).toBeCloseTo(start.position[i], 9));
+                back.target.forEach(c => expect(c).toBeCloseTo(0, 9));
+            }
+        });
+
+        it('keeps the pan', () => {
+            const pan = [0.3, 0.1, -0.2];
+            const panned = { position: start.position.map((c, i) => c + pan[i]) as TVec3, target: pan as TVec3 };
+            const flat = CenterViewUtil.toViewAtDegS(start, instant, 180, 0, false);
+            const flatPanned = CenterViewUtil.toViewAtDegS(panned, instant, 180, 0, false);
+            flatPanned.target.forEach((c, i) => expect(c - flat.target[i]).toBeCloseTo(pan[i], 9));
+        });
+
+        it('leaves a view the surface reaches behind as it is', () => {
+            const close = { position: [0, 0.6, 1.0] as TVec3, target: [0, 0, 0] as TVec3 };
+            expect(CenterViewUtil.toViewAtDegS(close, instant, 180, 0, false)).toBe(close);
+        });
+
     });
 
     it('keeps the target at the center when looking straight down', () => {
