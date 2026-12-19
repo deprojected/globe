@@ -289,6 +289,17 @@ export class WindUtil {
     }
 
     /**
+     * the looks of the levels without what only repeats the default visibility (the main level shown, the others not), to compare two of them:
+     * a level hidden and shown again looks as before
+     */
+    static toComparable(wind: Record<string, Partial<IWindLevelLook>>): Record<string, Partial<IWindLevelLook>> {
+        return Object.fromEntries(Object.entries(wind).flatMap(([level, { shown, ...look }]) => {
+            const comparable = shown === undefined || shown === (level === MAIN_LEVEL) ? look : { ...look, shown };
+            return Object.keys(comparable).length > 0 ? [[level, comparable]] : [];
+        }));
+    }
+
+    /**
      * a style with each value in its bounds, the particles rounded to whole rows
      */
     static toSanitizedStyle(value: any): Partial<IWindStyle> {

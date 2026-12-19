@@ -365,7 +365,7 @@ export class StyleUtil {
         const toText = (s: IStyleState) => stableStringify({
             display: ObjectUtil.pick(s.layers, STYLE_DISPLAY_KEYS),
             layers: s.geoJsonLayers.map(toComparable),
-            symbology: s.symbology,
+            symbology: { ...s.symbology, wind: WindUtil.toComparable(s.symbology.wind) },
             flights: s.flights.map(f => f.visible !== false),
             labels: s.labels.map(l => l.visible),
             circles: s.circles.map(c => c.visible),

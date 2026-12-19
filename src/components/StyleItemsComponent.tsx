@@ -4,6 +4,7 @@ import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { FlightUtil } from "../utils/FlightUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { GroupEyeUtil } from "../utils/GroupEyeUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
@@ -12,7 +13,7 @@ import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
-import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
+import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { ICloudLayerLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
@@ -454,8 +455,28 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
-    const windShown = windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown).length;
-    const cloudsShown = CloudUtil.LAYERS.filter(({ key }) => symbology.cloud[key].shown).length;
+    // the groups: what they show, and their eyes, which hide all or show again what was shown before
+    const toLevelKey = (index: (typeof windLevels)[number]) => String(index.level);
+    const windShown = windLevels.filter(index => WindUtil.toLevelLook(symbology.wind, index).shown).map(toLevelKey);
+    const toggleWind = () => {
+        const shown = GroupEyeUtil.toToggled('wind', windLevels.map(toLevelKey), windShown, windLevels.filter(WindUtil.isMain).map(toLevelKey));
+        const wind = { ...symbology.wind };
+        windLevels.map(toLevelKey).forEach(level => wind[level] = { ...wind[level], shown: shown.includes(level) });
+        onChange({ symbology: { ...symbology, wind } });
+    };
+    const cloudKeys = CloudUtil.LAYERS.map(({ key }) => key);
+    const cloudsShown = cloudKeys.filter(key => symbology.cloud[key].shown);
+    const toggleClouds = () => {
+        const shown = GroupEyeUtil.toToggled('clouds', cloudKeys, cloudsShown, []);
+        const cloud = { ...symbology.cloud };
+        cloudKeys.forEach(key => cloud[key] = { ...cloud[key], shown: shown.includes(key) });
+        onChange({ symbology: { ...symbology, cloud } });
+    };
+    const geoShown = geoJsonLayers.filter(l => l.visible).map(l => l.id);
+    const toggleGeo = () => {
+        const shown = GroupEyeUtil.toToggled('geo', geoJsonLayers.map(l => l.id), geoShown, []);
+        onChange({ geoJsonLayers: geoJsonLayers.map(l => ({ ...l, visible: shown.includes(l.id) })) });
+    };
 
     return (
         <Box>
@@ -469,7 +490,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
             {windLevels.length > 0 ? (
                 <>
-                    <PaneGroupHead open={groups.wind} title="wind" note={count(windShown, windLevels.length)} onToggle={() => toggleGroup('wind')} />
+                    <PaneItemRow label="wind" note={count(windShown.length, windLevels.length)} shown={windShown.length > 0} onToggle={toggleWind} expanded={groups.wind} onOpen={() => toggleGroup('wind')} />
                     {groups.wind ? windLevels.map(index => {
                         const shown = WindUtil.toLevelLook(symbology.wind, index).shown;
                         return <PaneItemRow key={index.level} indent label={WindUtil.toLevelLabel(index.level)} shown={shown} onToggle={() => changeWindLevel(String(index.level), { shown: !shown })} onOpen={() => setPage({ kind: 'wind', level: String(index.level) })} />;
@@ -483,7 +504,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
             {cloudIndex ? (
                 <>
-                    <PaneGroupHead open={groups.clouds} title="clouds" note={count(cloudsShown, CloudUtil.LAYERS.length)} onToggle={() => toggleGroup('clouds')} />
+                    <PaneItemRow label="clouds" note={count(cloudsShown.length, CloudUtil.LAYERS.length)} shown={cloudsShown.length > 0} onToggle={toggleClouds} expanded={groups.clouds} onOpen={() => toggleGroup('clouds')} />
                     {groups.clouds ? CloudUtil.LAYERS.map(({ key, altitude }) => (
                         <PaneItemRow key={key} indent label={`${key} · ${(altitude / 1000).toFixed(1)} km`} shown={symbology.cloud[key].shown} onToggle={() => changeCloud(key, { ...symbology.cloud[key], shown: !symbology.cloud[key].shown })} onOpen={() => setPage({ kind: 'cloud', layer: key })} />
                     )) : null}
@@ -492,7 +513,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
             {geoJsonLayers.length > 0 ? (
                 <>
-                    <PaneGroupHead open={groups.geo} title="geodata" note={count(geoJsonLayers.filter(l => l.visible).length, geoJsonLayers.length)} onToggle={() => toggleGroup('geo')} />
+                    <PaneItemRow label="geodata" note={count(geoShown.length, geoJsonLayers.length)} shown={geoShown.length > 0} onToggle={toggleGeo} expanded={groups.geo} onOpen={() => toggleGroup('geo')} />
                     {groups.geo ? geoJsonLayers.map(l => (
                         <PaneItemRow key={l.id} indent label={l.fileName} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
                     )) : null}

@@ -244,10 +244,12 @@ export const PaneGroupHead = (props: { open: boolean, title: string, note?: stri
 
 /**
  * an item of a list: an optional eye (disabled where there is nothing to show or hide yet), the name, a note and a button opening its page
+ * or, where it is said whether it is expanded, a group: the button unfolds its members below it
  */
-export const PaneItemRow = (props: { label: string, note?: string, indent?: boolean, shown?: boolean, toggleDisabled?: boolean, onToggle?: () => void, onOpen?: () => void, children?: ReactNode }) => {
-    const { label, note, indent, shown, toggleDisabled, onToggle, onOpen, children } = props;
+export const PaneItemRow = (props: { label: string, note?: string, indent?: boolean, shown?: boolean, toggleDisabled?: boolean, onToggle?: () => void, onOpen?: () => void, expanded?: boolean, children?: ReactNode }) => {
+    const { label, note, indent, shown, toggleDisabled, onToggle, onOpen, expanded, children } = props;
     const dim = shown === false;
+    const openTitle = `${expanded === undefined ? 'open' : expanded ? 'fold' : 'unfold'} ${label}`;
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}`, pl: indent ? '20px' : 0 }}>
             {onToggle && shown !== undefined ? <PaneEye shown={shown} label={label} disabled={toggleDisabled} onToggle={onToggle} /> : null}
@@ -262,7 +264,9 @@ export const PaneItemRow = (props: { label: string, note?: string, indent?: bool
             {note ? <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', color: PANEL_TEXT_DIM, whiteSpace: 'nowrap' }}>{note}</Box> : null}
             {children}
             {onOpen ? (
-                <IconButton aria-label={`open ${label}`} title={`open ${label}`} onClick={onOpen} sx={{ flex: 'none' }}><ChevronRightIcon fontSize="small" /></IconButton>
+                <IconButton aria-label={openTitle} aria-expanded={expanded} title={openTitle} onClick={onOpen} sx={{ flex: 'none' }}>
+                    {expanded ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                </IconButton>
             ) : null}
         </Box>
     );

@@ -123,6 +123,12 @@ describe('StyleUtil', () => {
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l))).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, flight: { ...satellite.symbology.flight, labelShown: false } } })).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
+        // a level of the wind shown or hidden as by default is the same look
+        const shown = (level: string, value: boolean) => ({ symbology: { ...satellite.symbology, wind: { ...satellite.symbology.wind, [level]: { ...satellite.symbology.wind[level], shown: value } } } });
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('250', true))).toBe(true);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('250', false))).toBe(false);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('700', false))).toBe(true);
+        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('500', false))).toBe(false);
         // content the style does not know is shown, eclipses only where it lists them
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml')], labels: [GroundLabelUtil.create(1, 2)] })).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
