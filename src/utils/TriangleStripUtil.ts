@@ -30,9 +30,35 @@ export interface ISurvey {
      */
     radiusKm: number;
     /**
-     * the distance from the first to the last corner, worked out through the triangles
+     * the distance from the middle of the first to the middle of the last triangle, worked out through the triangles, 0 for a single one
      */
     arcKm: number;
+}
+
+/**
+ * the survey of a strip as placed on the globe
+ */
+export interface IStripSurvey extends ISurvey {
+    /**
+     * the excess of all triangles, in degrees
+     */
+    excess: number;
+    /**
+     * none for a single triangle
+     */
+    arc?: {
+        from: { lon: number, lat: number };
+        to: { lon: number, lat: number };
+        lengthKm: number;
+        /**
+         * the angle between the verticals at the ends: what the stars tell, on one meridian the difference of the latitudes
+         */
+        verticalsDeg: number;
+        /**
+         * the radius by the arc: length / angle
+         */
+        radiusKm: number;
+    };
 }
 
 /**
@@ -120,10 +146,19 @@ export class TriangleStripUtil {
     }
 
     /**
-     * the angle between the verticals at the first and the last corner, in degrees: what the stars tell, on one meridian the difference of the latitudes
+     * the survey with the numbers a surveyor would measure on the globe: the baseline, the angles of the triangles, and the angle between the verticals at the ends of the arc
      */
-    static toVerticalsDeg(triangle: ITriangle): number {
-        return GreatCircleUtil.toAngleDeg(triangle.corners[0], triangle.corners[triangle.corners.length - 1]);
+    static toStripSurvey(triangle: ITriangle): IStripSurvey {
+        const corners = TriangleUtil.toFaceCorners(triangle);
+        const measures = corners.map(TriangleUtil.toMeasures);
+        const survey = TriangleStripUtil.toSurvey(measures[0].sidesKm[0], TriangleUtil.toFaces(triangle), measures);
+        const excess = measures.reduce((sum, m) => sum + m.excess, 0);
+        const [from, to] = [corners[0], corners[corners.length - 1]].map(TriangleUtil.toCenter).map(([lon, lat]) => ({ lon, lat }));
+        if (corners.length === 1 || !GreatCircleUtil.isDefined(from, to)) {
+            return { ...survey, excess };
+        }
+        const verticalsDeg = GreatCircleUtil.toAngleDeg(from, to);
+        return { ...survey, excess, arc: { from, to, lengthKm: survey.arcKm, verticalsDeg, radiusKm: survey.arcKm / (verticalsDeg * GeoUtil.GRAD_TO_RAD) } };
     }
 
     /**
@@ -166,7 +201,8 @@ export class TriangleStripUtil {
         });
 
         const radiusKm = Math.sqrt(areaKm2 / excessSum);
-        return { areaKm2, radiusKm, arcKm: radiusKm * places[0].angleTo(places[places.length - 1]) };
+        const toMiddle = (face: number[]) => face.reduce((sum, i) => sum.add(places[i]), new Vector3()).normalize();
+        return { areaKm2, radiusKm, arcKm: faces.length > 1 ? radiusKm * toMiddle(faces[0]).angleTo(toMiddle(faces[faces.length - 1])) : 0 };
     }
 
 }

@@ -6,6 +6,7 @@ import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { TFaceCorners, TriangleUtil } from "../utils/TriangleUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundLabelComponent from "./GroundLabelComponent";
+import TriangleArcComponent from "./TriangleArcComponent";
 import { IGreatCircleEnd } from "./types/IGreatCircle";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { ILabelSymbols } from "./types/ILabelSymbol";
@@ -140,6 +141,7 @@ function TriangleComponent(props: ITriangleProps) {
                     <Line key={`rest-${index}`} points={points} color={routeSymbol.color} opacity={routeSymbol.opacity} transparent={true} lineWidth={Math.max(0.5, routeSymbol.width * GreatCircleUtil.REST_WIDTH_SHARE)} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...stencil} {...selectHandlers} />
                 ))}
             </group>
+            {triangle.arcShown && joins.length > 0 ? <TriangleArcComponent triangle={triangle} routeSymbol={routeSymbol} symbols={numberSymbols} stencilRef={stencilRef} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} /> : null}
             {labels.map(label => <GroundLabelComponent key={label.id} label={label} symbols={labelSymbols} length={labelLength} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
             {numbers.map(({ label, clearOf, beyond }) => <GroundLabelComponent key={label.id} label={label} clearOf={clearOf} beyond={beyond} centered={true} symbols={numberSymbols} length={0} degS={degS} reliefHeight={reliefHeight} onSelect={onSelect} />)}
         </group>

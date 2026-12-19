@@ -3,14 +3,20 @@ import { RasterLoader } from "./RasterLoader";
 
 export class RasterUtil {
 
-    static RASTER_REPO: { [K: string]: IRasterData } = {};
+    /**
+     * the rasters by url, kept as promises, so whoever asks while one is loading shares that load: decoding takes a while, and every label on the ground asks for the elevation
+     */
+    private static readonly RASTER_REPO = new Map<string, Promise<IRasterData>>();
 
-    static getRasterData = async (url: string): Promise<IRasterData> => {
-        if (!RasterUtil.RASTER_REPO[url]) {
-            const rasterData = await new RasterLoader().load(url);
-            RasterUtil.RASTER_REPO[url] = rasterData;
+    static getRasterData = (url: string): Promise<IRasterData> => {
+        let rasterData = RasterUtil.RASTER_REPO.get(url);
+        if (!rasterData) {
+            rasterData = new RasterLoader().load(url);
+            RasterUtil.RASTER_REPO.set(url, rasterData);
+            // a failed load is tried again the next time
+            rasterData.catch(() => RasterUtil.RASTER_REPO.delete(url));
         }
-        return RasterUtil.RASTER_REPO[url];
+        return rasterData;
     }
 
     static getRasterValue(rasterData: IRasterData, x: number, y: number) {

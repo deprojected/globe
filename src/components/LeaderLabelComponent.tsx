@@ -9,10 +9,13 @@ import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
 
 export interface ILeaderLabelProps {
     /**
-     * scene position the leader line starts at, and the surface normal there (the label hides while the normal faces away from the camera)
+     * scene position the leader line starts at, and the surface normal there (the label hides while the normal faces away from the camera), none for a centered text that is not on the surface, it always shows
      */
     anchor: Vector3;
-    up: Vector3;
+    up?: Vector3;
+    /**
+     * several lines where it holds line breaks
+     */
     text: string;
     /**
      * optional text after the text, drawn smaller on the same baseline (i.e. the ground speed of a flight)
@@ -47,6 +50,10 @@ export interface ILeaderLabelProps {
      * the centered text not over the anchor, but beyond it as seen from clearOf, with the same gap on screen whatever the distance of the two (i.e. the number of an angle beyond its arc)
      */
     beyond?: boolean;
+    /**
+     * how far below the horizon of its anchor the label still shows (sine of the angle), for an anchor high above the ground, which is seen from beyond the horizon of the ground
+     */
+    horizonDip?: number;
 }
 
 /**
@@ -123,27 +130,32 @@ const createTextTexture = (text: string, suffix: string | undefined, symbol: ITe
     const font = `${prefix}${symbol.size * SUPERSAMPLE}px ${family}`;
     const suffixFont = `${prefix}${symbol.size * SUFFIX_SCALE * SUPERSAMPLE}px ${family}`;
     const padding = Math.max(PADDING, Math.ceil(symbol.haloWidth * 1.5));
-    // the text, with a space of its size before the suffix
-    const lead = suffix ? `${text} ` : text;
+    const lines = text.split('\n');
+    // the last line, with a space of its size before the suffix
+    const lead = suffix ? `${lines[lines.length - 1]} ` : lines[lines.length - 1];
+    const lineHeight = symbol.size * 1.3;
     const measure = () => {
         context.font = font;
         const metrics = context.measureText(lead);
+        const above = Math.max(0, ...lines.slice(0, -1).map(line => context.measureText(line).width));
         context.font = suffixFont;
         const suffixWidth = suffix ? context.measureText(suffix).width : 0;
-        return { leadWidth: metrics.width, suffixWidth, ascent: metrics.fontBoundingBoxAscent, descent: metrics.fontBoundingBoxDescent };
+        return { leadWidth: metrics.width, above, suffixWidth, ascent: metrics.fontBoundingBoxAscent, descent: metrics.fontBoundingBoxDescent };
     };
-    const { leadWidth, suffixWidth } = measure();
-    const width = Math.ceil((leadWidth + suffixWidth) / SUPERSAMPLE) + padding * 2;
-    const height = Math.ceil(symbol.size * 1.3) + padding * 2;
+    const { leadWidth, above, suffixWidth } = measure();
+    const textWidth = Math.max(above, leadWidth + suffixWidth);
+    const width = Math.ceil(textWidth / SUPERSAMPLE) + padding * 2;
+    const height = Math.ceil(lineHeight * lines.length) + padding * 2;
     canvas.width = width * SUPERSAMPLE;
     canvas.height = height * SUPERSAMPLE;
     // resizing the canvas resets the context, the text's font box is centered vertically (like a middle baseline), the suffix shares its baseline
     const { ascent, descent } = measure();
     context.textBaseline = 'alphabetic';
     const x = padding * SUPERSAMPLE;
-    const y = canvas.height / 2 + ((ascent || symbol.size * SUPERSAMPLE * 0.8) - (descent || symbol.size * SUPERSAMPLE * 0.2)) / 2;
+    const y = canvas.height / 2 + lineHeight * SUPERSAMPLE * (lines.length - 1) / 2 + ((ascent || symbol.size * SUPERSAMPLE * 0.8) - (descent || symbol.size * SUPERSAMPLE * 0.2)) / 2;
     const fill = (offsetX: number) => {
         context.font = font;
+        lines.slice(0, -1).forEach((line, i) => context.fillText(line, x + offsetX, y - lineHeight * SUPERSAMPLE * (lines.length - 1 - i)));
         context.fillText(lead, x + offsetX, y);
         if (suffix) {
             context.font = suffixFont;
@@ -167,7 +179,7 @@ const createTextTexture = (text: string, suffix: string | undefined, symbol: ITe
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
     texture.generateMipmaps = false;
-    return { texture, width, height, textWidth: (leadWidth + suffixWidth) / SUPERSAMPLE };
+    return { texture, width, height, textWidth: textWidth / SUPERSAMPLE };
 };
 
 /**
@@ -219,7 +231,7 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
-    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false } = props;
+    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, horizonDip = 0 } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
@@ -247,7 +259,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     // the canvas renders on demand
     useEffect(() => {
         invalidate();
-    }, [visible, anchor, up, length, centered, clearOf, beyond, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
+    }, [visible, anchor, up, length, centered, clearOf, beyond, horizonDip, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
 
     const toCamera = useMemo(() => new Vector3(), []);
     const viewDirection = useMemo(() => new Vector3(), []);
@@ -278,16 +290,16 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         toCamera.copy(cameraPosition).sub(anchor);
         const depth = -toCamera.dot(viewDirection.set(0, 0, -1).applyQuaternion(cameraRotation));
         // sine of the angle the line of sight rises above the ground at the anchor, 0 at the horizon, 1 looking straight down
-        const facing = toCamera.dot(up) / Math.max(toCamera.length(), 1e-9);
-        group.visible = visible && depth > 0 && facing > 0;
+        const facing = up ? toCamera.dot(up) / Math.max(toCamera.length(), 1e-9) : 1;
+        group.visible = visible && depth > 0 && facing > -horizonDip;
         if (!group.visible) {
             return;
         }
-        const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt(facing);
+        const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt((facing + horizonDip) / (1 + horizonDip));
         const perspective = camera as PerspectiveCamera;
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
         const unitsPerPixel = viewHeight / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale;
-        let fade = Math.min(1, facing / FADE_RANGE);
+        let fade = Math.min(1, (facing + horizonDip) / FADE_RANGE);
         if (clearOf) {
             // across the view only, as seen on screen (both are about as far away)
             offset.copy(anchor).sub(clearOf).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
@@ -311,7 +323,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         group.position.copy(anchor);
         group.quaternion.copy(cameraRotation);
         group.scale.setScalar(unitsPerPixel);
-        if (centered) {
+        if (centered || !up) {
             line.visible = false;
             box.position.set(0, 0, 0);
             if (beyond && clearOf) {

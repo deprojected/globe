@@ -74,7 +74,7 @@ describe('TriangleStripUtil', () => {
     it('refuses a place in a notch from where no whole side is in sight', () => {
         const corners = [[0,0],[10,0],[5,8],[7,24],[-14,-5],[-19,43],[-14,-26],[30,37],[1,-15],[-15,-20],[-9,-27],[30,8],[33,24],[-29,8],[-25,34],[1,-16],[-34,-33],[44,38],[16,-6],[-31,7],[-30,44],[9,-28],[44,0],[21,-20],[8,45],[25,-21]];
         const joins = [[1,2],[2,3],[3,4],[0,1],[5,3],[1,6],[4,2],[6,8],[3,7],[7,11],[4,5],[5,13],[8,10],[13,4],[12,7],[11,3],[13,14],[14,5],[10,15],[11,12],[8,1],[7,17],[15,21]] as [number, number][];
-        expect(TriangleStripUtil.toJoin({ id: 'a', visible: true, corners: corners.map(([lon, lat]) => at(lon, lat)), joins }, at(30, 29))).toBe('overlap');
+        expect(TriangleStripUtil.toJoin({ id: 'a', visible: true, arcShown: false, verticalsShown: true, corners: corners.map(([lon, lat]) => at(lon, lat)), joins }, at(30, 29))).toBe('overlap');
     });
 
     it('drops the last corner again, the first triangle stays', () => {
@@ -89,9 +89,13 @@ describe('TriangleStripUtil', () => {
             const survey = toSurvey(strip);
             expect(survey.radiusKm).toBeCloseTo(GreatCircleUtil.EARTH_RADIUS_KM, 3);
             expect(survey.areaKm2 / TriangleUtil.toTotals(strip).areaKm2).toBeCloseTo(1, 6);
-            expect(survey.arcKm).toBeCloseTo(GreatCircleUtil.toDistanceKm(strip.corners[0], strip.corners[strip.corners.length - 1]), 3);
-            expect(survey.arcKm / (TriangleStripUtil.toVerticalsDeg(strip) * Math.PI / 180)).toBeCloseTo(GreatCircleUtil.EARTH_RADIUS_KM, 3);
         });
+        expect(TriangleStripUtil.toStripSurvey(first()).arc).toBeUndefined();
+        const { arc, excess, radiusKm } = TriangleStripUtil.toStripSurvey(meridian());
+        expect(arc!.lengthKm).toBeCloseTo(GreatCircleUtil.toDistanceKm(arc!.from, arc!.to), 3);
+        expect(arc!.radiusKm).toBeCloseTo(GreatCircleUtil.EARTH_RADIUS_KM, 3);
+        expect(radiusKm).toBeCloseTo(GreatCircleUtil.EARTH_RADIUS_KM, 3);
+        expect(excess).toBeCloseTo(TriangleUtil.toTotals(meridian()).excess, 9);
     });
 
     it('assumes no radius: the same angles with a baseline twice as long are those of an earth twice as large', () => {
@@ -101,7 +105,13 @@ describe('TriangleStripUtil', () => {
     });
 
     it('gives on one meridian the difference of the latitudes as the angle of the verticals', () => {
-        expect(TriangleStripUtil.toVerticalsDeg(grow(TriangleUtil.create([at(10, 0), at(20, 5), at(10, 10)]), [20, 15], [10, 20]))).toBeCloseTo(20, 9);
+        // the first and the last triangle symmetric to the meridian of 15 degrees
+        const { from, to, verticalsDeg } = TriangleStripUtil.toStripSurvey(grow(TriangleUtil.create([at(10, 0), at(20, 0), at(15, 8)]), [24, 9], [15, 18], [6, 9])).arc!;
+        expect(from.lon).toBeCloseTo(15, 9);
+        expect(verticalsDeg).toBeGreaterThan(5);
+        const straight = TriangleStripUtil.toStripSurvey(grow(TriangleUtil.create([at(10, 0), at(20, 0), at(15, 8)]), [15, -8])).arc!;
+        expect(straight.verticalsDeg).toBeCloseTo(straight.from.lat - straight.to.lat, 9);
+        expect(to).not.toEqual(from);
     });
 
 });

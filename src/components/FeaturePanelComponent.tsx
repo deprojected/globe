@@ -1,4 +1,4 @@
-import { Box, Button, IconButton } from "@mui/material";
+import { Box, Button, IconButton, Switch } from "@mui/material";
 import { ChangeEvent, DragEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
@@ -519,14 +519,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 const faces = TriangleUtil.toFaces(triangle);
                 const measures = TriangleUtil.toFaceCorners(triangle).map(TriangleUtil.toMeasures);
                 const [first] = measures;
-                const { excess, areaKm2 } = TriangleUtil.toTotals(triangle);
                 const single = triangle.joins.length === 0;
                 const toNames = (indices: number[]) => indices.map(TriangleUtil.toCornerName).join('');
                 const last = triangle.corners.length - 1;
-                const survey = TriangleStripUtil.toSurvey(first.sidesKm[0], faces, measures);
-                const verticals = TriangleStripUtil.toVerticalsDeg(triangle);
-                const ends = `${TriangleUtil.toCornerName(0)} – ${TriangleUtil.toCornerName(last)}`;
-                const formatKm = (km: number) => `${Math.round(km).toLocaleString('en-US')} km`;
+                const { excess, areaKm2, radiusKm, arc } = TriangleStripUtil.toStripSurvey(triangle);
+                const { formatKm } = TriangleUtil;
+                const changeStrip = (change: Partial<ITriangle>) => onTrianglesChange(triangles.map(t => t.id === triangle.id ? { ...t, ...change } : t));
                 return (
                     <FoldingItem
                         key={triangle.id}
@@ -572,6 +570,18 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 onClick={() => onExtendTriangle(extendTriangleId === triangle.id ? undefined : triangle.id)}
                             />
                         </Box>
+                        {arc ? (
+                            <>
+                                <PaneRow>
+                                    <Box component="label" htmlFor={`arc-${triangle.id}`} sx={{ flex: 1, cursor: 'pointer' }} title="the great circle from the middle of the first to the middle of the last triangle, labelled with the radius of the earth it gives">arc through the strip</Box>
+                                    <Switch id={`arc-${triangle.id}`} checked={triangle.arcShown} onChange={e => changeStrip({ arcShown: e.target.checked })} />
+                                </PaneRow>
+                                <PaneRow>
+                                    <Box component="label" htmlFor={`verticals-${triangle.id}`} sx={{ flex: 1, cursor: triangle.arcShown ? 'pointer' : 'default', color: triangle.arcShown ? undefined : PANEL_TEXT_DIM }} title="the verticals at both ends of the arc, down to the center of the earth, with the angle between them, they fade out towards the flat map">verticals to the center</Box>
+                                    <Switch id={`verticals-${triangle.id}`} checked={triangle.verticalsShown} disabled={!triangle.arcShown} onChange={e => changeStrip({ verticalsShown: e.target.checked })} />
+                                </PaneRow>
+                            </>
+                        ) : null}
                         <Box sx={{ ...MONO_SX, lineHeight: '24px', color: '#c9c6bf', mt: '6px' }}>
                             {[
                                 { name: 'baseline AB', value: formatKm(first.sidesKm[0]), title: 'the one length the radius below is worked out from, everything else comes from the angles' },
@@ -582,10 +592,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 ] : faces.map((face, f) => ({ name: `excess ${toNames(face)}`, value: TriangleUtil.formatExcess(measures[f].excess), title: `angles ${measures[f].angles.map(angle => `${angle.toFixed(2)}°`).join(', ')}` }))),
                                 { name: single ? 'excess' : 'total excess', value: TriangleUtil.formatExcess(excess), title: 'spherical excess: the sum of the angles less 180°' },
                                 { name: single ? 'area' : 'total area', value: TriangleUtil.formatArea(areaKm2), title: 'the excess in radians times the square of the earth\'s radius (a sphere of 6371 km)' },
-                                { name: 'radius by excess', value: formatKm(survey.radiusKm), title: 'the square root of area / excess (in radians), the area worked out from the baseline and the angles, no radius assumed' },
-                                { name: `arc ${ends}`, value: formatKm(survey.arcKm), title: 'the distance from the first to the last corner, worked out through the triangles from the baseline and the angles' },
-                                { name: 'verticals turn by', value: `${verticals.toFixed(2)}°`, title: 'the angle between the verticals at the first and the last corner, as measured by the stars, along a meridian the difference of the latitudes' },
-                                { name: 'radius by arc', value: formatKm(survey.arcKm / (verticals * Math.PI / 180)), title: 'the arc divided by the angle of the verticals (in radians), the classic arc measurement' },
+                                { name: 'radius by excess', value: formatKm(radiusKm), title: 'the square root of area / excess (in radians), the area worked out from the baseline and the angles, no radius assumed' },
+                                ...(arc ? [
+                                    { name: 'arc', value: formatKm(arc.lengthKm), title: 'the distance from the middle of the first to the middle of the last triangle, worked out through the triangles from the baseline and the angles' },
+                                    { name: 'verticals turn by', value: TriangleUtil.formatExcess(arc.verticalsDeg), title: 'the angle between the verticals at the ends of the arc, as measured by the stars, along a meridian the difference of the latitudes' },
+                                    { name: 'radius by arc', value: formatKm(arc.radiusKm), title: 'the arc divided by the angle of the verticals (in radians), the classic arc measurement' },
+                                ] : []),
                             ].map(({ name, value, title }) => (
                                 <Box key={name} title={title} sx={{ display: 'flex' }}>
                                     <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM }}>{name}</Box>{value}

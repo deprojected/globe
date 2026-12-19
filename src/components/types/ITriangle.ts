@@ -18,5 +18,13 @@ export interface ITriangle {
      * per corner from the fourth on the side it is joined to, as the places of the side's ends in the corners (see TriangleStripUtil.toJoin), empty for a single triangle
      */
     joins: [number, number][];
+    /**
+     * the arc from the middle of the first to the middle of the last triangle of a strip drawn, labelled with the radius it gives (see TriangleArcComponent), nothing to draw for a single triangle
+     */
+    arcShown: boolean;
+    /**
+     * the verticals at the ends of the arc drawn too, down to the center of the earth
+     */
+    verticalsShown: boolean;
     visible: boolean;
 }

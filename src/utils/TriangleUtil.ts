@@ -78,6 +78,8 @@ const sanitizeTriangle = (value: any): ITriangle | undefined => {
         id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),
         corners: [a, b, c],
         joins: [],
+        arcShown: typeof value.arcShown === 'boolean' ? value.arcShown : false,
+        verticalsShown: typeof value.verticalsShown === 'boolean' ? value.verticalsShown : true,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
     };
     // the strip as far as it is valid: each corner joined to a side that has one triangle yet
@@ -257,6 +259,10 @@ export class TriangleUtil {
         return `${(180 + excess).toFixed(decimals)}°`;
     }
 
+    static formatKm(km: number): string {
+        return `${Math.round(km).toLocaleString('en-US')} km`;
+    }
+
     static formatArea(areaKm2: number): string {
         if (areaKm2 >= 1e6) {
             return `${(areaKm2 / 1e6).toFixed(2)} million km²`;
@@ -277,6 +283,8 @@ export class TriangleUtil {
             id: ObjectUtil.createId(),
             corners,
             joins: [],
+            arcShown: false,
+            verticalsShown: true,
             visible: true,
         };
     }
