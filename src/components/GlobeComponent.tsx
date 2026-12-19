@@ -108,15 +108,15 @@ function GlobeComponent(props: IGlobeProps) {
 
     /**
      * day / night shading and the darkening of solar eclipses are computed in the shaders from the sun and the moon, a change of instant only updates these uniforms
+     * all uniforms here are states, not memos: the compiled material holds on to them, memos are created anew when the dev server swaps code in an open page, and the globe would not follow any change from then on
      */
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    const twilightUniforms = useMemo(() => TwilightShaderUtil.createUniforms(instant), []);
+    const [twilightUniforms] = useState(() => TwilightShaderUtil.createUniforms(instant));
     const twilightLand = useMemo(() => TwilightShaderUtil.toMaterialProps(['color', 'lights', 'glow'], twilightUniforms), [twilightUniforms]);
     const twilightWater = useMemo(() => TwilightShaderUtil.toMaterialProps('specular', twilightUniforms), [twilightUniforms]);
 
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE * reliefShading, RELIEF_SCALE * reliefShading), [reliefShading]);
 
-    const atmosphereUniforms = useMemo(() => AtmosphereShaderUtil.createUniforms(twilightUniforms), [twilightUniforms]);
+    const [atmosphereUniforms] = useState(() => AtmosphereShaderUtil.createUniforms(twilightUniforms));
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
     // the terrain adds the haze of the air in front of it to itself, so mountains at the rim are not covered by the air behind them
     const atmosphereLand = useMemo(() => AtmosphereShaderUtil.toTerrainMaterialProps(twilightLand, atmosphereUniforms, TERRAIN_OFF_H), [twilightLand, atmosphereUniforms]);
@@ -126,21 +126,21 @@ function GlobeComponent(props: IGlobeProps) {
      * a transparent pixel while there are none, the canvas (32 MB at 4096, see GroundFillUtil.WIDTH_LARGE) is only created once a fill is shown
      * the scratch canvas of the same size only exists while drawing, it is released after each draw
      */
-    const groundFillEmpty = useMemo(() => {
+    const [groundFillEmpty] = useState(() => {
         const empty = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
         empty.needsUpdate = true;
         return empty;
-    }, []);
-    const groundFillUniform = useMemo<IUniform<Texture>>(() => ({ value: groundFillEmpty }), [groundFillEmpty]);
+    });
+    const [groundFillUniform] = useState<IUniform<Texture>>(() => ({ value: groundFillEmpty }));
     const groundFillCanvas = useRef<{ texture: CanvasTexture, width: number, height: number, context: TGroundFillContext }>(undefined);
     /**
      * the wash of the color image (see BaseStyleShaderUtil), uniforms only, a change does not recompile
      */
-    const baseStyleUniforms = useMemo(() => BaseStyleShaderUtil.createUniforms(), []);
+    const [baseStyleUniforms] = useState(() => BaseStyleShaderUtil.createUniforms());
     /**
      * the fill of the triangles (see TriangleFillUtil), uniforms only too
      */
-    const triangleFillUniforms = useMemo(() => TriangleFillUtil.createUniforms(), []);
+    const [triangleFillUniforms] = useState(() => TriangleFillUtil.createUniforms());
     useEffect(() => {
         TriangleFillUtil.updateTriangles(triangleFillUniforms, (triangles ?? []).filter(t => t.visible));
         invalidate();
