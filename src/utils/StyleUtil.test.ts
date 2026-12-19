@@ -52,7 +52,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
         expect(style.layers[7].look).not.toHaveProperty('features');
         expect(style.layers[7].look).not.toHaveProperty('visible');
@@ -66,6 +66,23 @@ describe('StyleUtil', () => {
         expect(style.symbology).not.toBe(SYMBOLOGY);
         expect(style.layers[7]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
         expect(style.layers[7].look.symbol.color).toBe(0x123456);
+    });
+
+    it('holds whether the storms are shown, a style saved before they were part of it leaves them as they are', () => {
+        const stormy = toState({ ...DEFAULT_LAYER_SETTINGS, storms: true }, []);
+        const calm = toState({ ...DEFAULT_LAYER_SETTINGS, storms: false }, []);
+        const style = StyleUtil.fromFileText(StyleUtil.toFileText(StyleUtil.capture('stormy', stormy)));
+        expect(StyleUtil.apply(style, calm).layers.storms).toBe(true);
+        expect(StyleUtil.isApplied(style, stormy)).toBe(true);
+        expect(StyleUtil.isApplied(style, calm)).toBe(false);
+        const { storms: _storms, ...display } = style.display;
+        const earlier = StyleUtil.sanitize({ ...style, display })!;
+        expect(earlier.display).not.toHaveProperty('storms');
+        [stormy, calm].forEach(state => {
+            expect(StyleUtil.apply(earlier, state).layers.storms).toBe(state.layers.storms);
+            expect(StyleUtil.isApplied(earlier, state)).toBe(true);
+        });
+        StyleUtil.BUILT_IN.forEach(builtIn => expect(StyleUtil.apply(builtIn, stormy).layers.storms).toBe(false));
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data and rotation', () => {
@@ -111,8 +128,8 @@ describe('StyleUtil', () => {
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
-        // the storms are not part of a style
-        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, storms: true }, layers)).toBe(true);
+        // the storms are part of a style, hidden in the built-in ones
+        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, storms: true }, layers)).toBe(false);
         expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: SYMBOLOGY })).toBe(false);
         // override keys in another order are the same look
         const overrides = (o: Record<string, { color: number }>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);

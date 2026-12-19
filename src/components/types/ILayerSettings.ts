@@ -17,7 +17,7 @@ export interface ILayerSettings {
      */
     axis: boolean;
     /**
-     * storms as on a radar map, where the wind was fetched with the reflectivity (see StormComponent), not part of styles, off until turned on
+     * storms as on a radar map, where the wind was fetched with the reflectivity (see StormComponent), switched among the items of the style (next to the wind and the clouds), off until turned on
      */
     storms: boolean;
     /**

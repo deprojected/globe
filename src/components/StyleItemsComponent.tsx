@@ -8,7 +8,7 @@ import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
-import { useWindLevels, WindUtil } from "../utils/WindUtil";
+import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
@@ -223,7 +223,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 }
 
 /**
- * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, eclipses) and groups that fold for the levels of the wind, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
+ * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, eclipses) and groups that fold for the levels of the wind and the layers of the clouds, the storms as a single row between them, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
  * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
@@ -232,13 +232,15 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 function StyleItemsComponent(props: IStyleItemsProps) {
 
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
-    const { symbology, geoJsonLayers, flights, labels, circles, triangles, eclipses } = state;
+    const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, eclipses } = state;
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
     const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
     const toggleGroup = (group: TGroup) => setGroups(prev => ({ ...prev, [group]: !prev[group] }));
 
     const windLevels = useWindLevels();
+    // the storms come with the wind, where it was fetched with the reflectivity (see WindUtil)
+    const hasStorms = WindUtil.hasStorms(useWindIndex());
     const cloudIndex = useCloudIndex();
 
     // a layer's page opened from the content tab
@@ -473,6 +475,10 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         return <PaneItemRow key={index.level} indent label={WindUtil.toLevelLabel(index.level)} shown={shown} onToggle={() => changeWindLevel(String(index.level), { shown: !shown })} onOpen={() => setPage({ kind: 'wind', level: String(index.level) })} />;
                     }) : null}
                 </>
+            ) : null}
+
+            {hasStorms ? (
+                <PaneItemRow label="storms" shown={layers.storms} onToggle={() => onChange({ layers: { ...layers, storms: !layers.storms } })} />
             ) : null}
 
             {cloudIndex ? (

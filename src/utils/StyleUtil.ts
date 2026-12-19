@@ -15,9 +15,12 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
-export type TStyleDisplay = Pick<ILayerSettings, TStyleDisplayKey>;
+/**
+ * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
+ */
+export type TStyleDisplay = Pick<ILayerSettings, Exclude<TStyleDisplayKey, 'storms'>> & Partial<Pick<ILayerSettings, 'storms'>>;
 
 /**
  * how a layer looks: its symbols and its names (the label field and their order included)
@@ -189,7 +192,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
             layers: builtInLayers({
                 cities: {
                     look: {
@@ -335,7 +338,7 @@ export class StyleUtil {
     }
 
     /**
-     * the state with a style applied: its display settings (not the rotation, nor the storms), the look and visibility of the layers, its symbology and what of the content it shows
+     * the state with a style applied: its display settings (not the rotation), the look and visibility of the layers, its symbology and what of the content it shows
      */
     static apply(style: IStyle, state: IStyleState): IStyleState {
         return {
@@ -379,9 +382,10 @@ export class StyleUtil {
         if (!value || typeof value !== 'object' || typeof value.name !== 'string' || value.name.trim().length === 0) {
             return undefined;
         }
-        const display = { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) };
+        const display: TStyleDisplay = { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) };
+        delete display.storms;
         STYLE_DISPLAY_KEYS.forEach(key => {
-            // a style saved before a setting existed takes its default
+            // a style saved before a setting existed takes its default (but the storms, see TStyleDisplay)
             const stored = sanitizeLayerSetting(key, value.display?.[key]);
             if (stored !== undefined) {
                 (display as Record<string, unknown>)[key] = stored;

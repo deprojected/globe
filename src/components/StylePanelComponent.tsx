@@ -1,20 +1,18 @@
 import { Box } from "@mui/material";
 import { useState } from "react";
 import { IStyleState } from "../utils/StyleUtil";
-import { useWindIndex, WindUtil } from "../utils/WindUtil";
 import { Pane, PaneColor, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
 import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 
 /**
- * the display switches, the rotation is not among them: it changes how the globe moves rather than what is drawn, it is switched in the view tab
+ * the display switches, the rotation is not among them: it changes how the globe moves rather than what is drawn, it is switched in the view tab, nor the storms: they are data laid over it, switched among the items
  */
 const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
     { key: 'dayNight', label: 'day / night', title: 'off: daylight everywhere, lit evenly from the viewer\'s side' },
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
     { key: 'axis', label: 'axis', title: 'the earth\'s axis on the globe, the sun\'s daily path on the flat disc' },
-    { key: 'storms', label: 'storms', title: 'storms as on a radar map, where they were fetched with the wind (not part of styles)' },
 ];
 
 /**
@@ -46,7 +44,7 @@ export interface IStylePanelProps {
 
 /**
  * the style tab of the panel: the display settings (folding) and the look and visibility of the items, the styles themselves are chosen and saved in the row pinned below (see StyleSectionComponent)
- * display settings are not part of keys, they apply to every frame, they are part of a style (but the storms)
+ * display settings are not part of keys, they apply to every frame, they are part of a style
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -56,12 +54,8 @@ function StylePanelComponent(props: IStylePanelProps) {
 
     const { layers, onLayersChange, styleState, onStyleStateChange, layerRequest, windAutoColor } = props;
 
-    // the storms can only be switched where the wind was fetched with the reflectivity (see WindUtil)
-    const windIndex = useWindIndex();
-    const available = LAYER_LABELS.filter(({ key }) => key === 'storms' ? WindUtil.hasStorms(windIndex) : true);
-
     const [displayOpen, setDisplayOpen] = useState<boolean>(true);
-    const displayNote = `${available.filter(({ key }) => layers[key]).length} on · relief ${Math.round(layers.reliefHeight * 100)} %`;
+    const displayNote = `${LAYER_LABELS.filter(({ key }) => layers[key]).length} on · relief ${Math.round(layers.reliefHeight * 100)} %`;
 
     return (
         <Pane>
@@ -77,7 +71,7 @@ function StylePanelComponent(props: IStylePanelProps) {
                         {displayOpen ? (
                             <Box sx={{ pb: '6px' }}>
                                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px', pt: '10px', pb: '4px' }}>
-                                    {available.map(({ key, label, title }) => (
+                                    {LAYER_LABELS.map(({ key, label, title }) => (
                                         <PaneToggleChip key={key} label={label} title={title} on={layers[key]} onToggle={() => onLayersChange({ ...layers, [key]: !layers[key] })} />
                                     ))}
                                 </Box>
