@@ -42,8 +42,8 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
 ## Traps that cost time before
 
 - **Shader uniforms are `useState(() => create())`, never `useMemo`.** The compiled material keeps the first uniform objects. During hot module replacement (when the dev server swaps code into an open page) a memo is created anew and the globe stops following changes (day/night, atmosphere, wash, fills froze). See [GlobeComponent.tsx](src/components/GlobeComponent.tsx).
-- **Load the elevation raster once and share it** through `useElevationRaster` / the shared loader. Loading it per label froze the page for most of a minute.
-- **Frame capture waits for scene work:** async work in the scene (building lines on the terrain, loading images) must be wrapped in `SceneWorkUtil.begin()` / its done callback. Otherwise rendered video frames are taken before the scene is ready.
+- **Load the elevation raster once and share it** through `useElevationRaster`. `RasterUtil` keeps the load as a promise per URL, so everyone who asks while it loads shares it. Loading it per label froze the page for most of a minute.
+- **Frame capture waits for scene work:** async work in the scene that changes what a frame shows (for example building lines on the terrain) must be wrapped in `SceneWorkUtil.begin()` / its done callback. Otherwise rendered video frames are taken before the scene is ready.
 - **Line stencils:** each line kind gets its stencil ref from `LineStencilUtil` (`flightRef`, `circleRef`, …). Reuse that scheme for new line kinds.
 - **The React Compiler lint rules are warnings on purpose.** r3f code reads and writes refs and three.js objects during render. Don't "fix" those warnings by restructuring working code.
 - **Vitest globals:** tests use the global `describe/it/expect` and do not import them from `vitest`. A second copy of the runner made tests fail at random.

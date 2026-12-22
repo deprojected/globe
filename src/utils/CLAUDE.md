@@ -9,12 +9,12 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Geometry of the globe / flat disc | `GeoUtil` (sphere cap from `degS`, positions, sun/moon via astronomy-engine), `SphereCapUtil`, `TerrainUtil`, `ReliefUtil`, `CameraHeightUtil`, `CenterViewUtil`, `EclipticTiltUtil` |
 | Elevation raster | [../raster/](../raster/) `RasterUtil`, `RasterLoader`, `IRasterData`; `useElevationRaster` (loads once, shared), `PngUtil` (16-bit grayscale decode) |
 | Shaders (uniform factories) | `TwilightShaderUtil`, `AtmosphereShaderUtil`, `BaseStyleShaderUtil` (wash), `GlossUtil`, `TriangleFillUtil`, `GroundFillUtil` (polygon fills drawn to a canvas) |
-| Sun, moon, eclipses | `GeoUtil`, `MoonPhaseUtil`, `EclipseUtil`, `EclipsePathUtil` (WGS84), `LatitudeCircleUtil` |
+| Sun, moon, eclipses | `GeoUtil`, `MoonPhaseUtil`, `EclipseUtil`, `EclipsePathUtil` (WGS84) |
 | Weather | `WindUtil` (wind index, levels, looks, `useWindLevels`), `CloudUtil` (`useCloudIndex`), `useWindPair` (images around the instant), `useMoveWind` (moves clouds/storms with a level's wind) |
-| GeoJSON layers | `GeoJsonLayerUtil` (load/save, built-in layers, 2 MB upload limit), `GeoJsonLayerGeometryUtil`, `GraticuleUtil`, `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
+| GeoJSON layers | `GeoJsonLayerUtil` (load/save, the built-in layers and their files, 2 MB upload limit `MAX_FILE_BYTES`), `GeoJsonLayerGeometryUtil`, `GraticuleUtil`, `LatitudeCircleUtil` (tropics and polar circles of the date, the built-in "circles"), `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
 | Flights | `KmlUtil` (FlightAware gx:Track), `FlightUtil` (position at instant, keyframes along a route), `FlightStorageUtil` |
 | User content | `GroundLabelUtil`, `GreatCircleUtil`, `TriangleUtil` + `TriangleStripUtil` (spherical triangles, strips, the radius of the earth) |
-| Grids | `MgrsUtil`, `MgrsViewUtil` |
+| Grids | `MgrsUtil`, `MgrsViewUtil` (the built-in "mgrs" layer, rebuilt for the view) |
 | Look / style | `StyleUtil` (styles: look + what's shown, built-ins, saved styles), `SymbologyUtil` / `ISymbology`, `SymbolUtil`, `RouteSymbolUtil`, `LabelSymbolUtil`, `LineShapeUtil`, `LineStencilUtil`, `DayNightColorUtil`, `HudStyle`, `ThemeUtil`, `FontUtil` |
 | Capture | `KeyframeUtil` (interpolation), `IKeyframe`, `KeyframeStorageUtil`, `PathUtil`, `ScreenshotUtil` (MP4 via mediabunny, PNG sequence), `FrameInfoUtil`, `SceneWorkUtil` (wait for scene work before a frame) |
 | Interaction | `LabelPickUtil` (geo to screen), `SceneSelectUtil`, `GroupEyeUtil`, `usePanelState` |

@@ -13,7 +13,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `TerminatorComponent` | day/night line with the twilight ends |
 | `WindComponent` | GPU particle trails per wind level (one instance per level, keyed by level) |
 | `StormComponent` / `CloudComponent` | radar reflectivity shell / three cloud shells, moved by the wind between steps |
-| `GeoJsonLayerComponent` + `GroundNameComponent` | built-in (countries, cities, oceans, rivers, timezones, graticule) and uploaded layers; names on the ground |
+| `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
 | `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `EclipsePathComponent` | user content placed on the ground |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
@@ -33,7 +33,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
   - Sun and moon sprites come after the gloss coat, without depth write.
 - **Wide transparent lines (`Line2`) need a stencil ref** from `LineStencilUtil`, or overlapping segment ends darken.
 - **Heights:** put things on the terrain via `offH` plus `reliefHeight` (helpers in `GeoUtil`, `TerrainUtil`, `GeoJsonLayerGeometryUtil`). Each component documents its offset relative to the others. Keep that ordering (storms under the wind under routes, names under layer lines).
-- **Async scene work** (geometry built on the terrain, images loading) goes inside `SceneWorkUtil.begin()`, so capture waits for it.
+- **Async scene work** goes inside `SceneWorkUtil.begin()`, so a rendered frame waits for it (`UserInterfaceComponent` calls `whenIdle` before each capture). At the moment only `GeoJsonLayerComponent` uses it, for building lines on the terrain. New async work that changes what a frame shows should use it too.
 - **Clickable elements** get `onSelect={selectOf(kind, id)}`. The kinds are in `SceneSelectUtil`, and a click opens the Content tab.
 - **Expensive rebuilds:** a `degS` change rebuilds geometry, and so does a `reliefHeight` change. Per-frame work belongs in `useFrame` with refs, not state.
 
