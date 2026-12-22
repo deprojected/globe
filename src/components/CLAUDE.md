@@ -1,0 +1,68 @@
+# src/components
+
+React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outside it). Interfaces live in [types/](types/), one `IXxx.ts` per thing.
+
+## Scene: SceneComponent's tree
+
+[SceneComponent.tsx](SceneComponent.tsx) owns the `<Canvas>`. Most children wait for `globeComplete` (the globe's images are loaded).
+
+| Component | Draws |
+| --- | --- |
+| `GlobeComponent` | land mesh with relief displacement, water, day/night + twilight + eclipse shading in shaders, atmosphere, gloss, wash, ground fills of GeoJSON polygons and triangles (all as uniforms on one material) |
+| `SunCompoment` (sic) / `MoonComponent` | sun light + sprite, moon + its track |
+| `TerminatorComponent` | day/night line with the twilight ends |
+| `WindComponent` | GPU particle trails per wind level (one instance per level, keyed by level) |
+| `StormComponent` / `CloudComponent` | radar reflectivity shell / three cloud shells, moved by the wind between steps |
+| `GeoJsonLayerComponent` + `GroundNameComponent` | built-in (countries, cities, oceans, rivers, timezones, graticule) and uploaded layers; names on the ground |
+| `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
+| `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `EclipsePathComponent` | user content placed on the ground |
+| `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
+| `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |
+| `Object3DComponent` | not imported anywhere at the moment |
+| `SunVirtualComponent` | debug aid, not rendered. Keep it |
+| `StarlinkComponent` | not rendered at the moment (commented out in the scene) |
+
+Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent`, `SymbolComponent`, `RouteSymbolComponent`.
+
+### Rules in the scene
+
+- **Uniforms are `useState(() => …createUniforms())`, never `useMemo`.** Update their `.value` in place; don't replace the object. Hot module replacement breaks memos (see the root [CLAUDE.md](../../CLAUDE.md)).
+- **Render order of transparent things matters:**
+  - The land is drawn first (1) and the water glint second (2).
+  - Lines and labels come after them. Look up the `renderOrder` comments in the component you're next to before picking a number.
+  - Sun and moon sprites come after the gloss coat, without depth write.
+- **Wide transparent lines (`Line2`) need a stencil ref** from `LineStencilUtil`, or overlapping segment ends darken.
+- **Heights:** put things on the terrain via `offH` plus `reliefHeight` (helpers in `GeoUtil`, `TerrainUtil`, `GeoJsonLayerGeometryUtil`). Each component documents its offset relative to the others. Keep that ordering (storms under the wind under routes, names under layer lines).
+- **Async scene work** (geometry built on the terrain, images loading) goes inside `SceneWorkUtil.begin()`, so capture waits for it.
+- **Clickable elements** get `onSelect={selectOf(kind, id)}`. The kinds are in `SceneSelectUtil`, and a click opens the Content tab.
+- **Expensive rebuilds:** a `degS` change rebuilds geometry, and so does a `reliefHeight` change. Per-frame work belongs in `useFrame` with refs, not state.
+
+## Panel UI
+
+- [UserInterfaceComponent.tsx](UserInterfaceComponent.tsx):
+  - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners), keyframe rendering.
+  - Each list has a `xxxStored` flag (whether it's written to storage).
+  - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
+- [PanelComponent.tsx](PanelComponent.tsx): the rail and the tab header. Tabs are in `usePanelState`. Below 640px (`ThemeUtil.PHONE_QUERY`) it's a bottom sheet (peek / half / full by tapping).
+- Tabs:
+  - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, motion, title/subtitle).
+  - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
+  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, eclipses).
+  - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
+  - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
+- Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.
+- Overlays: `HudComponent` (frame info, also drawn into captured frames through `FrameInfoUtil`), `CaptureFrameComponent`, `LoadingComponent`, `NotificationComponent` (messages through `NotificationUtil`), `SceneErrorBoundary`.
+
+## Adding something new
+
+- **New content kind** (like triangles were):
+  1. an `IXxx` type in `types/`
+  2. an `XxxUtil` with load/save/sanitize plus tests
+  3. state plus a `Stored` flag in `UserInterfaceComponent`
+  4. a scene component with a stencil ref and `onSelect`
+  5. a section in `FeaturePanelComponent`
+  6. a look in `ISymbology`/`SymbologyUtil`
+  7. a row in `StyleItemsComponent`
+  8. visibility in `StyleUtil`
+  9. help text
+- Then update the tables above.

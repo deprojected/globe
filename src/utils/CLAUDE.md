@@ -1,0 +1,38 @@
+# src/utils (and src/raster)
+
+Logic without React, mostly `XxxUtil` classes of static methods, each with a `XxxUtil.test.ts` next to it where it computes something. Hooks are `useXxx.ts`. Put new logic here, not in components, so it can be tested in node.
+
+## By topic
+
+| Topic | Files |
+| --- | --- |
+| Geometry of the globe / flat disc | `GeoUtil` (sphere cap from `degS`, positions, sun/moon via astronomy-engine), `SphereCapUtil`, `TerrainUtil`, `ReliefUtil`, `CameraHeightUtil`, `CenterViewUtil`, `EclipticTiltUtil` |
+| Elevation raster | [../raster/](../raster/) `RasterUtil`, `RasterLoader`, `IRasterData`; `useElevationRaster` (loads once, shared), `PngUtil` (16-bit grayscale decode) |
+| Shaders (uniform factories) | `TwilightShaderUtil`, `AtmosphereShaderUtil`, `BaseStyleShaderUtil` (wash), `GlossUtil`, `TriangleFillUtil`, `GroundFillUtil` (polygon fills drawn to a canvas) |
+| Sun, moon, eclipses | `GeoUtil`, `MoonPhaseUtil`, `EclipseUtil`, `EclipsePathUtil` (WGS84), `LatitudeCircleUtil` |
+| Weather | `WindUtil` (wind index, levels, looks, `useWindLevels`), `CloudUtil` (`useCloudIndex`), `useWindPair` (images around the instant), `useMoveWind` (moves clouds/storms with a level's wind) |
+| GeoJSON layers | `GeoJsonLayerUtil` (load/save, built-in layers, 2 MB upload limit), `GeoJsonLayerGeometryUtil`, `GraticuleUtil`, `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
+| Flights | `KmlUtil` (FlightAware gx:Track), `FlightUtil` (position at instant, keyframes along a route), `FlightStorageUtil` |
+| User content | `GroundLabelUtil`, `GreatCircleUtil`, `TriangleUtil` + `TriangleStripUtil` (spherical triangles, strips, the radius of the earth) |
+| Grids | `MgrsUtil`, `MgrsViewUtil` |
+| Look / style | `StyleUtil` (styles: look + what's shown, built-ins, saved styles), `SymbologyUtil` / `ISymbology`, `SymbolUtil`, `RouteSymbolUtil`, `LabelSymbolUtil`, `LineShapeUtil`, `LineStencilUtil`, `DayNightColorUtil`, `HudStyle`, `ThemeUtil`, `FontUtil` |
+| Capture | `KeyframeUtil` (interpolation), `IKeyframe`, `KeyframeStorageUtil`, `PathUtil`, `ScreenshotUtil` (MP4 via mediabunny, PNG sequence), `FrameInfoUtil`, `SceneWorkUtil` (wait for scene work before a frame) |
+| Interaction | `LabelPickUtil` (geo to screen), `SceneSelectUtil`, `GroupEyeUtil`, `usePanelState` |
+| Infrastructure | `AssetUtil.url` (always for `public/` files), `StorageUtil`, `ViewStorageUtil`, `NotificationUtil`, `LoadProgressUtil`, `JsonLoader`, `ObjectUtil`, `SatelliteUtil` |
+
+## Storage
+
+- Keys are `globe.<name>.v1`:
+  - settings: `layers`, `symbology`, `windRanges`, `view`, `styles`, `style`
+  - content: `flights`, `geojsonLayers`, `groundLabels`, `greatCircles`, `triangles`, `eclipses`, `keyframes`
+  - texts and flags: `title`, `subtitle`, `welcome`, `renderNotice`, `renderOutput`
+  - Add new keys to this list.
+- Every loader validates and sanitizes what it reads, and returns `undefined` or defaults for unusable entries.
+- When a stored shape changes, keep old data loading. Fill new fields with defaults or treat them as unset, as styles do with `storms`. Don't bump the version unless old data truly can't be read.
+- Add a test for the migration when it's not trivial.
+
+## Tests
+
+- Vitest in node, globals (`describe`, `it`, `expect`) without importing them from `vitest`.
+- Code that draws to a canvas takes a minimal context interface, so it's testable without a browser (see `GroundFillUtil`).
+- Run `npm test`. `npm run test:watch` while working.
