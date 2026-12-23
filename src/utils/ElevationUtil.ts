@@ -1,0 +1,83 @@
+import { AssetUtil } from "./AssetUtil";
+import { LoadProgressUtil } from "./LoadProgressUtil";
+import { IGrayImage, PngUtil } from "./PngUtil";
+
+/**
+ * the 16 bit elevation image as downloaded (for the globe's displacement texture, which the browser decodes to 8 bit) and with its full samples
+ */
+export interface IElevationSource {
+    blob: Blob;
+    image: IGrayImage;
+}
+
+/**
+ * the 16 bit sample (0..65535) of sea level and the samples per meter, one linear scale above and below sea level
+ * fitted on 21 broad, flat places of known elevation, the median of 5 x 5 pixels (7 x 7 at sea) at each:
+ * 11 lakes (Titicaca 3812 m, Nam Co, Qinghai, Victoria, Tana, Issyk-Kul, Great Salt Lake, Baikal, Superior, Tanganyika, Malawi),
+ * 5 ice plateaus (Dome A 4093 m, Vostok, Dome C, the South Pole, Summit in Greenland) and 5 abyssal plains (the Black Sea's, Sigsbee, Canada Basin, Hatteras, Nares -5800 m)
+ * the places are off by 30 m (rms), 101 m at most (the Canada Basin); the image runs from about -7990 m (0, deeper trenches are cut off) to +6420 m (65535)
+ * peaks can not calibrate it: a pixel is about 7.4 km wide and averages a summit with its slopes, the highest sample (65117, by Mount Everest) is about 6330 m
+ */
+const SEA_LEVEL_SAMPLE = 36340.2;
+const SAMPLES_PER_METER = 4.5493;
+
+/**
+ * the shared download and decoding of the 16 bit elevation image (public/images/elev_merge.png)
+ * the globe builds its displacement and relief from it, the readout takes elevations in meters from it
+ * the 8 bit jpeg of the same data (GroundLabelUtil.ELEVATION_PATH) stays for what is placed on the displaced mesh, which the browser draws from 8 bit values
+ *
+ * @author deprojected
+ * @since 23.12.2026
+ */
+export class ElevationUtil {
+
+    static readonly PATH = 'images/elev_merge.png';
+
+    /**
+     * downloaded and decoded once, whoever asks while it loads shares that load (decoding takes a while)
+     */
+    private static source?: Promise<IElevationSource>;
+
+    static loadSource(): Promise<IElevationSource> {
+        if (!ElevationUtil.source) {
+            const url = AssetUtil.url(ElevationUtil.PATH);
+            ElevationUtil.source = LoadProgressUtil.fetchBlob(url).then(async blob => ({ blob, image: await PngUtil.decodeGray(await blob.arrayBuffer()) }));
+            // a failed load is tried again by the next one asking
+            ElevationUtil.source.catch(() => ElevationUtil.source = undefined);
+        }
+        return ElevationUtil.source;
+    }
+
+    /**
+     * meters above sea level of a 16 bit sample (0..65535), negative below it (the seafloor, land below sea level)
+     */
+    static toMeters(sample: number): number {
+        return (sample - SEA_LEVEL_SAMPLE) / SAMPLES_PER_METER;
+    }
+
+    /**
+     * the sample at a place, interpolated between the pixels' centers (the image runs lon -180..180 from the left, lat 90..-90 from the top), the edges held
+     */
+    static toSample(image: IGrayImage, lon: number, lat: number): number {
+        const x = Math.min(Math.max((lon + 180) / 360 * image.width - 0.5, 0), image.width - 1);
+        const y = Math.min(Math.max((90 - lat) / 180 * image.height - 0.5, 0), image.height - 1);
+        const x0 = Math.floor(x);
+        const y0 = Math.floor(y);
+        const x1 = Math.min(x0 + 1, image.width - 1);
+        const y1 = Math.min(y0 + 1, image.height - 1);
+        const fx = x - x0;
+        const fy = y - y0;
+        const at = (col: number, row: number) => image.data[row * image.width + col];
+        const top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
+        const bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
+        return top + (bottom - top) * fy;
+    }
+
+    /**
+     * meters above sea level at a place
+     */
+    static toElevation(image: IGrayImage, lon: number, lat: number): number {
+        return ElevationUtil.toMeters(ElevationUtil.toSample(image, lon, lat));
+    }
+
+}

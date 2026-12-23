@@ -52,6 +52,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
 - Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.
 - **Files dropped on the window:** `DropOverlayComponent` (the "drop to add" card; it swallows every drop so the browser never opens a file) → `UserInterfaceComponent.importFiles`. That function sorts each file with `FileImportUtil` and adds flights and geodata itself. Keyframes and styles go to `KeyframePanelComponent` / `StyleSectionComponent` as counted `importRequest`s. "browse" in Content takes the same path (`onFiles`).
+- **Readout:** `ReadoutComponent` is a tooltip by the pointer that shows `ReadoutUtil` values for the ground under it. Its switch is `layers.readout`, in View, not part of a style. It's off during picking and rendering and isn't shown on phones.
 - Overlays: `HudComponent` (frame info, also drawn into captured frames through `FrameInfoUtil`), `CaptureFrameComponent`, `LoadingComponent`, `NotificationComponent` (messages through `NotificationUtil`), `SceneErrorBoundary`.
 
 ## Adding something new

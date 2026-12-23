@@ -1,4 +1,4 @@
-import { Box, Button, Chip, Switch } from "@mui/material";
+import { Box, Button, Chip, Switch, useMediaQuery } from "@mui/material";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
 import { EclipticTiltUtil } from "../utils/EclipticTiltUtil";
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
 import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
-import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { PANEL_TEXT_DIM, PHONE_QUERY } from "../utils/ThemeUtil";
 import { Pane, PaneField, PaneLabel, PaneNote, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import { blurOnEnter } from "./panelStyles";
 
@@ -50,7 +50,7 @@ export interface IViewPanelProps {
      */
     onApply: (state: Partial<IKeyframeSample>) => void;
     /**
-     * the display settings, only the rotation is switched here (the others are in the style tab)
+     * the display settings, only the rotation and the readout are switched here (the others are in the style tab)
      */
     layers: ILayerSettings;
     onLayersChange: (layers: ILayerSettings) => void;
@@ -102,6 +102,7 @@ const roundDecimals = (value: number): number => Math.round(value * 10 ** DECIMA
 function ViewPanelComponent(props: IViewPanelProps) {
 
     const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, title, onTitleChange, subtitle, onSubtitleChange } = props;
+    const phone = useMediaQuery(PHONE_QUERY);
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -367,6 +368,23 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     onChange={e => changeLayer('rotation', e.target.checked)}
                 />
             </PaneRow>
+
+            {/* a touch screen has no pointer resting over a place */}
+            {phone ? null : (
+                <>
+                    <PaneSection title="readout" />
+                    <PaneRow>
+                        <Box component="label" htmlFor="view-readout" sx={{ flex: 1, cursor: 'pointer' }} title="the place under the pointer, next to it: coordinates, elevation, local solar time and the sun's altitude with the phase of the day (never in captured frames)">
+                            values under the pointer
+                        </Box>
+                        <Switch
+                            id="view-readout"
+                            checked={layers.readout}
+                            onChange={e => changeLayer('readout', e.target.checked)}
+                        />
+                    </PaneRow>
+                </>
+            )}
 
             <PaneSection title="titles" />
             <PaneRow>

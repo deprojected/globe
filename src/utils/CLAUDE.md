@@ -7,7 +7,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Topic | Files |
 | --- | --- |
 | Geometry of the globe / flat disc | `GeoUtil` (sphere cap from `degS`, positions, sun/moon via astronomy-engine), `SphereCapUtil`, `TerrainUtil`, `ReliefUtil`, `CameraHeightUtil`, `CenterViewUtil`, `EclipticTiltUtil` |
-| Elevation raster | [../raster/](../raster/) `RasterUtil`, `RasterLoader`, `IRasterData`; `useElevationRaster` (loads once, shared), `PngUtil` (16-bit grayscale decode) |
+| Elevation | two images of the same data, 5400×2700:<br>• `elev_merge.jpg` (8-bit): [../raster/](../raster/) `RasterUtil`, `RasterLoader`, `IRasterData`, `useElevationRaster`. For anything placed on the displaced mesh, which is drawn from 8-bit values.<br>• `elev_merge.png` (16-bit): `ElevationUtil` loads and decodes it once for the globe (displacement, relief) and the readout, and converts samples to meters. The scale is linear, fitted on flat lakes, ice plateaus and abyssal plains (RMS 30 m). Peaks can't calibrate it: 7 km pixels average summits down. `PngUtil` does the 16-bit decode. |
 | Shaders (uniform factories) | `TwilightShaderUtil`, `AtmosphereShaderUtil`, `BaseStyleShaderUtil` (wash), `GlossUtil`, `TriangleFillUtil`, `GroundFillUtil` (polygon fills drawn to a canvas) |
 | Sun, moon, eclipses | `GeoUtil`, `MoonPhaseUtil`, `EclipseUtil`, `EclipsePathUtil` (WGS84) |
 | Weather | `WindUtil` (wind index, levels, looks, `useWindLevels`), `CloudUtil` (`useCloudIndex`), `useWindPair` (images around the instant), `useMoveWind` (moves clouds/storms with a level's wind) |
@@ -17,7 +17,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Grids | `MgrsUtil`, `MgrsViewUtil` (the built-in "mgrs" layer, rebuilt for the view) |
 | Look / style | `StyleUtil` (styles: look + what's shown, built-ins, saved styles), `SymbologyUtil` / `ISymbology`, `SymbolUtil`, `RouteSymbolUtil`, `LabelSymbolUtil`, `LineShapeUtil`, `LineStencilUtil`, `DayNightColorUtil`, `HudStyle`, `ThemeUtil`, `FontUtil` |
 | Capture | `KeyframeUtil` (interpolation), `IKeyframe`, `KeyframeStorageUtil`, `PathUtil`, `ScreenshotUtil` (MP4 via mediabunny, PNG sequence), `FrameInfoUtil`, `SceneWorkUtil` (wait for scene work before a frame) |
-| Interaction | `LabelPickUtil` (geo to screen), `SceneSelectUtil`, `GroupEyeUtil`, `usePanelState` |
+| Interaction | `ReadoutUtil` (values by the pointer: elevation via `ElevationUtil`, solar time from the sun's hour angle, twilight phase), `LabelPickUtil` (geo to screen), `SceneSelectUtil`, `GroupEyeUtil`, `usePanelState` |
 | Import | `FileImportUtil` (what a dropped file is: by extension, a `.json` by its content; reads `.kmz`), `ZipUtil` (zip reader on `DecompressionStream`, no library), `ZipTestUtil` (zips built for tests, not a test file so importing it doesn't run tests twice) |
 | Infrastructure | `AssetUtil.url` (always for `public/` files), `StorageUtil`, `ViewStorageUtil`, `NotificationUtil`, `LoadProgressUtil`, `JsonLoader`, `ObjectUtil`, `SatelliteUtil` |
 

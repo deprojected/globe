@@ -23,6 +23,7 @@ import { TPanelTab, usePanelState } from "../utils/usePanelState";
 import { FileImportUtil } from "../utils/FileImportUtil";
 import { KmlUtil } from "../utils/KmlUtil";
 import DropOverlayComponent from "./DropOverlayComponent";
+import ReadoutComponent from "./ReadoutComponent";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
 import FeaturePanelComponent from "./FeaturePanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
@@ -1254,6 +1255,7 @@ function UserInterfaceComponent() {
           zIndex: 12,
         }}>{pickHover.text ?? 'off the globe'}</div>
       ) : null}
+      <ReadoutComponent active={layers.readout && !picking && !renderProgress?.active} getViewApi={getViewApi} instant={sceneProps.instant} degS={sceneProps.degS} reliefHeight={layers.reliefHeight} />
       <DropOverlayComponent onFiles={importFiles} disabled={!!renderProgress?.active} />
       <LoadingComponent />
       <NotificationComponent />

@@ -47,6 +47,7 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
 - **Line stencils:** each line kind gets its stencil ref from `LineStencilUtil` (`flightRef`, `circleRef`, …). Reuse that scheme for new line kinds.
 - **The React Compiler lint rules are warnings on purpose.** r3f code reads and writes refs and three.js objects during render. Don't "fix" those warnings by restructuring working code.
 - **Vitest globals:** tests use the global `describe/it/expect` and do not import them from `vitest`. A second copy of the runner made tests fail at random.
+- **Elevation in meters** comes from the 16-bit PNG through `ElevationUtil.toMeters`: sea level is sample 36340 and there are 4.549 samples per meter, linear from −7990 m to +6420 m. Value 1.0 is *not* Mount Everest. `WindUtil.TERRAIN_TOP_M = 8849` assumes it is, which only affects the visual heights of the weather shells.
 - `tsconfig` has `strict: false`. `any` is allowed where three.js or GeoJSON types get in the way (lint warns).
 - Keep `SunVirtualComponent` and its commented-out use in `SceneComponent` (a deliberate debug aid).
 

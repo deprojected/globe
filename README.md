@@ -16,6 +16,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
 - GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
+- Readout next to the pointer (switched in the view tab): coordinates, elevation, local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences
 

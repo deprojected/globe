@@ -8,7 +8,7 @@ import { IGlobeProps } from "./types/IGlobeProps";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { AssetUtil } from "../utils/AssetUtil";
 import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
-import { PngUtil } from "../utils/PngUtil";
+import { ElevationUtil } from "../utils/ElevationUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
 import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
 import { TriangleFillUtil } from "../utils/TriangleFillUtil";
@@ -62,17 +62,14 @@ const loadTexture = (url: string): Promise<Texture> => {
 
 /**
  * the elevation image as the displacement map (8 bit, as the browser decodes it) and the relief normal map (from the full 16 bit samples)
- * downloaded once, both are made from the same bytes
+ * downloaded and decoded once, shared with the readout (see ElevationUtil), both maps are made from the same bytes
  */
-const loadElevation = async (url: string, maxTextureSize: number): Promise<[Texture, Texture]> => {
+const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]> => {
     try {
-        const blob = await LoadProgressUtil.fetchBlob(url);
+        const { blob, image } = await ElevationUtil.loadSource();
         const objectUrl = URL.createObjectURL(blob);
         try {
-            const [elev, image] = await Promise.all([
-                new TextureLoader().loadAsync(objectUrl),
-                blob.arrayBuffer().then(PngUtil.decodeGray),
-            ]);
+            const elev = await new TextureLoader().loadAsync(objectUrl);
             const start = performance.now();
             const relief = ReliefUtil.toNormalMap(image, GeoUtil.TERRAIN_DISPLACEMENT_SCALE, maxTextureSize);
             console.debug(`⛰ relief normal map ${relief.image.width} x ${relief.image.height} in ${(performance.now() - start).toFixed(0)} ms`);
@@ -81,7 +78,7 @@ const loadElevation = async (url: string, maxTextureSize: number): Promise<[Text
             URL.revokeObjectURL(objectUrl);
         }
     } catch (e) {
-        throw new Error(`failed to load elevation ${url}: ${e instanceof Error ? e.message : e}`, { cause: e });
+        throw new Error(`failed to load elevation ${ElevationUtil.PATH}: ${e instanceof Error ? e.message : e}`, { cause: e });
     }
 };
 
@@ -302,7 +299,7 @@ function GlobeComponent(props: IGlobeProps) {
         LoadProgressUtil.begin(LOAD_ID_GLOBE);
         Promise.all([
             loadTexture(AssetUtil.url('images/world.topo.bathy.200408.3x5400x2700.jpg')),
-            loadElevation(AssetUtil.url('images/elev_merge.png'), gl.capabilities.maxTextureSize), // '/images/elevation_landsea.png', // 3840 / 1920
+            loadElevation(gl.capabilities.maxTextureSize),
             loadTexture(AssetUtil.url('images/map_specular.png')),
             loadTexture(AssetUtil.url('images/night_land.jpg')),
         ]).then(([color, [elev, relief], specular, night]) => {

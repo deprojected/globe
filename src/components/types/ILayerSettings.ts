@@ -25,6 +25,10 @@ export interface ILayerSettings {
      */
     rotation: boolean;
     /**
+     * the values of the place under the pointer next to it (see ReadoutComponent), switched in the view tab, not part of a style, off until turned on
+     */
+    readout: boolean;
+    /**
      * 0..1, share of the terrain's relief (height), scaled around sea level, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
@@ -64,6 +68,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     axis: false,
     storms: false,
     rotation: true,
+    readout: false,
     reliefHeight: 1,
     reliefShading: 1,
     wash: 0,
