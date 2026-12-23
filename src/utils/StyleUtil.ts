@@ -179,11 +179,11 @@ export class StyleUtil {
             layers: builtInLayers(),
             symbology: {
                 ...SymbologyUtil.defaults(),
-                // faint, light grey particles moving far per step, the main level fainter still, so the clouds stay in front
+                // faint, light grey particles moving far per step, fainter towards the ground, so the clouds stay in front
                 wind: {
-                    '250': { opacity: 0.06, advance: 5 },
-                    '500': { advance: 5, color: 0xdcdcdc, shown: true },
-                    '850': { opacity: 0.02, advance: 5, color: 0xbebebe, shown: true },
+                    '250': { opacity: 0.09, advance: 5 },
+                    '500': { opacity: 0.06, advance: 5, color: 0xdcdcdc, shown: true },
+                    '850': { opacity: 0.03, advance: 5, color: 0xbebebe, shown: true },
                 },
             },
             visibility: emptyVisibility(),
