@@ -128,6 +128,10 @@ export interface IKeyframePanelProps {
      */
     followRequest?: { id: string, count: number };
     /**
+     * a keyframes file dropped on the window, its keys replace the current ones, a new count imports again
+     */
+    importRequest?: { text: string, fileName: string, count: number };
+    /**
      * where the preview and the render are shown, pinned below the tab (see PanelComponent's footers), in the tab while undefined
      */
     footerTarget?: HTMLElement | null;
@@ -211,7 +215,7 @@ function Segments<T extends string>(props: { value: T, options: { value: T, labe
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest, footerTarget } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest, importRequest, footerTarget } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
@@ -392,21 +396,36 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         if (!file) {
             return;
         }
-        file.text().then(text => {
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse(text);
-            } catch {
-                throw new Error('not a valid JSON file');
-            }
-            const imported = KeyframeStorageUtil.sanitize(parsed);
-            if (imported.length === 0) {
-                throw new Error('no usable keyframes found');
-            }
-            setKeys(imported);
-            NotificationUtil.info(`imported ${imported.length} keyframes from ${file.name}`);
-        }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
+        file.text().then(text => importKeyText(text, file.name)).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
     };
+    /**
+     * the keys of a keyframes file replace the current ones
+     * @throws if the file is no json or holds no usable keyframes
+     */
+    const importKeyText = (text: string, fileName: string) => {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(text);
+        } catch {
+            throw new Error('not a valid JSON file');
+        }
+        const imported = KeyframeStorageUtil.sanitize(parsed);
+        if (imported.length === 0) {
+            throw new Error('no usable keyframes found');
+        }
+        setKeys(imported);
+        NotificationUtil.info(`imported ${imported.length} keyframes from ${fileName}`);
+    };
+    // dropped on the window
+    useEffect(() => {
+        if (importRequest) {
+            try {
+                importKeyText(importRequest.text, importRequest.fileName);
+            } catch (error) {
+                NotificationUtil.error(`could not import ${importRequest.fileName}: ${NotificationUtil.toMessage(error)}`, error);
+            }
+        }
+    }, [importRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // the notice belongs to the sequence it was opened for
     useEffect(() => {

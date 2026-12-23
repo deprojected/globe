@@ -170,6 +170,11 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind shown, faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind shown, faint and dark at all levels, the clouds faint and black
      */
+    /**
+     * the "type" of an exported style file, so a dropped .json is told apart from keyframes and geojson (see FileImportUtil)
+     */
+    static readonly FILE_TYPE = FILE_TYPE;
+
     static readonly BUILT_IN: IStyle[] = [
         {
             id: 'satellite',

@@ -18,6 +18,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Look / style | `StyleUtil` (styles: look + what's shown, built-ins, saved styles), `SymbologyUtil` / `ISymbology`, `SymbolUtil`, `RouteSymbolUtil`, `LabelSymbolUtil`, `LineShapeUtil`, `LineStencilUtil`, `DayNightColorUtil`, `HudStyle`, `ThemeUtil`, `FontUtil` |
 | Capture | `KeyframeUtil` (interpolation), `IKeyframe`, `KeyframeStorageUtil`, `PathUtil`, `ScreenshotUtil` (MP4 via mediabunny, PNG sequence), `FrameInfoUtil`, `SceneWorkUtil` (wait for scene work before a frame) |
 | Interaction | `LabelPickUtil` (geo to screen), `SceneSelectUtil`, `GroupEyeUtil`, `usePanelState` |
+| Import | `FileImportUtil` (what a dropped file is: by extension, a `.json` by its content; reads `.kmz`), `ZipUtil` (zip reader on `DecompressionStream`, no library), `ZipTestUtil` (zips built for tests, not a test file so importing it doesn't run tests twice) |
 | Infrastructure | `AssetUtil.url` (always for `public/` files), `StorageUtil`, `ViewStorageUtil`, `NotificationUtil`, `LoadProgressUtil`, `JsonLoader`, `ObjectUtil`, `SatelliteUtil` |
 
 ## Storage

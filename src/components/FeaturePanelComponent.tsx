@@ -1,13 +1,12 @@
 import { Box, Button, IconButton, Switch } from "@mui/material";
-import { ChangeEvent, DragEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IKeyframeSample } from "../utils/IKeyframe";
-import { KmlUtil } from "../utils/KmlUtil";
-import { NotificationUtil } from "../utils/NotificationUtil";
+import { IMPORT_ACCEPT } from "../utils/FileImportUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
@@ -23,6 +22,10 @@ import { IGroundLabel } from "./types/IGroundLabel";
 import { ITriangle } from "./types/ITriangle";
 
 export interface IFeaturePanelProps {
+    /**
+     * files chosen by "browse", imported like files dropped on the window (see UserInterfaceComponent.importFiles)
+     */
+    onFiles: (files: File[]) => void;
     flights: IFlightTrack[];
     onChange: (flights: IFlightTrack[]) => void;
     /**
@@ -199,7 +202,7 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
 /**
  * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe, and the eclipses
  * which of it is shown and how it looks is part of the style, set in the style tab (see StyleItemsComponent), the eclipses are shown here
- * the drop target takes FlightAware style kml files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), files are read in the browser, nothing is sent to a server
+ * files are dropped anywhere on the window (see DropOverlayComponent) or chosen by "browse": FlightAware style kml or kmz files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), keyframes and styles go to their tabs; files are read in the browser, nothing is sent to a server
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected
@@ -207,21 +210,9 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
-    const [dragOver, setDragOver] = useState<boolean>(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
-
-    // a file dropped next to the panel would make the browser navigate to it (and lose the scene), so drops elsewhere are swallowed
-    useEffect(() => {
-        const preventDefault = (e: globalThis.DragEvent) => e.preventDefault();
-        window.addEventListener('dragover', preventDefault);
-        window.addEventListener('drop', preventDefault);
-        return () => {
-            window.removeEventListener('dragover', preventDefault);
-            window.removeEventListener('drop', preventDefault);
-        };
-    }, []);
 
     // the flights, great circles and triangles unfolded, by id
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
@@ -291,54 +282,6 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return item;
     };
 
-    const addFiles = async (files: File[]) => {
-
-        const added: IFlightTrack[] = [];
-        const addedLayers: IGeoJsonLayer[] = [];
-        const failed: string[] = [];
-        for (const file of files) {
-            if (GeoJsonLayerUtil.isGeoJsonFile(file.name)) {
-                if (file.size > GeoJsonLayerUtil.MAX_FILE_BYTES) {
-                    failed.push(`${file.name}: ${GeoJsonLayerUtil.formatBytes(file.size)}, geojson files can be ${GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)} at most`);
-                    continue;
-                }
-                try {
-                    // one layer per kind of geometry in the file
-                    const { layers, skipped } = GeoJsonLayerUtil.parse(await file.text(), file.name, [...geoJsonLayers, ...addedLayers]);
-                    addedLayers.push(...layers);
-                    if (skipped > 0) {
-                        failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
-                    }
-                    console.log(`🗺 loaded ${file.name} (${layers.map(l => `${l.features.length} ${GeoJsonLayerUtil.kindOf(l)}s`).join(', ')})`);
-                } catch (error) {
-                    failed.push(`${file.name}: ${error instanceof Error ? error.message : error}`);
-                }
-                continue;
-            }
-            if (!file.name.toLowerCase().endsWith('.kml')) {
-                failed.push(`${file.name}: not a .kml or .geojson file`);
-                continue;
-            }
-            try {
-                const flight = KmlUtil.parseFlight(await file.text(), file.name);
-                added.push(flight);
-                console.log(`✈ loaded ${file.name} (${flight.name}, ${flight.coordinates.length} points)`);
-            } catch (error) {
-                failed.push(`${file.name}: ${error instanceof Error ? error.message : error}`);
-            }
-        }
-
-        // shown in the notifications (bottom center), which hide by themselves
-        failed.forEach(message => NotificationUtil.warning(message));
-        if (added.length > 0) {
-            onChange([...flights, ...added].sort((a, b) => a.start - b.start));
-        }
-        if (addedLayers.length > 0) {
-            onGeoJsonLayersChange([...geoJsonLayers, ...addedLayers]);
-        }
-
-    };
-
     const changeGroundLabel = (id: string, change: Partial<IGroundLabel>) => {
         onLabelsChange(labels.map(l => l.id === id ? { ...l, ...change } : l));
     };
@@ -351,15 +294,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         onTrianglesChange(triangles.map(t => t.id === triangle.id ? { ...t, corners } : t));
     };
 
-    const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setDragOver(false);
-        addFiles(Array.from(e.dataTransfer.files));
-    };
-
     const handleFileInput = (e: ChangeEvent<HTMLInputElement>) => {
-        addFiles(Array.from(e.target.files ?? []));
+        onFiles(Array.from(e.target.files ?? []));
         e.target.value = ''; // allow selecting the same file again
     };
 
@@ -371,32 +307,23 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     return (
         <Pane>
 
+            {/* a hint only: files dropped anywhere on the window are taken (see DropOverlayComponent) */}
             <Box
-                onDragEnter={e => { e.preventDefault(); setDragOver(true); }}
-                onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
-                onDragLeave={e => {
-                    // ignore leaving into a child element
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                        setDragOver(false);
-                    }
-                }}
-                onDrop={handleDrop}
                 sx={{
                     mt: 2, p: '12px', display: 'flex', alignItems: 'center', gap: '12px', borderRadius: '12px',
-                    border: `1.5px dashed ${dragOver ? ACCENT : '#4a4a44'}`,
-                    backgroundColor: dragOver ? 'rgba(230, 200, 74, 0.12)' : 'transparent',
-                    color: dragOver ? '#f3dc80' : '#c9c6bf',
+                    border: '1.5px dashed #4a4a44',
+                    color: '#c9c6bf',
                 }}
             >
                 <Box component="svg" viewBox="0 0 24 24" sx={{ width: 24, height: 24, flex: 'none', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8 }} aria-hidden="true">
                     <path d="M12 16V4m-5 5 5-5 5 5" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                    drop FlightAware .kml or .geojson
-                    <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, mt: '2px' }}>.kml to flights, .geojson to geodata (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)})</Box>
+                    drop files anywhere
+                    <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, mt: '2px' }}>.kml, .kmz to flights, .geojson to geodata (up to {GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)}), keyframes and styles to their tabs</Box>
                 </Box>
                 <Button onClick={() => fileInputRef.current?.click()}>browse</Button>
-                <input ref={fileInputRef} type="file" accept=".kml,.geojson,.json" multiple style={{ display: 'none' }} onChange={handleFileInput} />
+                <input ref={fileInputRef} type="file" accept={IMPORT_ACCEPT} multiple style={{ display: 'none' }} onChange={handleFileInput} />
             </Box>
 
             <PaneSection title={`flights · ${flights.length}`} />

@@ -19,7 +19,10 @@ import StyleSectionComponent from "./StyleSectionComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
-import { usePanelState } from "../utils/usePanelState";
+import { TPanelTab, usePanelState } from "../utils/usePanelState";
+import { FileImportUtil } from "../utils/FileImportUtil";
+import { KmlUtil } from "../utils/KmlUtil";
+import DropOverlayComponent from "./DropOverlayComponent";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
 import FeaturePanelComponent from "./FeaturePanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
@@ -904,6 +907,68 @@ function UserInterfaceComponent() {
     setLayerRequest(previous => ({ id, count: (previous?.count ?? 0) + 1 }));
     setPanelTab('style');
   };
+  /**
+   * a keyframes file and a style file dropped, imported by the capture tab and the style row (counted, so the same file dropped again imports again)
+   */
+  const [keyframeImport, setKeyframeImport] = useState<{ text: string, fileName: string, count: number }>();
+  const [styleImport, setStyleImport] = useState<{ text: string, fileName: string, count: number }>();
+  /**
+   * files dropped anywhere on the window or chosen by "browse" in the content tab, each goes where its kind belongs (see FileImportUtil.classify):
+   * flights and geodata to the content, keyframes to the capture tab (replacing the keys), a style to the style row (saved and applied)
+   * the tab of the first file taken opens, what can not be read is told in a warning
+   */
+  const importFiles = async (files: File[]) => {
+    const addedFlights: IFlightTrack[] = [];
+    const addedLayers: IGeoJsonLayer[] = [];
+    const failed: string[] = [];
+    let openTab: TPanelTab | undefined;
+    for (const file of files) {
+      try {
+        const text = await FileImportUtil.readText(file);
+        const kind = FileImportUtil.classify(file.name, text);
+        if (kind === 'flight') {
+          const flight = KmlUtil.parseFlight(text, file.name);
+          addedFlights.push(flight);
+          console.log(`✈ loaded ${file.name} (${flight.name}, ${flight.coordinates.length} points)`);
+          openTab ??= 'content';
+        } else if (kind === 'geojson') {
+          if (file.size > GeoJsonLayerUtil.MAX_FILE_BYTES) {
+            failed.push(`${file.name}: ${GeoJsonLayerUtil.formatBytes(file.size)}, geojson files can be ${GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)} at most`);
+            continue;
+          }
+          // one layer per kind of geometry in the file, named apart from the layers there are
+          const { layers, skipped } = GeoJsonLayerUtil.parse(text, file.name, [...geoJsonLayers, ...addedLayers]);
+          addedLayers.push(...layers);
+          if (skipped > 0) {
+            failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
+          }
+          console.log(`🗺 loaded ${file.name} (${layers.map(l => `${l.features.length} ${GeoJsonLayerUtil.kindOf(l)}s`).join(', ')})`);
+          openTab ??= 'content';
+        } else if (kind === 'keyframes') {
+          setKeyframeImport(previous => ({ text, fileName: file.name, count: (previous?.count ?? 0) + 1 }));
+          openTab ??= 'capture';
+        } else if (kind === 'style') {
+          setStyleImport(previous => ({ text, fileName: file.name, count: (previous?.count ?? 0) + 1 }));
+          openTab ??= 'style';
+        } else {
+          failed.push(`${file.name}: not a flight (.kml, .kmz), geodata (.geojson), keyframes or style file`);
+        }
+      } catch (error) {
+        failed.push(`${file.name}: ${NotificationUtil.toMessage(error)}`);
+      }
+    }
+    // shown in the notifications, which hide by themselves
+    failed.forEach(message => NotificationUtil.warning(message));
+    if (addedFlights.length > 0) {
+      setFlights(previous => [...previous, ...addedFlights].sort((a, b) => a.start - b.start));
+    }
+    if (addedLayers.length > 0) {
+      setGeoJsonLayers(previous => GeoJsonLayerUtil.sortByKind([...previous, ...addedLayers]));
+    }
+    if (openTab) {
+      setPanelTab(openTab);
+    }
+  };
   // a render takes over the view, placing a label, great circle or triangle stops
   useEffect(() => {
     if (renderProgress?.active) {
@@ -1085,7 +1150,7 @@ function UserInterfaceComponent() {
         }
         picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : undefined}
         onCancelPicking={() => setPicking(undefined)}
-        footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} />, capture: <div ref={setCaptureFooter} /> }}
+        footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} importRequest={styleImport} />, capture: <div ref={setCaptureFooter} /> }}
         panes={{
           view: (
             <ViewPanelComponent
@@ -1114,6 +1179,7 @@ function UserInterfaceComponent() {
           ),
           content: (
             <FeaturePanelComponent
+              onFiles={importFiles}
               flights={flights}
               onChange={setFlights}
               stored={flightsStored}
@@ -1162,6 +1228,7 @@ function UserInterfaceComponent() {
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
               followRequest={followRequest}
+              importRequest={keyframeImport}
               footerTarget={captureFooter}
             />
           ),
@@ -1187,6 +1254,7 @@ function UserInterfaceComponent() {
           zIndex: 12,
         }}>{pickHover.text ?? 'off the globe'}</div>
       ) : null}
+      <DropOverlayComponent onFiles={importFiles} disabled={!!renderProgress?.active} />
       <LoadingComponent />
       <NotificationComponent />
 

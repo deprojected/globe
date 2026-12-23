@@ -16,6 +16,10 @@ export interface IStyleSectionProps {
      * apply a style's display settings, layers, symbology and visibility (see StyleUtil.apply)
      */
     onApplyStyle: (style: IStyle) => void;
+    /**
+     * a style file dropped on the window, saved as a style and applied as "import" does, a new count imports again
+     */
+    importRequest?: { text: string, fileName: string, count: number };
 }
 
 /**
@@ -27,7 +31,7 @@ export interface IStyleSectionProps {
  */
 function StyleSectionComponent(props: IStyleSectionProps) {
 
-    const { state, onApplyStyle } = props;
+    const { state, onApplyStyle, importRequest } = props;
 
     const [styles, setStyles] = useState<IStyle[]>(StyleUtil.load);
     const [stored, setStored] = useState<boolean>(true);
@@ -108,21 +112,36 @@ function StyleSectionComponent(props: IStyleSectionProps) {
         if (!file) {
             return;
         }
-        file.text().then(text => {
-            let imported: IStyle;
-            try {
-                imported = StyleUtil.fromFileText(text);
-            } catch (error) {
-                throw error instanceof SyntaxError ? new Error('not a valid JSON file') : error;
-            }
-            const existing = styles.find(s => s.name === imported.name);
-            const style = existing ? { ...imported, id: existing.id } : imported;
-            setStyles(prev => existing ? prev.map(s => s.id === existing.id ? style : s) : [...prev, style]);
-            setActiveId(style.id);
-            onApplyStyle(style);
-            NotificationUtil.info(`imported the style ${style.name} from ${file.name}${existing ? ', it replaces the saved style of that name' : ''}`);
-        }).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
+        file.text().then(text => importStyleText(text, file.name)).catch(error => NotificationUtil.error(`could not import ${file.name}: ${NotificationUtil.toMessage(error)}`, error));
     };
+    /**
+     * the style of a style file, saved (replacing a saved style of the same name), chosen and applied
+     * @throws if the file is no json or no style
+     */
+    const importStyleText = (text: string, fileName: string) => {
+        let imported: IStyle;
+        try {
+            imported = StyleUtil.fromFileText(text);
+        } catch (error) {
+            throw error instanceof SyntaxError ? new Error('not a valid JSON file') : error;
+        }
+        const existing = styles.find(s => s.name === imported.name);
+        const style = existing ? { ...imported, id: existing.id } : imported;
+        setStyles(prev => existing ? prev.map(s => s.id === existing.id ? style : s) : [...prev, style]);
+        setActiveId(style.id);
+        onApplyStyle(style);
+        NotificationUtil.info(`imported the style ${style.name} from ${fileName}${existing ? ', it replaces the saved style of that name' : ''}`);
+    };
+    // dropped on the window
+    useEffect(() => {
+        if (importRequest) {
+            try {
+                importStyleText(importRequest.text, importRequest.fileName);
+            } catch (error) {
+                NotificationUtil.error(`could not import ${importRequest.fileName}: ${NotificationUtil.toMessage(error)}`, error);
+            }
+        }
+    }, [importRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const deleteActive = () => {
         setStyles(prev => prev.filter(s => s.id !== activeId));
