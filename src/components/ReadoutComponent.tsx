@@ -4,6 +4,7 @@ import { ElevationUtil } from "../utils/ElevationUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { ReadoutUtil } from "../utils/ReadoutUtil";
+import { TerrainTileUtil } from "../utils/TerrainTileUtil";
 import { IGrayImage } from "../utils/PngUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { IViewApi } from "./types/IControlsProps";
@@ -25,6 +26,11 @@ export interface IReadoutProps {
 const OFFSET = 16;
 const FLIP_MARGIN_X = 240;
 const FLIP_MARGIN_Y = 100;
+
+/**
+ * the pointer rests this long on a place before its terrain tile is fetched, so sweeping over the globe does not fetch every tile passed
+ */
+const TILE_DWELL_MS = 150;
 
 interface IShownReadout {
     x: number;
@@ -79,14 +85,33 @@ function ReadoutComponent(props: IReadoutProps) {
         }
         const { origin, direction } = viewApi.getRay(pointer.x, pointer.y);
         const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degS, rasterData, reliefHeight);
-        setShown(ground ? { ...pointer, lines: ReadoutUtil.toLines(ReadoutUtil.toReadout(ground.lon, ground.lat, instant, elevation)) } : undefined);
+        if (!ground) {
+            setShown(undefined);
+            return;
+        }
+        const readout = ReadoutUtil.toReadout(ground.lon, ground.lat, instant, elevation);
+        setShown({ ...pointer, lines: ReadoutUtil.toLines(readout) });
+        // the detailed elevation once the pointer rests here, the readout is updated when the tile is there
+        window.clearTimeout(tileTimerRef.current);
+        if (readout.elevationApprox && TerrainTileUtil.toPosition(ground.lon, ground.lat)) {
+            tileTimerRef.current = window.setTimeout(() => {
+                TerrainTileUtil.loadElevation(ground.lon, ground.lat).then(detailed => {
+                    if (detailed !== undefined && pointerRef.current) {
+                        updateRef.current();
+                    }
+                });
+            }, TILE_DWELL_MS);
+        }
     };
+    const tileTimerRef = useRef<number>(undefined);
+    useEffect(() => () => window.clearTimeout(tileTimerRef.current), []);
     const updateRef = useRef(update);
     updateRef.current = update;
 
     useEffect(() => {
         if (!active) {
             pointerRef.current = undefined;
+            window.clearTimeout(tileTimerRef.current);
             setShown(undefined);
             return;
         }
@@ -102,6 +127,7 @@ function ReadoutComponent(props: IReadoutProps) {
         };
         const handleLeave = () => {
             pointerRef.current = undefined;
+            window.clearTimeout(tileTimerRef.current);
             setShown(undefined);
         };
         window.addEventListener('pointermove', handleMove);

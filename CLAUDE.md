@@ -37,6 +37,7 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
 - **Styles:** a style (`StyleUtil`) holds both the look of all content and what's shown. Built-in styles exist (atlas, satellite, …). Stored styles from older versions must keep loading; see the sanitize functions.
 - **Persistence:** everything lives in `localStorage` under keys `globe.<name>.v1` (`StorageUtil.clearAll` removes all of them). Loaders sanitize what they read. Never assume stored data has the current shape.
 - **Assets:** always reference files in `public/` through `AssetUtil.url(path)`. It adds the `/globe/` base path on Pages.
+- **Outside requests:** the readout's AWS terrain tiles (`TerrainTileUtil`) are the only data fetched from a third party at runtime. Everything else is served from `public/`. Keep it that way unless asked, and credit any new source in the help and the README.
 - **Data not in the repo:** `public/wind/`, `public/clouds/` (fetched locally, gitignored), `public/kml/` flight tracks, any `bak/` folder. The app must work when they're missing.
 
 ## Traps that cost time before

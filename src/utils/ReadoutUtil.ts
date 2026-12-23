@@ -3,6 +3,7 @@ import { ElevationUtil } from "./ElevationUtil";
 import { GeoUtil, SUN_POSITION } from "./GeoUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
 import { IGrayImage } from "./PngUtil";
+import { TerrainTileUtil } from "./TerrainTileUtil";
 
 /**
  * the light of the day by the sun's altitude
@@ -16,9 +17,14 @@ export interface IReadout {
     lon: number;
     lat: number;
     /**
-     * meters above sea level from the 16 bit elevation (see ElevationUtil), negative below it (the seafloor, land below sea level), undefined while it is not loaded
+     * meters above sea level, negative below it (the seafloor, land below sea level), undefined while nothing is loaded:
+     * from a terrain tile where it is loaded (see TerrainTileUtil), else from the app's 16 bit elevation image (see ElevationUtil)
      */
     elevation?: number;
+    /**
+     * true if the elevation is the app's image's, an average of about 7 km (high in valleys next to hills, low on peaks)
+     */
+    elevationApprox: boolean;
     /**
      * the local apparent solar time in hours, 0..24 (12 when the sun crosses the meridian)
      */
@@ -60,12 +66,17 @@ export class ReadoutUtil {
         return PHASE_LIMITS.find(([limit]) => altitude > limit)?.[1] ?? 'night';
     }
 
-    static toReadout(lon: number, lat: number, instant: number, elevation?: IGrayImage): IReadout {
+    /**
+     * @param elevation the app's 16 bit elevation image, if loaded
+     * @param detailed the elevation of a terrain tile, if its tile is loaded
+     */
+    static toReadout(lon: number, lat: number, instant: number, elevation?: IGrayImage, detailed = TerrainTileUtil.peekElevation(lon, lat)): IReadout {
         const sunAltitude = SUN_POSITION(new Date(instant), lat, lon).altitude * GeoUtil.RAD_TO_GRAD;
         return {
             lon,
             lat,
-            elevation: elevation ? ElevationUtil.toElevation(elevation, lon, lat) : undefined,
+            elevation: detailed ?? (elevation ? ElevationUtil.toElevation(elevation, lon, lat) : undefined),
+            elevationApprox: detailed === undefined,
             solarTime: ReadoutUtil.toSolarTime(instant, lon, lat),
             sunAltitude,
             sunPhase: ReadoutUtil.toSunPhase(sunAltitude),
@@ -82,11 +93,12 @@ export class ReadoutUtil {
 
     /**
      * the lines of the readout: the place, its elevation, the solar time, the sun
-     * the elevation rounded to 10 m (the image's scale is good to about 30 m), negative over the sea (its floor), left out while the elevation is not loaded
+     * the elevation of a tile to the meter, the approximate one of the app's image as "≈" and to 10 m, negative over the sea (its floor), left out while nothing is loaded
      */
     static toLines(readout: IReadout): string[] {
         // no "-0 m" at the coast
-        const elevation = readout.elevation !== undefined ? `${Math.round(readout.elevation / 10) * 10 || 0} m` : undefined;
+        const meters = readout.elevation !== undefined ? (readout.elevationApprox ? Math.round(readout.elevation / 10) * 10 : Math.round(readout.elevation)) || 0 : undefined;
+        const elevation = meters !== undefined ? `${readout.elevationApprox ? '≈ ' : ''}${meters} m` : undefined;
         return [
             GroundLabelUtil.formatCoordinates(readout.lon, readout.lat),
             ...(elevation ? [elevation] : []),

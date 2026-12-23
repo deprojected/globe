@@ -50,21 +50,32 @@ describe('ReadoutUtil.toReadout', () => {
         expect(sea.elevation).toBeLessThan(-3000);
         const land = ReadoutUtil.toReadout(10, 10, instant, { width: 1, height: 1, data: new Uint16Array([50000]) });
         expect(land.elevation).toBeGreaterThan(2900);
+        expect(land.elevationApprox).toBe(true);
+    });
+
+    it('takes the detailed elevation of a terrain tile over the image', () => {
+        const readout = ReadoutUtil.toReadout(16.37, 48.21, Date.UTC(2026, 11, 22, 12, 0), { width: 1, height: 1, data: new Uint16Array([50000]) }, 171.8);
+        expect(readout.elevation).toBe(171.8);
+        expect(readout.elevationApprox).toBe(false);
     });
 
 });
 
 describe('ReadoutUtil.toLines', () => {
 
-    const base = { lon: 16.37, lat: 48.21, solarTime: 13.5, sunAltitude: 18.04, sunPhase: 'day' as const };
+    const base = { lon: 16.37, lat: 48.21, elevationApprox: false, solarTime: 13.5, sunAltitude: 18.04, sunPhase: 'day' as const };
 
-    it('lists the place, the elevation in 10 m, the solar time and the sun', () => {
-        expect(ReadoutUtil.toLines({ ...base, elevation: 172 })).toEqual(['48.21°N 16.37°E', '170 m', 'solar time 13:30', 'sun 18.0° · day']);
+    it('lists the place, the elevation to the meter, the solar time and the sun', () => {
+        expect(ReadoutUtil.toLines({ ...base, elevation: 171.8 })).toEqual(['48.21°N 16.37°E', '172 m', 'solar time 13:30', 'sun 18.0° · day']);
+    });
+
+    it('marks the elevation of the image as approximate, to 10 m', () => {
+        expect(ReadoutUtil.toLines({ ...base, elevation: 184.9, elevationApprox: true })[1]).toBe('≈ 180 m');
     });
 
     it('gives depths as negative meters, 0 m at the coast, and leaves the elevation out while it is not loaded', () => {
-        expect(ReadoutUtil.toLines({ ...base, elevation: -3712 })[1]).toBe('-3710 m');
-        expect(ReadoutUtil.toLines({ ...base, elevation: -2 })[1]).toBe('0 m');
+        expect(ReadoutUtil.toLines({ ...base, elevation: -3712, elevationApprox: true })[1]).toBe('≈ -3710 m');
+        expect(ReadoutUtil.toLines({ ...base, elevation: -0.4 })[1]).toBe('0 m');
         expect(ReadoutUtil.toLines(base)).toHaveLength(3);
     });
 
