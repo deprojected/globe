@@ -161,6 +161,7 @@ function HelpComponent(props: IHelpProps) {
                     Flights: drop a KML flight track (.kml, or zipped as .kmz).
                     KML track logs as downloaded from FlightAware are supported.
                     Each flight is shown with its departure and arrival time.
+                    The route follows the altitude in the track, on the scale of the terrain as the relief grows (like the wind and the clouds), so a flight at cruising altitude stays above the mountains; with little relief its climb and descent are exaggerated a little, so the route stays clear of the flat ground.
                     Flights are remembered in this browser, ✕ (unfolded) removes a flight and its keyframes. "go" sets the instant to the takeoff of the flight.
                 </P>
                 <Terms rows={[

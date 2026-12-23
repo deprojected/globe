@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { IFlightTrack, ITrack } from "../components/types/IFlightTrack";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
+import { ElevationUtil } from "./ElevationUtil";
 import { GeoUtil } from "./GeoUtil";
 import { IKeyframe, TVec3 } from "./IKeyframe";
 import { ObjectUtil } from "./ObjectUtil";
@@ -92,6 +93,10 @@ export interface IFlightKeyframeOptions {
      * whether the earth is shown rotating (see EclipticTiltUtil.toQuaternion), the camera following the marker is turned with the globe at each key
      */
     rotatingEarth?: boolean;
+    /**
+     * share of the terrain's relief, the marker followed is at its height on that scale (see FlightUtil.toAltitudeH)
+     */
+    reliefHeight: number;
 }
 
 /**
@@ -127,9 +132,24 @@ export class FlightUtil {
     static readonly COLORS = [0xe6c84a, 0x4ac8e6, 0xe6744a, 0x8fe64a, 0xc87ae6, 0xffffff];
 
     /**
-     * height of routes and markers above the surface (plus the scaled altitude of each point)
+     * height of routes and markers above the surface (plus the scaled altitude of each point, see toAltitudeH)
      */
     static readonly ROUTE_OFF_H = 0.001;
+
+    /**
+     * scene height per meter of altitude while the relief is low, so a route stays clearly above the flat surface (about 2.4 times flatter than the terrain at full relief)
+     */
+    static readonly ROUTE_H_PER_M = 0.000001;
+
+    /**
+     * the height of an altitude in meters above sea level, the larger of:
+     * on the terrain's scale (see GeoUtil.toTerrainHeight, ElevationUtil.METERS_PER_VALUE), so routes keep above the drawn mountains as the relief grows, as the wind, storms and clouds do (see WindUtil.toOffHAt)
+     * on the scale of the routes (ROUTE_H_PER_M), which holds while the relief is low
+     */
+    static toAltitudeH(altitude: number, reliefHeight: number): number {
+        const onTerrain = altitude / ElevationUtil.METERS_PER_VALUE * GeoUtil.TERRAIN_DISPLACEMENT_SCALE * reliefHeight;
+        return Math.max(onTerrain, altitude * FlightUtil.ROUTE_H_PER_M);
+    }
 
     /**
      * text of a flight in lists, flight number and departure date (utc)
@@ -279,8 +299,8 @@ export class FlightUtil {
     /**
      * scene position of a flight sample, same placement as the route in the KmlComponent
      */
-    static toScenePosition(sample: Pick<IFlightSample, 'lon' | 'lat' | 'alt'>, degS: number, offH: number): Vector3 {
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + sample.alt * 0.000001);
+    static toScenePosition(sample: Pick<IFlightSample, 'lon' | 'lat' | 'alt'>, degS: number, offH: number, reliefHeight: number): Vector3 {
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + FlightUtil.toAltitudeH(sample.alt, reliefHeight));
         return GeoUtil.degToSphereCapPos(sample.lon - 180, sample.lat, sphereCapGeo);
     }
 
@@ -289,10 +309,10 @@ export class FlightUtil {
      * the heading is derived from the positions headingSpanMs before and after the instant (larger spans give a smoother heading)
      * forward is the zero vector when the heading can not be derived (a track standing still)
      */
-    static toSceneFrame(flight: ITrack, instant: number, degS: number, offH: number, headingSpanMs: number = FlightUtil.HEADING_SPAN_MS): IFlightSceneFrame {
+    static toSceneFrame(flight: ITrack, instant: number, degS: number, offH: number, reliefHeight: number, headingSpanMs: number = FlightUtil.HEADING_SPAN_MS): IFlightSceneFrame {
 
         const sample = FlightUtil.sample(flight, instant);
-        const position = FlightUtil.toScenePosition(sample, degS, offH);
+        const position = FlightUtil.toScenePosition(sample, degS, offH, reliefHeight);
         const up = GeoUtil.degToSphereCapNrm(sample.lon - 180, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize();
 
         // at the ends of the track, use the first / last span
@@ -300,8 +320,8 @@ export class FlightUtil {
         const clamp = (t: number) => Math.max(flight.start, Math.min(flight.end, t));
         const tA = Math.min(clamp(instant - span), flight.end - 2 * span);
         const tB = Math.max(clamp(instant + span), flight.start + 2 * span);
-        const posA = FlightUtil.toScenePosition(FlightUtil.sample(flight, tA), degS, offH);
-        const posB = FlightUtil.toScenePosition(FlightUtil.sample(flight, tB), degS, offH);
+        const posA = FlightUtil.toScenePosition(FlightUtil.sample(flight, tA), degS, offH, reliefHeight);
+        const posB = FlightUtil.toScenePosition(FlightUtil.sample(flight, tB), degS, offH, reliefHeight);
         const direction = posB.sub(posA);
         const forward = direction.sub(up.clone().multiplyScalar(direction.dot(up)));
         if (forward.lengthSq() > 1e-16) {
@@ -321,7 +341,7 @@ export class FlightUtil {
      */
     static createKeyframes(flight: ITrack, options: IFlightKeyframeOptions): IKeyframe[] {
 
-        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, side = 0, currentView, rotatingEarth = false, fixedInstant } = options;
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, side = 0, currentView, rotatingEarth = false, fixedInstant, reliefHeight } = options;
         const duration = flight.end - flight.start;
         const segmentCount = options.segmentCount !== undefined
             ? Math.max(1, Math.round(options.segmentCount))
@@ -348,13 +368,13 @@ export class FlightUtil {
             let target: TVec3 = currentView.target;
 
             if (cameraMode !== 'current') {
-                const frame = FlightUtil.toSceneFrame(flight, trackInstant, degS, FlightUtil.ROUTE_OFF_H, cameraHeadingSpanMs);
+                const frame = FlightUtil.toSceneFrame(flight, trackInstant, degS, FlightUtil.ROUTE_OFF_H, reliefHeight, cameraHeadingSpanMs);
                 let forward: Vector3;
                 if (cameraMode === 'north') {
                     // towards a slightly higher latitude, valid for any curvature (on a flat disc north points to the center)
                     const { lon, lat, alt } = frame.sample;
                     const toNorth = lat < 89.9
-                        ? FlightUtil.toScenePosition({ lon, lat: lat + 0.1, alt }, degS, FlightUtil.ROUTE_OFF_H).sub(frame.position)
+                        ? FlightUtil.toScenePosition({ lon, lat: lat + 0.1, alt }, degS, FlightUtil.ROUTE_OFF_H, reliefHeight).sub(frame.position)
                         : new Vector3();
                     forward = toNorth.sub(frame.up.clone().multiplyScalar(toNorth.dot(frame.up)));
                 } else {
@@ -406,10 +426,10 @@ export class FlightUtil {
                     });
                     const aside = onTrack.clone().multiplyScalar(Math.cos(radSide)).add(right.multiplyScalar(Math.sin(radSide)));
                     const centerSample = toSample(aside);
-                    center = FlightUtil.toScenePosition(centerSample, degS, FlightUtil.ROUTE_OFF_H);
+                    center = FlightUtil.toScenePosition(centerSample, degS, FlightUtil.ROUTE_OFF_H, reliefHeight);
                     up = GeoUtil.degToSphereCapNrm(centerSample.lon - 180, centerSample.lat, GeoUtil.toSphereCapGeo(degS, FlightUtil.ROUTE_OFF_H)).normalize();
                     // the direction followed is the same there (the turn is around it)
-                    const ahead = FlightUtil.toScenePosition(toSample(aside.clone().add(along.clone().multiplyScalar(0.001))), degS, FlightUtil.ROUTE_OFF_H).sub(center);
+                    const ahead = FlightUtil.toScenePosition(toSample(aside.clone().add(along.clone().multiplyScalar(0.001))), degS, FlightUtil.ROUTE_OFF_H, reliefHeight).sub(center);
                     ahead.sub(up.clone().multiplyScalar(ahead.dot(up)));
                     if (ahead.lengthSq() > 1e-16) {
                         forward = ahead.normalize();

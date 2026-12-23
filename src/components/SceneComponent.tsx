@@ -177,9 +177,9 @@ function SceneComponent(props: ISceneProps) {
                     {
                         flights?.map((flight, index) => (
                             <group key={flight.id} visible={flight.visible !== false}>
-                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightLook.route.opacity} width={flightLook.route.width} dashed={flightLook.route.dashed} offH={FlightUtil.ROUTE_OFF_H} color={flightLook.route.color} />
-                                <FlightMarkerComponent flight={flight} color={flightLook.route.color} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} size={0.03} onSelect={selectOf('flight', flight.id)} />
-                                <FlightLabelComponent flight={flight} instant={instant} visible={flightLook.labelShown} length={flightLook.label.length} symbols={flightLabelSymbols} degS={degS} offH={FlightUtil.ROUTE_OFF_H} onSelect={selectOf('flight', flight.id)} />
+                                <KmlComponent flight={flight} stencilRef={LineStencilUtil.flightRef(index)} degS={degS} opacity={flightLook.route.opacity} width={flightLook.route.width} dashed={flightLook.route.dashed} offH={FlightUtil.ROUTE_OFF_H} reliefHeight={layers.reliefHeight} color={flightLook.route.color} />
+                                <FlightMarkerComponent flight={flight} color={flightLook.route.color} instant={instant} degS={degS} offH={FlightUtil.ROUTE_OFF_H} reliefHeight={layers.reliefHeight} size={0.03} onSelect={selectOf('flight', flight.id)} />
+                                <FlightLabelComponent flight={flight} instant={instant} visible={flightLook.labelShown} length={flightLook.label.length} symbols={flightLabelSymbols} degS={degS} offH={FlightUtil.ROUTE_OFF_H} reliefHeight={layers.reliefHeight} onSelect={selectOf('flight', flight.id)} />
                             </group>
                         ))
                     }

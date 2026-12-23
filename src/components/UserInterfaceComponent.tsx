@@ -1226,6 +1226,7 @@ function UserInterfaceComponent() {
               eclipses={eclipses}
               onKeysChange={handleKeysChange}
               rotatingEarth={layers.rotation}
+              reliefHeight={layers.reliefHeight}
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
               followRequest={followRequest}

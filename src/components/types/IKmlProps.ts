@@ -12,6 +12,10 @@ export interface IKmlProps {
     url?: string;
     degS: number;
     offH: number;
+    /**
+     * share of the terrain's relief, the route's altitudes are on that scale (see FlightUtil.toAltitudeH)
+     */
+    reliefHeight: number;
     opacity: number;
     color: number;
     /**

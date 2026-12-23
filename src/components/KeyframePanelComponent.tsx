@@ -119,6 +119,10 @@ export interface IKeyframePanelProps {
      */
     rotatingEarth?: boolean;
     /**
+     * share of the terrain's relief, keys following a flight target its marker at its height on that scale (see FlightUtil.toAltitudeH)
+     */
+    reliefHeight: number;
+    /**
      * set the title of the frame info (edited in the view tab) to the path's name, and the subtitle to "follow", when keys are added along a path
      */
     onTitleChange: (title: string) => void;
@@ -215,7 +219,7 @@ function Segments<T extends string>(props: { value: T, options: { value: T, labe
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, onTitleChange, onSubtitleChange, followRequest, importRequest, footerTarget } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, reliefHeight, onTitleChange, onSubtitleChange, followRequest, importRequest, footerTarget } = props;
     const renderActive = renderProgress?.active ?? false;
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
@@ -354,6 +358,7 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
             side: flightSide,
             currentView: view,
             rotatingEarth,
+            reliefHeight,
             fixedInstant: selectedPath.timed ? undefined : instant,
         });
         console.log(`🔑 created ${pathKeyframes.length} keys along ${selectedTrack.name}`);

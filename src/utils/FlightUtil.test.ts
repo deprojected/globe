@@ -2,6 +2,8 @@ import { IKeyframe } from "./IKeyframe";
 import { IFlightTrack } from "../components/types/IFlightTrack";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { FlightUtil } from "./FlightUtil";
+import { GeoUtil } from "./GeoUtil";
+import { WindUtil } from "./WindUtil";
 
 const createFlight = (coordinates: [number, number, number][], times: number[]): IFlightTrack => ({
     id: 'test',
@@ -41,13 +43,13 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
 
     const start = Date.UTC(2026, 5, 21, 6);
     const flight = createFlight([[16, 48, 10000], [40, 50, 11000], [100, 40, 10000]], [start, start + 3 * 3600000, start + 9 * 3600000]);
-    const options = { intervalMinutes: 60, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+    const options = { intervalMinutes: 60, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
 
     it('targets the marker turned with the globe at each key', () => {
         const keys = FlightUtil.createKeyframes(flight, options);
         keys.forEach(key => {
             const q = EclipticTiltUtil.toQuaternion(key.instant, key.degS);
-            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H).position;
+            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H, 1).position;
             const target = EclipticTiltUtil.toScene(marker.toArray() as [number, number, number], q);
             for (let c = 0; c < 3; c++) {
                 expect(key.target[c]).toBeCloseTo(target[c], 9);
@@ -56,7 +58,7 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
             expect(Math.hypot(key.position[0] - key.target[0], key.position[1] - key.target[1], key.position[2] - key.target[2])).toBeCloseTo(options.distance, 9);
         });
         // the tilt actually moves the target on the full globe
-        const first = FlightUtil.toSceneFrame(flight, keys[0].instant, 180, FlightUtil.ROUTE_OFF_H).position;
+        const first = FlightUtil.toSceneFrame(flight, keys[0].instant, 180, FlightUtil.ROUTE_OFF_H, 1).position;
         expect(Math.abs(keys[0].target[1] - first.y)).toBeGreaterThan(0.01);
     });
 
@@ -64,7 +66,7 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
         const keys = FlightUtil.createKeyframes(flight, { ...options, rotatingEarth: true });
         keys.forEach(key => {
             const q = EclipticTiltUtil.toQuaternion(key.instant, key.degS, true);
-            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H).position;
+            const marker = FlightUtil.toSceneFrame(flight, key.instant, key.degS, FlightUtil.ROUTE_OFF_H, 1).position;
             const target = EclipticTiltUtil.toScene(marker.toArray() as [number, number, number], q);
             for (let c = 0; c < 3; c++) {
                 expect(key.target[c]).toBeCloseTo(target[c], 9);
@@ -109,7 +111,7 @@ describe('FlightUtil.createKeyframes from the side', () => {
 
     // northwards along the meridian 0 on the globe
     const flight = createFlight([[0, 0, 0], [0, 10, 0], [0, 20, 0]], [0, 3600000, 7200000]);
-    const options = { intervalMinutes: 60, totalFrames: 10, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+    const options = { intervalMinutes: 60, totalFrames: 10, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
 
     const toGeo = (key: IKeyframe) => EclipticTiltUtil.toScene(key.target, EclipticTiltUtil.toQuaternion(key.instant, key.degS).invert());
 
@@ -120,7 +122,7 @@ describe('FlightUtil.createKeyframes from the side', () => {
         const rad = Math.PI / 180;
         const lat = Math.asin(Math.sin(10 * rad) * Math.cos(30 * rad)) / rad;
         const lon = Math.atan2(Math.sin(30 * rad), Math.cos(30 * rad) * Math.cos(10 * rad)) / rad;
-        const east = FlightUtil.toScenePosition({ lon, lat, alt: 0 }, 180, FlightUtil.ROUTE_OFF_H);
+        const east = FlightUtil.toScenePosition({ lon, lat, alt: 0 }, 180, FlightUtil.ROUTE_OFF_H, 1);
         const center = toGeo(aside);
         expect(Math.hypot(center[0] - east.x, center[1] - east.y, center[2] - east.z)).toBeLessThan(1e-6);
         // the camera keeps its distance to the center
@@ -140,7 +142,7 @@ describe('FlightUtil.createKeyframes from the side in a turn', () => {
 
     // east along the equator for 4 hours, then a sharp turn north for 4 hours, a key every 10 minutes
     const flight = createFlight([[0, 0, 0], [30, 0, 0], [30, 30, 0]], [0, 4 * 3600000, 8 * 3600000]);
-    const options = { intervalMinutes: 10, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, side: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] } };
+    const options = { intervalMinutes: 10, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, side: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
 
     it('spreads the swing of the center over a long time', () => {
         const keys = FlightUtil.createKeyframes(flight, options);
@@ -150,6 +152,34 @@ describe('FlightUtil.createKeyframes from the side in a turn', () => {
         const swing = steps.map(step => step - base);
         const total = swing.reduce((sum, v) => sum + v, 0);
         expect(Math.max(...swing)).toBeLessThan(total / 8);
+    });
+
+});
+
+describe('FlightUtil.toAltitudeH', () => {
+
+    const terrainTop = GeoUtil.toTerrainHeight(1) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE);
+
+    it('puts a cruising flight above the drawn mountains at full relief, on the scale of the terrain', () => {
+        expect(FlightUtil.toAltitudeH(11000, 1)).toBeGreaterThan(terrainTop);
+        expect(FlightUtil.toAltitudeH(11000, 1)).toBeCloseTo(terrainTop * 11000 / WindUtil.TERRAIN_TOP_M, 6);
+        // the same scale as the wind: a flight at the altitude of 250 hPa lies on its shell, plus the routes' lift
+        expect(FlightUtil.ROUTE_OFF_H + FlightUtil.toAltitudeH(WindUtil.toAltitude(250), 1)).toBeCloseTo(WindUtil.toOffH(250, 1) + FlightUtil.ROUTE_OFF_H, 6);
+    });
+
+    it('keeps the scale of the routes while the relief is low, and the ground at 0', () => {
+        expect(FlightUtil.toAltitudeH(11000, 0)).toBeCloseTo(0.011, 9);
+        expect(FlightUtil.toAltitudeH(11000, 0.15)).toBeCloseTo(0.011, 9);
+        expect(FlightUtil.toAltitudeH(11000, 0.8)).toBeGreaterThan(0.011);
+        expect(FlightUtil.toAltitudeH(0, 1)).toBe(0);
+    });
+
+    it('places the marker higher as the relief grows', () => {
+        const start = Date.UTC(2026, 5, 21, 6);
+        const flight = createFlight([[16, 48, 11000], [20, 48, 11000]], [start, start + 3600000]);
+        const low = FlightUtil.toSceneFrame(flight, start + 1800000, 180, FlightUtil.ROUTE_OFF_H, 0).position.length();
+        const high = FlightUtil.toSceneFrame(flight, start + 1800000, 180, FlightUtil.ROUTE_OFF_H, 1).position.length();
+        expect(high).toBeGreaterThan(low);
     });
 
 });

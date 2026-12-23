@@ -1,5 +1,6 @@
 import { JSX, useEffect, useRef, useState } from "react";
 import { BufferGeometry, Group, Vector3 } from "three";
+import { FlightUtil } from "../utils/FlightUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IKmlProps } from "./types/IKmlProps";
@@ -17,7 +18,7 @@ import { LineStencilUtil } from "../utils/LineStencilUtil";
  */
 function KmlComponent(props: IKmlProps) {
 
-    const { url, flight, opacity, degS, offH, color, stencilRef = LineStencilUtil.flightRef(0), width = 3, dashed = false } = props;
+    const { url, flight, opacity, degS, offH, reliefHeight, color, stencilRef = LineStencilUtil.flightRef(0), width = 3, dashed = false } = props;
     const stencil = LineStencilUtil.toProps(stencilRef);
 
     const groupRef = useRef<Group>(null);
@@ -44,7 +45,7 @@ function KmlComponent(props: IKmlProps) {
         for (let coordIndex = 0; coordIndex < geometry.coordinates.length; coordIndex++) {
 
             currCoord = geometry.coordinates[coordIndex];
-            sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + currCoord[2] * 0.000001);
+            sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + FlightUtil.toAltitudeH(currCoord[2], reliefHeight));
 
             if (lastCoord) {
 
@@ -183,7 +184,7 @@ function KmlComponent(props: IKmlProps) {
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS, offH, color, opacity, stencilRef, width, dashed]);
+    }, [degS, offH, reliefHeight, color, opacity, stencilRef, width, dashed]);
 
     useEffect(() => {
 

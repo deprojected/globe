@@ -15,6 +15,10 @@ export interface IFlightMarkerProps {
     degS: number;
     offH: number;
     /**
+     * share of the terrain's relief, the marker's altitude is on that scale (see FlightUtil.toAltitudeH)
+     */
+    reliefHeight: number;
+    /**
      * edge length of the marker in scene units
      */
     size: number;
@@ -52,7 +56,7 @@ const createDartGeometry = (): BufferGeometry => {
  */
 function FlightMarkerComponent(props: IFlightMarkerProps) {
 
-    const { flight, color: colorHex, instant, degS, offH, size, onSelect } = props;
+    const { flight, color: colorHex, instant, degS, offH, reliefHeight, size, onSelect } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const geometry = useMemo(() => createDartGeometry(), []);
@@ -64,7 +68,7 @@ function FlightMarkerComponent(props: IFlightMarkerProps) {
     const { position, quaternion } = useMemo(() => {
 
         // up is the surface normal, forward the direction of travel along the surface
-        const { position, up, forward } = FlightUtil.toSceneFrame(flight, instant, degS, offH);
+        const { position, up, forward } = FlightUtil.toSceneFrame(flight, instant, degS, offH, reliefHeight);
         if (forward.lengthSq() > 0) {
             forwardRef.current.copy(forward);
         } else if (forwardRef.current.lengthSq() === 0) {
@@ -76,7 +80,7 @@ function FlightMarkerComponent(props: IFlightMarkerProps) {
         const quaternion = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right, up, f));
         return { position, quaternion };
 
-    }, [flight, instant, degS, offH]);
+    }, [flight, instant, degS, offH, reliefHeight]);
 
     // the canvas renders on demand
     useEffect(() => {

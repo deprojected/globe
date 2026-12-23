@@ -32,6 +32,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
   - Lines and labels come after them. Look up the `renderOrder` comments in the component you're next to before picking a number.
   - Sun and moon sprites come after the gloss coat, without depth write.
 - **Wide transparent lines (`Line2`) need a stencil ref** from `LineStencilUtil`, or overlapping segment ends darken.
+- **Altitudes in meters** (flights from the KML, wind, storms and clouds) go through `FlightUtil.toAltitudeH` / `WindUtil.toOffHAt`. That's the terrain's scale (`ElevationUtil.METERS_PER_VALUE`), with a flatter route scale as the lower limit while the relief is low. Anything that takes `reliefHeight` for this must also get it in keys generated along flights (`IFlightKeyframeOptions.reliefHeight`).
 - **Heights:** put things on the terrain via `offH` plus `reliefHeight` (helpers in `GeoUtil`, `TerrainUtil`, `GeoJsonLayerGeometryUtil`). Each component documents its offset relative to the others. Keep that ordering (storms under the wind under routes, names under layer lines).
 - **Async scene work** goes inside `SceneWorkUtil.begin()`, so a rendered frame waits for it (`UserInterfaceComponent` calls `whenIdle` before each capture). At the moment only `GeoJsonLayerComponent` uses it, for building lines on the terrain. New async work that changes what a frame shows should use it too.
 - **Clickable elements** get `onSelect={selectOf(kind, id)}`. The kinds are in `SceneSelectUtil`, and a click opens the Content tab.

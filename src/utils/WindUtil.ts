@@ -381,7 +381,7 @@ export class WindUtil {
      */
     static toOffHAt(altitude: number, reliefHeight = 1): number {
         const onTerrain = altitude / WindUtil.TERRAIN_TOP_M * (GeoUtil.toTerrainHeight(1, reliefHeight) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE, reliefHeight));
-        const onRoutes = FlightUtil.ROUTE_OFF_H + altitude * 0.000001;
+        const onRoutes = FlightUtil.ROUTE_OFF_H + altitude * FlightUtil.ROUTE_H_PER_M;
         return Math.max(onTerrain, onRoutes);
     }
 

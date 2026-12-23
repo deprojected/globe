@@ -25,6 +25,10 @@ export interface IFlightLabelProps {
     degS: number;
     offH: number;
     /**
+     * share of the terrain's relief, the label follows the marker at its height on that scale (see FlightUtil.toAltitudeH)
+     */
+    reliefHeight: number;
+    /**
      * called on a click on it, which selects it in the content panel (see SceneSelectUtil), none while nothing can be selected
      */
     onSelect?: () => void;
@@ -38,14 +42,14 @@ export interface IFlightLabelProps {
  */
 function FlightLabelComponent(props: IFlightLabelProps) {
 
-    const { flight, instant, visible, length, symbols, degS, offH, onSelect } = props;
+    const { flight, instant, visible, length, symbols, degS, offH, reliefHeight, onSelect } = props;
 
     // the anchor is the marker's position, at the departure before takeoff and at the arrival after landing
     const { anchor, up } = useMemo(() => {
-        const { position, up } = FlightUtil.toSceneFrame(flight, instant, degS, offH);
+        const { position, up } = FlightUtil.toSceneFrame(flight, instant, degS, offH, reliefHeight);
         return { anchor: position, up };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [flight.coordinates, flight.times, instant, degS, offH]);
+    }, [flight.coordinates, flight.times, instant, degS, offH, reliefHeight]);
 
     return (
         <LeaderLabelComponent
