@@ -34,6 +34,11 @@ export class ElevationUtil {
     static readonly PATH = 'images/elev_merge.png';
 
     /**
+     * meters per unit of an elevation value 0..1 (as the globe's displacement takes it, see GeoUtil.toTerrainHeight): about 14405 m, so the drawn terrain tops out about 6400 m above sea level
+     */
+    static readonly METERS_PER_VALUE = 65535 / SAMPLES_PER_METER;
+
+    /**
      * downloaded and decoded once, whoever asks while it loads shares that load (decoding takes a while)
      */
     private static source?: Promise<IElevationSource>;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { IWindLevelLook } from "../components/types/ISymbology";
 import { AssetUtil } from "./AssetUtil";
 import { FlightUtil } from "./FlightUtil";
+import { ElevationUtil } from "./ElevationUtil";
 import { GeoUtil } from "./GeoUtil";
 
 /**
@@ -361,13 +362,14 @@ export class WindUtil {
     }
 
     /**
-     * elevation in meters of the highest raster value (1), taken as the highest peak
+     * meters above sea level of the highest elevation value (1) on the scale of the elevation image (see ElevationUtil): about 6380 m, not the highest peak
+     * a pixel of the image averages about 7 km, so the drawn mountains are lower than the real ones; shells at their real altitude on this scale keep the heights of weather and terrain true to each other
      */
-    static readonly TERRAIN_TOP_M = 8849;
+    static readonly TERRAIN_TOP_M = (1 - GeoUtil.TERRAIN_SEA_LEVEL_VALUE) * ElevationUtil.METERS_PER_VALUE;
 
     /**
      * the height of the shell the particles move on, at the altitude of the level in the standard atmosphere
-     * on the terrain's scale (see GeoUtil.toTerrainHeight), so it keeps above the mountains as the relief grows: at full relief 250 hPa lies about 0.0182 above sea level, the highest peak about 0.0155
+     * on the terrain's scale (see GeoUtil.toTerrainHeight), so it keeps above the mountains as the relief grows: at full relief 250 hPa lies about 0.0252 above sea level, the highest terrain about 0.0155
      * never lower than on the scale of the flight routes (see FlightUtil.ROUTE_OFF_H, KmlComponent), which holds while the relief is low
      */
     static toOffH(level: number, reliefHeight = 1): number {

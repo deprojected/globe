@@ -37,10 +37,15 @@ describe('WindUtil', () => {
         expect(WindUtil.toSpan(winds, Date.parse('2025-02-01T00:00:00Z'))).toBeUndefined();
     });
 
+    it('has the top of the terrain where the elevation image ends, about 6380 m, not at the highest peak', () => {
+        expect(WindUtil.TERRAIN_TOP_M).toBeGreaterThan(6350);
+        expect(WindUtil.TERRAIN_TOP_M).toBeLessThan(6420);
+    });
+
     it('puts 250 hPa at about 10.4 km, on the scale of the terrain at full relief', () => {
         expect(WindUtil.toAltitude(250)).toBeCloseTo(10363, -1);
         const peak = GeoUtil.toTerrainHeight(1) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE);
-        expect(WindUtil.toOffH(250, 1)).toBeCloseTo(peak * 10363 / 8849, 4);
+        expect(WindUtil.toOffH(250, 1)).toBeCloseTo(peak * 10363 / WindUtil.TERRAIN_TOP_M, 4);
         expect(WindUtil.toOffH(250, 1)).toBeGreaterThan(peak);
     });
 
