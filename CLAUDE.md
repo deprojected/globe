@@ -1,6 +1,6 @@
 # globe-r3f
 
-Interactive 3D globe (React 19, React Three Fiber 9, three.js, MUI 7, Vite, Vitest). Live at https://deprojected.github.io/globe/, deployed from `main` by [.github/workflows/deploy.yml](.github/workflows/deploy.yml) (runs `npm test` and `npm run build`).
+Interactive 3D globe (React 19, React Three Fiber 9, three.js, MUI 7, Vite, Vitest). Live at https://deprojected.github.io/globe/, deployed from `main` by [.github/workflows/deploy.yml](.github/workflows/deploy.yml) (runs `npm test`, fetches the weather, `npm run build`), on every push and 4 times a day for the weather.
 The [README](README.md) has the user-facing feature list.
 
 More detail per folder, loaded when working there:
@@ -38,7 +38,7 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
 - **Persistence:** everything lives in `localStorage` under keys `globe.<name>.v1` (`StorageUtil.clearAll` removes all of them). Loaders sanitize what they read. Never assume stored data has the current shape.
 - **Assets:** always reference files in `public/` through `AssetUtil.url(path)`. It adds the `/globe/` base path on Pages.
 - **Outside requests:** the readout's AWS terrain tiles (`TerrainTileUtil`) are the only data fetched from a third party at runtime. Everything else is served from `public/`. Keep it that way unless asked, and credit any new source in the help and the README.
-- **Data not in the repo:** `public/wind/`, `public/clouds/` (fetched locally, gitignored), `public/kml/` flight tracks, any `bak/` folder. The app must work when they're missing.
+- **Data not in the repo:** `public/wind/`, `public/clouds/` (fetched locally, gitignored; on the live site the last 14 days, fetched by the deploy workflow 4 times a day into the Actions cache), `public/kml/` flight tracks, any `bak/` folder. The app must work when they're missing.
 
 ## Traps that cost time before
 

@@ -1,5 +1,6 @@
-# builds the app and publishes it to GitHub Pages (https://deprojected.github.io/globe/) on every push to main
+# builds the app and publishes it to GitHub Pages (https://deprojected.github.io/globe/) on every push to main, and 4 times a day with the weather of the last 14 days
 # requires Settings > Pages > Build and deployment > Source: "GitHub Actions"
+# GitHub turns the schedule off after 60 days without a commit, Actions > "deploy to github pages" > "Enable workflow" turns it on again
 name: deploy to github pages
 
 on:
@@ -7,6 +8,9 @@ on:
     branches: [main]
   # allows a manual run from the Actions tab
   workflow_dispatch:
+  # about 4.5 hours after each GFS run (00, 06, 12, 18 UTC), when it is published; GitHub may start a scheduled run late
+  schedule:
+    - cron: '30 4,10,16,22 * * *'
 
 permissions:
   contents: read
@@ -29,6 +33,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # the weather is not in the repo: the images fetched before come from the cache, the steps since are added, those older than 14 days removed (see scripts/fetch-wind.js)
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            public/wind
+            public/clouds
+          key: weather-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: weather-
+      # a failed fetch still deploys, with the weather there is
+      - name: fetch the weather
+        run: node scripts/fetch-wind.js --all --window 14
+        continue-on-error: true
+        timeout-minutes: 90
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: |
+            public/wind
+            public/clouds
+          key: weather-${{ github.run_id }}-${{ github.run_attempt }}
       # type check and build into build/ with the /globe/ base path
       - run: npm run build
       - uses: actions/configure-pages@v6

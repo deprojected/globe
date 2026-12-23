@@ -135,7 +135,7 @@ const loadIndexAt = (dir: string): Promise<IWindIndex | undefined> => fetch(Asse
     .catch(() => undefined);
 
 /**
- * wind particles moving over the ground, from the wind at one pressure level, where it was fetched locally (it is not part of the live version)
+ * wind particles moving over the ground, from the wind at one pressure level, where it was fetched (locally, or the last 14 days on the live version, see .github/workflows/deploy.yml)
  *
  * @author deprojected
  * @since 15.12.2026

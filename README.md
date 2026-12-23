@@ -16,6 +16,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
 - GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
+- Weather from NOAA GFS: wind at 250, 500 and 850 hPa as moving particles, storms (simulated radar reflectivity) and clouds in three layers; the live version has the last 14 days and the hours ahead, locally any range from 2021 on can be fetched with `npm run fetch:weather -- <from> <to>`
 - Readout next to the pointer (switched in the view tab): coordinates, elevation (detailed from terrain tiles where they can be fetched), local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences
@@ -32,6 +33,7 @@ npm start          # dev server on http://localhost:3000
 ## Deployment
 
 Every push to `main` builds the app and publishes it to GitHub Pages through [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+The same workflow runs 4 times a day to fetch the weather of the last 14 days (`node scripts/fetch-wind.js --all --window 14`). The images aren't in the repo; they're kept in the Actions cache between runs, and the steps older than 14 days are removed. GitHub turns a schedule off after 60 days without a commit; it's turned on again in the Actions tab.
 The build uses the base path `/globe/` (see [vite.config.mts](vite.config.mts)); files in `public/` are referenced through `AssetUtil.url`, so they resolve both locally and on Pages.
 
 ## Scripts
@@ -59,6 +61,7 @@ ffmpeg -framerate 30 -i globe_20261205-153000_%04d.png -c:v libx264 -pix_fmt yuv
 public/
   images/     Globe textures, country polygons (GeoJSON), background
   kml/        KML overlays, e.g. flight tracks (not included in the repo)
+  wind/, clouds/  Weather images from NOAA GFS (fetched, not included in the repo)
 src/
   components/ Scene, globe, layers and UI components
   raster/     Raster (texture) loading and sampling
@@ -68,6 +71,7 @@ src/
 ## Data sources
 
 - Earth imagery: [NASA Blue Marble](https://visibleearth.nasa.gov/collection/1484/blue-marble)
+- Wind, storms and clouds: [NOAA GFS on AWS Open Data](https://registry.opendata.aws/noaa-gfs-bdp-pds/)
 - Detailed elevation of the readout, fetched while hovering: [Terrain Tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen; sources include SRTM, GMTED2010, ETOPO1 and national elevation models)
 - Flight tracks (not included): [FlightAware](https://www.flightaware.com/)
 

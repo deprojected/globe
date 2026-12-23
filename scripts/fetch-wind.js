@@ -26,6 +26,11 @@
  * both the analysis and the 3 hour forecast hold the cover at the instant, the forecast also its average over the 3 hours, which is not used (the wind is at the instant too)
  *
  * public/wind/ and public/clouds/ are not part of the repo (see .gitignore): the data is fetched for the instants at hand, the app shows the wind layer only where it finds the index
+ *
+ * with --window <days> (for the live site, see .github/workflows/deploy.yml) the range is the last days up to the step after now, no instants are given:
+ *   node scripts/fetch-wind.js --all --window 14
+ * a step whose run is not published yet (about 4 hours after its time) is taken from the run before (its 6 or 9 hour forecast) and fetched again once the run is there, a step neither run has is left out,
+ * a step that fails is left out and the others are still fetched, and every step before the window is deleted with its image (and any image no index lists), so a local folder is never fetched this way
  * https://registry.opendata.aws/noaa-gfs-bdp-pds/
  */
 
@@ -256,6 +261,7 @@ const fetchOk = async (url, headers, read) => {
             const response = await fetch(url, { headers });
             if (!response.ok) {
                 const error = new Error(`${response.status} ${response.statusText}: ${url}`);
+                error.status = response.status;
                 error.retry = response.status >= 500;
                 throw error;
             }
@@ -298,10 +304,10 @@ const fetchField = async (url, index, name, level) => {
 };
 
 /**
- * the wind and the reflectivity of one instant (on the 3 hour steps) as the image described at the top
+ * the wind and the reflectivity of one instant (on the 3 hour steps) as the image described at the top, from its run or, ahead 6, from the run before
  */
-const fetchStep = async (time, level, withRefc) => {
-    const forecastHour = time.getUTCHours() % 6;
+const fetchStep = async (time, level, withRefc, ahead = 0) => {
+    const forecastHour = time.getUTCHours() % 6 + ahead;
     const run = new Date(time.getTime() - forecastHour * 3600000);
     const url = toRunUrl(run, forecastHour);
     const index = await fetchOk(`${url}.idx`, undefined, response => response.text());
@@ -348,10 +354,10 @@ const fetchStep = async (time, level, withRefc) => {
 };
 
 /**
- * the cloud cover of one instant (on the 3 hour steps) as the image described at the top
+ * the cloud cover of one instant (on the 3 hour steps) as the image described at the top, from its run or, ahead 6, from the run before
  */
-const fetchCloudStep = async (time) => {
-    const forecastHour = time.getUTCHours() % 6;
+const fetchCloudStep = async (time, ahead = 0) => {
+    const forecastHour = time.getUTCHours() % 6 + ahead;
     const run = new Date(time.getTime() - forecastHour * 3600000);
     const url = toRunUrl(run, forecastHour);
     const index = await fetchOk(`${url}.idx`, undefined, response => response.text());
@@ -391,26 +397,91 @@ const fetchCloudStep = async (time) => {
     return { png: encodePng(width, height, rgb), means };
 };
 
+// ---------- steps ----------
+
 /**
- * the cloud cover of every step from to to, into public/clouds/
+ * one step from its run (ahead 0), with a window also from the run before (ahead 6) where its run is not published yet, undefined where neither is
  */
-const mainClouds = async (from, to, step, force) => {
-    fs.mkdirSync(CLOUD_DIR, { recursive: true });
-    const index = fs.existsSync(CLOUD_INDEX_FILE) ? JSON.parse(fs.readFileSync(CLOUD_INDEX_FILE, 'utf8')) : { steps: [] };
+const fetchAvailable = async (fetchAt, time, window) => {
+    for (const ahead of window ? [0, 6] : [0]) {
+        try {
+            return { ...(await fetchAt(time, ahead)), ahead };
+        } catch (e) {
+            if (!window || e.status !== 404) {
+                throw e;
+            }
+        }
+    }
+    return undefined;
+};
+
+/**
+ * the steps from the start of the window on, the images of the others deleted, and any image in dir that none of the steps lists
+ */
+const pruneSteps = (dir, steps, from) => {
+    const kept = steps.filter(s => Date.parse(s.time) >= from);
+    const files = new Set(kept.map(s => s.file));
+    for (const file of fs.readdirSync(dir)) {
+        if (/^gfs-\d{10}\.png$/.test(file) && !files.has(file)) {
+            fs.unlinkSync(path.join(dir, file));
+        }
+    }
+    console.log(`${steps.length - kept.length} steps before ${new Date(from).toISOString()} removed`);
+    return kept;
+};
+
+/**
+ * every step from to to into the index (its steps changed in place): fetched by fetchAt(time, ahead) where the image is missing or complete(listed entry or undefined) is false, listed as entry(time, file, ahead),
+ * with a window a failed step is reported and left out, the count of failures returned
+ */
+const fetchSteps = async ({ from, to, step, force, window }, dir, index, complete, fetchAt, describe, entry) => {
+    let failed = 0;
     for (let t = from; t <= to; t += step) {
         const time = new Date(t);
         const file = `gfs-${toStamp(time)}.png`;
-        const target = path.join(CLOUD_DIR, file);
-        if (!force && fs.existsSync(target)) {
+        const target = path.join(dir, file);
+        const listed = index.steps.find(s => s.file === file);
+        if (!force && complete(listed) && fs.existsSync(target)) {
             console.log(`${time.toISOString()} present`);
-        } else {
-            const { png, means } = await fetchCloudStep(time);
-            fs.writeFileSync(target, png);
-            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, mean cover low ${means[0].toFixed(0)} %, middle ${means[1].toFixed(0)} %, high ${means[2].toFixed(0)} %`);
+            if (!listed) {
+                index.steps.push(entry(time, file, 0));
+            }
+            continue;
         }
-        index.steps = index.steps.filter(s => s.file !== file).concat({ time: time.toISOString(), file });
+        try {
+            const result = await fetchAvailable(fetchAt, time, window);
+            if (!result) {
+                console.log(`${time.toISOString()} not published yet`);
+                continue;
+            }
+            fs.writeFileSync(target, result.png);
+            console.log(`${time.toISOString()} ${(result.png.length / 1024).toFixed(0)} KB${result.ahead ? `, ${result.ahead + time.getUTCHours() % 6} hour forecast of the run before` : ''}, ${describe(result)}`);
+            index.steps = index.steps.filter(s => s.file !== file).concat(entry(time, file, result.ahead));
+        } catch (e) {
+            if (!window) {
+                throw e;
+            }
+            console.error(`${time.toISOString()} failed: ${e.message ?? e}`);
+            failed++;
+        }
     }
     index.steps.sort((a, b) => a.time.localeCompare(b.time));
+    if (window) {
+        index.steps = pruneSteps(dir, index.steps, from);
+    }
+    return failed;
+};
+
+/**
+ * the cloud cover of every step from to to, into public/clouds/
+ */
+const mainClouds = async (range) => {
+    fs.mkdirSync(CLOUD_DIR, { recursive: true });
+    const index = fs.existsSync(CLOUD_INDEX_FILE) ? JSON.parse(fs.readFileSync(CLOUD_INDEX_FILE, 'utf8')) : { steps: [] };
+    // an image present but not listed (i.e. a run stopped before the index was written) is taken as it is, one from the run before is fetched again
+    const failed = await fetchSteps(range, CLOUD_DIR, index, s => !s?.ahead, (time, ahead) => fetchCloudStep(time, ahead),
+        ({ means }) => `mean cover low ${means[0].toFixed(0)} %, middle ${means[1].toFixed(0)} %, high ${means[2].toFixed(0)} %`,
+        (time, file, ahead) => ahead ? { time: time.toISOString(), file, ahead } : { time: time.toISOString(), file });
     const out = {
         source: 'NOAA GFS 0.25°, analysis and 3 hour forecast, on AWS Open Data',
         width: 720,
@@ -420,6 +491,7 @@ const mainClouds = async (from, to, step, force) => {
     };
     fs.writeFileSync(CLOUD_INDEX_FILE, JSON.stringify(out, null, 2) + '\n');
     console.log(`${out.steps.length} steps in ${path.relative(process.cwd(), CLOUD_INDEX_FILE)}`);
+    return failed;
 };
 
 // ---------- main ----------
@@ -440,6 +512,7 @@ const main = async () => {
     let clouds = false;
     let all = false;
     let level = MAIN_LEVEL;
+    let windowDays;
     const times = [];
     for (let i = 0; i < args.length; i++) {
         if (args[i] === '--force') {
@@ -450,36 +523,47 @@ const main = async () => {
             all = true;
         } else if (args[i] === '--level') {
             level = Number(args[++i]);
+        } else if (args[i] === '--window') {
+            windowDays = Number(args[++i]);
         } else {
             times.push(new Date(args[i]));
         }
     }
-    if (times.length < 1 || times.length > 2 || times.some(t => Number.isNaN(t.getTime())) || !Number.isFinite(level)) {
-        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--clouds | --all] [--force], instants in UTC, i.e. 2025-01-15T00:00Z');
+    const window = windowDays !== undefined;
+    if ((window ? times.length !== 0 || !(windowDays > 0) : times.length < 1 || times.length > 2) || times.some(t => Number.isNaN(t.getTime())) || !Number.isFinite(level)) {
+        console.error('usage: npm run fetch:wind -- <from> [<to>] [--level 250] [--clouds | --all] [--force], instants in UTC, i.e. 2025-01-15T00:00Z, or --window <days> in place of the instants');
         process.exit(1);
     }
     const step = STEP_HOURS * 3600000;
-    const from = Math.floor(times[0].getTime() / step) * step;
-    const to = Math.ceil((times[1] ?? times[0]).getTime() / step) * step;
+    const now = Date.now();
+    // with a window from its first whole step to the step after now, so the instant now lies between two steps
+    const from = window ? Math.ceil((now - windowDays * 86400000) / step) * step : Math.floor(times[0].getTime() / step) * step;
+    const to = window ? Math.floor(now / step) * step + step : Math.ceil((times[1] ?? times[0]).getTime() / step) * step;
+    const range = { from, to, step, force, window };
+    let failed = 0;
     if (all) {
         const further = toFurtherLevels();
         for (const each of [toMainLevel(), ...(further.length > 0 ? further : FURTHER_LEVELS)]) {
             console.log(`wind at ${each} hPa`);
-            await fetchLevel(from, to, step, each, force);
+            failed += await fetchLevel(range, each);
         }
         console.log('clouds');
-        await mainClouds(from, to, step, force);
+        failed += await mainClouds(range);
     } else if (clouds) {
-        await mainClouds(from, to, step, force);
+        failed += await mainClouds(range);
     } else {
-        await fetchLevel(from, to, step, level, force);
+        failed += await fetchLevel(range, level);
+    }
+    if (failed > 0) {
+        console.error(`${failed} steps failed`);
+        process.exit(1);
     }
 };
 
 /**
  * the wind of a level (with the storms for the main level) of every step from to to, into public/wind/ or public/wind/<level>/
  */
-const fetchLevel = async (from, to, step, level, force) => {
+const fetchLevel = async (range, level) => {
     const isMain = level === toMainLevel();
     const TARGET_DIR = isMain ? MAIN_DIR : path.join(MAIN_DIR, String(level));
     const INDEX_FILE = path.join(TARGET_DIR, 'index.json');
@@ -492,23 +576,12 @@ const fetchLevel = async (from, to, step, level, force) => {
         }
     }
 
-    for (let t = from; t <= to; t += step) {
-        const time = new Date(t);
-        const file = `gfs-${toStamp(time)}.png`;
-        const target = path.join(TARGET_DIR, file);
-        // an image of the main level fetched before the reflectivity was added is fetched again
-        const complete = !isMain || index.steps.some(s => s.file === file && s.refc);
-        if (!force && complete && fs.existsSync(target)) {
-            console.log(`${time.toISOString()} present`);
-        } else {
-            const { png, max, maxRefc } = await fetchStep(time, level, isMain);
-            fs.writeFileSync(target, png);
-            console.log(`${time.toISOString()} ${(png.length / 1024).toFixed(0)} KB, strongest wind ${max.toFixed(0)} m/s${isMain ? `, highest reflectivity ${maxRefc.toFixed(0)} dBZ` : ''}`);
-        }
-        index.steps = index.steps.filter(s => s.file !== file).concat(isMain ? { time: time.toISOString(), file, refc: true } : { time: time.toISOString(), file });
-    }
+    // an image of the main level fetched before the reflectivity was added is fetched again, as is one from the run before
+    const complete = isMain ? (s) => s?.refc && !s.ahead : (s) => !s?.ahead;
+    const failed = await fetchSteps(range, TARGET_DIR, index, complete, (time, ahead) => fetchStep(time, level, isMain, ahead),
+        ({ max, maxRefc }) => `strongest wind ${max.toFixed(0)} m/s${isMain ? `, highest reflectivity ${maxRefc.toFixed(0)} dBZ` : ''}`,
+        (time, file, ahead) => ({ time: time.toISOString(), file, ...(isMain ? { refc: true } : {}), ...(ahead ? { ahead } : {}) }));
 
-    index.steps.sort((a, b) => a.time.localeCompare(b.time));
     const out = {
         source: 'NOAA GFS 0.25°, analysis and 3 hour forecast, on AWS Open Data',
         level,
@@ -520,6 +593,7 @@ const fetchLevel = async (from, to, step, level, force) => {
     };
     fs.writeFileSync(INDEX_FILE, JSON.stringify(out, null, 2) + '\n');
     console.log(`${out.steps.length} steps in ${path.relative(process.cwd(), INDEX_FILE)}`);
+    return failed;
 };
 
 main().catch(e => {
