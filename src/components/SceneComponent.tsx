@@ -1,6 +1,6 @@
 import { Canvas, RootState } from '@react-three/fiber';
 import { useMemo, useState } from 'react';
-import { PCFSoftShadowMap } from "three";
+import { PCFShadowMap } from "three";
 import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
 import { FlightUtil } from '../utils/FlightUtil';
 import { NotificationUtil } from "../utils/NotificationUtil";
@@ -113,7 +113,7 @@ function SceneComponent(props: ISceneProps) {
                 onCreated={onCreated}
                 gl={{ antialias: true, preserveDrawingBuffer: true, stencil: true }}
                 frameloop='demand'
-                shadows={{ type: PCFSoftShadowMap, enabled: true, autoUpdate: true }}
+                shadows={{ type: PCFShadowMap, enabled: true, autoUpdate: true }}
                 camera={{ fov: 40, far: 1000 }}
             >
 
