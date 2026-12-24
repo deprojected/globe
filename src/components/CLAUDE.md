@@ -36,6 +36,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - **Heights:** put things on the terrain via `offH` plus `reliefHeight` (helpers in `GeoUtil`, `TerrainUtil`, `GeoJsonLayerGeometryUtil`). Each component documents its offset relative to the others. Keep that ordering (storms under the wind under routes, names under layer lines).
 - **Async scene work** goes inside `SceneWorkUtil.begin()`, so a rendered frame waits for it (`UserInterfaceComponent` calls `whenIdle` before each capture). At the moment only `GeoJsonLayerComponent` uses it, for building lines on the terrain. New async work that changes what a frame shows should use it too.
 - **Clickable elements** get `onSelect={selectOf(kind, id)}`. The kinds are in `SceneSelectUtil`, and a click opens the Content tab.
+- **Buffers written in place** (as in `SphereCapComponent`) belong in a `useLayoutEffect` with an `invalidate()`. The canvas draws on demand, and a `useEffect` can run after the frame: a mesh just mounted is then drawn empty and stays invisible until something else asks for a frame.
 - **Expensive rebuilds:** a `degS` change rebuilds geometry, and so does a `reliefHeight` change. Per-frame work belongs in `useFrame` with refs, not state.
 
 ## Panel UI
