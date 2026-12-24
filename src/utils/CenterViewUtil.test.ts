@@ -92,4 +92,62 @@ describe('CenterViewUtil', () => {
         expect(view).toEqual({ position: [0, 3, 0], target: [0, 0, 0] });
     });
 
+    describe('toViewAtFov', () => {
+
+        /**
+         * how far the outline of the full globe reaches on screen, as a share of half the view's height
+         */
+        const toScreenReach = (view: { position: TVec3, target: TVec3 }, fov: number) => {
+            const p = new Vector3(...view.position);
+            const forward = new Vector3(...view.target).sub(p).normalize();
+            const cap = GeoUtil.toSphereCapGeo(180, 0);
+            let reach = 0;
+            for (let lat = -90; lat <= 90; lat += 3) {
+                for (let lon = 0; lon < 360; lon += 3) {
+                    const v = GeoUtil.degToSphereCapPos(lon, lat, cap).sub(p);
+                    const z = v.dot(forward);
+                    reach = Math.max(reach, Math.sqrt(v.lengthSq() - z * z) / z);
+                }
+            }
+            return reach / Math.tan(fov * Math.PI / 360);
+        };
+        const far = { position: [0, 2.4, 3.6] as TVec3, target: [0, 0, 0] as TVec3 };
+
+        it('keeps the globe at its size on screen, the camera moved along its line of sight', () => {
+            for (const fov of [10, 25, 70, 100]) {
+                const view = CenterViewUtil.toViewAtFov(far, 180, 40, fov, 3);
+                expect(toScreenReach(view, fov)).toBeCloseTo(toScreenReach(far, 40), 4);
+                expect(view.target).toEqual(far.target);
+                const direction = new Vector3(...view.position).normalize();
+                expect(direction.distanceTo(new Vector3(...far.position).normalize())).toBeLessThan(1e-9);
+            }
+        });
+
+        it('moves closer for a wider view and back again', () => {
+            const wide = CenterViewUtil.toViewAtFov(far, 180, 40, 90, 3);
+            expect(new Vector3(...wide.position).length()).toBeLessThan(new Vector3(...far.position).length());
+            const back = CenterViewUtil.toViewAtFov(wide, 180, 90, 40, 3);
+            back.position.forEach((v, i) => expect(v).toBeCloseTo(far.position[i], 6));
+        });
+
+        it('zoomed in, keeps the ground in the middle at its size and stays before it', () => {
+            // just above the north pole, looking down at a slant, the surface behind the camera too
+            const top = GeoUtil.toSphereCapGeo(180, 0);
+            const close = { position: [0, top.center + top.radius + 0.02, 0] as TVec3, target: [0, top.center + top.radius - 0.2, -0.5] as TVec3 };
+            const ground = 0.1;
+            const view = CenterViewUtil.toViewAtFov(close, 180, 40, 60, ground);
+            const moved = new Vector3(...close.position).distanceTo(new Vector3(...view.position));
+            // the distance to the ground times the tangent of half the field of view stays the same
+            expect((ground - moved) * Math.tan(30 * Math.PI / 180)).toBeCloseTo(ground * Math.tan(20 * Math.PI / 180), 9);
+            const widest = CenterViewUtil.toViewAtFov(close, 180, 10, 100, ground);
+            expect(new Vector3(...close.position).distanceTo(new Vector3(...widest.position))).toBeLessThan(ground);
+            expect(CenterViewUtil.toViewAtFov(close, 180, 40, 60)).toBe(close);
+        });
+
+        it('leaves the view as it is for the same field of view', () => {
+            expect(CenterViewUtil.toViewAtFov(far, 180, 40, 40, 3)).toBe(far);
+        });
+
+    });
+
 });

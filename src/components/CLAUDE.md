@@ -47,7 +47,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
   - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
 - [PanelComponent.tsx](PanelComponent.tsx): the rail and the tab header. Tabs are in `usePanelState`. Below 640px (`ThemeUtil.PHONE_QUERY`) it's a bottom sheet (peek / half / full by tapping).
 - Tabs:
-  - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, not in styles or keys), motion, readout, title/subtitle).
+  - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles or keys), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
   - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, eclipses).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).

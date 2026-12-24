@@ -1,4 +1,5 @@
 import { Vector3 } from "three";
+import { CameraHeightUtil } from "./CameraHeightUtil";
 import { GeoUtil } from "./GeoUtil";
 import { TVec3 } from "./IKeyframe";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
@@ -63,6 +64,24 @@ const toOutlineMiddle = (samples: Vector3[], position: Vector3, target: Vector3)
         max = Math.max(max, y);
     }
     return min <= max ? (min + max) / 2 : 0;
+};
+
+/**
+ * how far the outline reaches from the middle of the view, as the largest tangent of the angle from the view direction, Infinity where a part of the surface is not in front of the camera
+ * independent of the field of view: on screen the outline reaches this divided by the tangent of half the field of view, so keeping that share keeps its size
+ */
+const toOutlineReach = (samples: Vector3[], position: Vector3, forward: Vector3): number => {
+    let reach = 0;
+    const v = new Vector3();
+    for (const sample of samples) {
+        v.subVectors(sample, position);
+        const z = v.dot(forward);
+        if (z <= 1e-6) {
+            return Infinity;
+        }
+        reach = Math.max(reach, Math.sqrt(Math.max(0, v.lengthSq() - z * z)) / z);
+    }
+    return reach;
 };
 
 /**
@@ -172,6 +191,73 @@ export class CenterViewUtil {
         const move = (v: TVec3): TVec3 => [v[0] + to[0] - from[0], v[1] + to[1] - from[1], v[2] + to[2] - from[2]];
         return { position: move(view.position), target: move(view.target) };
     }
+
+    /**
+     * the view for another field of view with the globe at the same size on screen, the camera moved along its line of sight (the angles stay)
+     * while the whole surface is in front of the camera its outline keeps its size; zoomed in further the ground in the middle of the view does (its distance is scaled), the view is left as it is where the middle misses the ground
+     * the camera stays MIN_GROUND_DISTANCE before the ground in the middle, and the target, where the camera would come close to it or pass it, moves along by as much
+     * @param view in the geographic frame (see EclipticTiltUtil)
+     * @param groundDistance from the camera to the ground in the middle of the view, undefined where the line of sight misses it
+     */
+    static toViewAtFov(view: { position: TVec3, target: TVec3 }, degS: number, fovFrom: number, fovTo: number, groundDistance?: number): { position: TVec3, target: TVec3 } {
+        // on screen a size is its tangent over the tangent of half the field of view
+        const share = Math.tan(fovTo * Math.PI / 360) / Math.tan(fovFrom * Math.PI / 360);
+        const position = new Vector3(...view.position);
+        const toTarget = new Vector3(...view.target).sub(position);
+        const targetDistance = toTarget.length();
+        if (!Number.isFinite(share) || Math.abs(share - 1) < 1e-9 || targetDistance < 1e-12) {
+            return view;
+        }
+        const forward = toTarget.clone().normalize();
+
+        // how far the camera moves towards the target
+        let move: number;
+        const samples = toSurfaceSamples(degS);
+        const reach = toOutlineReach(samples, position, forward);
+        if (Number.isFinite(reach)) {
+            // the reach grows the closer the camera comes (every point's tangent does), find where it is share times as far
+            const wanted = reach * share;
+            const reachAt = (m: number) => toOutlineReach(samples, position.clone().addScaledVector(forward, m), forward);
+            let lo = 0;
+            let hi = 0;
+            if (share > 1) {
+                // closer: at most to the ground in the middle, or to the target where it misses the ground
+                hi = (groundDistance ?? targetDistance) - CenterViewUtil.MIN_GROUND_DISTANCE;
+                if (hi <= 0) {
+                    return view;
+                }
+            } else {
+                // farther: double the step back until the outline is small enough
+                lo = -targetDistance;
+                for (let i = 0; i < 60 && reachAt(lo) > wanted; i++) {
+                    lo *= 2;
+                }
+            }
+            for (let i = 0; i < BISECTION_STEPS; i++) {
+                const mid = (lo + hi) / 2;
+                if (reachAt(mid) > wanted) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            move = (lo + hi) / 2;
+        } else if (groundDistance !== undefined) {
+            move = Math.min(groundDistance * (1 - 1 / share), groundDistance - CenterViewUtil.MIN_GROUND_DISTANCE);
+        } else {
+            return view;
+        }
+
+        const moved = position.addScaledVector(forward, move);
+        // the camera keeps a tenth of its distance to the target at least, else the target moves along
+        const target = move > targetDistance * 0.9 ? new Vector3(...view.target).addScaledVector(forward, move) : new Vector3(...view.target);
+        return { position: [moved.x, moved.y, moved.z], target: [target.x, target.y, target.z] };
+    }
+
+    /**
+     * the closest the camera comes to the ground in the middle of the view when the field of view widens (see toViewAtFov), the lowest height the controls allow
+     */
+    static readonly MIN_GROUND_DISTANCE = CameraHeightUtil.MIN_HEIGHT;
 
     /**
      * center the globe in the view (panning moves it away), azimuth, polar and distance stay the same

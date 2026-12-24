@@ -4,7 +4,9 @@ import { ComponentRef, useEffect, useLayoutEffect, useRef } from 'react';
 import { Matrix4, Object3D, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { CameraHeightUtil } from '../utils/CameraHeightUtil';
 import { GeoUtil } from '../utils/GeoUtil';
+import { CenterViewUtil } from '../utils/CenterViewUtil';
 import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
+import { GroundLabelUtil } from '../utils/GroundLabelUtil';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { useElevationRaster } from '../utils/useElevationRaster';
 import { IControlsProps } from './types/IControlsProps';
@@ -221,15 +223,39 @@ function ControlsComponent(props: IControlsProps) {
     }
 
     /**
-     * the field of view, before the frame is drawn; the camera stays where it is, so a narrower view enlarges what is in its middle like a longer lens
+     * the field of view applied last, undefined before the first (the stored one, applied as it is, the stored view was taken with it)
+     */
+    const fovRef = useRef<number | undefined>(undefined);
+
+    /**
+     * the field of view, before the frame is drawn; when it changes the camera moves along its line of sight so the globe keeps its size on screen and only the perspective changes (see CenterViewUtil.toViewAtFov)
      */
     useLayoutEffect(() => {
         const perspective = camera as PerspectiveCamera;
-        if (perspective.isPerspectiveCamera && perspective.fov !== fov) {
-            perspective.fov = fov;
-            perspective.updateProjectionMatrix();
-            invalidate();
+        const controls = controlsRef.current;
+        const fovFrom = fovRef.current;
+        fovRef.current = fov;
+        if (!perspective.isPerspectiveCamera || perspective.fov === fov) {
+            return;
         }
+        if (controls && fovFrom !== undefined && fovFrom !== fov) {
+            const geoMatrix = getGeoMatrix();
+            const geoInverse = geoMatrix.clone().invert();
+            const position = camera.position.clone().applyMatrix4(geoInverse);
+            const target = controls.target.clone().applyMatrix4(geoInverse);
+            const { degS, reliefHeight, rasterData } = surfaceRef.current;
+            // the ground in the middle of the view, on the terrain as drawn
+            const direction = target.clone().sub(position).normalize();
+            const ground = GroundLabelUtil.intersectSurface(position, direction, degS, rasterData, reliefHeight);
+            const groundDistance = ground ? GeoUtil.degToSphereCapPos(ground.lon, ground.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(ground.lon, ground.lat, rasterData, reliefHeight))).distanceTo(position) : undefined;
+            const view = CenterViewUtil.toViewAtFov({ position: position.toArray(), target: target.toArray() }, degS, fovFrom, fov, groundDistance);
+            camera.position.set(...view.position).applyMatrix4(geoMatrix);
+            controls.target.set(...view.target).applyMatrix4(geoMatrix);
+        }
+        perspective.fov = fov;
+        perspective.updateProjectionMatrix();
+        controls?.update();
+        invalidate();
     }, [camera, fov, invalidate]);
 
     useFrame(({ gl, scene, camera }) => {

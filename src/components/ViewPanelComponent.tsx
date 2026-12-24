@@ -359,7 +359,7 @@ function ViewPanelComponent(props: IViewPanelProps) {
             </PaneRow>
             {/* not stored in keys, like the motion */}
             <PaneRow>
-                <PaneLabel title={`the camera's vertical field of view: narrow like a long lens (what is in the middle gets larger, the globe flatter), wide like a short one (the edges stretch); ${DEFAULT_LAYER_SETTINGS.fov}° at first; not stored in keys, applies to every rendered frame`}>field of view</PaneLabel>
+                <PaneLabel title={`the camera's vertical field of view, the globe keeps its size on screen: narrow like a long lens from afar (the globe looks flatter), wide like a short one from close by (the edges stretch); ${DEFAULT_LAYER_SETTINGS.fov}° at first; not stored in keys, applies to every rendered frame`}>field of view</PaneLabel>
                 <PaneSlider
                     min={FOV_MIN}
                     max={FOV_MAX}
