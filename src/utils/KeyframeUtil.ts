@@ -6,6 +6,7 @@ import { IKeyframe, IKeyframeSample, IKeyframeTrack, TVec3 } from "./IKeyframe";
  * every animated value is treated as an independent channel over the frame number:
  *   instant          - linear per segment (constant simulated time per frame within a segment)
  *   degS             - cubic hermite, monotone (no overshoot, stays within the range of the keys)
+ *   fov              - cubic hermite, monotone, of the tangent of half the angle, so the view widens and narrows evenly (as the size on screen goes)
  *   target x, y, z   - cubic hermite
  *   camera log(r)    - cubic hermite, distance from camera to target, logarithmic so zooming feels uniform
  *   camera polar     - cubic hermite, angle from +y (same convention as OrbitControls)
@@ -223,6 +224,7 @@ export class KeyframeUtil {
         const toSample = (key: IKeyframe): IKeyframeSample => ({
             instant: key.instant,
             degS: key.degS,
+            fov: key.fov,
             position: [...key.position] as TVec3,
             target: [...key.target] as TVec3,
             flight: key.flight,
@@ -248,6 +250,7 @@ export class KeyframeUtil {
         // channels interpolated with cubic hermite curves
         const channels: { values: number[], monotone: boolean }[] = [
             { values: keys.map(key => key.degS), monotone: true },
+            { values: keys.map(key => Math.tan(key.fov * Math.PI / 360)), monotone: true },
             { values: keys.map(key => key.target[0]), monotone: false },
             { values: keys.map(key => key.target[1]), monotone: false },
             { values: keys.map(key => key.target[2]), monotone: false },
@@ -272,13 +275,14 @@ export class KeyframeUtil {
             const s = (f - keyFrames[k]) / length;
 
             const values = channels.map((channel, c) => KeyframeUtil.hermite(channel.values[k], channel.values[k + 1], tangents[c][k], tangents[c][k + 1], length, s));
-            const target: TVec3 = [values[1], values[2], values[3]];
+            const target: TVec3 = [values[2], values[3], values[4]];
 
             return {
                 instant: keys[k].instant + (keys[k + 1].instant - keys[k].instant) * s,
                 degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, values[0])),
+                fov: Math.atan(values[1]) * 360 / Math.PI,
                 target,
-                position: KeyframeUtil.fromOrbit(target, values[4], values[5], values[6]),
+                position: KeyframeUtil.fromOrbit(target, values[5], values[6], values[7]),
                 flight: keys[k].flight, // the flight of the key the segment starts at
                 pathDate: keys[k].pathDate,
             };

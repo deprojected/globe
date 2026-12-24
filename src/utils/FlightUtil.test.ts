@@ -43,7 +43,7 @@ describe('FlightUtil.createKeyframes on the tilted globe', () => {
 
     const start = Date.UTC(2026, 5, 21, 6);
     const flight = createFlight([[16, 48, 10000], [40, 50, 11000], [100, 40, 10000]], [start, start + 3 * 3600000, start + 9 * 3600000]);
-    const options = { intervalMinutes: 60, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
+    const options = { intervalMinutes: 60, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1, fov: 40 };
 
     it('targets the marker turned with the globe at each key', () => {
         const keys = FlightUtil.createKeyframes(flight, options);
@@ -111,7 +111,7 @@ describe('FlightUtil.createKeyframes from the side', () => {
 
     // northwards along the meridian 0 on the globe
     const flight = createFlight([[0, 0, 0], [0, 10, 0], [0, 20, 0]], [0, 3600000, 7200000]);
-    const options = { intervalMinutes: 60, totalFrames: 10, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
+    const options = { intervalMinutes: 60, totalFrames: 10, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1, fov: 40 };
 
     const toGeo = (key: IKeyframe) => EclipticTiltUtil.toScene(key.target, EclipticTiltUtil.toQuaternion(key.instant, key.degS).invert());
 
@@ -142,7 +142,7 @@ describe('FlightUtil.createKeyframes from the side in a turn', () => {
 
     // east along the equator for 4 hours, then a sharp turn north for 4 hours, a key every 10 minutes
     const flight = createFlight([[0, 0, 0], [30, 0, 0], [30, 30, 0]], [0, 4 * 3600000, 8 * 3600000]);
-    const options = { intervalMinutes: 10, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, side: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1 };
+    const options = { intervalMinutes: 10, totalFrames: 100, degS: 180, cameraMode: 'behind' as const, distance: 0.3, tilt: 60, side: 45, currentView: { position: [0, 0, 5] as [number, number, number], target: [0, 0, 0] as [number, number, number] }, reliefHeight: 1, fov: 40 };
 
     it('spreads the swing of the center over a long time', () => {
         const keys = FlightUtil.createKeyframes(flight, options);

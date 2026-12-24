@@ -97,6 +97,10 @@ export interface IFlightKeyframeOptions {
      * share of the terrain's relief, the marker followed is at its height on that scale (see FlightUtil.toAltitudeH)
      */
     reliefHeight: number;
+    /**
+     * the field of view of the keys, the current one
+     */
+    fov: number;
 }
 
 /**
@@ -341,7 +345,7 @@ export class FlightUtil {
      */
     static createKeyframes(flight: ITrack, options: IFlightKeyframeOptions): IKeyframe[] {
 
-        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, side = 0, currentView, rotatingEarth = false, fixedInstant, reliefHeight } = options;
+        const { intervalMinutes, totalFrames, degS, cameraMode, distance, tilt, side = 0, currentView, rotatingEarth = false, fixedInstant, reliefHeight, fov } = options;
         const duration = flight.end - flight.start;
         const segmentCount = options.segmentCount !== undefined
             ? Math.max(1, Math.round(options.segmentCount))
@@ -448,6 +452,7 @@ export class FlightUtil {
                 id: ObjectUtil.createId(),
                 instant,
                 degS,
+                fov,
                 position: [...position] as TVec3,
                 target: [...target] as TVec3,
                 framesToNext: i < segmentCount ? Math.max(1, boundaries[i + 1] - boundaries[i]) : 1,

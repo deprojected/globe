@@ -21,6 +21,10 @@ export interface IKeyframeSample {
      */
     degS: number;
     /**
+     * the camera's vertical field of view in degrees (see ILayerSettings.fov), 40 for keys stored before it was part of them
+     */
+    fov: number;
+    /**
      * camera origin
      */
     position: TVec3;

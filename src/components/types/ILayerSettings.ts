@@ -29,7 +29,7 @@ export interface ILayerSettings {
      */
     readout: boolean;
     /**
-     * the camera's vertical field of view in degrees (FOV_MIN..FOV_MAX), set in the view tab, not part of a style or of keys, applies to every rendered frame
+     * the camera's vertical field of view in degrees (FOV_MIN..FOV_MAX), set in the view tab, not part of a style, stored in keys (see IKeyframeSample.fov), which set it while previewing and rendering
      */
     fov: number;
     /**

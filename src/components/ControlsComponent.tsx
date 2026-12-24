@@ -36,6 +36,11 @@ function ControlsComponent(props: IControlsProps) {
     const lastHeightRef = useRef<number | undefined>(undefined);
 
     /**
+     * the field of view applied last, undefined before the first (the stored one, applied as it is, the stored view was taken with it), or set with a view (see setView)
+     */
+    const fovRef = useRef<number | undefined>(undefined);
+
+    /**
      * world matrix of the geographic frame (the tilted group holding the globe), the identity before it is mounted
      */
     const getGeoMatrix = (): Matrix4 => {
@@ -64,8 +69,15 @@ function ControlsComponent(props: IControlsProps) {
                     target: [controls.target.x, controls.target.y, controls.target.z],
                 };
             },
-            setView: ({ position, target }) => {
+            setView: ({ position, target, fov }) => {
                 const controls = controlsRef.current!;
+                const perspective = camera as PerspectiveCamera;
+                if (fov !== undefined && perspective.isPerspectiveCamera && perspective.fov !== fov) {
+                    // the prop follows with the same value, so the camera is not moved for it (see the effect on fov)
+                    fovRef.current = fov;
+                    perspective.fov = fov;
+                    perspective.updateProjectionMatrix();
+                }
                 controls.target.set(target[0], target[1], target[2]);
                 camera.position.set(position[0], position[1], position[2]);
                 controls.update();
@@ -222,10 +234,6 @@ function ControlsComponent(props: IControlsProps) {
 
     }
 
-    /**
-     * the field of view applied last, undefined before the first (the stored one, applied as it is, the stored view was taken with it)
-     */
-    const fovRef = useRef<number | undefined>(undefined);
 
     /**
      * the field of view, before the frame is drawn; when it changes the camera moves along its line of sight so the globe keeps its size on screen and only the perspective changes (see CenterViewUtil.toViewAtFov)

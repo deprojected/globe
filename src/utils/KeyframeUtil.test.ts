@@ -3,10 +3,11 @@ import { KeyframeUtil } from "./KeyframeUtil";
 
 const HOUR = 1000 * 60 * 60;
 
-const key = (instant: number, degS: number, position: TVec3, target: TVec3, framesToNext: number, mode: TKeyframeMode = 'smooth'): IKeyframe => ({
+const key = (instant: number, degS: number, position: TVec3, target: TVec3, framesToNext: number, mode: TKeyframeMode = 'smooth', fov = 40): IKeyframe => ({
     id: `${instant}`,
     instant,
     degS,
+    fov,
     position,
     target,
     framesToNext,
@@ -151,6 +152,23 @@ describe('KeyframeUtil', () => {
             expect(KeyframeUtil.scaleFrames(keys, Number.NaN)).toBe(keys);
         });
 
+    });
+
+    it('interpolates the field of view evenly in its size on screen, within the range of the keys', () => {
+        const track = KeyframeUtil.createTrack([
+            key(0, 180, [0, 0, 5], [0, 0, 0], 10, 'smooth', 20),
+            key(HOUR, 180, [0, 0, 5], [0, 0, 0], 10, 'smooth', 80),
+            key(2 * HOUR, 180, [0, 0, 5], [0, 0, 0], 10, 'smooth', 80),
+        ]);
+        expect(track.sample(0).fov).toBeCloseTo(20, 9);
+        expect(track.sample(10).fov).toBeCloseTo(80, 9);
+        // halfway between the tangents of the half angles, not of the angles
+        const half = Math.atan((Math.tan(10 * Math.PI / 180) + Math.tan(40 * Math.PI / 180)) / 2) * 360 / Math.PI;
+        expect(track.sample(5).fov).toBeCloseTo(half, 6);
+        for (let frame = 0; frame <= 20; frame++) {
+            expect(track.sample(frame).fov).toBeGreaterThanOrEqual(20 - 1e-9);
+            expect(track.sample(frame).fov).toBeLessThanOrEqual(80 + 1e-9);
+        }
     });
 
 });

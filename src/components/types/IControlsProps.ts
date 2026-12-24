@@ -12,6 +12,10 @@ export interface IControlsAction {
 export interface IViewState {
     position: TVec3;
     target: TVec3;
+    /**
+     * the field of view in degrees, set with the position as it is (a key's camera was taken with it), the globe is not kept at its size as when the slider moves; unchanged where undefined (getView leaves it out)
+     */
+    fov?: number;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { DEFAULT_LAYER_SETTINGS, FOV_MAX, FOV_MIN } from "../components/types/ILayerSettings";
 import { IKeyframe, TVec3 } from "./IKeyframe";
 import { KeyframeUtil } from "./KeyframeUtil";
 import { ObjectUtil } from "./ObjectUtil";
@@ -30,6 +31,8 @@ export class KeyframeStorageUtil {
             id: typeof k.id === 'string' ? k.id : ObjectUtil.createId(),
             instant: k.instant,
             degS: Math.max(KeyframeUtil.DEG_S_MIN, Math.min(KeyframeUtil.DEG_S_MAX, k.degS)),
+            // keys stored before the field of view was part of them were taken at 40°
+            fov: Number.isFinite(k.fov) ? Math.max(FOV_MIN, Math.min(FOV_MAX, k.fov)) : DEFAULT_LAYER_SETTINGS.fov,
             position: k.position,
             target: k.target,
             framesToNext: Math.max(1, Math.round(Number(k.framesToNext) || KeyframeStorageUtil.DEFAULT_FRAMES)),

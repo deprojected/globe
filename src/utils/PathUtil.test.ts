@@ -19,6 +19,7 @@ const OPTIONS: IFlightKeyframeOptions = {
     tilt: 45,
     currentView: { position: [0, 0, 3], target: [0, 0, 0] },
     reliefHeight: 1,
+    fov: 40,
 };
 
 describe('PathUtil', () => {

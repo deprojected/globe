@@ -426,7 +426,12 @@ function UserInterfaceComponent() {
       scheduleViewSave();
     }
     if (state.position && state.target) {
-      viewApiRef.current?.setView({ position: state.position, target: state.target });
+      // a key's camera was taken with its field of view, set together so the camera is not moved for it
+      viewApiRef.current?.setView({ position: state.position, target: state.target, fov: state.fov });
+    }
+    if (state.fov !== undefined) {
+      const fov = state.fov;
+      setLayers(prev => prev.fov === fov ? prev : { ...prev, fov });
     }
 
     setSceneProps(prev => ({
@@ -1227,6 +1232,7 @@ function UserInterfaceComponent() {
               onKeysChange={handleKeysChange}
               rotatingEarth={layers.rotation}
               reliefHeight={layers.reliefHeight}
+              fov={layers.fov}
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
               followRequest={followRequest}
