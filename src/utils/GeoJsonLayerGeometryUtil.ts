@@ -102,6 +102,20 @@ const isCutEdge = ([lonA, latA]: [number, number], [lonB, latB]: [number, number
 };
 
 /**
+ * a position as text, its longitude in -180..180 (rings are unwrapped and shifted by full turns), rounded far below the precision of geodata, so equal positions of two polygons give equal keys
+ */
+const toPositionKey = ([lon, lat]: [number, number]): string => `${(((lon + 180) % 360 + 360) % 360 - 180).toFixed(9)},${lat.toFixed(9)}`;
+
+/**
+ * an edge as text, the same in both directions (two neighbors run along their shared border in opposite directions)
+ */
+const toEdgeKey = (a: [number, number], b: [number, number]): string => {
+    const keyA = toPositionKey(a);
+    const keyB = toPositionKey(b);
+    return keyA < keyB ? `${keyA}|${keyB}` : `${keyB}|${keyA}`;
+};
+
+/**
  * true if a ring is a plain polygon in -180..180 already: the dataset cut it along the antimeridian (an edge on it, between two latitudes), its edges are straight in lon/lat as RFC 7946 has it, also those longer than half a turn
  * i.e. a band around a pole like the Southern Ocean (60°S along parallels, in one edge all the way around or in pieces, down the antimeridian to the coast), or Antarctica closed along the pole by the dataset, such a ring is not unwrapped
  * a ring around a pole without legs along the antimeridian only steps from 180 to -180 where its coast crosses it, it is closed along the pole (see toRing)
@@ -152,6 +166,8 @@ const toRing = (coordinates: Position[], refLon?: number): { ring: [number, numb
  * lines and polygon outlines are split at every edge of the globe's land mesh they cross, so they follow the rendered terrain exactly (see TerrainUtil)
  * polygon fills are not geometry, they are drawn onto the ground (see GroundFillUtil)
  * lines between positions are straight in lon/lat, as RFC 7946 defines them
+ * a border two polygons share (the same edge, between the same positions) is drawn once, with the polygon that comes first in the layer (its color, width and dashes):
+ * drawn twice, the copies ran in opposite directions, their dashes out of step, and only the first one drawn showed anyway (see the stencil in GeoJsonLayerComponent)
  *
  * @author deprojected
  * @since 07.12.2026
@@ -168,6 +184,8 @@ export class GeoJsonLayerGeometryUtil {
         const lines = new VertexBuilder(rasterData);
         const lineOutlines: number[] = [];
         const points = new VertexBuilder(rasterData);
+        // the polygon edges drawn so far, by toEdgeKey
+        const outlineEdges = new Set<string>();
 
         const addLine = (uvs: number[], feature: number, outline = false) => {
             const dense = TerrainUtil.densifyLineUV(uvs);
@@ -192,7 +210,7 @@ export class GeoJsonLayerGeometryUtil {
             const refLon = outer.reduce((sum, [lon]) => sum + lon, 0) / outer.length;
             const holeRings = rings.slice(1).map(ring => toRing(ring, refLon)).filter(({ ring }) => ring.length >= 3);
 
-            // outlines, without the segments added to close a ring along the pole, split where the dataset cut the polygon (see isCutEdge)
+            // outlines, without the segments added to close a ring along the pole, split where the dataset cut the polygon (see isCutEdge) and where an edge was drawn already (a border shared with a polygon before)
             [outerRing, ...holeRings].forEach(({ ring, poleClosed }) => {
                 const closed = poleClosed ? ring.slice(0, -2) : [...ring, ring[0]];
                 let run: [number, number][] = [closed[0]];
@@ -202,9 +220,12 @@ export class GeoJsonLayerGeometryUtil {
                     }
                 };
                 for (let i = 1; i < closed.length; i++) {
-                    if (isCutEdge(closed[i - 1], closed[i])) {
+                    const key = toEdgeKey(closed[i - 1], closed[i]);
+                    if (isCutEdge(closed[i - 1], closed[i]) || outlineEdges.has(key)) {
                         flush();
                         run = [];
+                    } else {
+                        outlineEdges.add(key);
                     }
                     run.push(closed[i]);
                 }

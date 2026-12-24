@@ -11,7 +11,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Shaders (uniform factories) | `TwilightShaderUtil`, `AtmosphereShaderUtil`, `BaseStyleShaderUtil` (wash), `GlossUtil`, `TriangleFillUtil`, `GroundFillUtil` (polygon fills drawn to a canvas) |
 | Sun, moon, eclipses | `GeoUtil`, `MoonPhaseUtil`, `EclipseUtil`, `EclipsePathUtil` (WGS84) |
 | Weather | `WindUtil` (wind index, levels, looks, `useWindLevels`), `CloudUtil` (`useCloudIndex`), `useWindPair` (images around the instant), `useMoveWind` (moves clouds/storms with a level's wind) |
-| GeoJSON layers | `GeoJsonLayerUtil` (load/save, the built-in layers and their files, 2 MB upload limit `MAX_FILE_BYTES`), `GeoJsonLayerGeometryUtil`, `GraticuleUtil`, `LatitudeCircleUtil` (tropics and polar circles of the date, the built-in "circles"), `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
+| GeoJSON layers | `GeoJsonLayerUtil` (load/save, the built-in layers and their files, 2 MB upload limit `MAX_FILE_BYTES`), `GeoJsonLayerGeometryUtil` (a border two polygons share is drawn once, by the first polygon), `GraticuleUtil`, `LatitudeCircleUtil` (tropics and polar circles of the date, the built-in "circles"), `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
 | Flights | `KmlUtil` (FlightAware gx:Track), `FlightUtil` (position at instant, keyframes along a route), `FlightStorageUtil` |
 | User content | `GroundLabelUtil`, `GreatCircleUtil`, `TriangleUtil` + `TriangleStripUtil` (spherical triangles, strips, the radius of the earth) |
 | Grids | `MgrsUtil`, `MgrsViewUtil` (the built-in "mgrs" layer, rebuilt for the view) |

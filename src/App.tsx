@@ -12,7 +12,6 @@ import UserInterfaceComponent from './components/UserInterfaceComponent';
  * in GlobeComponent
  * in GeoJsonLayerComponent
  *
- * TODO :: remove double borders in countries
  * TODO :: merge geojson with graticule to be a single geometry (performance in terms of draw calls)
  * TODO :: clearer load image function (have a description what the image contains, then read and store data accordingly)
  *

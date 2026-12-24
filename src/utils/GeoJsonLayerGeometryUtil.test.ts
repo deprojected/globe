@@ -40,4 +40,39 @@ describe('GeoJsonLayerGeometryUtil', () => {
         expect(ring).toEqual(band.slice(0, -1));
     });
 
+    it('draws a border two polygons share once, with the polygon that comes first', () => {
+        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        const square = (lon: number) => ({ geometry: { type: 'Polygon' as const, coordinates: [[[lon, 0], [lon + 10, 0], [lon + 10, 10], [lon, 10], [lon, 0]]] }, properties: {} });
+        /**
+         * the features of the segments along lon 10 (both ends on it), and the count of all segments
+         */
+        const along = (features: ReturnType<typeof square>[]) => {
+            const { lines } = GeoJsonLayerGeometryUtil.build(features, raster);
+            const owners: number[] = [];
+            for (let i = 0; i < lines.lons.length; i += 2) {
+                if (Math.abs(lines.lons[i] - 10) < 1e-9 && Math.abs(lines.lons[i + 1] - 10) < 1e-9) {
+                    owners.push(lines.features[i]);
+                }
+            }
+            return { owners, segments: lines.lons.length / 2 };
+        };
+        const alone = along([square(0)]);
+        const both = along([square(0), square(10)]);
+        // the shared edge as often as with the first square alone, all of it the first square's
+        expect(both.owners.length).toBe(alone.owners.length);
+        expect(both.owners.every(feature => feature === 0)).toBe(true);
+        expect(both.segments).toBe(2 * alone.segments - alone.owners.length);
+        // the second one first: it wins the border
+        expect(along([square(10), square(0)]).owners.every(feature => feature === 0)).toBe(true);
+    });
+
+    it('takes an edge shifted by a full turn as the same edge', () => {
+        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        // the second square written with longitudes a turn further east
+        const a = { geometry: { type: 'Polygon' as const, coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] }, properties: {} };
+        const b = { geometry: { type: 'Polygon' as const, coordinates: [[[370, 0], [380, 0], [380, 10], [370, 10], [370, 0]]] }, properties: {} };
+        const single = GeoJsonLayerGeometryUtil.build([a], raster).lines.lons.length;
+        expect(GeoJsonLayerGeometryUtil.build([a, b], raster).lines.lons.length).toBeLessThan(2 * single);
+    });
+
 });
