@@ -133,7 +133,7 @@ function MoonComponent(props: IMoonProps) {
         const position = GeoUtil.toMoonFePosition(instant, degS);
         // the moon lies on the line from the cap's center through the sublunar point (both observers are placed symmetrically around it), the line starts on the surface there
         const [lon, lat] = GeoUtil.getSublunarPoint(instant);
-        const ground = GeoUtil.degToSphereCapPos(lon - 180, lat, GeoUtil.toSphereCapGeo(degS, 0));
+        const ground = GeoUtil.toCapPosition(lon, lat, GeoUtil.toSphereCapGeo(degS, 0));
         return { position, line: [ground, GeoUtil.toMoonScenePosition(instant, degS)] };
     }, [instant, degS]);
 

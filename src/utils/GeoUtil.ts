@@ -470,6 +470,44 @@ export class GeoUtil {
         return { lon, lat: Math.min(90, Math.max(-90, rawLat)), rawLat };
     }
 
+    // ---------- conversions of geographic positions, the one place for them (see also toGeoDirection, toMeshLon, capOffsetToDeg) ----------
+
+    /**
+     * the position of a place on the sphere cap, from its real longitude (-180..180, east positive) and latitude
+     * degToSphereCapPos takes the mesh longitude instead (the real one plus 180), this is the one to use for places
+     * @param target optional vector to write into, saves an allocation per call when building large meshes
+     */
+    static toCapPosition(lon: number, lat: number, sphereCapGeo: ISphereCapGeo, target?: Vector3): Vector3 {
+        return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo, target);
+    }
+
+    /**
+     * the normal of the sphere cap at a place, from its real longitude and latitude (see toCapPosition)
+     * @param target optional vector to write into
+     */
+    static toCapNormal(lon: number, lat: number, sphereCapGeo: ISphereCapGeo, target?: Vector3): Vector3 {
+        return GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo, target);
+    }
+
+    /**
+     * the unit vector of a place, for angles, great circles and the sun's height over places, not for the scene (see toCapPosition):
+     * x towards lon 0 on the equator, y towards lon 90 (east), z towards the north pole, the inverse is toLonLat
+     * @param target optional vector to write into
+     */
+    static toUnitVector(lon: number, lat: number, target: Vector3 = new Vector3()): Vector3 {
+        const radLon = lon * GeoUtil.GRAD_TO_RAD;
+        const radLat = lat * GeoUtil.GRAD_TO_RAD;
+        return target.set(Math.cos(radLat) * Math.cos(radLon), Math.cos(radLat) * Math.sin(radLon), Math.sin(radLat));
+    }
+
+    /**
+     * the place of a vector in the axes of toUnitVector (it need not be a unit vector), lon -180..180
+     */
+    static toLonLat(v: Vector3): [number, number] {
+        const length = v.length() || 1;
+        return [Math.atan2(v.y, v.x) * GeoUtil.RAD_TO_GRAD, Math.asin(Math.max(-1, Math.min(1, v.z / length))) * GeoUtil.RAD_TO_GRAD];
+    }
+
     /**
      * @param target optional vector to write into, saves an allocation per call when building large meshes
      */

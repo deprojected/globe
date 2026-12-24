@@ -143,7 +143,7 @@ export class TriangleUtil {
      * the excess is computed from the corners' directions (Van Oosterom and Strackee), not as the small difference of the angles, so it is exact for small triangles too
      */
     static toMeasures(corners: TCorners): ITriangleMeasures {
-        const [a, b, c] = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
+        const [a, b, c] = corners.map(corner => GeoUtil.toUnitVector(corner.lon, corner.lat));
         // between the planes of the two sides meeting at p
         const toAngle = (p: typeof a, q: typeof a, r: typeof a) => p.clone().cross(q).angleTo(p.clone().cross(r)) * GeoUtil.RAD_TO_GRAD;
         const triple = Math.abs(a.dot(b.clone().cross(c)));
@@ -169,8 +169,8 @@ export class TriangleUtil {
      * the middle of the triangle, always inside of it
      */
     static toCenter(corners: TCorners): TLonLat {
-        const [a, b, c] = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
-        return GreatCircleUtil.toLonLat(a.add(b).add(c).normalize());
+        const [a, b, c] = corners.map(corner => GeoUtil.toUnitVector(corner.lon, corner.lat));
+        return GeoUtil.toLonLat(a.add(b).add(c).normalize());
     }
 
     /**
@@ -178,7 +178,7 @@ export class TriangleUtil {
      * @param index of the triangle, the radius varies with it (see ARC_FACTORS)
      */
     static toAngleMarks(corners: TCorners, index = 0): IAngleMark[] {
-        const units = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
+        const units = corners.map(corner => GeoUtil.toUnitVector(corner.lon, corner.lat));
         return units.map((p, i) => {
             const q = units[(i + 1) % 3];
             const r = units[(i + 2) % 3];
@@ -198,7 +198,7 @@ export class TriangleUtil {
             const side = towardR.clone().addScaledVector(along, -along.dot(towardR)).normalize();
             const at = (distance: number, turn: number): TLonLat => {
                 const direction = along.clone().multiplyScalar(Math.cos(turn)).addScaledVector(side, Math.sin(turn));
-                return GreatCircleUtil.toLonLat(p.clone().multiplyScalar(Math.cos(distance)).addScaledVector(direction, Math.sin(distance)));
+                return GeoUtil.toLonLat(p.clone().multiplyScalar(Math.cos(distance)).addScaledVector(direction, Math.sin(distance)));
             };
             // fine enough for a smooth arc, and to follow the ground
             const steps = Math.max(24, Math.ceil(angle * Math.sin(radius) * GeoUtil.RAD_TO_GRAD / GreatCircleUtil.STEP_DEG));

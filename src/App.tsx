@@ -7,12 +7,6 @@ import UserInterfaceComponent from './components/UserInterfaceComponent';
  *
  * https://www.geoapify.com/routing-api/#demo
  *
- * TODO :: have a central util to convert coordinates
- * in WindComponent
- * in GlobeComponent
- * in GeoJsonLayerComponent
- *
- * TODO :: merge geojson with graticule to be a single geometry (performance in terms of draw calls)
  * TODO :: clearer load image function (have a description what the image contains, then read and store data accordingly)
  *
  * @returns

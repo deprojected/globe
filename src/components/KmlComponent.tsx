@@ -66,33 +66,17 @@ function KmlComponent(props: IKmlProps) {
                     />);
                     _linePoints = []; // reset line points
 
-                    const degLatLast = lastCoord[1] * GeoUtil.GRAD_TO_RAD;
-                    const degLonLast = (-lastCoord[0]) * GeoUtil.GRAD_TO_RAD;
-                    const yLast = Math.sin(degLatLast);
-                    const zLast = Math.sin(degLonLast) * Math.cos(degLatLast);
-                    const xLast = Math.cos(degLonLast) * Math.cos(degLatLast);
-
-                    const degLatCurr = currCoord[1] * GeoUtil.GRAD_TO_RAD;
-                    const degLonCurr = (-currCoord[0]) * GeoUtil.GRAD_TO_RAD;
-                    const yCurr = Math.sin(degLatCurr);
-                    const zCurr = Math.sin(degLonCurr) * Math.cos(degLatCurr);
-                    const xCurr = Math.cos(degLonCurr) * Math.cos(degLatCurr);
-
-                    const vLast = new Vector3(xLast, yLast, zLast);
-                    const vCurr = new Vector3(xCurr, yCurr, zCurr);
-                    const normalCurrLast = vLast.clone().cross(vCurr.clone()).normalize();
-
+                    // the gap along the great circle between the two points, at the height of the current one
+                    const vLast = GeoUtil.toUnitVector(lastCoord[0], lastCoord[1]);
+                    const vCurr = GeoUtil.toUnitVector(currCoord[0], currCoord[1]);
+                    const normalCurrLast = vLast.clone().cross(vCurr).normalize();
                     const angleCurrLast = vLast.angleTo(vCurr);
-
                     const segmentCount = Math.ceil(angleCurrLast / 0.01);
                     const segmentDelta = angleCurrLast / segmentCount;
-                    console.log('angleCurrLast', angleCurrLast, segmentCount);
 
                     const toSphereCapPoint = (segmentIndex: number): Vector3 => {
-                        const gPoint = vLast.clone().applyAxisAngle(normalCurrLast, segmentDelta * segmentIndex);
-                        const degLon = -Math.atan2(gPoint.z, gPoint.x) * GeoUtil.RAD_TO_GRAD + 180;
-                        const degLat = Math.asin(gPoint.y) * GeoUtil.RAD_TO_GRAD;
-                        return GeoUtil.degToSphereCapPos(degLon, degLat, sphereCapGeo);
+                        const [lon, lat] = GeoUtil.toLonLat(vLast.clone().applyAxisAngle(normalCurrLast, segmentDelta * segmentIndex));
+                        return GeoUtil.toCapPosition(lon, lat, sphereCapGeo);
                     };
 
                     // TODO :: interpolate height
@@ -117,14 +101,14 @@ function KmlComponent(props: IKmlProps) {
                 }
             }
 
-            currPoint = GeoUtil.degToSphereCapPos(currCoord[0] - 180, currCoord[1], sphereCapGeo);
+            currPoint = GeoUtil.toCapPosition(currCoord[0], currCoord[1], sphereCapGeo);
             _linePoints.push(currPoint);
 
             // if (coordIndex == 0 || coordIndex == geometry.coordinates.length - 1) {
 
             //     _segmPoints.push(currPoint);
             //     sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + currCoord[2] * 0.000001 + 0.2);
-            //     _segmPoints.push(GeoUtil.degToSphereCapPos(currCoord[0] - 180, currCoord[1], sphereCapGeo));
+            //     _segmPoints.push(GeoUtil.toCapPosition(currCoord[0], currCoord[1], sphereCapGeo));
 
             // }
 

@@ -1,4 +1,9 @@
+import { IFlightTrack } from "../components/types/IFlightTrack";
+import { IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
+import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { KeyframeStorageUtil } from "./KeyframeStorageUtil";
+import { KmlUtil } from "./KmlUtil";
+import { NotificationUtil } from "./NotificationUtil";
 import { StyleUtil } from "./StyleUtil";
 import { ZipUtil } from "./ZipUtil";
 
@@ -11,6 +16,32 @@ export type TImportKind = 'flight' | 'geojson' | 'keyframes' | 'style';
 /**
  * the files the file pickers offer
  */
+/**
+ * a file taken as it was read, for the panel that imports it (keyframes or a style)
+ */
+export interface IImportText {
+    text: string;
+    fileName: string;
+}
+
+/**
+ * what a set of files holds, sorted by where it goes
+ */
+export interface IImportResult {
+    flights: IFlightTrack[];
+    geoJsonLayers: IGeoJsonLayer[];
+    keyframes: IImportText[];
+    styles: IImportText[];
+    /**
+     * why a file, or part of one, was not taken
+     */
+    failed: string[];
+    /**
+     * the tab where the first file taken goes
+     */
+    openTab?: 'content' | 'capture' | 'style';
+}
+
 export const IMPORT_ACCEPT = '.kml,.kmz,.geojson,.json';
 
 /**
@@ -78,6 +109,50 @@ export class FileImportUtil {
             return 'style';
         }
         return typeof type === 'string' && GEOJSON_TYPES.has(type) ? 'geojson' : undefined;
+    }
+
+    /**
+     * read and sort files: flights and geodata are parsed, keyframes and styles are passed on as text, what can not be read is told in the failures
+     * @param geoJsonLayers the layers there are, the new layers are named apart from them
+     */
+    static async importAll(files: File[], geoJsonLayers: IGeoJsonLayer[]): Promise<IImportResult> {
+        const result: IImportResult = { flights: [], geoJsonLayers: [], keyframes: [], styles: [], failed: [] };
+        for (const file of files) {
+            try {
+                const text = await FileImportUtil.readText(file);
+                const kind = FileImportUtil.classify(file.name, text);
+                if (kind === 'flight') {
+                    const flight = KmlUtil.parseFlight(text, file.name);
+                    result.flights.push(flight);
+                    console.log(`✈ loaded ${file.name} (${flight.name}, ${flight.coordinates.length} points)`);
+                    result.openTab ??= 'content';
+                } else if (kind === 'geojson') {
+                    if (file.size > GeoJsonLayerUtil.MAX_FILE_BYTES) {
+                        result.failed.push(`${file.name}: ${GeoJsonLayerUtil.formatBytes(file.size)}, geojson files can be ${GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)} at most`);
+                        continue;
+                    }
+                    // one layer per kind of geometry in the file, named apart from the layers there are
+                    const { layers, skipped } = GeoJsonLayerUtil.parse(text, file.name, [...geoJsonLayers, ...result.geoJsonLayers]);
+                    result.geoJsonLayers.push(...layers);
+                    if (skipped > 0) {
+                        result.failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
+                    }
+                    console.log(`🗺 loaded ${file.name} (${layers.map(l => `${l.features.length} ${GeoJsonLayerUtil.kindOf(l)}s`).join(', ')})`);
+                    result.openTab ??= 'content';
+                } else if (kind === 'keyframes') {
+                    result.keyframes.push({ text, fileName: file.name });
+                    result.openTab ??= 'capture';
+                } else if (kind === 'style') {
+                    result.styles.push({ text, fileName: file.name });
+                    result.openTab ??= 'style';
+                } else {
+                    result.failed.push(`${file.name}: not a flight (.kml, .kmz), geodata (.geojson), keyframes or style file`);
+                }
+            } catch (error) {
+                result.failed.push(`${file.name}: ${NotificationUtil.toMessage(error)}`);
+            }
+        }
+        return result;
     }
 
 }

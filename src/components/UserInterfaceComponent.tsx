@@ -19,46 +19,35 @@ import StyleSectionComponent from "./StyleSectionComponent";
 import LoadingComponent from "./LoadingComponent";
 import NotificationComponent from "./NotificationComponent";
 import SceneErrorBoundary from "./SceneErrorBoundary";
-import { TPanelTab, usePanelState } from "../utils/usePanelState";
+import { usePanelState } from "../utils/usePanelState";
 import { FileImportUtil } from "../utils/FileImportUtil";
-import { KmlUtil } from "../utils/KmlUtil";
 import DropOverlayComponent from "./DropOverlayComponent";
 import ReadoutComponent from "./ReadoutComponent";
 import { CenterViewUtil } from "../utils/CenterViewUtil";
 import FeaturePanelComponent from "./FeaturePanelComponent";
 import KeyframePanelComponent, { IKeyframeRenderProgress } from "./KeyframePanelComponent";
-import { KeyframeStorageUtil } from "../utils/KeyframeStorageUtil";
 import SceneComponent from "./SceneComponent";
 import ViewPanelComponent from "./ViewPanelComponent";
-import { IViewApi, IViewState } from "./types/IControlsProps";
+import { IViewApi } from "./types/IControlsProps";
 import { ViewStorageUtil } from "../utils/ViewStorageUtil";
-import { IFlightTrack } from "./types/IFlightTrack";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
-import { IGroundLabel } from "./types/IGroundLabel";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
-import { TJoinRefusal, TriangleStripUtil } from "../utils/TriangleStripUtil";
-import { TFaceCorners, TriangleUtil } from "../utils/TriangleUtil";
+import { TriangleUtil } from "../utils/TriangleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import { ISymbology } from "./types/ISymbology";
 import { SymbologyUtil } from "../utils/SymbologyUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
-import { MgrsViewUtil } from "../utils/MgrsViewUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
-import { IEclipseItem } from "./types/IEclipseItem";
-import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
-import { ITriangle } from "./types/ITriangle";
-import { LabelPickUtil, TLabelProjector } from "../utils/LabelPickUtil";
-import { GeoUtil } from "../utils/GeoUtil";
-import { AssetUtil } from "../utils/AssetUtil";
-import { RasterUtil } from "../raster/RasterUtil";
-import { IRasterData } from "../raster/IRasterData";
 import { FONT_FAMILY } from "../utils/FontUtil";
-import { Vector3 } from "three";
-import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "./types/ILayerSettings";
+import { ILayerSettings } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
+import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
+import { useStoredText } from "../utils/useStoredText";
+import { useStoredList } from "../utils/useStoredList";
+import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
+import { useMgrsView } from "../utils/useMgrsView";
 
 /**
  * animation frames to wait after applying a keyframe sample before capturing
@@ -71,73 +60,6 @@ const SETTLE_FRAMES = 3;
  * the longest a rendered frame waits for the scene's work (i.e. a layer's lines for a new mgrs grid), see SceneWorkUtil
  */
 const SCENE_WORK_MAX_MS = 10000;
-
-const LAYERS_STORAGE_KEY = 'globe.layers.v1';
-const TITLE_STORAGE_KEY = 'globe.title.v1';
-const SUBTITLE_STORAGE_KEY = 'globe.subtitle.v1';
-
-const loadText = (key: string): string => {
-  try {
-    return window.localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-};
-
-const storeText = (key: string, text: string): void => {
-  try {
-    window.localStorage.setItem(key, text);
-  } catch {
-    // storage unavailable or full, the text is kept until reload
-  }
-};
-
-/**
- * the wind had a switch of its own among the display settings (before that, its time ranges were shown one by one): stored as off, its levels are hidden instead
- * the switch and the ranges are removed from storage then, so this happens once, later calls change nothing
- */
-const migrateWindSwitch = (): void => {
-  try {
-    const text = window.localStorage.getItem(LAYERS_STORAGE_KEY);
-    const stored = text !== null ? JSON.parse(text) : undefined;
-    const legacy = WindUtil.loadLegacyShown();
-    const off = stored?.wind === false || (!!stored && typeof stored.wind !== 'boolean' && legacy === false);
-    if (off) {
-      const symbology = SymbologyUtil.load();
-      SymbologyUtil.save({ ...symbology, wind: WindUtil.toHidden(symbology.wind) });
-    }
-    if (stored && typeof stored === 'object' && 'wind' in stored) {
-      delete stored.wind;
-      window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(stored));
-    }
-    if (legacy !== undefined) {
-      WindUtil.removeLegacyShown();
-    }
-  } catch {
-    // storage unavailable or invalid, the settings load with their defaults
-  }
-};
-
-/**
- * layer visibility from local storage, missing or invalid entries fall back to the defaults
- */
-const loadLayers = (): ILayerSettings => {
-  migrateWindSwitch();
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY) ?? '{}');
-    const layers = { ...DEFAULT_LAYER_SETTINGS };
-    (Object.keys(layers) as (keyof ILayerSettings)[]).forEach(key => {
-      // booleans for the checkboxes, numbers 0..1 for the sliders, colors
-      const value = sanitizeLayerSetting(key, stored?.[key]);
-      if (value !== undefined) {
-        (layers as Record<string, unknown>)[key] = value;
-      }
-    });
-    return layers;
-  } catch {
-    return { ...DEFAULT_LAYER_SETTINGS };
-  }
-};
 
 /**
  * resolve after the given number of animation frames
@@ -154,76 +76,17 @@ const waitForFrames = (count: number): Promise<void> => new Promise(resolve => {
 });
 
 /**
- * the state shown after a (re)load
- */
-interface IInitialState {
-  instant: number;
-  degS: number;
-  flight?: string;
-  pathDate?: number;
-  view?: IViewState;
-}
-
-/**
- * the first stored key if there is one, otherwise the last view (curvature and camera) at the current time, otherwise the defaults
- */
-const loadInitialState = (): IInitialState => {
-  const firstKey = KeyframeStorageUtil.load()[0];
-  if (firstKey) {
-    return {
-      instant: firstKey.instant,
-      degS: firstKey.degS,
-      flight: firstKey.flight,
-      pathDate: firstKey.pathDate,
-      view: { position: firstKey.position, target: firstKey.target },
-    };
-  }
-  const stored = ViewStorageUtil.load();
-  return {
-    instant: Date.now(),
-    degS: stored?.degS ?? 180.00,
-    view: stored ? { position: stored.position, target: stored.target } : undefined,
-  };
-};
-
-/**
  * delay before the view is written to local storage, so dragging the camera does not write on every frame
  */
 const VIEW_SAVE_DELAY_MS = 500;
-/**
- * how long the camera rests before the mgrs grid is made for the view
- */
-const MGRS_DELAY_MS = 250;
 
 const HOUR_MS = 60 * 60 * 1000;
-
-/**
- * why a corner can not be added to a strip of triangles (see TriangleStripUtil.toJoin)
- */
-const JOIN_REFUSALS: Record<TJoinRefusal, string> = {
-  corner: 'there is a corner of the strip already, pick another place',
-  inside: 'that place is inside of the strip, pick one outside of it',
-  overlap: 'a triangle to there would overlap the strip, pick another place',
-};
-
-/**
- * what the next click on the globe places, for the hints while picking
- */
-const PICK_SUBJECTS: Record<TPickMode, string> = {
-  label: 'the label',
-  circleFrom: 'the start of the great circle',
-  circleTo: 'the end of the great circle',
-  triangleA: 'corner A of the triangle',
-  triangleB: 'corner B of the triangle',
-  triangleC: 'corner C of the triangle',
-  triangleNext: 'the next corner of the strip',
-};
 
 function UserInterfaceComponent() {
 
   const initialStateRef = useRef<IInitialState>(undefined);
   if (!initialStateRef.current) {
-    initialStateRef.current = loadInitialState();
+    initialStateRef.current = UiStorageUtil.loadInitialState();
   }
 
   const degSRef = useRef<number>(initialStateRef.current.degS); // 0.01, 179.9
@@ -278,13 +141,11 @@ function UserInterfaceComponent() {
   /**
    * the title of the frame info, entered in the view tab (set to a path's name when keys are added along it), persisted to local storage
    */
-  const [title, setTitle] = useState<string>(() => loadText(TITLE_STORAGE_KEY));
-  useEffect(() => storeText(TITLE_STORAGE_KEY, title), [title]);
+  const [title, setTitle] = useStoredText(UiStorageUtil.TITLE_STORAGE_KEY);
   /**
    * the subtitle below the title, entered in the capture panel (set to "follow" when keys are added along a path), persisted to local storage
    */
-  const [subtitle, setSubtitle] = useState<string>(() => loadText(SUBTITLE_STORAGE_KEY));
-  useEffect(() => storeText(SUBTITLE_STORAGE_KEY, subtitle), [subtitle]);
+  const [subtitle, setSubtitle] = useStoredText(UiStorageUtil.SUBTITLE_STORAGE_KEY);
 
   /**
    * share of the animation at the current frame (0 .. 1) while rendering or previewing keys, shown as a progress bar under the title of the frame info
@@ -320,17 +181,11 @@ function UserInterfaceComponent() {
   /**
    * visibility of toggleable layers, persisted to local storage
    */
-  const [layers, setLayers] = useState<ILayerSettings>(loadLayers);
+  const [layers, setLayers] = useState<ILayerSettings>(UiStorageUtil.loadLayers);
   // for the picking handlers, which are set up once per picking
   const reliefHeightRef = useRef<number>(layers.reliefHeight);
   reliefHeightRef.current = layers.reliefHeight;
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(LAYERS_STORAGE_KEY, JSON.stringify(layers));
-    } catch {
-      // storage unavailable or full, the layers fall back to the defaults after reload
-    }
-  }, [layers]);
+  useEffect(() => UiStorageUtil.saveLayers(layers), [layers]);
 
   /**
    * cancel the pending frame, if any
@@ -556,22 +411,14 @@ function UserInterfaceComponent() {
   }
 
   /**
-   * flights uploaded as kml through the content panel
+   * flights uploaded as kml through the content panel, each list is saved on change (see useStoredList)
    */
-  const [flights, setFlights] = useState<IFlightTrack[]>(FlightStorageUtil.load);
-  const [flightsStored, setFlightsStored] = useState<boolean>(true);
-  useEffect(() => {
-    setFlightsStored(FlightStorageUtil.save(flights));
-  }, [flights]);
+  const [flights, setFlights, flightsStored] = useStoredList(FlightStorageUtil.load, FlightStorageUtil.save);
 
   /**
    * geojson files uploaded through the content panel
    */
-  const [geoJsonLayers, setGeoJsonLayers] = useState<IGeoJsonLayer[]>(GeoJsonLayerUtil.load);
-  const [geoJsonLayersStored, setGeoJsonLayersStored] = useState<boolean>(true);
-  useEffect(() => {
-    setGeoJsonLayersStored(GeoJsonLayerUtil.save(geoJsonLayers));
-  }, [geoJsonLayers]);
+  const [geoJsonLayers, setGeoJsonLayers, geoJsonLayersStored] = useStoredList(GeoJsonLayerUtil.load, GeoJsonLayerUtil.save);
   // the features of the built-in layers come from the app's assets, once
   useEffect(() => {
     geoJsonLayers.filter(l => l.builtIn).forEach(({ builtIn }) => {
@@ -588,44 +435,28 @@ function UserInterfaceComponent() {
   /**
    * labels placed on the ground through the content panel
    */
-  const [groundLabels, setGroundLabels] = useState<IGroundLabel[]>(GroundLabelUtil.load);
-  const [groundLabelsStored, setGroundLabelsStored] = useState<boolean>(true);
-  useEffect(() => {
-    setGroundLabelsStored(GroundLabelUtil.save(groundLabels));
-  }, [groundLabels]);
+  const [groundLabels, setGroundLabels, groundLabelsStored] = useStoredList(GroundLabelUtil.load, GroundLabelUtil.save);
 
   /**
    * great circles through two places picked on the globe
    */
-  const [greatCircles, setGreatCircles] = useState<IGreatCircle[]>(GreatCircleUtil.load);
-  const [greatCirclesStored, setGreatCirclesStored] = useState<boolean>(true);
-  useEffect(() => {
-    setGreatCirclesStored(GreatCircleUtil.save(greatCircles));
-  }, [greatCircles]);
+  const [greatCircles, setGreatCircles, greatCirclesStored] = useStoredList(GreatCircleUtil.load, GreatCircleUtil.save);
   /**
    * spherical triangles through three places picked on the globe
    */
-  const [triangles, setTriangles] = useState<ITriangle[]>(TriangleUtil.load);
-  const [trianglesStored, setTrianglesStored] = useState<boolean>(true);
-  useEffect(() => {
-    setTrianglesStored(TriangleUtil.save(triangles));
-  }, [triangles]);
+  const [triangles, setTriangles, trianglesStored] = useStoredList(TriangleUtil.load, TriangleUtil.save);
 
   /**
    * solar and lunar eclipses shown through the style
    */
-  const [eclipses, setEclipses] = useState<IEclipseItem[]>(EclipseUtil.load);
-  const [eclipsesStored, setEclipsesStored] = useState<boolean>(true);
-  useEffect(() => {
-    setEclipsesStored(EclipseUtil.save(eclipses));
-  }, [eclipses]);
+  const [eclipses, setEclipses, eclipsesStored] = useStoredList(EclipseUtil.load, EclipseUtil.save);
 
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
    */
   const [symbology, setSymbology] = useState<ISymbology>(() => {
     // before the symbology is read, the levels of a wind stored as switched off are hidden
-    migrateWindSwitch();
+    UiStorageUtil.migrateWindSwitch();
     return SymbologyUtil.load();
   });
   useEffect(() => {
@@ -662,229 +493,9 @@ function UserInterfaceComponent() {
   };
 
   /**
-   * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
+   * placing a label, a great circle or the corners of a triangle by clicks on the globe, see usePicking
    */
-  const [picking, setPicking] = useState<TPickMode>();
-  /**
-   * the places picked so far: the start of the great circle being placed, or the first corners of the triangle
-   */
-  const [picked, setPicked] = useState<IGreatCircleEnd[]>([]);
-  useEffect(() => {
-    if (picking !== 'circleTo' && picking !== 'triangleB' && picking !== 'triangleC') {
-      setPicked(prev => prev.length > 0 ? [] : prev);
-    }
-  }, [picking]);
-  /**
-   * the triangle growing into a strip while its next corners are picked, one after the other until picking is stopped
-   */
-  const [extendTriangleId, setExtendTriangleId] = useState<string>();
-  const trianglesRef = useRef<ITriangle[]>(triangles);
-  trianglesRef.current = triangles;
-  const handleExtendTriangle = (id?: string) => {
-    setExtendTriangleId(id);
-    setPicking(id !== undefined ? 'triangleNext' : undefined);
-  };
-  const extending = picking === 'triangleNext';
-  const extendable = triangles.some(t => t.id === extendTriangleId);
-  useEffect(() => {
-    if (extending && !extendable) {
-      setPicking(undefined);
-    }
-  }, [extending, extendable]);
-  /**
-   * the label just placed, its text field gets the focus
-   */
-  const [focusLabelId, setFocusLabelId] = useState<string>();
-  /**
-   * the name of the feature (see LabelPickUtil), or else the coordinates under the mouse while placing a label, shown next to the cursor (not part of captured frames)
-   */
-  const [pickHover, setPickHover] = useState<{ x: number, y: number, text?: string, named?: boolean }>();
-  /**
-   * the layers as rendered, for the label search while picking (the picking handlers are set up once per picking)
-   */
-  const geoJsonLayersRef = useRef<IGeoJsonLayer[]>(geoJsonLayers);
-  geoJsonLayersRef.current = geoJsonLayers;
-  useEffect(() => {
-    if (!picking) {
-      return;
-    }
-    const viewApi = viewApiRef.current;
-    if (!viewApi) {
-      setPicking(undefined);
-      return;
-    }
-    const subject = PICK_SUBJECTS[picking];
-    const canvas = viewApi.getCanvas();
-    const previousCursor = canvas.style.cursor;
-    canvas.style.cursor = 'crosshair';
-
-    // positions are found on the terrain, where the layers' points and lines are drawn (at sea level until the elevation is loaded)
-    let rasterData: IRasterData | undefined;
-    RasterUtil.getRasterData(AssetUtil.url(GroundLabelUtil.ELEVATION_PATH)).then(data => {
-      rasterData = data;
-    }).catch(e => console.warn('elevation for labels not loaded', e));
-
-    /**
-     * screen positions of geographic positions on the surface at the labels' height, none on the far side of the globe (its surface facing away from the camera)
-     */
-    const toProjector = (): TLabelProjector => {
-      const baseGeo = GeoUtil.toSphereCapGeo(degSRef.current, 0);
-      const sphereCapGeo = { ...baseGeo };
-      const camera = new Vector3(...viewApi.getGeoCamera());
-      const project = viewApi.getProjector();
-      const position = new Vector3();
-      const normal = new Vector3();
-      const toCamera = new Vector3();
-      return (lon, lat) => {
-        sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeightRef.current)) / baseGeo.radius;
-        GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo, position);
-        GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo, normal);
-        if (normal.dot(toCamera.copy(camera).sub(position)) <= 0) {
-          return undefined;
-        }
-        return project(position.x, position.y, position.z);
-      };
-    };
-    /**
-     * the ground under the pointer, and the feature there with its name (searched top down through the layers with a label field)
-     */
-    const pick = (clientX: number, clientY: number) => {
-      const { origin, direction } = viewApi.getRay(clientX, clientY);
-      const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData, reliefHeightRef.current);
-      const named = LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
-      return { ground, named };
-    };
-    // the search runs once per frame at most while the pointer moves
-    let hoverFrame: number | undefined;
-    let hoverEvent: PointerEvent | undefined;
-    const handlePointerMove = (e: PointerEvent) => {
-      hoverEvent = e;
-      if (hoverFrame === undefined) {
-        hoverFrame = requestAnimationFrame(() => {
-          hoverFrame = undefined;
-          if (!hoverEvent) {
-            return;
-          }
-          const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
-          const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
-          const strip = picking === 'triangleNext' ? trianglesRef.current.find(t => t.id === extendTriangleId) : undefined;
-          if (strip && (named || ground)) {
-            // the side it would be joined to
-            const side = TriangleStripUtil.toJoin(strip, named ?? ground!);
-            const before = typeof side === 'string' ? '' : `${side.map(TriangleUtil.toCornerName).join('')} → `;
-            setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: `${before}${name}`, named: !!named && typeof side !== 'string' });
-            return;
-          }
-          const before = picking === 'circleFrom' ? 'from ' : picking === 'triangleA' ? 'A: ' : picked.map(end => `${end.text} → `).join('');
-          const text = name !== undefined ? `${before}${name}` : name;
-          setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
-        });
-      }
-    };
-    const handlePointerLeave = () => {
-      hoverEvent = undefined;
-      setPickHover(undefined);
-    };
-
-    // a click is a press and release at (almost) the same place, anything more is a drag of the view
-    let down: { x: number, y: number } | undefined;
-    const handlePointerDown = (e: PointerEvent) => {
-      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined;
-    };
-    const handlePointerUp = (e: PointerEvent) => {
-      if (!down || e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
-        down = undefined;
-        return;
-      }
-      down = undefined;
-      const { ground, named } = pick(e.clientX, e.clientY);
-      if (!named && !ground) {
-        NotificationUtil.info(`click on the globe to place ${subject}`);
-        return;
-      }
-      // on a point the label goes onto the point, on a line onto its closest place, in a polygon or elsewhere where clicked
-      const end: IGreatCircleEnd = named ? { text: named.text, lon: named.lon, lat: named.lat } : { text: GroundLabelUtil.formatCoordinates(ground!.lon, ground!.lat), lon: ground!.lon, lat: ground!.lat };
-      if (picking === 'label') {
-        const label = GroundLabelUtil.create(end.lon, end.lat, end.text);
-        console.log(`🏷 label placed at ${label.text}`);
-        setGroundLabels(prev => [...prev, label]);
-        setFocusLabelId(label.id);
-        setPicking(undefined);
-      } else if (picking === 'circleFrom') {
-        setPicked([end]);
-        setPicking('circleTo');
-      } else if (picking === 'circleTo') {
-        const [from] = picked;
-        if (!GreatCircleUtil.isDefined(from, end)) {
-          NotificationUtil.info('the end must not be the start or opposite to it, pick another place');
-          return;
-        }
-        console.log(`◯ great circle placed from ${from.text} to ${end.text}`);
-        setGreatCircles(prev => [...prev, GreatCircleUtil.create(from, end)]);
-        setPicking(undefined);
-      } else if (picking === 'triangleNext') {
-        const strip = trianglesRef.current.find(t => t.id === extendTriangleId);
-        if (!strip) {
-          setPicking(undefined);
-          return;
-        }
-        const side = TriangleStripUtil.toJoin(strip, end);
-        if (typeof side === 'string') {
-          NotificationUtil.info(JOIN_REFUSALS[side]);
-          return;
-        }
-        const name = TriangleUtil.toCornerName(strip.corners.length);
-        const extended = TriangleStripUtil.extend(strip, named ? end : { ...end, text: name }, side);
-        console.log(`△ corner ${name} joined to ${side.map(TriangleUtil.toCornerName).join('')}`);
-        // at once, for a second click before the next render
-        trianglesRef.current = trianglesRef.current.map(t => t.id === strip.id ? extended : t);
-        setTriangles(prev => prev.map(t => t.id === strip.id ? extended : t));
-      } else {
-        // a corner without a named place is just A, B or C, its coordinates show in the panel
-        const corner: IGreatCircleEnd = named ? end : { ...end, text: TriangleUtil.toCornerName(picked.length) };
-        if (picked.some(other => !GreatCircleUtil.isDefined(other, corner))) {
-          NotificationUtil.info('a corner must not be another corner or opposite to it, pick another place');
-          return;
-        }
-        if (picked.length < 2) {
-          setPicked([...picked, corner]);
-          setPicking(picked.length === 0 ? 'triangleB' : 'triangleC');
-          return;
-        }
-        const corners: TFaceCorners = [picked[0], picked[1], corner];
-        if (!TriangleUtil.isDefined(corners)) {
-          NotificationUtil.info('the three corners lie on one great circle, pick another place');
-          return;
-        }
-        const triangle = TriangleUtil.create(corners);
-        console.log(`△ triangle placed at ${TriangleUtil.toListText(triangle)}`);
-        setTriangles(prev => [...prev, triangle]);
-        setPicking(undefined);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPicking(undefined);
-      }
-    };
-    canvas.addEventListener('pointerdown', handlePointerDown);
-    canvas.addEventListener('pointerup', handlePointerUp);
-    canvas.addEventListener('pointermove', handlePointerMove);
-    canvas.addEventListener('pointerleave', handlePointerLeave);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      canvas.removeEventListener('pointerdown', handlePointerDown);
-      canvas.removeEventListener('pointerup', handlePointerUp);
-      canvas.removeEventListener('pointermove', handlePointerMove);
-      canvas.removeEventListener('pointerleave', handlePointerLeave);
-      window.removeEventListener('keydown', handleKeyDown);
-      if (hoverFrame !== undefined) {
-        cancelAnimationFrame(hoverFrame);
-      }
-      canvas.style.cursor = previousCursor;
-      setPickHover(undefined);
-    };
-  }, [picking, picked, extendTriangleId]);
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles });
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -924,45 +535,9 @@ function UserInterfaceComponent() {
    * the tab of the first file taken opens, what can not be read is told in a warning
    */
   const importFiles = async (files: File[]) => {
-    const addedFlights: IFlightTrack[] = [];
-    const addedLayers: IGeoJsonLayer[] = [];
-    const failed: string[] = [];
-    let openTab: TPanelTab | undefined;
-    for (const file of files) {
-      try {
-        const text = await FileImportUtil.readText(file);
-        const kind = FileImportUtil.classify(file.name, text);
-        if (kind === 'flight') {
-          const flight = KmlUtil.parseFlight(text, file.name);
-          addedFlights.push(flight);
-          console.log(`✈ loaded ${file.name} (${flight.name}, ${flight.coordinates.length} points)`);
-          openTab ??= 'content';
-        } else if (kind === 'geojson') {
-          if (file.size > GeoJsonLayerUtil.MAX_FILE_BYTES) {
-            failed.push(`${file.name}: ${GeoJsonLayerUtil.formatBytes(file.size)}, geojson files can be ${GeoJsonLayerUtil.formatBytes(GeoJsonLayerUtil.MAX_FILE_BYTES)} at most`);
-            continue;
-          }
-          // one layer per kind of geometry in the file, named apart from the layers there are
-          const { layers, skipped } = GeoJsonLayerUtil.parse(text, file.name, [...geoJsonLayers, ...addedLayers]);
-          addedLayers.push(...layers);
-          if (skipped > 0) {
-            failed.push(`${file.name}: ${skipped} features with invalid geometry skipped`);
-          }
-          console.log(`🗺 loaded ${file.name} (${layers.map(l => `${l.features.length} ${GeoJsonLayerUtil.kindOf(l)}s`).join(', ')})`);
-          openTab ??= 'content';
-        } else if (kind === 'keyframes') {
-          setKeyframeImport(previous => ({ text, fileName: file.name, count: (previous?.count ?? 0) + 1 }));
-          openTab ??= 'capture';
-        } else if (kind === 'style') {
-          setStyleImport(previous => ({ text, fileName: file.name, count: (previous?.count ?? 0) + 1 }));
-          openTab ??= 'style';
-        } else {
-          failed.push(`${file.name}: not a flight (.kml, .kmz), geodata (.geojson), keyframes or style file`);
-        }
-      } catch (error) {
-        failed.push(`${file.name}: ${NotificationUtil.toMessage(error)}`);
-      }
-    }
+    const { flights: addedFlights, geoJsonLayers: addedLayers, keyframes, styles, failed, openTab } = await FileImportUtil.importAll(files, geoJsonLayers);
+    keyframes.forEach(({ text, fileName }) => setKeyframeImport(previous => ({ text, fileName, count: (previous?.count ?? 0) + 1 })));
+    styles.forEach(({ text, fileName }) => setStyleImport(previous => ({ text, fileName, count: (previous?.count ?? 0) + 1 })));
     // shown in the notifications, which hide by themselves
     failed.forEach(message => NotificationUtil.warning(message));
     if (addedFlights.length > 0) {
@@ -998,61 +573,9 @@ function UserInterfaceComponent() {
   });
 
   /**
-   * the mgrs grid is made for the view while it is shown, once the camera has come to rest (and when the curvature changes)
+   * the mgrs grid for the view while it is shown, see useMgrsView
    */
-  const mgrsShown = geoJsonLayers.some(l => l.builtIn === 'mgrs' && l.visible);
-  const mgrsKeyRef = useRef<string>('');
-  /**
-   * make the mgrs grid for the view now (while it is shown), true if it changed; a rendered frame calls it rather than waiting for the camera to rest (see renderKeyframes)
-   */
-  const mgrsUpdateRef = useRef<() => boolean>(undefined);
-  useEffect(() => {
-    if (!mgrsShown) {
-      mgrsKeyRef.current = '';
-      return;
-    }
-    let timeout: number | undefined;
-    let frame = 0;
-    let unsubscribe: (() => void) | undefined;
-    const update = (): boolean => {
-      window.clearTimeout(timeout);
-      const viewApi = viewApiRef.current;
-      if (!viewApi) {
-        return false;
-      }
-      const started = performance.now();
-      const grid = MgrsViewUtil.toGrid(viewApi, degSRef.current, mgrsKeyRef.current);
-      const key = grid?.key ?? '';
-      if (key === mgrsKeyRef.current) {
-        return false;
-      }
-      mgrsKeyRef.current = key;
-      console.log(`▦ mgrs grid ${key || 'none'} (${grid?.features?.length ?? 0} cells, ${Math.round(performance.now() - started)} ms)`);
-      setGeoJsonLayers(prev => prev.map(l => l.builtIn === 'mgrs' ? { ...l, features: grid?.features ?? [] } : l));
-      return true;
-    };
-    mgrsUpdateRef.current = update;
-    const schedule = () => {
-      window.clearTimeout(timeout);
-      timeout = window.setTimeout(update, MGRS_DELAY_MS);
-    };
-    const attach = () => {
-      const viewApi = viewApiRef.current;
-      if (!viewApi) {
-        frame = requestAnimationFrame(attach);
-        return;
-      }
-      unsubscribe = viewApi.subscribe(schedule);
-      schedule();
-    };
-    attach();
-    return () => {
-      cancelAnimationFrame(frame);
-      unsubscribe?.();
-      window.clearTimeout(timeout);
-      mgrsUpdateRef.current = undefined;
-    };
-  }, [mgrsShown, sceneProps.degS]);
+  const mgrsUpdateRef = useMgrsView(geoJsonLayers, setGeoJsonLayers, viewApiRef, degSRef, sceneProps.degS);
 
   /**
    * information drawn onto captured frames (and onto the capture preview), always on

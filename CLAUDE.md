@@ -23,7 +23,7 @@ Before you call a change done, run `npm test` and `npm run build`. CI runs both.
 ## Architecture in one screen
 
 ```
-index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~1200 lines)
+index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~800 lines; picking, the mgrs grid and the stored lists are hooks in src/utils/)
                        ├─ SceneComponent        (<Canvas>, everything 3D, see src/components/CLAUDE.md)
                        ├─ PanelComponent        (one panel: icon rail View / Style / Content / Capture / Help; bottom sheet on phones < 640px)
                        ├─ HudComponent, CaptureFrameComponent, LoadingComponent, NotificationComponent

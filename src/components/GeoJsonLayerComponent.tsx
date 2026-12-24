@@ -94,7 +94,7 @@ const toVertexBuffers = <T extends IGeoJsonVertexData>(data: T, waterDim: boolea
     const count = data.lons.length;
     const geoVectors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-        const v = DayNightColorUtil.toUnitVector(data.lons[i], data.lats[i]);
+        const v = GeoUtil.toUnitVector(data.lons[i], data.lats[i]);
         geoVectors[i * 3] = v.x;
         geoVectors[i * 3 + 1] = v.y;
         geoVectors[i * 3 + 2] = v.z;
@@ -200,7 +200,7 @@ const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, follo
     for (let i = 0; i < count; i++) {
         const value = followTerrain ? data.values[i] : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
         vertexGeo.scale = (sphereCapGeo.radius + offH + GeoUtil.toTerrainHeight(value, reliefHeight)) / sphereCapGeo.radius;
-        GeoUtil.degToSphereCapPos(data.lons[i] - 180, data.lats[i], vertexGeo, target);
+        GeoUtil.toCapPosition(data.lons[i], data.lats[i], vertexGeo, target);
         positions[i * 3] = target.x;
         positions[i * 3 + 1] = target.y;
         positions[i * 3 + 2] = target.z;

@@ -112,7 +112,7 @@ function AxisComponent(props: IAxisProps) {
 
         // the sun's direction, like the moon's (see MoonComponent): from the point where the sun is in zenith to its constructed position, at most GeoUtil.DIRECTION_LINE_MAX_DISTANCE long
         const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
-        const sunLine = [GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo), GeoUtil.toSunScenePosition(instant, degS)];
+        const sunLine = [GeoUtil.toCapPosition(lon, lat, sphereCapGeo), GeoUtil.toSunScenePosition(instant, degS)];
 
         // the letters are placed beyond the ends of the axis every frame (see below)
         return { axis: [bottom, top], north: top, south: bottom, ring, sunLine };

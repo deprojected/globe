@@ -57,3 +57,25 @@ describe('FileImportUtil.readText', () => {
     });
 
 });
+
+describe('FileImportUtil.importAll', () => {
+
+    it('sorts files by where they go, the tab of the first taken opens', async () => {
+        const geojson = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'a' }, geometry: { type: 'Point', coordinates: [16.4, 48.2] } }] });
+        const result = await FileImportUtil.importAll([
+            new File([JSON.stringify([KEYFRAME])], 'keys.json'),
+            new File([geojson], 'places.geojson'),
+            new File(['x'], 'notes.txt'),
+            new File(['{'], 'broken.json'),
+        ], []);
+        expect(result.openTab).toBe('capture');
+        expect(result.keyframes.map(k => k.fileName)).toEqual(['keys.json']);
+        expect(result.geoJsonLayers.length).toBe(1);
+        expect(result.flights).toEqual([]);
+        expect(result.styles).toEqual([]);
+        expect(result.failed.length).toBe(2);
+        expect(result.failed[0]).toMatch(/^notes\.txt: not a flight/);
+        expect(result.failed[1]).toMatch(/^broken\.json: /);
+    });
+
+});

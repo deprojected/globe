@@ -1,7 +1,6 @@
 import { Color, DataTexture, FloatType, IUniform, NearestFilter, RGBAFormat, Texture, Vector3, WebGLProgramParametersWithUniforms } from "three";
 import { ITriangle } from "../components/types/ITriangle";
 import { GeoUtil } from "./GeoUtil";
-import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 import { TwilightShaderUtil } from "./TwilightShaderUtil";
@@ -61,7 +60,7 @@ export class TriangleFillUtil {
      * (the sides are shorter than half a circle, so the triangle is the intersection of three half spheres)
      */
     static toSides(corners: TFaceCorners): [number, number, number][] {
-        const units = corners.map(corner => GreatCircleUtil.toUnit(corner.lon, corner.lat));
+        const units = corners.map(corner => GeoUtil.toUnitVector(corner.lon, corner.lat));
         return units.map((unit, index) => {
             const normal = unit.clone().cross(units[(index + 1) % 3]).normalize();
             if (normal.dot(units[(index + 2) % 3]) < 0) {
@@ -128,7 +127,7 @@ uniform float uTriangleOpacity;
 uniform vec3 uTriangleCap;
 
 /**
- * the place (unit vector in the axes of GreatCircleUtil.toUnit) where the line of sight to the ground at this uv passes the level of the sides
+ * the place (unit vector in the axes of GeoUtil.toUnitVector) where the line of sight to the ground at this uv passes the level of the sides
  * written to hold for the huge radius of the flat disc (no difference of large numbers)
  */
 vec3 toTrianglePlace( vec2 uvGround ) {

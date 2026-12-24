@@ -216,4 +216,48 @@ describe('GeoUtil moon position', () => {
         }
     });
 
+    describe('conversions of places', () => {
+
+        const places: [number, number][] = [[0, 0], [16.37, 48.21], [-122.42, 37.77], [151.21, -33.87], [179.5, 10], [-179.5, -60]];
+
+        it('puts a place on the cap where the cap gives it back, on the globe and the flat disc', () => {
+            for (const degS of [180, 90, 0.01]) {
+                const cap = GeoUtil.toSphereCapGeo(degS, 0);
+                for (const [lon, lat] of places) {
+                    const position = GeoUtil.toCapPosition(lon, lat, cap);
+                    const back = GeoUtil.capOffsetToDeg(position.clone().sub(new Vector3(0, cap.center, 0)), cap);
+                    // the flat disc's huge radius leaves about 1e-6° of rounding
+                    expect(back.lon).toBeCloseTo(lon, 5);
+                    expect(back.lat).toBeCloseTo(lat, 5);
+                }
+            }
+        });
+
+        it('hits a place on the cap, looking at it from above, at its position (the intersection gives real longitudes)', () => {
+            const cap = GeoUtil.toSphereCapGeo(180, 0);
+            for (const [lon, lat] of places) {
+                const position = GeoUtil.toCapPosition(lon, lat, cap);
+                const normal = GeoUtil.toCapNormal(lon, lat, cap).normalize();
+                const origin = position.clone().addScaledVector(normal, 0.5);
+                const hit = GeoUtil.intersectSphereCap(origin, normal.clone().negate(), 180, 0)!;
+                expect(GeoUtil.toCapPosition(hit.lon, hit.lat, cap).distanceTo(position)).toBeLessThan(1e-9);
+            }
+        });
+
+        it('turns places into unit vectors and back, north along z', () => {
+            for (const [lon, lat] of places) {
+                const v = GeoUtil.toUnitVector(lon, lat);
+                expect(v.length()).toBeCloseTo(1, 12);
+                const [backLon, backLat] = GeoUtil.toLonLat(v.clone().multiplyScalar(3));
+                expect(backLon).toBeCloseTo(lon, 9);
+                expect(backLat).toBeCloseTo(lat, 9);
+            }
+            expect(GeoUtil.toUnitVector(0, 90).z).toBeCloseTo(1, 12);
+            expect(GeoUtil.toUnitVector(90, 0).y).toBeCloseTo(1, 12);
+            // a quarter turn from lon 0 to lon 90 on the equator
+            expect(GeoUtil.toUnitVector(0, 0).angleTo(GeoUtil.toUnitVector(90, 0))).toBeCloseTo(Math.PI / 2, 12);
+        });
+
+    });
+
 });

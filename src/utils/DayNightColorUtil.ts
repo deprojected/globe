@@ -1,4 +1,3 @@
-import { Vector3 } from "three";
 import { GeoUtil } from "./GeoUtil";
 
 /**
@@ -12,26 +11,17 @@ export class DayNightColorUtil {
     static readonly TWILIGHT_DEG = 12;
 
     /**
-     * unit vector for the given real lon/lat in degrees, the frame matches GeoUtil.getSubsolarPoint
-     */
-    static toUnitVector(degLon: number, degLat: number): Vector3 {
-        const radLon = degLon * GeoUtil.GRAD_TO_RAD;
-        const radLat = degLat * GeoUtil.GRAD_TO_RAD;
-        return new Vector3(Math.cos(radLon) * Math.cos(radLat), Math.sin(radLat), Math.sin(radLon) * Math.cos(radLat));
-    }
-
-    /**
      * write colors darkened on the night side into the given color buffer, for geometries with a color per vertex
      * fully the base color while the sun is above the horizon, darkening to base color times nightFactor until it is TWILIGHT_DEG below
      *
-     * @param geoVectors xyz unit vector of the geographic location per vertex (see toUnitVector)
+     * @param geoVectors xyz unit vector of the geographic location per vertex (see GeoUtil.toUnitVector)
      * @param baseColors rgb per vertex (linear)
      * @param colors rgb per vertex, written in place
      */
     static applyVertexColors(instant: number, geoVectors: Float32Array, baseColors: Float32Array, colors: Float32Array, nightFactor: number): void {
 
         const [degLonS, degLatS] = GeoUtil.getSubsolarPoint(instant);
-        const sunVector = DayNightColorUtil.toUnitVector(degLonS, degLatS);
+        const sunVector = GeoUtil.toUnitVector(degLonS, degLatS);
         const sinTwilight = Math.sin(DayNightColorUtil.TWILIGHT_DEG * GeoUtil.GRAD_TO_RAD);
 
         for (let i = 0; i < geoVectors.length; i += 3) {

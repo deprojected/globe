@@ -117,7 +117,7 @@ function EclipsePathComponent(props: IEclipsePathProps) {
         // densified, so no straight segment between far apart points cuts through the ground (and is hidden by it)
         return (run: TLonLat[]): Vector3[] => EclipsePathUtil.densify(run).map(([lon, lat]) => {
             sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
-            return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
+            return GeoUtil.toCapPosition(lon, lat, sphereCapGeo);
         });
     }, [degS, rasterData, reliefHeight]);
 
@@ -165,8 +165,8 @@ function EclipsePathComponent(props: IEclipsePathProps) {
         const { lon, lat } = FlightUtil.sample(centerTrack, FlightUtil.instantAtDistance(centerTrack, labelPosition / 100));
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
         return {
-            position: GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo),
-            up: GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize(),
+            position: GeoUtil.toCapPosition(lon, lat, sphereCapGeo),
+            up: GeoUtil.toCapNormal(lon, lat, sphereCapGeo).normalize(),
         };
     }, [centerTrack, labelPosition, degS, rasterData, reliefHeight]);
 

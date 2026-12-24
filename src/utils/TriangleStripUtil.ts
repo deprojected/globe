@@ -103,8 +103,8 @@ export class TriangleStripUtil {
         }
         const faces = TriangleUtil.toFaces(triangle);
         const sides = TriangleUtil.toSides(triangle);
-        const units = corners.map(({ lon, lat }) => GreatCircleUtil.toUnit(lon, lat));
-        const place = GreatCircleUtil.toUnit(corner.lon, corner.lat);
+        const units = corners.map(({ lon, lat }) => GeoUtil.toUnitVector(lon, lat));
+        const place = GeoUtil.toUnitVector(corner.lon, corner.lat);
         if (faces.some(face => isInside(face.map(i => units[i]), place))) {
             return 'inside';
         }

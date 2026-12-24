@@ -56,13 +56,13 @@ function GroundLabelComponent(props: IGroundLabelProps) {
     const { anchor, up } = useMemo(() => {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight));
         return {
-            anchor: GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo),
-            up: GeoUtil.degToSphereCapNrm(lon - 180, lat, sphereCapGeo).normalize(),
+            anchor: GeoUtil.toCapPosition(lon, lat, sphereCapGeo),
+            up: GeoUtil.toCapNormal(lon, lat, sphereCapGeo).normalize(),
         };
     }, [lon, lat, degS, rasterData, reliefHeight]);
 
     const clearOfPosition = useMemo(
-        () => clearOf && GeoUtil.degToSphereCapPos(clearOf.lon - 180, clearOf.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(clearOf.lon, clearOf.lat, rasterData, reliefHeight))),
+        () => clearOf && GeoUtil.toCapPosition(clearOf.lon, clearOf.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(clearOf.lon, clearOf.lat, rasterData, reliefHeight))),
         [clearOf, degS, rasterData, reliefHeight],
     );
 

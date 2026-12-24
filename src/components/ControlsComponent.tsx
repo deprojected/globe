@@ -261,7 +261,7 @@ function ControlsComponent(props: IControlsProps) {
             // the ground in the middle of the view, on the terrain as drawn
             const direction = target.clone().sub(position).normalize();
             const ground = GroundLabelUtil.intersectSurface(position, direction, degS, rasterData, reliefHeight);
-            const groundDistance = ground ? GeoUtil.degToSphereCapPos(ground.lon, ground.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(ground.lon, ground.lat, rasterData, reliefHeight))).distanceTo(position) : undefined;
+            const groundDistance = ground ? GeoUtil.toCapPosition(ground.lon, ground.lat, GeoUtil.toSphereCapGeo(degS, GroundLabelUtil.toOffH(ground.lon, ground.lat, rasterData, reliefHeight))).distanceTo(position) : undefined;
             const view = CenterViewUtil.toViewAtFov({ position: position.toArray(), target: target.toArray() }, degS, fovFrom, fov, groundDistance);
             camera.position.set(...view.position).applyMatrix4(geoMatrix);
             controls.target.set(...view.target).applyMatrix4(geoMatrix);

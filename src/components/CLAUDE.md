@@ -44,7 +44,8 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 
 - [UserInterfaceComponent.tsx](UserInterfaceComponent.tsx):
   - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners), keyframe rendering.
-  - Each list has a `xxxStored` flag (whether it's written to storage).
+  - Each list comes from `useStoredList` with a `xxxStored` flag (whether it's written to storage).
+  - Picking (`usePicking`), the mgrs grid for the view (`useMgrsView`) and what the component stores itself (`UiStorageUtil`) live in src/utils/; the keyframe render loop stays in the component.
   - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
 - [PanelComponent.tsx](PanelComponent.tsx): the rail and the tab header. Tabs are in `usePanelState`. Below 640px (`ThemeUtil.PHONE_QUERY`) it's a bottom sheet (peek / half / full by tapping).
 - Tabs:
@@ -54,7 +55,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
 - Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.
-- **Files dropped on the window:** `DropOverlayComponent` (the "drop to add" card; it swallows every drop so the browser never opens a file) → `UserInterfaceComponent.importFiles`. That function sorts each file with `FileImportUtil` and adds flights and geodata itself. Keyframes and styles go to `KeyframePanelComponent` / `StyleSectionComponent` as counted `importRequest`s. "browse" in Content takes the same path (`onFiles`).
+- **Files dropped on the window:** `DropOverlayComponent` (the "drop to add" card; it swallows every drop so the browser never opens a file) → `UserInterfaceComponent.importFiles`. That function sorts the files with `FileImportUtil.importAll` and adds flights and geodata itself. Keyframes and styles go to `KeyframePanelComponent` / `StyleSectionComponent` as counted `importRequest`s. "browse" in Content takes the same path (`onFiles`).
 - **Readout:** `ReadoutComponent` is a tooltip by the pointer that shows `ReadoutUtil` values for the ground under it. After the pointer rests 150 ms on a place, it fetches that place's AWS terrain tile and updates the elevation to the meter. Until then the value comes from the 16-bit image, marked "≈". Its switch is `layers.readout`, in View, not part of a style. It's off during picking and rendering and isn't shown on phones.
 - Overlays: `HudComponent` (frame info, also drawn into captured frames through `FrameInfoUtil`), `CaptureFrameComponent`, `LoadingComponent`, `NotificationComponent` (messages through `NotificationUtil`), `SceneErrorBoundary`.
 
@@ -63,7 +64,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - **New content kind** (like triangles were):
   1. an `IXxx` type in `types/`
   2. an `XxxUtil` with load/save/sanitize plus tests
-  3. state plus a `Stored` flag in `UserInterfaceComponent`
+  3. state plus a `Stored` flag in `UserInterfaceComponent` (`useStoredList`)
   4. a scene component with a stencil ref and `onSelect`
   5. a section in `FeaturePanelComponent`
   6. a look in `ISymbology`/`SymbologyUtil`

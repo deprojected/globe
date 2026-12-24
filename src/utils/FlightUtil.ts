@@ -116,12 +116,6 @@ const MEAN_EARTH_RADIUS_NM = 6371.0088 / 1.852;
  */
 const SIDE_HEADING_STEPS = 36;
 
-const toUnitVector = (lon: number, lat: number): Vector3 => {
-    const radLat = lat * GeoUtil.GRAD_TO_RAD;
-    const radLon = -lon * GeoUtil.GRAD_TO_RAD;
-    return new Vector3(Math.cos(radLon) * Math.cos(radLat), Math.sin(radLat), Math.sin(radLon) * Math.cos(radLat));
-};
-
 /**
  * position along a flight track over time
  *
@@ -202,7 +196,7 @@ export class FlightUtil {
         }
         const a = FlightUtil.sample(flight, from);
         const b = FlightUtil.sample(flight, to);
-        const angle = toUnitVector(a.lon, a.lat).angleTo(toUnitVector(b.lon, b.lat));
+        const angle = GeoUtil.toUnitVector(a.lon, a.lat).angleTo(GeoUtil.toUnitVector(b.lon, b.lat));
         const hours = (to - from) / 3600000;
         return angle * MEAN_EARTH_RADIUS_NM / hours;
     }
@@ -213,7 +207,7 @@ export class FlightUtil {
      */
     static instantAtDistance(flight: ITrack, fraction: number): number {
         const { coordinates, times } = flight;
-        const vectors = coordinates.map(([lon, lat]) => toUnitVector(lon, lat));
+        const vectors = coordinates.map(([lon, lat]) => GeoUtil.toUnitVector(lon, lat));
         const cumulative = [0];
         for (let i = 1; i < vectors.length; i++) {
             cumulative.push(cumulative[i - 1] + vectors[i - 1].angleTo(vectors[i]));
@@ -279,8 +273,8 @@ export class FlightUtil {
         const [lonB, latB, altB] = coordinates[hi];
 
         // spherical interpolation between the two points
-        const vA = toUnitVector(lonA, latA);
-        const vB = toUnitVector(lonB, latB);
+        const vA = GeoUtil.toUnitVector(lonA, latA);
+        const vB = GeoUtil.toUnitVector(lonB, latB);
         const angle = vA.angleTo(vB);
         let v: Vector3;
         if (angle < 1e-9) {
@@ -290,9 +284,10 @@ export class FlightUtil {
             v = vA.multiplyScalar(Math.sin((1 - t) * angle) / sin).add(vB.multiplyScalar(Math.sin(t * angle) / sin));
         }
 
+        const [lon, lat] = GeoUtil.toLonLat(v);
         return {
-            lon: -Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD,
-            lat: Math.asin(Math.max(-1, Math.min(1, v.y))) * GeoUtil.RAD_TO_GRAD,
+            lon,
+            lat,
             alt: altA + (altB - altA) * t,
             phase: 'airborne',
             fraction: (instant - start) / (end - start),
@@ -305,7 +300,7 @@ export class FlightUtil {
      */
     static toScenePosition(sample: Pick<IFlightSample, 'lon' | 'lat' | 'alt'>, degS: number, offH: number, reliefHeight: number): Vector3 {
         const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, offH + FlightUtil.toAltitudeH(sample.alt, reliefHeight));
-        return GeoUtil.degToSphereCapPos(sample.lon - 180, sample.lat, sphereCapGeo);
+        return GeoUtil.toCapPosition(sample.lon, sample.lat, sphereCapGeo);
     }
 
     /**
@@ -317,7 +312,7 @@ export class FlightUtil {
 
         const sample = FlightUtil.sample(flight, instant);
         const position = FlightUtil.toScenePosition(sample, degS, offH, reliefHeight);
-        const up = GeoUtil.degToSphereCapNrm(sample.lon - 180, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize();
+        const up = GeoUtil.toCapNormal(sample.lon, sample.lat, GeoUtil.toSphereCapGeo(degS, offH)).normalize();
 
         // at the ends of the track, use the first / last span
         const span = Math.min(headingSpanMs, (flight.end - flight.start) / 2);
@@ -394,10 +389,11 @@ export class FlightUtil {
                 if (radSide !== 0) {
                     // the point looked at moves away from the track at right angles by the side angle (along a great circle), the camera turns with it, around the axis along the direction followed through the earth's center
                     const { lon, lat, alt } = frame.sample;
-                    const onTrack = toUnitVector(lon, lat);
+                    const onTrack = GeoUtil.toUnitVector(lon, lat);
                     let along: Vector3;
                     if (cameraMode === 'north') {
-                        along = new Vector3(0, 1, 0).sub(onTrack.clone().multiplyScalar(onTrack.y));
+                        // north is z in the axes of GeoUtil.toUnitVector
+                        along = new Vector3(0, 0, 1).sub(onTrack.clone().multiplyScalar(onTrack.z));
                     } else {
                         // the center moves with every turn, the more so the larger the side angle, so the direction followed is averaged over a much longer time (up to 6 hours), weighted towards the instant (a hann window), so the center turns smoothly
                         const span = Math.min(Math.max(cameraHeadingSpanMs, FlightUtil.SIDE_HEADING_SPAN_MS), (flight.end - flight.start) / 2);
@@ -409,7 +405,7 @@ export class FlightUtil {
                         for (let k = 0; k < SIDE_HEADING_STEPS; k++) {
                             const next = FlightUtil.sample(flight, from + (to - from) * (k + 1) / SIDE_HEADING_STEPS);
                             const weight = Math.sin(Math.PI * (k + 0.5) / SIDE_HEADING_STEPS) ** 2;
-                            along.add(toUnitVector(next.lon, next.lat).sub(toUnitVector(previous.lon, previous.lat)).multiplyScalar(weight));
+                            along.add(GeoUtil.toUnitVector(next.lon, next.lat).sub(GeoUtil.toUnitVector(previous.lon, previous.lat)).multiplyScalar(weight));
                             previous = next;
                         }
                         along.sub(onTrack.clone().multiplyScalar(along.dot(onTrack)));
@@ -423,15 +419,14 @@ export class FlightUtil {
                     along.normalize();
                     lastAlong = along;
                     const right = along.clone().cross(onTrack).normalize();
-                    const toSample = (v: Vector3) => ({
-                        lon: -Math.atan2(v.z, v.x) * GeoUtil.RAD_TO_GRAD,
-                        lat: Math.asin(Math.max(-1, Math.min(1, v.y / v.length()))) * GeoUtil.RAD_TO_GRAD,
-                        alt,
-                    });
+                    const toSample = (v: Vector3) => {
+                        const [lon, lat] = GeoUtil.toLonLat(v);
+                        return { lon, lat, alt };
+                    };
                     const aside = onTrack.clone().multiplyScalar(Math.cos(radSide)).add(right.multiplyScalar(Math.sin(radSide)));
                     const centerSample = toSample(aside);
                     center = FlightUtil.toScenePosition(centerSample, degS, FlightUtil.ROUTE_OFF_H, reliefHeight);
-                    up = GeoUtil.degToSphereCapNrm(centerSample.lon - 180, centerSample.lat, GeoUtil.toSphereCapGeo(degS, FlightUtil.ROUTE_OFF_H)).normalize();
+                    up = GeoUtil.toCapNormal(centerSample.lon, centerSample.lat, GeoUtil.toSphereCapGeo(degS, FlightUtil.ROUTE_OFF_H)).normalize();
                     // the direction followed is the same there (the turn is around it)
                     const ahead = FlightUtil.toScenePosition(toSample(aside.clone().add(along.clone().multiplyScalar(0.001))), degS, FlightUtil.ROUTE_OFF_H, reliefHeight).sub(center);
                     ahead.sub(up.clone().multiplyScalar(ahead.dot(up)));

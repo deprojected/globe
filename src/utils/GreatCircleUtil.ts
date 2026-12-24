@@ -56,19 +56,6 @@ const sanitizeCircle = (value: any): IGreatCircle | undefined => {
     };
 };
 
-/**
- * unit vector of a geographic position (only the directions matter here, not the scene's axes)
- */
-const toUnit = (lon: number, lat: number): Vector3 => {
-    const radLon = lon * GeoUtil.GRAD_TO_RAD;
-    const radLat = lat * GeoUtil.GRAD_TO_RAD;
-    return new Vector3(Math.cos(radLat) * Math.cos(radLon), Math.cos(radLat) * Math.sin(radLon), Math.sin(radLat));
-};
-
-const toLonLat = (v: Vector3): TLonLat => [
-    Math.atan2(v.y, v.x) * GeoUtil.RAD_TO_GRAD,
-    Math.asin(Math.max(-1, Math.min(1, v.z))) * GeoUtil.RAD_TO_GRAD,
-];
 
 /**
  * creation, geometry and persistence of great circles
@@ -99,14 +86,11 @@ export class GreatCircleUtil {
      */
     static readonly REST_WIDTH_SHARE = 1 / 3;
 
-    static readonly toUnit = toUnit;
-    static readonly toLonLat = toLonLat;
-
     /**
      * angle between two positions, in degrees
      */
     static toAngleDeg(a: { lon: number, lat: number }, b: { lon: number, lat: number }): number {
-        return toUnit(a.lon, a.lat).angleTo(toUnit(b.lon, b.lat)) * GeoUtil.RAD_TO_GRAD;
+        return GeoUtil.toUnitVector(a.lon, a.lat).angleTo(GeoUtil.toUnitVector(b.lon, b.lat)) * GeoUtil.RAD_TO_GRAD;
     }
 
     static toDistanceKm(a: { lon: number, lat: number }, b: { lon: number, lat: number }): number {
@@ -125,8 +109,8 @@ export class GreatCircleUtil {
      * positions along the circle, the short way from a to b and the rest from b around to a, split where they cross the antimeridian
      */
     static toPath(a: { lon: number, lat: number }, b: { lon: number, lat: number }, stepDeg = GreatCircleUtil.STEP_DEG): IGreatCirclePath {
-        const ua = toUnit(a.lon, a.lat);
-        const ub = toUnit(b.lon, b.lat);
+        const ua = GeoUtil.toUnitVector(a.lon, a.lat);
+        const ub = GeoUtil.toUnitVector(b.lon, b.lat);
         const angle = ua.angleTo(ub);
         // ua and side span the plane of the circle, side points from a toward b
         const side = ub.clone().sub(ua.clone().multiplyScalar(Math.cos(angle))).normalize();
@@ -135,7 +119,7 @@ export class GreatCircleUtil {
             const positions: TLonLat[] = [];
             for (let i = 0; i <= steps; i++) {
                 const t = from + (to - from) * i / steps;
-                positions.push(toLonLat(ua.clone().multiplyScalar(Math.cos(t)).addScaledVector(side, Math.sin(t))));
+                positions.push(GeoUtil.toLonLat(ua.clone().multiplyScalar(Math.cos(t)).addScaledVector(side, Math.sin(t))));
             }
             return positions;
         };
@@ -187,7 +171,7 @@ export class GreatCircleUtil {
         const sphereCapGeo = { ...baseGeo };
         return run.map(([lon, lat]) => {
             sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeight)) / baseGeo.radius;
-            return GeoUtil.degToSphereCapPos(lon - 180, lat, sphereCapGeo);
+            return GeoUtil.toCapPosition(lon, lat, sphereCapGeo);
         });
     }
 

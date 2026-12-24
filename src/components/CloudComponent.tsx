@@ -132,7 +132,7 @@ function CloudComponent(props: ICloudProps) {
 
     useEffect(() => {
         const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
-        const sun = new Vector3(Math.cos(lat * Math.PI / 180) * Math.cos(lon * Math.PI / 180), Math.cos(lat * Math.PI / 180) * Math.sin(lon * Math.PI / 180), Math.sin(lat * Math.PI / 180));
+        const sun = GeoUtil.toUnitVector(lon, lat);
         [windLow, windMiddle, windHigh].forEach((wind, i) => {
             const { uniforms } = materials[i];
             uniforms.uCloudA.value = pair?.a ?? null;

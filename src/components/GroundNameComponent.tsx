@@ -98,7 +98,7 @@ const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: n
     }
     const geoVectors = new Float32Array(lons.length * 3);
     for (let i = 0; i < lons.length; i++) {
-        const v = DayNightColorUtil.toUnitVector(lons[i], lats[i]);
+        const v = GeoUtil.toUnitVector(lons[i], lats[i]);
         geoVectors[i * 3] = v.x;
         geoVectors[i * 3 + 1] = v.y;
         geoVectors[i * 3 + 2] = v.z;
@@ -198,7 +198,7 @@ function GroundNameComponent(props: IGroundNameProps) {
         const target = new Vector3();
         for (let i = 0; i < count; i++) {
             vertexGeo.scale = (sphereCapGeo.radius + LABEL_OFF_H + GeoUtil.toTerrainHeight(nameMesh.values[i], reliefHeight)) / sphereCapGeo.radius;
-            GeoUtil.degToSphereCapPos(nameMesh.lons[i] - 180, nameMesh.lats[i], vertexGeo, target);
+            GeoUtil.toCapPosition(nameMesh.lons[i], nameMesh.lats[i], vertexGeo, target);
             positions[i * 3] = target.x;
             positions[i * 3 + 1] = target.y;
             positions[i * 3 + 2] = target.z;

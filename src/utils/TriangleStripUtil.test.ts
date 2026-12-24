@@ -2,6 +2,7 @@ import { ITriangle } from '../components/types/ITriangle';
 import { GreatCircleUtil } from './GreatCircleUtil';
 import { TriangleStripUtil } from './TriangleStripUtil';
 import { TriangleUtil } from './TriangleUtil';
+import { GeoUtil } from './GeoUtil';
 
 const at = (lon: number, lat: number, text = '') => ({ text, lon, lat });
 const grow = (strip: ITriangle, ...places: [number, number][]): ITriangle => places.reduce((t, [lon, lat]) => {
@@ -57,8 +58,8 @@ describe('TriangleStripUtil', () => {
         expect(strip.joins.length).toBeGreaterThan(8);
         const faces = TriangleUtil.toFaceCorners(strip);
         const inside = (corners: typeof faces[number], lon: number, lat: number) => {
-            const p = GreatCircleUtil.toUnit(lon, lat);
-            const units = corners.map(c => GreatCircleUtil.toUnit(c.lon, c.lat));
+            const p = GeoUtil.toUnitVector(lon, lat);
+            const units = corners.map(c => GeoUtil.toUnitVector(c.lon, c.lat));
             return units.every((u, i) => {
                 const n = u.clone().cross(units[(i + 1) % 3]);
                 return n.dot(p) * n.dot(units[(i + 2) % 3]) > 1e-9;

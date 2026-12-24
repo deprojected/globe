@@ -106,7 +106,7 @@ function TriangleArcComponent(props: ITriangleArcProps) {
         const { radius } = GeoUtil.toSphereCapGeo(degS, 0);
         const [from, to] = [arc.from, arc.to].map(({ lon, lat }) => {
             const [ground] = GreatCircleUtil.toScenePoints([[lon, lat]], degS, rasterData, reliefHeight);
-            const up = GeoUtil.degToSphereCapNrm(lon - 180, lat, GeoUtil.toSphereCapGeo(degS, 0)).normalize();
+            const up = GeoUtil.toCapNormal(lon, lat, GeoUtil.toSphereCapGeo(degS, 0)).normalize();
             return { ground, up, top: ground.clone().addScaledVector(up, globeRadius * PLUMB_LENGTH) };
         });
         // the top is seen from beyond the horizon of the ground, as far as the curvature lets it

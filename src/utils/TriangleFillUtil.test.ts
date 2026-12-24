@@ -1,12 +1,12 @@
 import { ShaderLib, WebGLProgramParametersWithUniforms } from 'three';
-import { GreatCircleUtil } from './GreatCircleUtil';
 import { TriangleFillUtil } from './TriangleFillUtil';
 import { TFaceCorners, TriangleUtil } from './TriangleUtil';
+import { GeoUtil } from './GeoUtil';
 
 const at = (lon: number, lat: number) => ({ text: '', lon, lat });
 
 const isInside = (corners: TFaceCorners, lon: number, lat: number): boolean => {
-    const p = GreatCircleUtil.toUnit(lon, lat);
+    const p = GeoUtil.toUnitVector(lon, lat);
     return TriangleFillUtil.toSides(corners).every(([x, y, z]) => p.x * x + p.y * y + p.z * z > 0);
 };
 
