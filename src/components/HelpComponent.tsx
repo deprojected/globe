@@ -243,7 +243,7 @@ function HelpComponent(props: IHelpProps) {
                     "render" creates the animation, the output is chosen next to the render button:
                 </P>
                 <Terms rows={[
-                    ['mp4 video', 'encoded in the browser, downloads as one file (globe_<date-time>.mp4) once complete, no other software needed'],
+                    ['mp4 video', 'encoded in the browser, downloads as one file (globe_<date-time>.mp4) once complete, no other software needed; by the browser\'s software encoder where it has one ("software" in the progress), hardware encoders made damaged blocks now and then'],
                     ['png frames', 'every frame downloads as its own image (globe_<date-time>_0000.png, ...), for the highest quality or further editing; the browser may ask once whether to allow multiple downloads'],
                 ]} />
                 <P>

@@ -32,6 +32,14 @@ interface IVideoExport {
 }
 
 /**
+ * the codec of mp4 export and the encoder asked for (see ScreenshotUtil.getVideoCodec)
+ */
+export interface IVideoEncoderChoice {
+    codec: VideoCodec;
+    hardwareAcceleration: HardwareAcceleration;
+}
+
+/**
  * summary of the most recent export
  */
 export interface IScreenshotExport {
@@ -99,7 +107,12 @@ export class ScreenshotUtil {
      * codecs for mp4 export, in order of preference (h.264 plays everywhere)
      */
     private static readonly VIDEO_CODECS: VideoCodec[] = ['avc', 'hevc', 'vp9', 'av1'];
-    private static videoCodecPromise: Promise<VideoCodec | null> | undefined;
+    /**
+     * the encoders tried for each codec, in order: the software encoder first, hardware encoders (on windows those of the graphics driver) wrote h.264 that decoded with damaged blocks now and then,
+     * black or from other frames, spreading until the next key frame; a frame is only encoded once the scene is ready, so encoding fast does not matter
+     */
+    private static readonly VIDEO_ACCELERATIONS: HardwareAcceleration[] = ['prefer-software', 'no-preference'];
+    private static videoCodecPromise: Promise<IVideoEncoderChoice | null> | undefined;
 
     /**
      * constant quality per codec, lower is better (like ffmpeg's crf, h.264 18 is close to visually lossless)
@@ -124,15 +137,21 @@ export class ScreenshotUtil {
     /**
      * the first codec this browser can encode at the output size into mp4, null if none (no WebCodecs, i.e. older browsers)
      */
-    static getVideoCodec(): Promise<VideoCodec | null> {
+    static getVideoCodec(): Promise<IVideoEncoderChoice | null> {
         if (!ScreenshotUtil.videoCodecPromise) {
             ScreenshotUtil.videoCodecPromise = typeof VideoEncoder === 'undefined'
                 ? Promise.resolve(null)
-                : loadMediabunny().then(({ getFirstEncodableVideoCodec, QUALITY_HIGH }) => getFirstEncodableVideoCodec(ScreenshotUtil.VIDEO_CODECS, {
-                    width: ScreenshotUtil.OUTPUT_DIM_X,
-                    height: ScreenshotUtil.OUTPUT_DIM_Y,
-                    quality: QUALITY_HIGH,
-                })).catch(() => null);
+                : loadMediabunny().then(async ({ canEncodeVideo, QUALITY_HIGH }) => {
+                    // the preferred codec with any encoder before the next codec: h.264 from the hardware plays more widely than vp9 from software
+                    for (const codec of ScreenshotUtil.VIDEO_CODECS) {
+                        for (const hardwareAcceleration of ScreenshotUtil.VIDEO_ACCELERATIONS) {
+                            if (await canEncodeVideo(codec, { width: ScreenshotUtil.OUTPUT_DIM_X, height: ScreenshotUtil.OUTPUT_DIM_Y, quality: QUALITY_HIGH, hardwareAcceleration })) {
+                                return { codec, hardwareAcceleration };
+                            }
+                        }
+                    }
+                    return null;
+                }).catch(() => null);
         }
         return ScreenshotUtil.videoCodecPromise;
     }
@@ -306,8 +325,8 @@ export class ScreenshotUtil {
         // the frame info is drawn in the hud font, which is usually loaded long before, but must not fall back in the first frames
         await loadHudFont();
 
-        const codec = await ScreenshotUtil.getVideoCodec();
-        if (!codec) {
+        const choice = await ScreenshotUtil.getVideoCodec();
+        if (!choice) {
             throw new Error('this browser can not encode video, render png frames instead');
         }
 
@@ -318,6 +337,7 @@ export class ScreenshotUtil {
             target: new BufferTarget(),
         });
         // constant quality where the encoder supports it, a high bitrate otherwise
+        const { codec, hardwareAcceleration } = choice;
         const quantizer = ScreenshotUtil.VIDEO_QUANTIZERS[codec];
         const quality = new Quality(quantizer !== undefined
             ? { quantizer, bitrate: ScreenshotUtil.VIDEO_BITRATE }
@@ -327,6 +347,7 @@ export class ScreenshotUtil {
             quality,
             keyFrameInterval: ScreenshotUtil.VIDEO_KEY_FRAME_INTERVAL,
             latencyMode: 'quality',
+            hardwareAcceleration,
             onEncoderConfig: config => {
                 if (this.video?.source === source) {
                     this.video.encoderConfig = config;
@@ -337,7 +358,7 @@ export class ScreenshotUtil {
         await output.start();
 
         this.video = { output, source, canvas, fps, frameIndex: 0, fileName: `${this.sequencePrefix}.mp4`, quantizer };
-        console.log(`🎞 video export started (${codec}, ${fps} fps)`);
+        console.log(`🎞 video export started (${codec}, ${hardwareAcceleration}, ${fps} fps)`);
 
     }
 
@@ -360,7 +381,7 @@ export class ScreenshotUtil {
     }
 
     /**
-     * rate control of the video being encoded, i.e. "avc1.640028, constant quality 18" or "avc1.640028, 12.0 Mbit/s"
+     * rate control of the video being encoded, i.e. "avc1.640028, constant quality 18, software" or "avc1.640028, 12.0 Mbit/s" (", software" where the software encoder was asked for)
      * undefined before the first frame is encoded or when no video is being encoded
      */
     getVideoEncoderDescription(): string | undefined {
@@ -371,7 +392,7 @@ export class ScreenshotUtil {
         const rateControl = config.bitrateMode === 'quantizer'
             ? `constant quality ${this.video?.quantizer}`
             : `${((config.bitrate ?? 0) / 1_000_000).toFixed(1)} Mbit/s`;
-        return `${config.codec}, ${rateControl}`;
+        return `${config.codec}, ${rateControl}${config.hardwareAcceleration === 'prefer-software' ? ', software' : ''}`;
     }
 
     /**
