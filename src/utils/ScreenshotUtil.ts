@@ -4,6 +4,7 @@ import type { BufferTarget, CanvasSource, Mp4OutputFormat, Output, VideoCodec } 
 
 const loadMediabunny = () => import('mediabunny');
 import { Scene, Vector3, WebGLRenderer } from 'three';
+import { CaptureFrameUtil } from "./CaptureFrameUtil";
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
 import { FONT_FAMILY, loadHudFont } from "./FontUtil";
@@ -65,8 +66,8 @@ export interface IScreenshotExport {
  */
 export class ScreenshotUtil {
 
-    static readonly OUTPUT_DIM_X = 1280; // 1280
-    static readonly OUTPUT_DIM_Y = 800; // 800
+    static readonly OUTPUT_DIM_X = CaptureFrameUtil.OUTPUT_DIM_X;
+    static readonly OUTPUT_DIM_Y = CaptureFrameUtil.OUTPUT_DIM_Y;
     /**
      * zero padding of sequence file names, 4 => globe_20261205-153000_0000.png ... _9999.png
      */
@@ -157,14 +158,9 @@ export class ScreenshotUtil {
     }
 
     /**
-     * the part of a view (canvas of the given size, in css pixels) that ends up in a capture
-     * mirrors renderToCanvas: the canvas is scaled to OUTPUT_DIM_Y and centered horizontally,
-     * so a view wider than the output aspect is cropped left and right, a narrower view is fully captured (with side bars in the output)
+     * the part of a view that ends up in a capture (see CaptureFrameUtil.getCaptureRect)
      */
-    static getCaptureRect(viewW: number, viewH: number): { x: number, y: number, w: number, h: number } {
-        const w = Math.min(viewW, viewH * ScreenshotUtil.OUTPUT_DIM_X / ScreenshotUtil.OUTPUT_DIM_Y);
-        return { x: (viewW - w) / 2, y: 0, w, h: viewH };
-    }
+    static readonly getCaptureRect = CaptureFrameUtil.getCaptureRect;
 
     private counter: number;
     private lastExport: IScreenshotExport | undefined;
@@ -179,15 +175,6 @@ export class ScreenshotUtil {
      * information drawn onto captured frames, undefined for none
      */
     private frameInfo: IFrameInfo | undefined;
-
-    /**
-     * the area an output frame covers in a view (canvas of the given size, in css pixels)
-     * unlike getCaptureRect this is not clamped to the view, for a view narrower than the output aspect it extends beyond the view (the side bars of the output)
-     */
-    static getOutputRect(viewW: number, viewH: number): { x: number, y: number, w: number, h: number } {
-        const w = viewH * ScreenshotUtil.OUTPUT_DIM_X / ScreenshotUtil.OUTPUT_DIM_Y;
-        return { x: (viewW - w) / 2, y: 0, w, h: viewH };
-    }
 
     /**
      * set the information drawn onto captured frames, undefined for none
@@ -467,18 +454,15 @@ export class ScreenshotUtil {
 
         outputContext.fillStyle = 'white';
 
-        const scaleY = outputCanvas.height / gl.domElement.height;
-        const dimX = gl.domElement.width * scaleY;
-        const dimY = gl.domElement.height * scaleY;
-        const offX = (ScreenshotUtil.OUTPUT_DIM_X - dimX) / 2;
-        const offY = (ScreenshotUtil.OUTPUT_DIM_Y - dimY) / 2;
+        // the frame in pixels of the canvas, scaled to the whole output
+        const frame = CaptureFrameUtil.getCaptureRect(gl.domElement.width, gl.domElement.height);
 
         // const bgImage = document.getElementById('bgImage') as HTMLImageElement;
         // console.log('bgImage',  bgImage.src);
         // outputContext.drawImage(bgImage, 0, 0, dimX, dimY);
 
         outputContext.font = `36px ${FONT_FAMILY}`;
-        outputContext.drawImage(gl.domElement, offX, offY, dimX, dimY);
+        outputContext.drawImage(gl.domElement, frame.x, frame.y, frame.w, frame.h, 0, 0, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
 
         if (this.frameInfo) {
             const view = FrameInfoUtil.toView(camera.getWorldDirection(new Vector3()));

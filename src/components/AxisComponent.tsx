@@ -5,6 +5,7 @@ import { CanvasTexture, LinearFilter, Mesh, PerspectiveCamera, SRGBColorSpace, V
 import { HUD_FONT_FAMILY, useHudFont } from '../utils/FontUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { LineShapeUtil } from '../utils/LineShapeUtil';
+import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
 
 export interface IAxisProps {
     instant: number;
@@ -147,7 +148,8 @@ function AxisComponent(props: IAxisProps) {
             // the size of the letters in the frame of the globe, from the depth of the end of the axis along the view direction (measured in world space)
             letter.parent.localToWorld(endWorld.copy(end)).sub(camera.position);
             const depth = Math.max(endWorld.dot(viewDirection), 1e-6);
-            const size = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1) * LABEL_SCALE;
+            // a share of the frame's height (a band where the view is narrower than the output)
+            const size = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1) * CaptureFrameUtil.toFrameShare(perspective.aspect) * LABEL_SCALE;
             letter.scale.setScalar(size);
             letter.position.copy(end).addScaledVector(UP, sign * size * LABEL_OFFSET);
             // the camera in the frame of the globe (the tilted group of the scene)

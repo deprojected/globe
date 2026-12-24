@@ -2,6 +2,7 @@ import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-e
 import { Camera, CanvasTexture, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_GAUGE_SPACE, HUD_SCALE_LINE_Y, applyHudShadow } from "./HudStyle";
+import { CaptureFrameUtil } from './CaptureFrameUtil';
 
 /**
  * the moon's phase at an instant
@@ -370,8 +371,8 @@ export class MoonPhaseUtil {
         }
         camera.getWorldDirection(viewDirection);
         const depth = Math.max(offset.copy(worldPosition).sub(camera.position).dot(viewDirection), 1e-6);
-        // the height of the view at the sprite's depth, in world units
-        const viewHeight = 2 * depth * Math.tan(perspective.fov * Math.PI / 360) / (perspective.zoom || 1);
+        // the height of the frame at the sprite's depth, in world units (of the view, less in a band where the view is narrower than the output)
+        const viewHeight = 2 * depth * Math.tan(perspective.fov * Math.PI / 360) / (perspective.zoom || 1) * CaptureFrameUtil.toFrameShare(perspective.aspect);
         return Math.max(MoonPhaseUtil.SPRITE_SCALE, viewHeight * MoonPhaseUtil.SPRITE_MIN_VIEW_SHARE);
     }
 

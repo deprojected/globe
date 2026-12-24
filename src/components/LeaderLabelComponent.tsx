@@ -6,6 +6,7 @@ import { toFontFamily, toFontPrefix, useHudFont } from "../utils/FontUtil";
 import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
+import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
 
 export interface ILeaderLabelProps {
     /**
@@ -298,7 +299,8 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt((facing + horizonDip) / (1 + horizonDip));
         const perspective = camera as PerspectiveCamera;
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
-        const unitsPerPixel = viewHeight / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale;
+        // output pixels over the frame's height, a band where the view is narrower than the output
+        const unitsPerPixel = viewHeight * CaptureFrameUtil.toFrameShare(perspective.aspect) / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale;
         let fade = Math.min(1, (facing + horizonDip) / FADE_RANGE);
         if (clearOf) {
             // across the view only, as seen on screen (both are about as far away)

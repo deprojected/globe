@@ -10,6 +10,7 @@ import { GroundLabelUtil } from '../utils/GroundLabelUtil';
 import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { useElevationRaster } from '../utils/useElevationRaster';
 import { IControlsProps } from './types/IControlsProps';
+import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
 
 /**
  * component handling map controls (no actualy contribution to the dom)
@@ -20,7 +21,7 @@ import { IControlsProps } from './types/IControlsProps';
 function ControlsComponent(props: IControlsProps) {
 
     const { action, instant, handleScreenshotCompleted, viewApiRef, degS = 180, reliefHeight = 1, fov = 40 } = { ...props };
-    const { gl, scene, camera, invalidate } = useThree();
+    const { gl, scene, camera, invalidate, size } = useThree();
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
     const rasterData = useElevationRaster();
 
@@ -72,11 +73,14 @@ function ControlsComponent(props: IControlsProps) {
             setView: ({ position, target, fov }) => {
                 const controls = controlsRef.current!;
                 const perspective = camera as PerspectiveCamera;
-                if (fov !== undefined && perspective.isPerspectiveCamera && perspective.fov !== fov) {
+                if (fov !== undefined && perspective.isPerspectiveCamera) {
                     // the prop follows with the same value, so the camera is not moved for it (see the effect on fov)
                     fovRef.current = fov;
-                    perspective.fov = fov;
-                    perspective.updateProjectionMatrix();
+                    const cameraFov = CaptureFrameUtil.toCameraFov(fov, perspective.aspect);
+                    if (perspective.fov !== cameraFov) {
+                        perspective.fov = cameraFov;
+                        perspective.updateProjectionMatrix();
+                    }
                 }
                 controls.target.set(target[0], target[1], target[2]);
                 camera.position.set(position[0], position[1], position[2]);
@@ -237,13 +241,15 @@ function ControlsComponent(props: IControlsProps) {
 
     /**
      * the field of view, before the frame is drawn; when it changes the camera moves along its line of sight so the globe keeps its size on screen and only the perspective changes (see CenterViewUtil.toViewAtFov)
+     * the field of view set spans the capture frame's height, on a view narrower than the frame (a band) the camera's is wider (see CaptureFrameUtil.toCameraFov), a new size of the view only changes the camera's
      */
     useLayoutEffect(() => {
         const perspective = camera as PerspectiveCamera;
         const controls = controlsRef.current;
         const fovFrom = fovRef.current;
         fovRef.current = fov;
-        if (!perspective.isPerspectiveCamera || perspective.fov === fov) {
+        const cameraFov = CaptureFrameUtil.toCameraFov(fov, size.height > 0 ? size.width / size.height : perspective.aspect);
+        if (!perspective.isPerspectiveCamera || perspective.fov === cameraFov) {
             return;
         }
         if (controls && fovFrom !== undefined && fovFrom !== fov) {
@@ -260,11 +266,11 @@ function ControlsComponent(props: IControlsProps) {
             camera.position.set(...view.position).applyMatrix4(geoMatrix);
             controls.target.set(...view.target).applyMatrix4(geoMatrix);
         }
-        perspective.fov = fov;
+        perspective.fov = cameraFov;
         perspective.updateProjectionMatrix();
         controls?.update();
         invalidate();
-    }, [camera, fov, invalidate]);
+    }, [camera, fov, size.width, size.height, invalidate]);
 
     useFrame(({ gl, scene, camera }) => {
 

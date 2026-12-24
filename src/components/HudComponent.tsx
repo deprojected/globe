@@ -65,8 +65,8 @@ function HudComponent(props: { frameInfo: IFrameInfo, getViewApi: () => IViewApi
         return () => resizeObserver.disconnect();
     }, []);
 
-    // the whole output, wider than the view when the output has side bars (the graphic is then clipped)
-    const outputRect = ScreenshotUtil.getOutputRect(viewSize.w, viewSize.h);
+    // the whole output, the frame on screen
+    const outputRect = ScreenshotUtil.getCaptureRect(viewSize.w, viewSize.h);
 
     // drawn in output pixels, scaled to the output area on screen (sharp on high dpi screens)
     useEffect(() => {

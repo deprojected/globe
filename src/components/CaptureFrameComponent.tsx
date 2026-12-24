@@ -29,7 +29,8 @@ function CaptureFrameComponent() {
 
     const rect = ScreenshotUtil.getCaptureRect(viewSize.w, viewSize.h);
 
-    const cropped = rect.w < viewSize.w - 0.5;
+    // cropped left and right on a wide view, above and below on a narrow one
+    const cropped = rect.w < viewSize.w - 0.5 || rect.h < viewSize.h - 0.5;
 
     return (
         <div
