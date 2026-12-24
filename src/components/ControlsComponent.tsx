@@ -1,7 +1,7 @@
 import { OrbitControls, OrbitControlsChangeEvent } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { ComponentRef, useEffect, useRef } from 'react';
-import { Matrix4, Object3D, Raycaster, Vector2, Vector3 } from 'three';
+import { ComponentRef, useEffect, useLayoutEffect, useRef } from 'react';
+import { Matrix4, Object3D, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { CameraHeightUtil } from '../utils/CameraHeightUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { EclipticTiltUtil } from '../utils/EclipticTiltUtil';
@@ -17,7 +17,7 @@ import { IControlsProps } from './types/IControlsProps';
  */
 function ControlsComponent(props: IControlsProps) {
 
-    const { action, instant, handleScreenshotCompleted, viewApiRef, degS = 180, reliefHeight = 1 } = { ...props };
+    const { action, instant, handleScreenshotCompleted, viewApiRef, degS = 180, reliefHeight = 1, fov = 40 } = { ...props };
     const { gl, scene, camera, invalidate } = useThree();
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
     const rasterData = useElevationRaster();
@@ -219,6 +219,18 @@ function ControlsComponent(props: IControlsProps) {
         controls.zoomSpeed = CameraHeightUtil.toZoomSpeed(currentDistance, targetDistance);
 
     }
+
+    /**
+     * the field of view, before the frame is drawn; the camera stays where it is, so a narrower view enlarges what is in its middle like a longer lens
+     */
+    useLayoutEffect(() => {
+        const perspective = camera as PerspectiveCamera;
+        if (perspective.isPerspectiveCamera && perspective.fov !== fov) {
+            perspective.fov = fov;
+            perspective.updateProjectionMatrix();
+            invalidate();
+        }
+    }, [camera, fov, invalidate]);
 
     useFrame(({ gl, scene, camera }) => {
 

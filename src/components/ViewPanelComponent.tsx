@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { IKeyframeSample } from "../utils/IKeyframe";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { IViewApi } from "./types/IControlsProps";
-import { ILayerSettings, TLayerKey } from "./types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, FOV_MAX, FOV_MIN, ILayerSettings, TLayerKey } from "./types/ILayerSettings";
 import { PANEL_TEXT_DIM, PHONE_QUERY } from "../utils/ThemeUtil";
 import { Pane, PaneField, PaneLabel, PaneNote, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import { blurOnEnter } from "./panelStyles";
@@ -103,6 +103,14 @@ function ViewPanelComponent(props: IViewPanelProps) {
 
     const { instant, degS, renderActive, getViewApi, onApply, layers, onLayersChange, title, onTitleChange, subtitle, onSubtitleChange } = props;
     const phone = useMediaQuery(PHONE_QUERY);
+
+    const [fovInput, setFovInput] = useState<string>(String(layers.fov));
+    // a field of view set from outside (i.e. stored) resets the field, during render as for degS below
+    const [prevFov, setPrevFov] = useState<number>(layers.fov);
+    if (layers.fov !== prevFov) {
+        setPrevFov(layers.fov);
+        setFovInput(String(layers.fov));
+    }
 
     // degS is edited locally and applied on commit, since every change rebuilds the globe geometry
     const [degSInput, setDegSInput] = useState<string>(degS.toFixed(DECIMALS));
@@ -349,11 +357,43 @@ function ViewPanelComponent(props: IViewPanelProps) {
                     onKeyDown={blurOnEnter}
                 />
             </PaneRow>
+            {/* not stored in keys, like the motion */}
+            <PaneRow>
+                <PaneLabel title={`the camera's vertical field of view: narrow like a long lens (what is in the middle gets larger, the globe flatter), wide like a short one (the edges stretch); ${DEFAULT_LAYER_SETTINGS.fov}° at first; not stored in keys, applies to every rendered frame`}>field of view</PaneLabel>
+                <PaneSlider
+                    min={FOV_MIN}
+                    max={FOV_MAX}
+                    step={1}
+                    value={layers.fov}
+                    disabled={renderActive}
+                    aria-label="field of view"
+                    onChange={(_e, value) => {
+                        setFovInput(String(value as number));
+                        onLayersChange({ ...layers, fov: value as number });
+                    }}
+                />
+                <PaneField
+                    type="number"
+                    sx={VALUE_FIELD_SX}
+                    inputProps={{ min: FOV_MIN, max: FOV_MAX, step: 1, 'aria-label': 'field of view in degrees' }}
+                    value={fovInput}
+                    disabled={renderActive}
+                    onChange={e => setFovInput(e.target.value)}
+                    onBlur={() => {
+                        const value = parseFloat(fovInput);
+                        const fov = Number.isFinite(value) ? Math.max(FOV_MIN, Math.min(FOV_MAX, Math.round(value))) : layers.fov;
+                        setFovInput(String(fov));
+                        onLayersChange({ ...layers, fov });
+                    }}
+                    onKeyDown={blurOnEnter}
+                />
+            </PaneRow>
             <PaneRow gap="6px">
                 <PaneLabel>presets</PaneLabel>
                 <Chip variant="outlined" label="globe" disabled={renderActive} title="curvature 180°: the full globe" onClick={() => applyDegS(KeyframeUtil.DEG_S_MAX)} />
                 <Chip variant="outlined" label="flat" disabled={renderActive} title="curvature 0°: a flat map" onClick={() => applyDegS(KeyframeUtil.DEG_S_MIN)} />
                 <Chip variant="outlined" label="above" disabled={renderActive} title="elevation 90°: looking straight down" onClick={() => applyAngles({ polar: POLAR_MIN_DEG })} />
+                <Chip variant="outlined" label={`${DEFAULT_LAYER_SETTINGS.fov}°`} disabled={renderActive} title={`field of view ${DEFAULT_LAYER_SETTINGS.fov}°, as at first`} onClick={() => onLayersChange({ ...layers, fov: DEFAULT_LAYER_SETTINGS.fov })} />
             </PaneRow>
 
             <PaneSection title="motion" />

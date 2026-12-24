@@ -29,6 +29,10 @@ export interface ILayerSettings {
      */
     readout: boolean;
     /**
+     * the camera's vertical field of view in degrees (FOV_MIN..FOV_MAX), set in the view tab, not part of a style or of keys, applies to every rendered frame
+     */
+    fov: number;
+    /**
      * 0..1, share of the terrain's relief (height), scaled around sea level, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
@@ -57,7 +61,13 @@ export type TLayerColorKey = 'washColor';
 /**
  * the settings set by a slider, 0..1
  */
-export type TLayerAmountKey = Exclude<{ [K in keyof ILayerSettings]: ILayerSettings[K] extends number ? K : never }[keyof ILayerSettings], TLayerColorKey>;
+export type TLayerAmountKey = Exclude<{ [K in keyof ILayerSettings]: ILayerSettings[K] extends number ? K : never }[keyof ILayerSettings], TLayerColorKey | 'fov'>;
+
+/**
+ * the range of the field of view in degrees: narrow as a telephoto lens, wide beyond which the edges stretch too far
+ */
+export const FOV_MIN = 10;
+export const FOV_MAX = 100;
 
 const COLOR_KEYS: readonly string[] = ['washColor'] satisfies TLayerColorKey[];
 
@@ -69,6 +79,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     storms: false,
     rotation: true,
     readout: false,
+    fov: 40,
     reliefHeight: 1,
     reliefShading: 1,
     wash: 0,
@@ -85,6 +96,9 @@ export const sanitizeLayerSetting = (key: keyof ILayerSettings, value: unknown):
     }
     if (typeof value !== 'number' || !Number.isFinite(value)) {
         return undefined;
+    }
+    if (key === 'fov') {
+        return Math.max(FOV_MIN, Math.min(FOV_MAX, value));
     }
     if (COLOR_KEYS.includes(key)) {
         return Number.isInteger(value) && value >= 0 && value <= 0xffffff ? value : undefined;

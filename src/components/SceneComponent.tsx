@@ -221,7 +221,7 @@ function SceneComponent(props: ISceneProps) {
 
                 {/* <Object3DComponent instant={instant} rotZ={0.1} degS={degS} offH={0.000} degLat={-40} degLon={54} url={'dragon.dae'} /> */}
 
-                <ControlsComponent {...controlsProps} degS={degS} reliefHeight={layers.reliefHeight} />
+                <ControlsComponent {...controlsProps} degS={degS} reliefHeight={layers.reliefHeight} fov={layers.fov} />
 
                 {/* <axesHelper /> */}
                 {/* <gridHelper /> */}

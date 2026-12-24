@@ -72,5 +72,9 @@ export interface IControlsProps {
      */
     degS?: number;
     reliefHeight?: number;
+    /**
+     * the camera's vertical field of view in degrees
+     */
+    fov?: number;
 
 }
