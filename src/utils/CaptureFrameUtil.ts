@@ -74,6 +74,19 @@ export class CaptureFrameUtil {
     }
 
     /**
+     * the pixel ratio at which the frame (see getCaptureRect, in css pixels) has the pixels of the output, undefined where the canvas has as many already: scaling those down is smoother than drawing fewer
+     * a trace larger than exact, as the renderer rounds the pixels down
+     * @param pixelRatio the canvas's current pixel ratio
+     */
+    static toCaptureRatio(rect: { w: number, h: number }, size: ICaptureSize, pixelRatio: number): number | undefined {
+        if (!(rect.w > 0 && rect.h > 0)) {
+            return undefined;
+        }
+        const ratio = size.width / rect.w;
+        return ratio > pixelRatio ? ratio * (1 + 1e-9) : undefined;
+    }
+
+    /**
      * the share of a view's height the frame's height takes, 1 where the view is at least as wide as the output, less in a band
      */
     private static toHeightShare(aspect: number, size: ICaptureSize): number {

@@ -57,6 +57,17 @@ describe('CaptureFrameUtil', () => {
         expect(CaptureFrameUtil.toLayout(WIDE)).toEqual({ width: 1280, height: 800, scale: 1 });
     });
 
+    it('raises the pixel ratio only where the canvas has fewer pixels than the output', () => {
+        CaptureFrameUtil.SIZES.forEach(size => [[1482, 804], [390, 844], [1333, 777]].forEach(([w, h]) => {
+            const rect = CaptureFrameUtil.getCaptureRect(w, h, size);
+            const ratio = CaptureFrameUtil.toCaptureRatio(rect, size, 0.5)!;
+            // the renderer rounds down
+            expect([Math.floor(rect.w * ratio), Math.floor(rect.h * ratio)]).toEqual([size.width, size.height]);
+            expect(CaptureFrameUtil.toCaptureRatio(rect, size, ratio)).toBeUndefined();
+        }));
+        expect(CaptureFrameUtil.toCaptureRatio({ w: 0, h: 0 }, WIDE, 1)).toBeUndefined();
+    });
+
     it('takes the default for an unknown stored size', () => {
         expect(CaptureFrameUtil.toSize('')).toBe(WIDE);
         expect(CaptureFrameUtil.toSize('4:3')).toBe(WIDE);

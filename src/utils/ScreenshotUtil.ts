@@ -3,7 +3,7 @@ import { Camera } from '@react-three/fiber';
 import type { BufferTarget, CanvasSource, Mp4OutputFormat, Output, VideoCodec } from 'mediabunny';
 
 const loadMediabunny = () => import('mediabunny');
-import { Scene, Vector3, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { CaptureFrameUtil, ICaptureSize } from "./CaptureFrameUtil";
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
@@ -179,6 +179,15 @@ export class ScreenshotUtil {
     private size: ICaptureSize = CaptureFrameUtil.DEFAULT_SIZE;
 
     /**
+     * whether a sequence is being captured, from resetSequence to endSequence
+     */
+    private sequenceActive = false;
+    /**
+     * set while the canvas holds the frame alone, at the pixels of the output (see enterCapture), with what it takes to go back
+     */
+    private capture: { gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, viewSize: Vector2, pixelRatio: number, rectSize: Vector2, style: { width: string, height: string, transform: string } } | undefined;
+
+    /**
      * set the size of the frames captured from now on, not to be changed while a sequence renders (the frames of a video are all of one size)
      */
     setSize(size: ICaptureSize): void {
@@ -234,10 +243,19 @@ export class ScreenshotUtil {
     }
 
     /**
+     * the sequence is complete or was stopped, the canvas shows the whole view again
+     */
+    endSequence(): void {
+        this.sequenceActive = false;
+        this.leaveCapture();
+    }
+
+    /**
      * start a new numbered export sequence at ..._0000.png, with a new prefix
      * @returns the prefix of the new sequence
      */
     resetSequence(): string {
+        this.sequenceActive = true;
         this.sequenceIndex = 0;
         this.sequencePrefix = ScreenshotUtil.createSequencePrefix();
         this.notify();
@@ -451,11 +469,106 @@ export class ScreenshotUtil {
     }
 
     /**
+     * render the scene and draw the frame's part of it into the whole output
+     * where the canvas on screen has fewer pixels in the frame than the output, the canvas holds the frame's part of the view alone, at the pixels of the output (see enterCapture)
+     */
+    private drawScene(outputContext: CanvasRenderingContext2D, gl: WebGLRenderer, scene: Scene, camera: Camera): void {
+
+        const { width, height } = outputContext.canvas;
+        const perspective = camera as PerspectiveCamera;
+
+        // from the last frame of the sequence, unless the window was resized since: the view's size was set to the canvas again then
+        if (this.capture && !gl.getSize(new Vector2()).equals(this.capture.rectSize)) {
+            this.leaveCapture();
+        }
+        if (!this.capture && perspective.isPerspectiveCamera) {
+            this.enterCapture(gl, scene, perspective);
+        }
+        if (!this.capture) {
+            gl.render(scene, camera);
+            const frame = CaptureFrameUtil.getCaptureRect(gl.domElement.width, gl.domElement.height, this.size);
+            outputContext.drawImage(gl.domElement, frame.x, frame.y, frame.w, frame.h, 0, 0, width, height);
+            return;
+        }
+        try {
+            ScreenshotUtil.setLineResolution(scene, this.capture.rectSize);
+            gl.render(scene, camera);
+            outputContext.drawImage(gl.domElement, 0, 0, width, height);
+        } finally {
+            if (!this.sequenceActive) {
+                this.leaveCapture();
+            }
+        }
+
+    }
+
+    /**
+     * the canvas takes the frame's part of the view alone, at the pixels of the output, and shows it where the frame is on screen; nothing where the canvas has as many pixels already
+     * its size in css pixels is that of the frame on screen, so lines are as wide in the frame as they are there
+     * for a single picture it is left at once, so nothing of it shows, for a sequence after the last frame (see endSequence): a new size allocates the canvas anew, which takes long for every frame
+     */
+    private enterCapture(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void {
+
+        const viewSize = gl.getSize(new Vector2());
+        const pixelRatio = gl.getPixelRatio();
+        const rect = CaptureFrameUtil.getCaptureRect(viewSize.x, viewSize.y, this.size);
+        const captureRatio = CaptureFrameUtil.toCaptureRatio(rect, this.size, pixelRatio);
+        if (captureRatio === undefined) {
+            return;
+        }
+        const { style } = gl.domElement;
+        this.capture = { gl, scene, camera, viewSize, pixelRatio, rectSize: new Vector2(rect.w, rect.h), style: { width: style.width, height: style.height, transform: style.transform } };
+        gl.setDrawingBufferSize(rect.w, rect.h, captureRatio);
+        // sets the aspect to that of the view, which it is already
+        camera.setViewOffset(viewSize.x, viewSize.y, rect.x, rect.y, rect.w, rect.h);
+        style.width = `${rect.w}px`;
+        style.height = `${rect.h}px`;
+        style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+
+    }
+
+    /**
+     * back to the whole view on screen
+     */
+    private leaveCapture(): void {
+
+        const capture = this.capture;
+        if (!capture) {
+            return;
+        }
+        this.capture = undefined;
+        const { gl, scene, camera, viewSize, pixelRatio, style } = capture;
+        camera.clearViewOffset();
+        gl.domElement.style.transform = style.transform;
+        // unless the window was resized since, the canvas has the new size of the view then
+        if (gl.getSize(new Vector2()).equals(capture.rectSize)) {
+            gl.domElement.style.width = style.width;
+            gl.domElement.style.height = style.height;
+            gl.setDrawingBufferSize(viewSize.x, viewSize.y, pixelRatio);
+        }
+        ScreenshotUtil.setLineResolution(scene, gl.getSize(new Vector2()));
+        gl.render(scene, camera);
+
+    }
+
+    /**
+     * the wide lines of drei keep the size of the view their width in pixels refers to (those of three take it from the renderer)
+     */
+    private static setLineResolution(scene: Scene, size: Vector2): void {
+        scene.traverse(object => {
+            const material = (object as { material?: any }).material;
+            (Array.isArray(material) ? material : [material]).forEach(m => {
+                if (m?.isLineMaterial) {
+                    m.resolution.copy(size);
+                }
+            });
+        });
+    }
+
+    /**
      * render the scene and draw it, with the frame info, into the given output canvas (of the size set)
      */
     private drawFrame(outputCanvas: HTMLCanvasElement, gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): void {
-
-        gl.render(scene, camera);
 
         const outputContext = outputCanvas.getContext('2d')!;
         // the video canvas is reused for every frame, so the fill must not depend on the style left by the previous frame
@@ -464,15 +577,12 @@ export class ScreenshotUtil {
 
         outputContext.fillStyle = 'white';
 
-        // the frame in pixels of the canvas, scaled to the whole output
-        const frame = CaptureFrameUtil.getCaptureRect(gl.domElement.width, gl.domElement.height, this.size);
-
         // const bgImage = document.getElementById('bgImage') as HTMLImageElement;
         // console.log('bgImage',  bgImage.src);
         // outputContext.drawImage(bgImage, 0, 0, dimX, dimY);
 
         outputContext.font = `36px ${FONT_FAMILY}`;
-        outputContext.drawImage(gl.domElement, frame.x, frame.y, frame.w, frame.h, 0, 0, outputCanvas.width, outputCanvas.height);
+        this.drawScene(outputContext, gl, scene, camera);
 
         if (this.frameInfo) {
             const view = FrameInfoUtil.toView(camera.getWorldDirection(new Vector3()));

@@ -209,6 +209,7 @@ function UserInterfaceComponent() {
     cancelPending();
     // a video still being encoded is discarded (it is finished before stopRender on completion)
     ScreenshotUtil.getInstance().cancelVideo();
+    ScreenshotUtil.getInstance().endSequence();
     if (renderActiveRef.current) {
       renderActiveRef.current = false;
       viewApiRef.current?.setInteractive(true);
