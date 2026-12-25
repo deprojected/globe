@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FrameInfoUtil, IFrameInfo, IFrameView } from "../utils/FrameInfoUtil";
-import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
+import { useCaptureSize } from "../utils/useCaptureSize";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { useHudFont } from "../utils/FontUtil";
 import { IViewApi } from "./types/IControlsProps";
@@ -66,9 +67,10 @@ function HudComponent(props: { frameInfo: IFrameInfo, getViewApi: () => IViewApi
     }, []);
 
     // the whole output, the frame on screen
-    const outputRect = ScreenshotUtil.getCaptureRect(viewSize.w, viewSize.h);
+    const captureSize = useCaptureSize();
+    const outputRect = CaptureFrameUtil.getCaptureRect(viewSize.w, viewSize.h, captureSize);
 
-    // drawn in output pixels, scaled to the output area on screen (sharp on high dpi screens)
+    // drawn in layout units, scaled to the output area on screen (sharp on high dpi screens)
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas || outputRect.w <= 0 || outputRect.h <= 0) {
@@ -88,9 +90,10 @@ function HudComponent(props: { frameInfo: IFrameInfo, getViewApi: () => IViewApi
         }
         context.setTransform(1, 0, 0, 1, 0, 0);
         context.clearRect(0, 0, canvas.width, canvas.height);
-        context.setTransform(canvas.width / ScreenshotUtil.OUTPUT_DIM_X, 0, 0, canvas.height / ScreenshotUtil.OUTPUT_DIM_Y, 0, 0);
-        FrameInfoUtil.draw(context, frameInfo, view, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
-    }, [frameInfo, view, fontLoaded, outputRect.w, outputRect.h]);
+        const layout = CaptureFrameUtil.toLayout(captureSize);
+        context.setTransform(canvas.width / layout.width, 0, 0, canvas.height / layout.height, 0, 0);
+        FrameInfoUtil.draw(context, frameInfo, view, layout.width, layout.height);
+    }, [frameInfo, view, fontLoaded, captureSize, outputRect.w, outputRect.h]);
 
     return (
         <div

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
+import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
+import { CaptureSizeContext } from "../utils/useCaptureSize";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { FlightStorageUtil } from "../utils/FlightStorageUtil";
@@ -608,6 +610,13 @@ function UserInterfaceComponent() {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
 
+  // the size of captured frames, for the scene and the overlays through the context, for the captures here
+  const [captureSizeId, setCaptureSizeId] = useStoredText(UiStorageUtil.CAPTURE_SIZE_STORAGE_KEY);
+  const captureSize = CaptureFrameUtil.toSize(captureSizeId);
+  useEffect(() => {
+    ScreenshotUtil.getInstance().setSize(captureSize);
+  }, [captureSize]);
+
   useEffect(() => {
 
     console.log('✨ building user interface component (no-props)');
@@ -654,6 +663,7 @@ function UserInterfaceComponent() {
 
   return (
     <ThemeProvider theme={ThemeUtil.getTheme()}>
+    <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
         <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
@@ -756,6 +766,7 @@ function UserInterfaceComponent() {
               rotatingEarth={layers.rotation}
               reliefHeight={layers.reliefHeight}
               fov={layers.fov}
+              onCaptureSizeChange={setCaptureSizeId}
               onTitleChange={setTitle}
               onSubtitleChange={setSubtitle}
               followRequest={followRequest}
@@ -790,6 +801,7 @@ function UserInterfaceComponent() {
       <LoadingComponent />
       <NotificationComponent />
 
+    </CaptureSizeContext.Provider>
     </ThemeProvider >
   );
 

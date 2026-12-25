@@ -1,6 +1,6 @@
 /**
  * a label placed on the ground, attached to its position by a leader line
- * the leader line points away from the surface, the label faces the camera, sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), like flight labels
+ * the leader line points away from the surface, the label faces the camera, sizes are in layout units (see CaptureFrameUtil.toLayout), like flight labels
  * how labels look and the length of their leader lines are part of the style (see ISymbology)
  *
  * @author deprojected

@@ -5,6 +5,7 @@ import { DeviceUtil } from '../utils/DeviceUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
+import { useCaptureSize } from '../utils/useCaptureSize';
 
 
 /**
@@ -66,6 +67,8 @@ const SunCompoment = (props: ISunProps) => {
 
   const { instant, degS, shadowCasters, rotating, lit = true } = { ...props };
 
+  const captureSize = useCaptureSize();
+
   const geomRefA = useRef<BufferGeometry>(new BufferGeometry());
   const materialRefA = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial());
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the setter is used by the commented out line segments
@@ -102,7 +105,7 @@ const SunCompoment = (props: ISunProps) => {
   useFrame(({ camera }) => {
     const sprite = spriteRefS.current;
     if (sprite) {
-      sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(sprite.getWorldPosition(spriteWorld), camera));
+      sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(sprite.getWorldPosition(spriteWorld), camera, captureSize));
     }
   });
 

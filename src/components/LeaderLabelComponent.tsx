@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
 import { toFontFamily, toFontPrefix, useHudFont } from "../utils/FontUtil";
-import { ScreenshotUtil } from "../utils/ScreenshotUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
 import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
+import { useCaptureSize } from '../utils/useCaptureSize';
 
 export interface ILeaderLabelProps {
     /**
@@ -74,7 +74,7 @@ const BEYOND_HIDDEN = 0.33;
 const BEYOND_SHOWN = 0.43;
 
 /**
- * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), the same unit as the frame info
+ * layout units (the frame's shorter side is CaptureFrameUtil.LAYOUT_SIDE), the same as the frame info
  * space between the end of the leader line and the text
  */
 const GAP = 4;
@@ -232,6 +232,7 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
  */
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
+    const captureSize = useCaptureSize();
     const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, horizonDip = 0 } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
@@ -299,8 +300,8 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         const sizeScale = SIZE_MIN + (1 - SIZE_MIN) * Math.sqrt((facing + horizonDip) / (1 + horizonDip));
         const perspective = camera as PerspectiveCamera;
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
-        // output pixels over the frame's height, a band where the view is narrower than the output
-        const unitsPerPixel = viewHeight * CaptureFrameUtil.toFrameShare(perspective.aspect) / ScreenshotUtil.OUTPUT_DIM_Y * sizeScale;
+        // layout units over the frame's shorter side
+        const unitsPerPixel = viewHeight * CaptureFrameUtil.toFrameShare(perspective.aspect, captureSize) / CaptureFrameUtil.LAYOUT_SIDE * sizeScale;
         let fade = Math.min(1, (facing + horizonDip) / FADE_RANGE);
         if (clearOf) {
             // across the view only, as seen on screen (both are about as far away)

@@ -55,7 +55,7 @@ export interface IFrameView {
 }
 
 /**
- * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y)
+ * layout in layout units, for a frame with a shorter side of 800 (see CaptureFrameUtil.toLayout)
  */
 const MARGIN_X = HUD_MARGIN_X;
 const MARGIN_Y = HUD_MARGIN_Y;
@@ -181,7 +181,7 @@ export class FrameInfoUtil {
     }
 
     /**
-     * draw everything onto an output of the given size (in output pixels, scale the context for other sizes)
+     * draw everything onto a frame of the given size (in layout units, the context scaled to the output, see CaptureFrameUtil.toLayout)
      */
     static draw(context: CanvasRenderingContext2D, info: IFrameInfo, view: IFrameView, width: number, height: number): void {
 

@@ -4,7 +4,7 @@ import type { BufferTarget, CanvasSource, Mp4OutputFormat, Output, VideoCodec } 
 
 const loadMediabunny = () => import('mediabunny');
 import { Scene, Vector3, WebGLRenderer } from 'three';
-import { CaptureFrameUtil } from "./CaptureFrameUtil";
+import { CaptureFrameUtil, ICaptureSize } from "./CaptureFrameUtil";
 import { FrameInfoUtil, IFrameInfo } from "./FrameInfoUtil";
 import { NotificationUtil } from "./NotificationUtil";
 import { FONT_FAMILY, loadHudFont } from "./FontUtil";
@@ -66,8 +66,6 @@ export interface IScreenshotExport {
  */
 export class ScreenshotUtil {
 
-    static readonly OUTPUT_DIM_X = CaptureFrameUtil.OUTPUT_DIM_X;
-    static readonly OUTPUT_DIM_Y = CaptureFrameUtil.OUTPUT_DIM_Y;
     /**
      * zero padding of sequence file names, 4 => globe_20261205-153000_0000.png ... _9999.png
      */
@@ -113,7 +111,10 @@ export class ScreenshotUtil {
      * black or from other frames, spreading until the next key frame; a frame is only encoded once the scene is ready, so encoding fast does not matter
      */
     private static readonly VIDEO_ACCELERATIONS: HardwareAcceleration[] = ['prefer-software', 'no-preference'];
-    private static videoCodecPromise: Promise<IVideoEncoderChoice | null> | undefined;
+    /**
+     * the codec by size (its id), a larger size may take another one
+     */
+    private static readonly videoCodecPromises = new Map<string, Promise<IVideoEncoderChoice | null>>();
 
     /**
      * constant quality per codec, lower is better (like ffmpeg's crf, h.264 18 is close to visually lossless)
@@ -127,40 +128,37 @@ export class ScreenshotUtil {
     };
     /**
      * bitrate for encoders without constant quality support, generous for the thin lines of graticule, borders and routes
-     * about 10 times the default of the browser encoders at 1280 x 800, roughly 90 MB per minute
+     * about 10 times the default of the browser encoders, at 1280 x 800 12 Mbit/s, roughly 90 MB per minute, larger sizes by their pixels
      */
-    private static readonly VIDEO_BITRATE = 12_000_000;
+    private static readonly VIDEO_BITS_PER_PIXEL = 12_000_000 / (1280 * 800);
     /**
      * seconds between key frames, longer intervals leave more bits for the other frames (seeking is not important here)
      */
     private static readonly VIDEO_KEY_FRAME_INTERVAL = 5;
 
     /**
-     * the first codec this browser can encode at the output size into mp4, null if none (no WebCodecs, i.e. older browsers)
+     * the first codec this browser can encode at the given size into mp4, null if none (no WebCodecs, i.e. older browsers)
      */
-    static getVideoCodec(): Promise<IVideoEncoderChoice | null> {
-        if (!ScreenshotUtil.videoCodecPromise) {
-            ScreenshotUtil.videoCodecPromise = typeof VideoEncoder === 'undefined'
+    static getVideoCodec(size: ICaptureSize): Promise<IVideoEncoderChoice | null> {
+        let promise = ScreenshotUtil.videoCodecPromises.get(size.id);
+        if (!promise) {
+            promise = typeof VideoEncoder === 'undefined'
                 ? Promise.resolve(null)
                 : loadMediabunny().then(async ({ canEncodeVideo, QUALITY_HIGH }) => {
                     // the preferred codec with any encoder before the next codec: h.264 from the hardware plays more widely than vp9 from software
                     for (const codec of ScreenshotUtil.VIDEO_CODECS) {
                         for (const hardwareAcceleration of ScreenshotUtil.VIDEO_ACCELERATIONS) {
-                            if (await canEncodeVideo(codec, { width: ScreenshotUtil.OUTPUT_DIM_X, height: ScreenshotUtil.OUTPUT_DIM_Y, quality: QUALITY_HIGH, hardwareAcceleration })) {
+                            if (await canEncodeVideo(codec, { width: size.width, height: size.height, quality: QUALITY_HIGH, hardwareAcceleration })) {
                                 return { codec, hardwareAcceleration };
                             }
                         }
                     }
                     return null;
                 }).catch(() => null);
+            ScreenshotUtil.videoCodecPromises.set(size.id, promise);
         }
-        return ScreenshotUtil.videoCodecPromise;
+        return promise;
     }
-
-    /**
-     * the part of a view that ends up in a capture (see CaptureFrameUtil.getCaptureRect)
-     */
-    static readonly getCaptureRect = CaptureFrameUtil.getCaptureRect;
 
     private counter: number;
     private lastExport: IScreenshotExport | undefined;
@@ -175,6 +173,17 @@ export class ScreenshotUtil {
      * information drawn onto captured frames, undefined for none
      */
     private frameInfo: IFrameInfo | undefined;
+    /**
+     * the size of captured frames
+     */
+    private size: ICaptureSize = CaptureFrameUtil.DEFAULT_SIZE;
+
+    /**
+     * set the size of the frames captured from now on, not to be changed while a sequence renders (the frames of a video are all of one size)
+     */
+    setSize(size: ICaptureSize): void {
+        this.size = size;
+    }
 
     /**
      * set the information drawn onto captured frames, undefined for none
@@ -312,7 +321,7 @@ export class ScreenshotUtil {
         // the frame info is drawn in the hud font, which is usually loaded long before, but must not fall back in the first frames
         await loadHudFont();
 
-        const choice = await ScreenshotUtil.getVideoCodec();
+        const choice = await ScreenshotUtil.getVideoCodec(this.size);
         if (!choice) {
             throw new Error('this browser can not encode video, render png frames instead');
         }
@@ -326,9 +335,10 @@ export class ScreenshotUtil {
         // constant quality where the encoder supports it, a high bitrate otherwise
         const { codec, hardwareAcceleration } = choice;
         const quantizer = ScreenshotUtil.VIDEO_QUANTIZERS[codec];
+        const bitrate = Math.round(canvas.width * canvas.height * ScreenshotUtil.VIDEO_BITS_PER_PIXEL);
         const quality = new Quality(quantizer !== undefined
-            ? { quantizer, bitrate: ScreenshotUtil.VIDEO_BITRATE }
-            : { bitrate: ScreenshotUtil.VIDEO_BITRATE });
+            ? { quantizer, bitrate }
+            : { bitrate });
         const source = new CanvasSource(canvas, {
             codec,
             quality,
@@ -428,8 +438,8 @@ export class ScreenshotUtil {
 
     private createOutputCanvas(): HTMLCanvasElement {
         const outputCanvas = document.createElement('canvas');
-        outputCanvas.width = ScreenshotUtil.OUTPUT_DIM_X;
-        outputCanvas.height = ScreenshotUtil.OUTPUT_DIM_Y;
+        outputCanvas.width = this.size.width;
+        outputCanvas.height = this.size.height;
         outputCanvas.style.width = 'inherit'; // for correct width in the preview window
         return outputCanvas;
     }
@@ -441,7 +451,7 @@ export class ScreenshotUtil {
     }
 
     /**
-     * render the scene and draw it, with the frame info, into the given output canvas (OUTPUT_DIM_X x OUTPUT_DIM_Y)
+     * render the scene and draw it, with the frame info, into the given output canvas (of the size set)
      */
     private drawFrame(outputCanvas: HTMLCanvasElement, gl: WebGLRenderer, scene: Scene, camera: Camera, instant: number): void {
 
@@ -455,18 +465,22 @@ export class ScreenshotUtil {
         outputContext.fillStyle = 'white';
 
         // the frame in pixels of the canvas, scaled to the whole output
-        const frame = CaptureFrameUtil.getCaptureRect(gl.domElement.width, gl.domElement.height);
+        const frame = CaptureFrameUtil.getCaptureRect(gl.domElement.width, gl.domElement.height, this.size);
 
         // const bgImage = document.getElementById('bgImage') as HTMLImageElement;
         // console.log('bgImage',  bgImage.src);
         // outputContext.drawImage(bgImage, 0, 0, dimX, dimY);
 
         outputContext.font = `36px ${FONT_FAMILY}`;
-        outputContext.drawImage(gl.domElement, frame.x, frame.y, frame.w, frame.h, 0, 0, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
+        outputContext.drawImage(gl.domElement, frame.x, frame.y, frame.w, frame.h, 0, 0, outputCanvas.width, outputCanvas.height);
 
         if (this.frameInfo) {
             const view = FrameInfoUtil.toView(camera.getWorldDirection(new Vector3()));
-            FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, view, ScreenshotUtil.OUTPUT_DIM_X, ScreenshotUtil.OUTPUT_DIM_Y);
+            const layout = CaptureFrameUtil.toLayout(this.size);
+            outputContext.save();
+            outputContext.scale(layout.scale, layout.scale);
+            FrameInfoUtil.draw(outputContext, { ...this.frameInfo, instant }, view, layout.width, layout.height);
+            outputContext.restore();
         }
 
         outputContext.fillStyle = 'yellow';
@@ -477,8 +491,8 @@ export class ScreenshotUtil {
         // outputContext.fillText(new Date(instant).toISOString(), 12, 30); //.substring(0, 16).replace('T', ' '),);
 
 
-        // outputContext.fillText(`coast length :: 0.0deg simplification :: ${window['polykm'].toFixed(2)}km`, 12, ScreenshotUtil.OUTPUT_DIM_Y - 10);
-        // outputContext.fillText('FlightAware_QFA66_FAOR_YPPH_20261011', 12, ScreenshotUtil.OUTPUT_DIM_Y - 10); //.substring(0, 16).replace('T', ' '),);
+        // outputContext.fillText(`coast length :: 0.0deg simplification :: ${window['polykm'].toFixed(2)}km`, 12, outputCanvas.height - 10);
+        // outputContext.fillText('FlightAware_QFA66_FAOR_YPPH_20261011', 12, outputCanvas.height - 10); //.substring(0, 16).replace('T', ' '),);
 
         // const axisA = new Vector3(0, -0.90, 0);
         // const axisB = new Vector3(0, -1.70, 0);

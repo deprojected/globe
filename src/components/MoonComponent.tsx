@@ -5,6 +5,7 @@ import { Sprite, Vector3 } from 'three';
 import { HUD_COLOR } from '../utils/HudStyle';
 import { GeoUtil } from '../utils/GeoUtil';
 import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
+import { useCaptureSize } from '../utils/useCaptureSize';
 import { LineShapeUtil } from '../utils/LineShapeUtil';
 
 export interface IMoonProps {
@@ -82,6 +83,7 @@ const sunScreen = new Vector3();
  */
 function MoonComponent(props: IMoonProps) {
 
+    const captureSize = useCaptureSize();
     const { instant, degS, lineVisible } = props;
 
     const spriteRef = useRef<Sprite>(null);
@@ -117,7 +119,7 @@ function MoonComponent(props: IMoonProps) {
         }
         sprite.getWorldPosition(moonScene);
         // a minimum size on screen, so the disc stays readable when zoomed out
-        sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(moonScene, camera));
+        sprite.scale.setScalar(MoonPhaseUtil.toSpriteScale(moonScene, camera, captureSize));
         sunScene.copy(sprite.position).addScaledVector(sunDirection, SPRITE_SCALE);
         sprite.parent.localToWorld(sunScene);
         moonScreen.copy(moonScene).project(camera);

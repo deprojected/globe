@@ -2,7 +2,7 @@ import { TFontStyle, TTextFont } from "../../utils/FontUtil";
 
 /**
  * the text of a label: light text with a soft halo (a shadow), so it reads on the day and the night side
- * sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_Y high), like the frame info
+ * sizes are in layout units (see CaptureFrameUtil.toLayout), like the frame info
  */
 export interface ITextSymbol {
     type: 'text';

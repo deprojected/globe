@@ -27,6 +27,7 @@ export class UiStorageUtil {
     static readonly LAYERS_STORAGE_KEY = 'globe.layers.v1';
     static readonly TITLE_STORAGE_KEY = 'globe.title.v1';
     static readonly SUBTITLE_STORAGE_KEY = 'globe.subtitle.v1';
+    static readonly CAPTURE_SIZE_STORAGE_KEY = 'globe.captureSize.v1';
 
     static loadText(key: string): string {
         try {

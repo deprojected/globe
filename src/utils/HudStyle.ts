@@ -1,7 +1,7 @@
 /**
  * the look shared by everything drawn over the scene and into captured frames: the frame info (see FrameInfoUtil), the moon's phase (see MoonPhaseUtil) and the labels on the map
  * light lines and text with a soft dark shadow, readable on the bright day side and the dark night side
- * sizes are in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y)
+ * sizes are in layout units, for a frame with a shorter side of 800 (see CaptureFrameUtil.toLayout)
  *
  * @author deprojected
  * @since 10.12.2026

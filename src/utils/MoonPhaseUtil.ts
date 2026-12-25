@@ -2,7 +2,7 @@ import { Body, GeoVector, Illumination, KM_PER_AU, MoonPhase } from 'astronomy-e
 import { Camera, CanvasTexture, PerspectiveCamera, SRGBColorSpace, Vector3 } from 'three';
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_MARGIN_X, HUD_MARGIN_Y, HUD_GAUGE_SPACE, HUD_SCALE_LINE_Y, applyHudShadow } from "./HudStyle";
-import { CaptureFrameUtil } from './CaptureFrameUtil';
+import { CaptureFrameUtil, ICaptureSize } from './CaptureFrameUtil';
 
 /**
  * the moon's phase at an instant
@@ -79,7 +79,7 @@ const SYNODIC_MONTH_DAYS = 29.530588;
 const PRINCIPAL_PHASE_DAYS = 1;
 
 /**
- * layout in output pixels (ScreenshotUtil.OUTPUT_DIM_X x OUTPUT_DIM_Y), margins as the frame info
+ * layout in layout units, for a frame with a shorter side of 800 (see CaptureFrameUtil.toLayout), margins as the frame info
  */
 export const MOON_DISC_RADIUS = 26;
 const RADIUS = MOON_DISC_RADIUS;
@@ -349,7 +349,7 @@ export class MoonPhaseUtil {
      */
     static readonly SPRITE_RENDER_ORDER = 7;
     /**
-     * the sprites do not get smaller on screen than this share of the view's height, so they stay readable when zoomed out (see toSpriteScale)
+     * the sprites do not get smaller on screen than this share of the frame's shorter side, so they stay readable when zoomed out (see toSpriteScale)
      */
     static readonly SPRITE_MIN_VIEW_SHARE = 0.045;
     static readonly SPRITE_TEXTURE_SIZE = 256;
@@ -360,19 +360,19 @@ export class MoonPhaseUtil {
     static readonly SPRITE_LINE_WIDTH = 9;
 
     /**
-     * the scale of a sprite: SPRITE_SCALE in the scene, but at least SPRITE_MIN_VIEW_SHARE of the view's height on screen
+     * the scale of a sprite: SPRITE_SCALE in the scene, but at least SPRITE_MIN_VIEW_SHARE of the frame's shorter side on screen
      * only the sprite's scale changes with the view, the texture is not redrawn
      * @param worldPosition the sprite's position in world space
      */
-    static toSpriteScale(worldPosition: Vector3, camera: Camera): number {
+    static toSpriteScale(worldPosition: Vector3, camera: Camera, captureSize: ICaptureSize): number {
         const perspective = camera as PerspectiveCamera;
         if (!perspective.isPerspectiveCamera) {
             return MoonPhaseUtil.SPRITE_SCALE;
         }
         camera.getWorldDirection(viewDirection);
         const depth = Math.max(offset.copy(worldPosition).sub(camera.position).dot(viewDirection), 1e-6);
-        // the height of the frame at the sprite's depth, in world units (of the view, less in a band where the view is narrower than the output)
-        const viewHeight = 2 * depth * Math.tan(perspective.fov * Math.PI / 360) / (perspective.zoom || 1) * CaptureFrameUtil.toFrameShare(perspective.aspect);
+        // the shorter side of the frame at the sprite's depth, in world units
+        const viewHeight = 2 * depth * Math.tan(perspective.fov * Math.PI / 360) / (perspective.zoom || 1) * CaptureFrameUtil.toFrameShare(perspective.aspect, captureSize);
         return Math.max(MoonPhaseUtil.SPRITE_SCALE, viewHeight * MoonPhaseUtil.SPRITE_MIN_VIEW_SHARE);
     }
 

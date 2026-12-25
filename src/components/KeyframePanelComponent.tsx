@@ -12,7 +12,9 @@ import { IGreatCircle } from "./types/IGreatCircle";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IKeyPath, PathUtil } from "../utils/PathUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
+import { useCaptureSize } from "../utils/useCaptureSize";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { MoreIcon } from "./PanelIcons";
@@ -123,6 +125,10 @@ export interface IKeyframePanelProps {
      */
     reliefHeight: number;
     /**
+     * the size of captured frames was chosen (its id, see CaptureFrameUtil.SIZES), the current one is that of the context
+     */
+    onCaptureSizeChange: (id: string) => void;
+    /**
      * the field of view, taken into new keys
      */
     fov: number;
@@ -223,8 +229,9 @@ function Segments<T extends string>(props: { value: T, options: { value: T, labe
  */
 function KeyframePanelComponent(props: IKeyframePanelProps) {
 
-    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, reliefHeight, fov, onTitleChange, onSubtitleChange, followRequest, importRequest, footerTarget } = props;
+    const { instant, degS, renderProgress, getViewApi, onApply, onRender, onStop, flights = NO_FLIGHTS, greatCircles = NO_CIRCLES, eclipses = NO_ECLIPSES, onKeysChange, rotatingEarth, reliefHeight, fov, onCaptureSizeChange, onTitleChange, onSubtitleChange, followRequest, importRequest, footerTarget } = props;
     const renderActive = renderProgress?.active ?? false;
+    const captureSize = useCaptureSize();
 
     const [keys, setKeys] = useState<IKeyframe[]>(KeyframeStorageUtil.load);
     const [addMode, setAddMode] = useState<TAddMode>('view');
@@ -249,8 +256,16 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
         }
     });
     useEffect(() => {
-        ScreenshotUtil.getVideoCodec().then(codec => setVideoSupported(!!codec));
-    }, []);
+        let cancelled = false;
+        ScreenshotUtil.getVideoCodec(captureSize).then(codec => {
+            if (!cancelled) {
+                setVideoSupported(!!codec);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [captureSize]);
     const renderOutput: TSequenceOutput = videoSupported === false ? 'png' : renderOutputChoice;
     const changeRenderOutput = (output: TSequenceOutput) => {
         setRenderOutputChoice(output);
@@ -567,6 +582,14 @@ function KeyframePanelComponent(props: IKeyframePanelProps) {
 
     return (
         <Pane>
+
+            <Box sx={{ height: 8 }} />
+            <PaneRow>
+                <PaneLabel title="the size of screenshots, frames and videos, the dashed frame shows its shape; the field of view spans the shorter side">size</PaneLabel>
+                <PaneSelect value={captureSize.id} disabled={renderActive} aria-label="size of screenshots, frames and videos" onChange={e => onCaptureSizeChange(e.target.value)}>
+                    {CaptureFrameUtil.SIZES.map(({ id, width, height }) => <option key={id} value={id}>{`${id} · ${width} × ${height}`}</option>)}
+                </PaneSelect>
+            </PaneRow>
 
             <Segments<TAddMode>
                 label="how to add keys"

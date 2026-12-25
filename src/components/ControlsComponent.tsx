@@ -11,6 +11,7 @@ import { ScreenshotUtil } from '../utils/ScreenshotUtil';
 import { useElevationRaster } from '../utils/useElevationRaster';
 import { IControlsProps } from './types/IControlsProps';
 import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
+import { useCaptureSize } from '../utils/useCaptureSize';
 
 /**
  * component handling map controls (no actualy contribution to the dom)
@@ -24,6 +25,10 @@ function ControlsComponent(props: IControlsProps) {
     const { gl, scene, camera, invalidate, size } = useThree();
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
     const rasterData = useElevationRaster();
+    const captureSize = useCaptureSize();
+    // for setView, which is created once
+    const captureSizeRef = useRef(captureSize);
+    captureSizeRef.current = captureSize;
 
     /**
      * what the camera's height depends on, for the handlers of the controls
@@ -76,7 +81,7 @@ function ControlsComponent(props: IControlsProps) {
                 if (fov !== undefined && perspective.isPerspectiveCamera) {
                     // the prop follows with the same value, so the camera is not moved for it (see the effect on fov)
                     fovRef.current = fov;
-                    const cameraFov = CaptureFrameUtil.toCameraFov(fov, perspective.aspect);
+                    const cameraFov = CaptureFrameUtil.toCameraFov(fov, perspective.aspect, captureSizeRef.current);
                     if (perspective.fov !== cameraFov) {
                         perspective.fov = cameraFov;
                         perspective.updateProjectionMatrix();
@@ -241,14 +246,14 @@ function ControlsComponent(props: IControlsProps) {
 
     /**
      * the field of view, before the frame is drawn; when it changes the camera moves along its line of sight so the globe keeps its size on screen and only the perspective changes (see CenterViewUtil.toViewAtFov)
-     * the field of view set spans the capture frame's height, on a view narrower than the frame (a band) the camera's is wider (see CaptureFrameUtil.toCameraFov), a new size of the view only changes the camera's
+     * the field of view set spans the capture frame's shorter side, on a view narrower than the frame (a band) and around an upright frame the camera's is wider (see CaptureFrameUtil.toCameraFov), a new size of the view or the frame only changes the camera's
      */
     useLayoutEffect(() => {
         const perspective = camera as PerspectiveCamera;
         const controls = controlsRef.current;
         const fovFrom = fovRef.current;
         fovRef.current = fov;
-        const cameraFov = CaptureFrameUtil.toCameraFov(fov, size.height > 0 ? size.width / size.height : perspective.aspect);
+        const cameraFov = CaptureFrameUtil.toCameraFov(fov, size.height > 0 ? size.width / size.height : perspective.aspect, captureSize);
         if (!perspective.isPerspectiveCamera || perspective.fov === cameraFov) {
             return;
         }
@@ -270,7 +275,7 @@ function ControlsComponent(props: IControlsProps) {
         perspective.updateProjectionMatrix();
         controls?.update();
         invalidate();
-    }, [camera, fov, size.width, size.height, invalidate]);
+    }, [camera, fov, captureSize, size.width, size.height, invalidate]);
 
     useFrame(({ gl, scene, camera }) => {
 

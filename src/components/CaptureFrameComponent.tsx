@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ScreenshotUtil } from "../utils/ScreenshotUtil";
+import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
+import { useCaptureSize } from "../utils/useCaptureSize";
 
 /**
  * overlay marking the part of the view that ends up in frames captured by the ScreenshotUtil, always shown
@@ -27,7 +28,8 @@ function CaptureFrameComponent() {
         return () => resizeObserver.disconnect();
     }, []);
 
-    const rect = ScreenshotUtil.getCaptureRect(viewSize.w, viewSize.h);
+    const captureSize = useCaptureSize();
+    const rect = CaptureFrameUtil.getCaptureRect(viewSize.w, viewSize.h, captureSize);
 
     // cropped left and right on a wide view, above and below on a narrow one
     const cropped = rect.w < viewSize.w - 0.5 || rect.h < viewSize.h - 0.5;
