@@ -1,7 +1,8 @@
 import { Box } from "@mui/material";
 import { useState } from "react";
+import { ElevationUtil } from "../utils/ElevationUtil";
 import { IStyleState } from "../utils/StyleUtil";
-import { Pane, PaneColor, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
+import { Pane, PaneColor, PaneFactorRow, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
 import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 
@@ -16,10 +17,9 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
 ];
 
 /**
- * the display sliders, in percent
+ * the display sliders in percent, the relief is not among them: it is shown as its exaggeration
  */
-const AMOUNT_LABELS: { key: TLayerAmountKey, label: string, title: string }[] = [
-    { key: 'reliefHeight', label: 'relief', title: 'height of the terrain, scaled around sea level (100 % is already exaggerated, about 11 times)' },
+const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight'>, label: string, title: string }[] = [
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
     { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
 ];
@@ -55,7 +55,7 @@ function StylePanelComponent(props: IStylePanelProps) {
     const { layers, onLayersChange, styleState, onStyleStateChange, layerRequest, windAutoColor } = props;
 
     const [displayOpen, setDisplayOpen] = useState<boolean>(true);
-    const displayNote = `${LAYER_LABELS.filter(({ key }) => layers[key]).length} on · relief ${Math.round(layers.reliefHeight * 100)} %`;
+    const displayNote = `${LAYER_LABELS.filter(({ key }) => layers[key]).length} on · relief ${ElevationUtil.toExaggeration(layers.reliefHeight)}×`;
 
     return (
         <Pane>
@@ -75,6 +75,13 @@ function StylePanelComponent(props: IStylePanelProps) {
                                         <PaneToggleChip key={key} label={label} title={title} on={layers[key]} onToggle={() => onLayersChange({ ...layers, [key]: !layers[key] })} />
                                     ))}
                                 </Box>
+                                <PaneFactorRow
+                                    label="relief"
+                                    title="how many times higher than in nature the terrain is drawn, scaled around sea level: 1 is to scale, 0 flat"
+                                    value={ElevationUtil.toExaggeration(layers.reliefHeight)}
+                                    max={ElevationUtil.toExaggeration(1)}
+                                    onChange={exaggeration => onLayersChange({ ...layers, reliefHeight: ElevationUtil.toReliefHeight(exaggeration) })}
+                                />
                                 {AMOUNT_LABELS.map(({ key, label, title }) => (
                                     <PanePercentRow
                                         key={key}

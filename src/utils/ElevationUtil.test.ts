@@ -1,4 +1,5 @@
 import { ElevationUtil } from './ElevationUtil';
+import { GeoUtil } from './GeoUtil';
 import { PngUtil } from './PngUtil';
 
 /**
@@ -68,5 +69,19 @@ describe('ElevationUtil with the elevation image of the app', () => {
             expect(Math.abs(elevation - meters), `${name}: ${elevation.toFixed(0)} m, known ${meters} m`).toBeLessThan(60);
         });
     }, 30000);
+
+    it('converts the relief to its exaggeration and back', () => {
+        expect(ElevationUtil.toExaggeration(0)).toBe(0);
+        expect(ElevationUtil.toExaggeration(1)).toBe(15.5);
+        expect(ElevationUtil.toExaggeration(0.15)).toBe(2.3);
+        expect(ElevationUtil.toReliefHeight(0)).toBe(0);
+        expect(ElevationUtil.toReliefHeight(15.5)).toBe(1);
+        for (let tenths = 0; tenths <= 155; tenths++) {
+            expect(ElevationUtil.toExaggeration(ElevationUtil.toReliefHeight(tenths / 10))).toBe(tenths / 10);
+        }
+        // to scale, a mountain of 6371 m is a thousandth of the radius high
+        const value = GeoUtil.TERRAIN_SEA_LEVEL_VALUE + 6371 / ElevationUtil.METERS_PER_VALUE;
+        expect(GeoUtil.toTerrainHeight(value, ElevationUtil.toReliefHeight(1)) - GeoUtil.toTerrainHeight(GeoUtil.TERRAIN_SEA_LEVEL_VALUE)).toBeCloseTo(0.001, 9);
+    });
 
 });

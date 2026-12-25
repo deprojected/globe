@@ -1,4 +1,5 @@
 import { AssetUtil } from "./AssetUtil";
+import { GeoUtil } from "./GeoUtil";
 import { LoadProgressUtil } from "./LoadProgressUtil";
 import { IGrayImage, PngUtil } from "./PngUtil";
 
@@ -20,6 +21,10 @@ export interface IElevationSource {
  */
 const SEA_LEVEL_SAMPLE = 36340.2;
 const SAMPLES_PER_METER = 4.5493;
+/**
+ * mean radius of the earth, 1 in the units of the globe
+ */
+const EARTH_RADIUS_M = 6371000;
 
 /**
  * the shared download and decoding of the 16 bit elevation image (public/images/elev_merge.png)
@@ -37,6 +42,26 @@ export class ElevationUtil {
      * meters per unit of an elevation value 0..1 (as the globe's displacement takes it, see GeoUtil.toTerrainHeight): about 14405 m, so the drawn terrain tops out about 6400 m above sea level
      */
     static readonly METERS_PER_VALUE = 65535 / SAMPLES_PER_METER;
+
+    /**
+     * how many times higher than in nature the terrain is drawn at full relief (reliefHeight 1), about 15.5: heights against the radius of the globe
+     * on flatter caps too, they keep the area of the globe (see GeoUtil.toSphereCapGeo)
+     */
+    static readonly EXAGGERATION_FULL = GeoUtil.TERRAIN_DISPLACEMENT_SCALE / (ElevationUtil.METERS_PER_VALUE / EARTH_RADIUS_M);
+
+    /**
+     * the exaggeration of a relief (reliefHeight, 0..1), to a tenth, as the relief slider shows it
+     */
+    static toExaggeration(reliefHeight: number): number {
+        return Math.round(reliefHeight * ElevationUtil.EXAGGERATION_FULL * 10) / 10;
+    }
+
+    /**
+     * the relief (0..1) of an exaggeration, the highest one shown is full relief exactly
+     */
+    static toReliefHeight(exaggeration: number): number {
+        return exaggeration >= ElevationUtil.toExaggeration(1) ? 1 : Math.max(0, exaggeration / ElevationUtil.EXAGGERATION_FULL);
+    }
 
     /**
      * downloaded and decoded once, whoever asks while it loads shares that load (decoding takes a while)

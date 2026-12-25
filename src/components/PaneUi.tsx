@@ -173,6 +173,22 @@ export const PanePercentRow = (props: { label: string, title?: string, value: nu
     );
 };
 
+/**
+ * a row of a slider for a factor (i.e. 2.5 times) and its field, to a tenth
+ */
+export const PaneFactorRow = (props: { label: string, title?: string, value: number, max: number, step?: number, onChange: (value: number) => void }) => {
+    const { label, title, value, max, step = 0.5, onChange } = props;
+    return (
+        <PaneRow>
+            <PaneLabel title={title}>{label}</PaneLabel>
+            <PaneSlider min={0} max={max} step={step} value={value} aria-label={label} onChange={(_e, v) => onChange(v as number)} />
+            {/* the field also reports when it is left unchanged, which would replace the exact value by the rounded one shown */}
+            <PaneNumberField label={`${label}, times`} min={0} max={max} step={0.1} value={value} width={64} onChange={v => v !== value && onChange(v)} />
+            <Box component="span" sx={{ color: PANEL_TEXT_DIM, width: 12 }}>×</Box>
+        </PaneRow>
+    );
+};
+
 const toCssColor = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
 /**
