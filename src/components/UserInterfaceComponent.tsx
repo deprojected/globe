@@ -599,6 +599,7 @@ function UserInterfaceComponent() {
     return {
       instant: sceneProps.instant,
       degS: sceneProps.degS,
+      fov: layers.fov,
       title,
       subtitle,
       flight,
@@ -606,7 +607,7 @@ function UserInterfaceComponent() {
       progress: frameProgress ?? spanProgress,
       credit,
     };
-  }, [sceneProps.instant, sceneProps.degS, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit]);
+  }, [sceneProps.instant, sceneProps.degS, layers.fov, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);

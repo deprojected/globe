@@ -39,6 +39,17 @@ describe('FrameInfoUtil', () => {
         expect(FrameInfoUtil.toTime(Date.UTC(2026, 11, 10, 14, 30, 59))).toEqual({ date: '2026-12-10', time: '14:30' });
     });
 
+    it('shows less of the globe from closer by for a wider field of view', () => {
+        const sights = [10, 40, 90, 120].map(FrameInfoUtil.toFovSight);
+        for (let i = 1; i < sights.length; i++) {
+            expect(sights[i].distance).toBeLessThan(sights[i - 1].distance);
+            expect(sights[i].visible).toBeLessThan(sights[i - 1].visible);
+        }
+        // the edges of the view touch the globe: the camera is as far as the tangent's end
+        sights.forEach(({ distance, visible }) => expect(Math.cos(visible) * distance).toBeCloseTo(1, 12));
+        expect(sights[3].visible * 180 / Math.PI).toBeCloseTo(30, 9);
+    });
+
     it('formats angles with a fixed number of digits', () => {
         expect(FrameInfoUtil.formatAngle(62.54, false)).toBe('062.5°');
         expect(FrameInfoUtil.formatAngle(180, false)).toBe('180.0°');

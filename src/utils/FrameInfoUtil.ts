@@ -15,6 +15,10 @@ export interface IFrameInfo {
      */
     degS: number;
     /**
+     * the field of view set, in degrees (see ILayerSettings.fov), no gauge where not set
+     */
+    fov?: number;
+    /**
      * the title entered in the capture panel, nothing is shown in the top left corner while it is empty
      */
     title?: string;
@@ -104,6 +108,12 @@ const POLAR_MAJOR = 30;
 const CURVE_LENGTH = 2 * Math.PI * MOON_DISC_RADIUS;
 
 /**
+ * the field of view gauge: the space to the end of the curvature gauge's flat line, and its width, about that of its readout, the camera fits in from 40° on
+ */
+const FOV_GAUGE_GAP = 30;
+const FOV_GAUGE_WIDTH = 105;
+
+/**
  * background of the readouts' boxes, darkening the scene behind the values
  */
 const READOUT_FILL = 'rgba(0, 0, 0, 0.10)';
@@ -125,7 +135,7 @@ const formatAngle = (degrees: number, signed: boolean, integerDigits = 3): strin
 };
 
 /**
- * the frame info: title, instruments for the view (azimuth, polar angle, curvature), time, signature and the moon's phase, in a technical font
+ * the frame info: title, instruments for the view (azimuth, polar angle, curvature, field of view), time, signature and the moon's phase, in a technical font
  * the same function draws onto exported frames and onto the preview in the ui, so the preview matches the output exactly
  *
  * @author deprojected
@@ -194,6 +204,9 @@ export class FrameInfoUtil {
         FrameInfoUtil.drawTitle(context, info, width, height);
         FrameInfoUtil.drawPolarScale(context, view.polar * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawCurvature(context, info.degS, height);
+        if (info.fov !== undefined) {
+            FrameInfoUtil.drawFov(context, info.fov, height);
+        }
         FrameInfoUtil.drawAzimuth(context, view.azimuth * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawTime(context, info.instant, height);
 
@@ -447,6 +460,69 @@ export class FrameInfoUtil {
 
         // the shape of the surface in the middle of the full circle, as the moon's lit fraction
         MoonPhaseUtil.drawDiscLabel(context, FrameInfoUtil.toShape(degS), cx, y + diameter / 2);
+
+    }
+
+    /**
+     * the globe seen from the side with the camera whose field of view it fills, in radii of the globe: the camera's distance from the globe's center,
+     * and the angle at the center from the direction of the camera to where the edges of the view touch the globe, the surface within it is what the camera sees
+     * the wider the view, the closer the camera and the less of the globe is visible
+     */
+    static toFovSight(fov: number): { distance: number, visible: number } {
+        const half = fov / 2 / RAD_TO_DEG;
+        return { distance: 1 / Math.sin(half), visible: Math.PI / 2 - half };
+    }
+
+    /**
+     * the field of view right of the curvature gauge: the globe from the side, as large as the curvature's circle and level with it, the part the camera sees solid and the rest dashed,
+     * the edges of the view from there to the camera on the right (cut off where a narrow view has it too far away), the value above
+     * always for a globe filling the view, so it shows the field of view alone and not how far the view is zoomed (see toFovSight)
+     */
+    private static drawFov(context: CanvasRenderingContext2D, fov: number, height: number): void {
+
+        const radius = CURVE_LENGTH / Math.PI / 2;
+        const left = MARGIN_X + CURVE_LENGTH + FOV_GAUGE_GAP;
+        const cx = left + radius;
+        const y = Math.round(height - MARGIN_Y - HUD_GAUGE_SPACE - radius * 2) + 0.5;
+        const cy = y + radius;
+        const { distance, visible } = FrameInfoUtil.toFovSight(fov);
+
+        // the part of the globe out of sight
+        context.globalAlpha = HUD_DIM_ALPHA * 0.6;
+        context.lineWidth = TICK_WIDTH;
+        context.setLineDash([3, 4]);
+        context.beginPath();
+        context.arc(cx, cy, radius, visible, Math.PI * 2 - visible);
+        context.stroke();
+        context.setLineDash([]);
+
+        // the edges of the view, touching the globe
+        const touchX = Math.cos(visible) * radius;
+        const touchY = Math.sin(visible) * radius;
+        const cameraX = distance * radius;
+        const endX = Math.min(cameraX, FOV_GAUGE_WIDTH - radius);
+        const endY = touchY * (cameraX - endX) / (cameraX - touchX);
+        context.globalAlpha = HUD_DIM_ALPHA;
+        context.beginPath();
+        context.moveTo(cx + touchX, cy - touchY);
+        context.lineTo(cx + endX, cy - endY);
+        context.moveTo(cx + touchX, cy + touchY);
+        context.lineTo(cx + endX, cy + endY);
+        context.stroke();
+
+        // the part in sight, and the camera
+        context.globalAlpha = HUD_ALPHA;
+        context.lineWidth = LINE_WIDTH * 1.5;
+        context.beginPath();
+        context.arc(cx, cy, radius, -visible, visible);
+        context.stroke();
+        if (cameraX <= endX) {
+            context.beginPath();
+            context.arc(cx + cameraX, cy, 2.5, 0, Math.PI * 2);
+            context.fill();
+        }
+
+        FrameInfoUtil.drawReadout(context, 'FOV', formatAngle(fov, false), left + FOV_GAUGE_WIDTH / 2, y - 30, 'center');
 
     }
 

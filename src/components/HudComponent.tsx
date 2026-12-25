@@ -7,7 +7,7 @@ import { useHudFont } from "../utils/FontUtil";
 import { IViewApi } from "./types/IControlsProps";
 
 /**
- * the frame info over the scene, in the area captured into frames: title, instruments (azimuth, polar angle, curvature), time, signature and the moon's phase, as they appear in captured frames (see FrameInfoUtil)
+ * the frame info over the scene, in the area captured into frames: title, instruments (azimuth, polar angle, curvature, field of view), time, signature and the moon's phase, as they appear in captured frames (see FrameInfoUtil)
  * drawn with the same functions as the captured frames (see ScreenshotUtil), so position, size and lines match the output
  * covers the same area as the scene canvas (both fill their parent) and follows its size, clicks go through to the scene
  *
