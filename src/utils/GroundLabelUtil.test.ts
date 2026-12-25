@@ -3,7 +3,7 @@ import { IRasterData } from '../raster/IRasterData';
 import { GeoUtil } from './GeoUtil';
 import { GroundLabelUtil } from './GroundLabelUtil';
 
-const uniformRaster = (value: number): IRasterData => ({ width: 360, height: 180, values: new Array(360 * 180).fill(value) });
+const uniformRaster = (value: number): IRasterData => ({ width: 360, height: 180, samples: new Uint8Array(360 * 180).fill(Math.round(value * 255)) });
 
 /**
  * an oblique ray (from above and to the side) toward a position at the given height
@@ -73,14 +73,14 @@ describe('GroundLabelUtil', () => {
 
     it('finds the first rise of the terrain along a grazing ray, not the ground behind it', () => {
         // sea, with a ridge from 20 to 21 degrees north
-        const values: number[] = [];
+        const samples = new Uint8Array(360 * 180);
         for (let y = 0; y < 180; y++) {
             const lat = 90 - (y + 0.5);
             for (let x = 0; x < 360; x++) {
-                values.push(lat > 20 && lat < 21 ? 1 : 0.2);
+                samples[y * 360 + x] = lat > 20 && lat < 21 ? 255 : 51;
             }
         }
-        const ridge: IRasterData = { width: 360, height: 180, values };
+        const ridge: IRasterData = { width: 360, height: 180, samples };
         // from over the equator, low enough to pass the ridge below its top, toward the sea at 30 degrees north
         const origin = GeoUtil.degToSphereCapPos(-180, 0, GeoUtil.toSphereCapGeo(180, 0)).multiplyScalar(1.133);
         const direction = GeoUtil.degToSphereCapPos(-180, 30, GeoUtil.toSphereCapGeo(180, GroundLabelUtil.toOffH(0, 30))).sub(origin);

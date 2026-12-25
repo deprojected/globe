@@ -1,6 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PlaneGeometry, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, WebGLRenderTarget } from "three";
+import { DeviceUtil } from "../utils/DeviceUtil";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
 import { createWindUniforms, useWindPair, WIND_PARS } from "../utils/useWindPair";
 import { IWindIndex, IWindStyle, WindUtil } from "../utils/WindUtil";
@@ -36,6 +37,10 @@ const STATE_WIDTH = WindUtil.PARTICLE_ROW;
  * in half floats where the gpu can draw into them (smooth fading tails), else in 8 bit
  */
 const TRAIL_WIDTH = 4096;
+/**
+ * the width on phones and tablets, a quarter of the memory: two textures per level take 180 MB at 4096, with three levels shown more than a tablet may have left
+ */
+const TRAIL_WIDTH_TOUCH = 2048;
 /**
  * half the width of a trail in texels, the soft edge of a texel on either side (see PARTICLE_FRAGMENT)
  */
@@ -244,7 +249,7 @@ function WindComponent(props: IWindProps) {
             type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, generateMipmaps: false,
         }));
         // smaller where the gpu does not take textures that large
-        const trailWidth = Math.min(TRAIL_WIDTH, gl.capabilities.maxTextureSize);
+        const trailWidth = DeviceUtil.toTextureSize(TRAIL_WIDTH, TRAIL_WIDTH_TOUCH, gl.capabilities.maxTextureSize);
         // half floats where the gpu can draw into them
         const floatTrails = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
         const trailTargets = [0, 1].map(() => {
@@ -320,7 +325,7 @@ function WindComponent(props: IWindProps) {
         particles.frustumCulled = false;
         const particleScene = new Scene().add(particles);
 
-        return { camera, windUniforms, floatTrails, stateTargets, trailTargets, updateMaterial, updateScene, fadeMaterial, fadeScene, particleMaterial, particleScene, quad, particleGeometry, current: 0 };
+        return { camera, windUniforms, floatTrails, trailShare: trailWidth / TRAIL_WIDTH, stateTargets, trailTargets, updateMaterial, updateScene, fadeMaterial, fadeScene, particleMaterial, particleScene, quad, particleGeometry, current: 0 };
 
     }, [gl, index, stateHeight]);
 
@@ -363,7 +368,8 @@ function WindComponent(props: IWindProps) {
 
     useEffect(() => {
         gpu.particleMaterial.uniforms.uColor.value.setHex(trailColor);
-        gpu.particleMaterial.uniforms.uOpacity.value = opacity * WindUtil.toOpacityWeight(trailColor);
+        // lines are a texel wide, so wider on screen in a smaller texture: as much fainter, the wind looks as strong
+        gpu.particleMaterial.uniforms.uOpacity.value = opacity * WindUtil.toOpacityWeight(trailColor) * gpu.trailShare;
         gpu.updateMaterial.uniforms.uAdvance.value = advance;
         // within a key sequence (entering another range) the trails take the new style as they go, otherwise the still is drawn again with it
         if (lastFrame.current === undefined) {

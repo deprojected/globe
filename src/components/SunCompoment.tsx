@@ -1,6 +1,7 @@
 import { invalidate, useFrame, useThree } from '@react-three/fiber';
 import { JSX, useEffect, useMemo, useRef, useState } from 'react';
 import { BufferGeometry, Color, DirectionalLight, DoubleSide, MeshPhysicalMaterial, Object3D, PointLight, PointLightHelper, Sprite, Vector3 } from 'three';
+import { DeviceUtil } from '../utils/DeviceUtil';
 import { GeoUtil } from '../utils/GeoUtil';
 import { ISunProps } from './types/ISunProps';
 import { MoonPhaseUtil } from '../utils/MoonPhaseUtil';
@@ -41,6 +42,12 @@ const SHADOW_BOUND_OFF_H = 0.035;
  */
 const POINT_SHADOW_BIAS = -0.0004;
 const DIRECTIONAL_SHADOW_BIAS = -0.0002;
+
+/**
+ * side of the directional light's shadow map, smaller on phones and tablets to save memory (130 MB at 4096, a quarter at 2048)
+ */
+const DIRECTIONAL_SHADOW_SIZE = 4096;
+const DIRECTIONAL_SHADOW_SIZE_TOUCH = 2048;
 
 /**
  * radius around the origin that encloses the whole sphere cap (including terrain and clouds) for the given degS
@@ -141,8 +148,8 @@ const SunCompoment = (props: ISunProps) => {
     light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = true;
     light.shadow.bias = DIRECTIONAL_SHADOW_BIAS;
-    // one map for the whole globe, about 2.1 / 4096 = 0.0005 world units per texel
-    const mapSize = Math.min(4096, gl.capabilities.maxTextureSize);
+    // one map for the whole globe, about 2.1 / 4096 = 0.0005 world units per texel (twice that on touch devices)
+    const mapSize = DeviceUtil.toTextureSize(DIRECTIONAL_SHADOW_SIZE, DIRECTIONAL_SHADOW_SIZE_TOUCH, gl.capabilities.maxTextureSize);
     light.shadow.mapSize.width = mapSize;
     light.shadow.mapSize.height = mapSize;
 

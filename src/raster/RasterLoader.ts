@@ -4,7 +4,7 @@ import { IRasterData } from "./IRasterData";
 export class RasterLoader {
 
     /**
-     * load from the given url and return a promise resolving to an instance of Uint8Array
+     * load from the given url and return a promise resolving to its samples (8 bit)
      * @param url
      */
     async load(url: string): Promise<IRasterData> {
@@ -22,26 +22,20 @@ export class RasterLoader {
                 ctx.drawImage(image, 0, 0, image.width, image.height);
                 const imageData = ctx.getImageData(0, 0, image.width, image.height);
 
-                const values: number[] = [];
+                // the canvas holds as much memory as the pixels read from it, zero size frees it
+                canvasElement.width = 0;
+                canvasElement.height = 0;
 
-                let pixelIndex: number;
-                let valR: number;
-                // let valG: number;
-                // let valB: number;
-                for (let y = 0; y < image.height; y++) {
-                    for (let x = 0; x < image.width; x++) {
-                        pixelIndex = (y * image.width + x) * 4;
-                        valR = imageData.data[pixelIndex + 0] / 255;
-                        // valG = imageData.data[pixelIndex + 1] / 255;
-                        // valB = imageData.data[pixelIndex + 2] / 255;
-                        values.push(valR);
-                    }
+                // the red channel, the image is grey
+                const samples = new Uint8Array(imageData.width * imageData.height);
+                for (let i = 0; i < samples.length; i++) {
+                    samples[i] = imageData.data[i * 4];
                 }
 
                 resolve({
-                    width: image.width,
-                    height: image.height,
-                    values
+                    width: imageData.width,
+                    height: imageData.height,
+                    samples
                 });
                 // console.log('image loaded', image.src, image.width, image.height, imageData);
             });

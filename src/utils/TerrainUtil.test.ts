@@ -7,13 +7,13 @@ import { TerrainUtil } from './TerrainUtil';
  * a raster whose value grows with x and y, so interpolation errors show
  */
 const createRaster = (width: number, height: number): IRasterData => {
-    const values: number[] = [];
+    const samples = new Uint8Array(width * height);
     for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
-            values.push(((x * 7 + y * 13) % 255) / 255);
+            samples[y * width + x] = (x * 7 + y * 13) % 255;
         }
     }
-    return { width, height, values };
+    return { width, height, samples };
 };
 
 /**

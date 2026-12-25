@@ -19,6 +19,9 @@ export class RasterUtil {
         return rasterData;
     }
 
+    /**
+     * the value (0..1) at a pixel position, interpolated between the pixels around it
+     */
     static getRasterValue(rasterData: IRasterData, x: number, y: number) {
 
         const xA = Math.floor(x);
@@ -29,10 +32,10 @@ export class RasterUtil {
         const yB = Math.ceil(y);
         const yF = y - yA;
 
-        const valXAYA = rasterData.values[yA * rasterData.width + xA];
-        const valXAYB = rasterData.values[yB * rasterData.width + xA];
-        const valXBYA = rasterData.values[yA * rasterData.width + xB];
-        const valXBYB = rasterData.values[yB * rasterData.width + xB];
+        const valXAYA = rasterData.samples[yA * rasterData.width + xA];
+        const valXAYB = rasterData.samples[yB * rasterData.width + xA];
+        const valXBYA = rasterData.samples[yA * rasterData.width + xB];
+        const valXBYB = rasterData.samples[yB * rasterData.width + xB];
 
         const interpolateValue = (a: number, b: number, f: number) => {
             return a + (b - a) * f;
@@ -45,7 +48,8 @@ export class RasterUtil {
         // final interpolation
         const valRes = interpolateValue(valFYA, valFYB, yF);
 
-        return valRes;
+        // the samples are bytes
+        return valRes / 255;
 
     }
 

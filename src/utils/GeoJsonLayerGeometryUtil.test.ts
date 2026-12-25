@@ -3,7 +3,7 @@ import { GeoJsonLayerGeometryUtil } from './GeoJsonLayerGeometryUtil';
 describe('GeoJsonLayerGeometryUtil', () => {
 
     it('leaves out outline edges along a pole, keeps those near it that cross the parallels', () => {
-        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        const raster = { width: 4, height: 2, samples: new Uint8Array(8) };
         const outlineLats = (ring: number[][]) => {
             const { lines } = GeoJsonLayerGeometryUtil.build([{ geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} }], raster);
             return Array.from(lines.lats);
@@ -41,7 +41,7 @@ describe('GeoJsonLayerGeometryUtil', () => {
     });
 
     it('draws a border two polygons share once, with the polygon that comes first', () => {
-        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        const raster = { width: 4, height: 2, samples: new Uint8Array(8) };
         const square = (lon: number) => ({ geometry: { type: 'Polygon' as const, coordinates: [[[lon, 0], [lon + 10, 0], [lon + 10, 10], [lon, 10], [lon, 0]]] }, properties: {} });
         /**
          * the features of the segments along lon 10 (both ends on it), and the count of all segments
@@ -67,7 +67,7 @@ describe('GeoJsonLayerGeometryUtil', () => {
     });
 
     it('takes an edge shifted by a full turn as the same edge', () => {
-        const raster = { width: 4, height: 2, values: new Array(8).fill(0) };
+        const raster = { width: 4, height: 2, samples: new Uint8Array(8) };
         // the second square written with longitudes a turn further east
         const a = { geometry: { type: 'Polygon' as const, coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] }, properties: {} };
         const b = { geometry: { type: 'Polygon' as const, coordinates: [[[370, 0], [380, 0], [380, 10], [370, 10], [370, 0]]] }, properties: {} };
