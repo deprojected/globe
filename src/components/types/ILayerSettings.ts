@@ -67,7 +67,7 @@ export type TLayerAmountKey = Exclude<{ [K in keyof ILayerSettings]: ILayerSetti
  * the range of the field of view in degrees: narrow as a telephoto lens, wide beyond which the edges stretch too far
  */
 export const FOV_MIN = 10;
-export const FOV_MAX = 100;
+export const FOV_MAX = 120;
 
 const COLOR_KEYS: readonly string[] = ['washColor'] satisfies TLayerColorKey[];
 

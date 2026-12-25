@@ -114,8 +114,10 @@ describe('CenterViewUtil', () => {
         const far = { position: [0, 2.4, 3.6] as TVec3, target: [0, 0, 0] as TVec3 };
 
         it('keeps the globe at its size on screen, the camera moved along its line of sight', () => {
-            for (const fov of [10, 25, 70, 100]) {
-                const view = CenterViewUtil.toViewAtFov(far, 180, 40, fov, 3);
+            // the real distance to the ground, the widest view comes close to it
+            const ground = new Vector3(...far.position).length() - GeoUtil.toSphereCapGeo(180, 0).radius;
+            for (const fov of [10, 25, 70, 100, 120]) {
+                const view = CenterViewUtil.toViewAtFov(far, 180, 40, fov, ground);
                 expect(toScreenReach(view, fov)).toBeCloseTo(toScreenReach(far, 40), 4);
                 expect(view.target).toEqual(far.target);
                 const direction = new Vector3(...view.position).normalize();

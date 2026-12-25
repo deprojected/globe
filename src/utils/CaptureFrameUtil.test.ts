@@ -1,3 +1,4 @@
+import { FOV_MAX } from '../components/types/ILayerSettings';
 import { CaptureFrameUtil } from './CaptureFrameUtil';
 
 const WIDE = CaptureFrameUtil.toSize('16:10');
@@ -26,6 +27,8 @@ describe('CaptureFrameUtil', () => {
         const fov = CaptureFrameUtil.toCameraFov(40, aspect, WIDE);
         // the band's share of the camera's height times the tangent of its half angle is that of the field of view set
         expect(Math.tan(fov * Math.PI / 360) * CaptureFrameUtil.toFrameShare(aspect, WIDE)).toBeCloseTo(Math.tan(20 * Math.PI / 180), 12);
+        // the widest set still fits the band of a phone held upright
+        expect(CaptureFrameUtil.toCameraFov(FOV_MAX, 412 / 915, WIDE)).toBeLessThan(CaptureFrameUtil.FOV_CAMERA_MAX);
         expect(CaptureFrameUtil.toCameraFov(100, 0.05, WIDE)).toBe(CaptureFrameUtil.FOV_CAMERA_MAX);
     });
 
