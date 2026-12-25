@@ -1,4 +1,4 @@
-import { Dispatch, RefObject, SetStateAction, useEffect, useRef, useState } from "react";
+import { Dispatch, RefObject, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { Vector3 } from "three";
 import { IViewApi } from "../components/types/IControlsProps";
 import { IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
@@ -13,6 +13,7 @@ import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
 import { LabelPickUtil, TLabelProjector } from "./LabelPickUtil";
 import { NotificationUtil } from "./NotificationUtil";
+import { RubberbandUtil } from "./RubberbandUtil";
 import { TJoinRefusal, TriangleStripUtil } from "./TriangleStripUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 
@@ -58,7 +59,7 @@ export interface IPickingProps {
 
 /**
  * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip
- * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates
+ * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
@@ -103,6 +104,20 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
      * the name of the feature (see LabelPickUtil), or else the coordinates under the mouse while placing a label, shown next to the cursor (not part of captured frames)
      */
     const [pickHover, setPickHover] = useState<IPickHover>();
+    /**
+     * the place a click would take while the mouse hovers, null off the globe, undefined without a mouse: a finger has no place before it taps, so there is no rubberband
+     * kept from one pick to the next, so the lines stay while the mouse rests after a click
+     */
+    const [mousePlace, setMousePlace] = useState<{ lon: number, lat: number } | null>();
+    useEffect(() => {
+        if (!picking) {
+            setMousePlace(undefined);
+        }
+    }, [picking]);
+    const rubberband = useMemo(
+        () => mousePlace !== undefined ? RubberbandUtil.toRubberband(picking, picked, triangles.find(t => t.id === extendTriangleId), mousePlace ?? undefined) : undefined,
+        [picking, picked, triangles, extendTriangleId, mousePlace]
+    );
     /**
      * the layers as rendered, for the label search while picking (the picking handlers are set up once per picking)
      */
@@ -170,6 +185,11 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         return;
                     }
                     const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
+                    if (hoverEvent.pointerType === 'touch') {
+                        setMousePlace(undefined);
+                    } else {
+                        setMousePlace(named ? { lon: named.lon, lat: named.lat } : ground ? { lon: ground.lon, lat: ground.lat } : null);
+                    }
                     const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
                     const strip = picking === 'triangleNext' ? trianglesRef.current.find(t => t.id === extendTriangleId) : undefined;
                     if (strip && (named || ground)) {
@@ -188,6 +208,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         const handlePointerLeave = () => {
             hoverEvent = undefined;
             setPickHover(undefined);
+            setMousePlace(prev => prev === undefined ? prev : null);
         };
 
         // a click is a press and release at (almost) the same place, anything more is a drag of the view
@@ -291,6 +312,6 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         // the refs and setters passed in keep their identity
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [picking, picked, extendTriangleId]);
-    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover };
+    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband };
 
 };

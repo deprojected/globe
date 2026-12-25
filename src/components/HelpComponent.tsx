@@ -199,12 +199,12 @@ function HelpComponent(props: IHelpProps) {
                     Labels are remembered in this browser.
                 </P>
                 <P>
-                    Great circles: "+ place a great circle", then click its start and its end on the globe, both found like labels (esc or the button again cancels). The short way between them is drawn like a flight route, the rest of the circle as a thin line in the same color, both on the ground, and each end gets a label.
+                    Great circles: "+ place a great circle", then click its start and its end on the globe, both found like labels (esc or the button again cancels); with a mouse a dashed line runs from the start to the pointer. The short way between them is drawn like a flight route, the rest of the circle as a thin line in the same color, both on the ground, and each end gets a label.
                     "from" and "to" (unfolded) change the texts of the labels, ✕ removes it and its keyframes.
                     Great circles are remembered in this browser.
                 </P>
                 <P>
-                    Triangles: "+ place a triangle", then click its three corners on the globe, found like labels (esc or the button again cancels). Its sides are the short ways along the great circles through the corners, so it is a spherical triangle: its angles add up to more than 180°, and what they have more is the spherical excess.
+                    Triangles: "+ place a triangle", then click its three corners on the globe, found like labels (esc or the button again cancels); with a mouse dashed lines show the sides to the pointer, also for the next corners of a strip. Its sides are the short ways along the great circles through the corners, so it is a spherical triangle: its angles add up to more than 180°, and what they have more is the spherical excess.
                     The excess is proportional to the area (about 1.41° per million km²): it is 90° for an eighth of the earth, with three right angles, and only seconds of arc for a triangle of a few hundred km². Each corner is marked with an arc and its angle, the middle with the excess, they fade out where there is no room for them on screen (zoomed far out); a corner shared by triangles gets its label once; unfolded in the content tab are the angles, the lengths of the sides, the sum of the angles, the excess and the area, all on a sphere of 6371 km.
                     The numbers are those on the globe whatever the curvature shown: on the flat map the sides bend and the drawn angles no longer match them.
                     The three corners must not lie on one great circle. The fields next to A, B and C change the texts of the labels, ✕ removes the triangle.

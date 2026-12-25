@@ -498,7 +498,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle or the corners of a triangle by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles });
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -667,7 +667,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} rubberband={rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />

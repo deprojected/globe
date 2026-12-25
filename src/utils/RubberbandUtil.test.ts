@@ -1,0 +1,37 @@
+import { RubberbandUtil } from './RubberbandUtil';
+import { TriangleUtil } from './TriangleUtil';
+
+const A = { text: 'A', lon: 0, lat: 0 };
+const B = { text: 'B', lon: 20, lat: 0 };
+const C = { text: 'C', lon: 10, lat: 20 };
+const PLACE = { lon: 10, lat: -20 };
+
+describe('RubberbandUtil', () => {
+
+    it('runs from the start of a great circle to the mouse', () => {
+        expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, PLACE)).toEqual({ kind: 'circle', lines: [[A, PLACE]] });
+        expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, undefined)).toBeUndefined();
+    });
+
+    it('shows the sides of a triangle, the one between picked corners also off the globe', () => {
+        expect(RubberbandUtil.toRubberband('triangleB', [A], undefined, PLACE)?.lines).toEqual([[A, PLACE]]);
+        expect(RubberbandUtil.toRubberband('triangleC', [A, B], undefined, PLACE)).toEqual({ kind: 'triangle', lines: [[A, B], [A, PLACE], [B, PLACE]] });
+        expect(RubberbandUtil.toRubberband('triangleC', [A, B], undefined, undefined)?.lines).toEqual([[A, B]]);
+    });
+
+    it('shows the sides a next corner of a strip would add, none where it can not be added', () => {
+        const strip = TriangleUtil.create([A, B, C]);
+        expect(RubberbandUtil.toRubberband('triangleNext', [], strip, PLACE)?.lines).toEqual([[A, PLACE], [B, PLACE]]);
+        expect(RubberbandUtil.toRubberband('triangleNext', [], strip, { lon: 10, lat: 5 })).toBeUndefined();
+        expect(RubberbandUtil.toRubberband('triangleNext', [], strip, undefined)).toBeUndefined();
+    });
+
+    it('leaves out lines without a great circle of their own, and has none before the first place or for a label', () => {
+        expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, A)).toBeUndefined();
+        expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, { lon: 180, lat: 0 })).toBeUndefined();
+        expect(RubberbandUtil.toRubberband('circleFrom', [], undefined, PLACE)).toBeUndefined();
+        expect(RubberbandUtil.toRubberband('label', [], undefined, PLACE)).toBeUndefined();
+        expect(RubberbandUtil.toRubberband(undefined, [], undefined, PLACE)).toBeUndefined();
+    });
+
+});

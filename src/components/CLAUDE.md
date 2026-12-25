@@ -16,6 +16,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
 | `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `EclipsePathComponent` | user content placed on the ground |
+| `RubberbandComponent` | the dashed lines to the mouse while a great circle or a triangle is placed |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
 | `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |
 | `Object3DComponent` | not imported anywhere at the moment |

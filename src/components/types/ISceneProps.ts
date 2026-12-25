@@ -5,6 +5,7 @@ import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
 import { ITriangle } from "./ITriangle";
 import { ISymbology } from "./ISymbology";
+import { IRubberband } from "../../utils/RubberbandUtil";
 import { ISceneSelection } from "../../utils/SceneSelectUtil";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
@@ -55,6 +56,10 @@ export interface ISceneProps {
      * spherical triangles through three places picked on the globe
      */
     triangles?: ITriangle[];
+    /**
+     * the lines to the mouse while a great circle or a triangle is placed
+     */
+    rubberband?: IRubberband;
     /**
      * eclipses added through the layers panel
      */
