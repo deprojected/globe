@@ -9,10 +9,15 @@ import { IRubberband } from "../utils/RubberbandUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { IRouteSymbol } from "./types/IRouteSymbol";
 
+/**
+ * width of the rubberband as a share of the line's, thinner so it reads as a preview and hides less of the place under the mouse
+ */
+const WIDTH_SHARE = 0.5;
+
 export interface IRubberbandProps {
     rubberband: IRubberband;
     /**
-     * the symbol of the line that is being placed, the rubberband takes its color, opacity and width
+     * the symbol of the line that is being placed, the rubberband takes its color and opacity, and a share of its width
      */
     routeSymbol: IRouteSymbol;
     degS: number;
@@ -73,7 +78,7 @@ function RubberbandComponent(props: IRubberbandProps) {
     useLayoutEffect(() => {
         line.material.color.set(color);
         line.material.opacity = opacity;
-        line.material.linewidth = width;
+        line.material.linewidth = width * WIDTH_SHARE;
         invalidate();
     }, [line, color, opacity, width, invalidate]);
 
