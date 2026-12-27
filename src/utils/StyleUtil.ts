@@ -9,6 +9,7 @@ import { IFlightTrack } from "../components/types/IFlightTrack";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
+import { IBuffer } from "../components/types/IBuffer";
 import { IEclipseItem } from "../components/types/IEclipseItem";
 import { EclipseUtil, IEclipse } from "./EclipseUtil";
 
@@ -51,11 +52,12 @@ export interface IStyleVisibility {
      */
     flights: Record<string, boolean>;
     /**
-     * labels, great circles and triangles by their id (they are placed in this browser)
+     * labels, great circles, triangles and buffers by their id (they are placed in this browser)
      */
     labels: Record<string, boolean>;
     circles: Record<string, boolean>;
     triangles: Record<string, boolean>;
+    buffers: Record<string, boolean>;
     /**
      * the eclipses shown
      */
@@ -73,6 +75,7 @@ export interface IStyleState {
     labels: IGroundLabel[];
     circles: IGreatCircle[];
     triangles: ITriangle[];
+    buffers: IBuffer[];
     eclipses: IEclipseItem[];
 }
 
@@ -115,7 +118,7 @@ const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: bool
 /**
  * every element shown, no eclipse
  */
-const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, triangles: {}, eclipses: [] });
+const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, triangles: {}, buffers: {}, eclipses: [] });
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -128,6 +131,7 @@ const sanitizeVisibility = (value: any): IStyleVisibility => ({
     labels: sanitizeFlags(value?.labels),
     circles: sanitizeFlags(value?.circles),
     triangles: sanitizeFlags(value?.triangles),
+    buffers: sanitizeFlags(value?.buffers),
     eclipses: (Array.isArray(value?.eclipses) ? value.eclipses : [])
         .filter((e: any) => (e?.body === 'solar' || e?.body === 'lunar') && typeof e.kind === 'string' && isFiniteNumber(e.peak))
         .map((e: any) => ({ body: e.body, kind: e.kind, peak: e.peak })),
@@ -299,6 +303,7 @@ export class StyleUtil {
                 labels: Object.fromEntries(state.labels.map(l => [l.id, l.visible])),
                 circles: Object.fromEntries(state.circles.map(c => [c.id, c.visible])),
                 triangles: Object.fromEntries(state.triangles.map(t => [t.id, t.visible])),
+                buffers: Object.fromEntries(state.buffers.map(b => [b.id, b.visible])),
                 eclipses: state.eclipses.filter(e => e.visible).map(({ body, kind, peak }) => ({ body, kind, peak })),
             },
         };
@@ -330,6 +335,10 @@ export class StyleUtil {
         return triangles.map(t => ({ ...t, visible: style.visibility.triangles[t.id] ?? true }));
     }
 
+    static applyBuffers(style: IStyle, buffers: IBuffer[]): IBuffer[] {
+        return buffers.map(b => ({ ...b, visible: style.visibility.buffers[b.id] ?? true }));
+    }
+
     /**
      * the eclipses the style lists shown (added where they are not stored yet), all others hidden (they stay stored, with their keys)
      */
@@ -354,6 +363,7 @@ export class StyleUtil {
             labels: StyleUtil.applyLabels(style, state.labels),
             circles: StyleUtil.applyCircles(style, state.circles),
             triangles: StyleUtil.applyTriangles(style, state.triangles),
+            buffers: StyleUtil.applyBuffers(style, state.buffers),
             eclipses: StyleUtil.applyEclipses(style, state.eclipses),
         };
     }
@@ -375,6 +385,7 @@ export class StyleUtil {
             labels: s.labels.map(l => l.visible),
             circles: s.circles.map(c => c.visible),
             triangles: s.triangles.map(t => t.visible),
+            buffers: s.buffers.map(b => b.visible),
             eclipses: s.eclipses.filter(e => e.visible).map(EclipseUtil.toKey).sort(),
         });
         return toText(applied) === toText(state);

@@ -11,6 +11,7 @@ import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { ElevationUtil } from "../utils/ElevationUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
 import { AtmosphereShaderUtil } from "../utils/AtmosphereShaderUtil";
+import { BufferFillUtil, IBufferFillEntry } from "../utils/BufferFillUtil";
 import { TriangleFillUtil } from "../utils/TriangleFillUtil";
 import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
 import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
@@ -90,7 +91,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -155,6 +156,32 @@ function GlobeComponent(props: IGlobeProps) {
         return () => triangleFillUniforms.uTriangleSides.value.dispose();
     }, [triangleFillUniforms]);
     /**
+     * the fill of the geodetic buffers (see BufferFillUtil), uniforms only too
+     * its maps are only made for what is filled, and again when a ring changes, not when a buffer is renamed
+     */
+    const [bufferFillUniforms] = useState(() => BufferFillUtil.createUniforms());
+    const bufferFillEntries = useRef<IBufferFillEntry[]>([]);
+    const bufferFilled = bufferFillOpacity > 0;
+    const bufferFillKey = bufferFilled ? (buffers ?? []).filter(b => b.visible).map(b => `${b.id}:${b.radiiKm.join(',')}`).join('|') : '';
+    useEffect(() => {
+        const start = performance.now();
+        const rings = bufferFilled ? BufferFillUtil.toRings(buffers ?? [], bufferFillFade) : [];
+        bufferFillEntries.current = BufferFillUtil.updateRings(bufferFillUniforms, rings, bufferFillEntries.current);
+        if (rings.length > 0) {
+            console.debug(`⚙ buffer fill, ${rings.length} rings, ${bufferFillEntries.current.length} maps in ${(performance.now() - start).toFixed(0)} ms`);
+        }
+        invalidate();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [bufferFillKey, bufferFillFade, bufferFillUniforms, invalidate]);
+    useEffect(() => {
+        bufferFillUniforms.uBufferOpacity.value = bufferFillOpacity;
+        bufferFillUniforms.uBufferColor.value.setHex(bufferFillColor);
+        invalidate();
+    }, [bufferFillOpacity, bufferFillColor, bufferFillUniforms, invalidate]);
+    useEffect(() => {
+        return () => BufferFillUtil.dispose(bufferFillUniforms);
+    }, [bufferFillUniforms]);
+    /**
      * how dark the washed base is, the gloss is softened on a dark one (see GlossUtil)
      */
     const washDarkness = BaseStyleShaderUtil.toDarkness(wash, washColor);
@@ -166,9 +193,10 @@ function GlobeComponent(props: IGlobeProps) {
             // after the ground fill, so its code runs before the fills
             BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
             TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms, TERRAIN_OFF_H);
+            BufferFillUtil.patchTerrainShader(shader, bufferFillUniforms);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-trianglefill`,
-    }), [atmosphereLand, groundFillUniform, baseStyleUniforms, triangleFillUniforms]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-trianglefill-bufferfill`,
+    }), [atmosphereLand, groundFillUniform, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
 
     /**
      * the environment the gloss reflects, created when the gloss is first switched on

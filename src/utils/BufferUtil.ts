@@ -1,13 +1,11 @@
 import { Position } from "geojson";
+import { DataUtils, Vector3 } from "three";
 import { IBuffer } from "../components/types/IBuffer";
-import { IRouteSymbol } from "../components/types/IRouteSymbol";
 import { IGeoJsonLayerFeature, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
-import { FlightUtil } from "./FlightUtil";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
 import { ObjectUtil } from "./ObjectUtil";
-import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { TerrainUtil } from "./TerrainUtil";
 
 const STORAGE_KEY = 'globe.buffers.v1';
@@ -83,6 +81,43 @@ const MAX_ITERATIONS = 40;
  */
 const BAND_DEG = 0.5;
 const toBand = (lat: number): number => Math.max(0, Math.floor((lat + 90) / BAND_DEG));
+
+/**
+ * a ring is refined where the middle between two of its places is off the radius by more than this (radians, about 200 m), i.e. at the corners where two arcs meet
+ */
+const REFINE_TOLERANCE = 3e-5;
+const REFINE_DEPTH = 6;
+const REFINE_STEPS = 8;
+
+/**
+ * how far from the ring a fill map holds distances, in pixels, beyond it only which side a place is on
+ */
+const FILL_BAND_PX = 2;
+
+/**
+ * the distances to a ring around its feature as an image, for the shader that fills it (see BufferFillUtil)
+ * in the azimuthal equidistant projection: the middle of the image is the center, the way from it to a pixel the distance and direction of its place, so it has no seam and no poles
+ */
+export interface IBufferFillMap {
+    /**
+     * unit vector of the place in the middle, and the direction to the right there
+     */
+    center: [number, number, number];
+    east: [number, number, number];
+    /**
+     * from the middle to the edges, radians, everything beyond is outside
+     */
+    extent: number;
+    /**
+     * the distance the value 1 stands for, radians
+     */
+    band: number;
+    size: number;
+    /**
+     * row by row, -1 within the radius to 1 outside, 0 on the ring, as half floats
+     */
+    data: Uint16Array;
+}
 
 const sources = new WeakMap<TGeoJsonLayerGeometry, ISource>();
 
@@ -227,6 +262,61 @@ const isInside = ({ polygons }: ISource, lon: number, lat: number): boolean => p
 });
 
 const normalizeLon = (lon: number): number => ((lon + 180) % 360 + 360) % 360 - 180;
+
+/**
+ * how much farther than the radius a place is, negative within
+ */
+const toExcess = (source: ISource, unit: TVector, radius: number, chunks = source.chunks): number => {
+    const angle = toBorderAngle(unit, chunks);
+    return angle >= radius && isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? -radius : angle - radius;
+};
+
+const normalize = ([x, y, z]: TVector): TVector => {
+    const length = Math.hypot(x, y, z);
+    return [x / length, y / length, z / length];
+};
+
+/**
+ * places added to a ring where a straight line between two of them leaves the radius: the middle is moved sideways onto it, then the same for both halves
+ */
+const refineRing = (source: ISource, ring: TLonLat[], radius: number): TLonLat[] => {
+    const refined: TLonLat[] = ring.slice(0, 1);
+    const refine = (a: TVector, b: TVector, depth: number) => {
+        const middle = normalize([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+        const excess = toExcess(source, middle, radius);
+        const { normal } = toSegment(a, b);
+        if (depth === 0 || !normal || Math.abs(excess) <= REFINE_TOLERANCE) {
+            return;
+        }
+        const at = (way: number) => normalize([middle[0] + normal[0] * way, middle[1] + normal[1] * way, middle[2] + normal[2] * way]);
+        // no place at the radius is closer than what the middle is off
+        const right = toExcess(source, at(Math.abs(excess)), radius);
+        const left = toExcess(source, at(-Math.abs(excess)), radius);
+        const side = Math.abs(right) < Math.abs(left) ? 1 : -1;
+        let [way0, excess0, way, value] = [0, excess, side * Math.abs(excess), side > 0 ? right : left];
+        const maxWay = toAngle(a, b);
+        for (let i = 0; i < REFINE_STEPS && Math.abs(value) > TOLERANCE; i++) {
+            const next = way - value * (way - way0) / (value - excess0);
+            if (!Number.isFinite(next) || Math.abs(next) > maxWay) {
+                return;
+            }
+            [way0, excess0, way] = [way, value, next];
+            value = toExcess(source, at(way), radius);
+        }
+        if (Math.abs(value) > 1e-6) {
+            return;
+        }
+        const place = at(way);
+        refine(a, place, depth - 1);
+        refined.push(GeoUtil.toLonLat(new Vector3(...place)));
+        refine(place, b, depth - 1);
+    };
+    for (let i = 1; i < ring.length; i++) {
+        refine(toUnit(...ring[i - 1]), toUnit(...ring[i]), REFINE_DEPTH);
+        refined.push(ring[i]);
+    }
+    return refined;
+};
 
 /**
  * the ring around a single point: a small circle
@@ -441,11 +531,6 @@ const sanitizeBuffer = (value: any): IBuffer | undefined => {
  */
 export class BufferUtil {
 
-    /**
-     * the line of all buffers, in the green of the fourth flight
-     */
-    static readonly ROUTE_SYMBOL: IRouteSymbol = RouteSymbolUtil.create(FlightUtil.COLORS[3]);
-
     static readonly MIN_RADIUS_KM = 1;
     /**
      * half way around the earth, there is no place farther away
@@ -475,7 +560,64 @@ export class BufferUtil {
             return [toCircle(geometry.coordinates[0], geometry.coordinates[1], radius)];
         }
         const source = toSource(geometry);
-        return traceRings(source, radius, toLevel(source.chunks, radius, coarse));
+        const rings = traceRings(source, radius, toLevel(source.chunks, radius, coarse));
+        return coarse ? rings : rings.map(ring => refineRing(source, ring, radius));
+    }
+
+    /**
+     * the image of the distances to a ring (see IBufferFillMap), only worked out along the ring
+     * @param size a power of two
+     */
+    static toFillMap(geometry: TGeoJsonLayerGeometry, radiusKm: number, size: number): IBufferFillMap {
+        const source = toSource(geometry);
+        const radius = radiusKm / GreatCircleUtil.EARTH_RADIUS_KM;
+        const sum = source.chunks.reduce<TVector>(([x, y, z], { center }) => [x + center[0], y + center[1], z + center[2]], [0, 0, 0]);
+        const center: TVector = Math.hypot(...sum) > 1e-6 ? normalize(sum) : source.chunks[0].center;
+        const east: TVector = Math.hypot(center[0], center[1]) > 1e-6 ? normalize([-center[1], center[0], 0]) : [1, 0, 0];
+        const north: TVector = [center[1] * east[2] - center[2] * east[1], center[2] * east[0] - center[0] * east[2], center[0] * east[1] - center[1] * east[0]];
+        const reachMax = Math.max(...source.chunks.map(chunk => toAngle(center, chunk.center) + chunk.radius)) + radius;
+        // a few pixels around the ring, so its band is not cut
+        const extent = Math.min(Math.PI, reachMax * (1 + 4 * FILL_BAND_PX / size));
+        const pixel = 2 * extent / size;
+        const band = FILL_BAND_PX * pixel;
+        const data = new Uint16Array(size * size);
+        const within = DataUtils.toHalfFloat(-1);
+        const outside = DataUtils.toHalfFloat(1);
+        const visit = (col: number, row: number, cells: number, chunks: IChunk[]) => {
+            const x = (col + cells / 2) * pixel - extent;
+            const y = (row + cells / 2) * pixel - extent;
+            const way = Math.hypot(x, y);
+            // beyond the opposite side of the earth there is nothing, the pixels in the corners take that place
+            const angle = Math.min(Math.PI, way);
+            const [cos, right, up] = [Math.cos(angle), way > 0 ? Math.sin(angle) * x / way : 0, way > 0 ? Math.sin(angle) * y / way : 0];
+            const unit: TVector = [
+                center[0] * cos + east[0] * right + north[0] * up,
+                center[1] * cos + east[1] * right + north[1] * up,
+                center[2] * cos + east[2] * right + north[2] * up,
+            ];
+            const border = toBorderAngle(unit, chunks);
+            // no way on the ground is longer than in the image
+            const reach = cells === 1 ? 0 : cells * pixel * Math.SQRT1_2 * 1.001;
+            if (Math.abs(border - radius) >= reach + band) {
+                const value = border < radius || isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? within : outside;
+                for (let r = row; r < row + cells; r++) {
+                    data.fill(value, r * size + col, r * size + col + cells);
+                }
+                return;
+            }
+            if (cells === 1) {
+                data[row * size + col] = DataUtils.toHalfFloat(Math.max(-1, Math.min(1, toExcess(source, unit, radius, chunks) / band)));
+                return;
+            }
+            const near = chunks.filter(chunk => toAngle(unit, chunk.center) - chunk.radius <= border + 2 * reach);
+            const half = cells / 2;
+            visit(col, row, half, near);
+            visit(col + half, row, half, near);
+            visit(col, row + half, half, near);
+            visit(col + half, row + half, half, near);
+        };
+        visit(0, 0, size, source.chunks);
+        return { center, east, extent, band, size, data };
     }
 
     /**

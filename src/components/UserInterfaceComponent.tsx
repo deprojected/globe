@@ -474,7 +474,7 @@ function UserInterfaceComponent() {
   /**
    * what a style decides about (see StyleUtil): set in the style section of the view panel
    */
-  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, triangles, eclipses };
+  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, triangles, buffers, eclipses };
   const changeStyleState = (change: Partial<IStyleState>) => {
     if (change.layers) setLayers(change.layers);
     if (change.geoJsonLayers) setGeoJsonLayers(change.geoJsonLayers);
@@ -483,6 +483,7 @@ function UserInterfaceComponent() {
     if (change.labels) setGroundLabels(change.labels);
     if (change.circles) setGreatCircles(change.circles);
     if (change.triangles) setTriangles(change.triangles);
+    if (change.buffers) setBuffers(change.buffers);
     if (change.eclipses) setEclipses(change.eclipses);
   };
 
@@ -497,6 +498,7 @@ function UserInterfaceComponent() {
     setGroundLabels(prev => StyleUtil.applyLabels(style, prev));
     setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
     setTriangles(prev => StyleUtil.applyTriangles(style, prev));
+    setBuffers(prev => StyleUtil.applyBuffers(style, prev));
     setEclipses(prev => StyleUtil.applyEclipses(style, prev));
   };
 

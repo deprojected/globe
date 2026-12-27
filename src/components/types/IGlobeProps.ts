@@ -5,6 +5,7 @@
  * @author deprojected
  * @since 26.08.2023
  */
+import { IBuffer } from "./IBuffer";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { ITriangle } from "./ITriangle";
 
@@ -52,5 +53,18 @@ export interface IGlobeProps {
      */
     triangleFillOpacity: number;
     triangleFillColor: number;
+    /**
+     * the geodetic buffers, the visible ones are filled (see BufferFillUtil)
+     */
+    buffers?: IBuffer[];
+    /**
+     * 0..1, 0 for no fill
+     */
+    bufferFillOpacity: number;
+    bufferFillColor: number;
+    /**
+     * the fill fainter from ring to ring outwards
+     */
+    bufferFillFade: boolean;
     completeCallback: (canvas?: HTMLCanvasElement) => void;
 }

@@ -81,6 +81,16 @@ describe('BufferUtil', () => {
         expectRings(islands, 300, merged);
     });
 
+    it('follows the corners where two arcs meet', () => {
+        const islands: TGeoJsonLayerGeometry = { type: 'MultiPoint', coordinates: [[0, 0], [8, 0]] };
+        const [ring] = BufferUtil.toRing(islands, 500);
+        // the corner lies between them, at the radius from both
+        const corner = Math.max(...ring.filter(([lon]) => Math.abs(lon - 4) < 0.01).map(([, lat]) => lat));
+        expect(corner).toBeCloseTo(Math.acos(Math.cos(500 / GreatCircleUtil.EARTH_RADIUS_KM) / Math.cos(4 * Math.PI / 180)) * 180 / Math.PI, 1);
+        const middles = ring.slice(1).map(([lon, lat], i) => BufferUtil.toDistanceKm(islands, (lon + ring[i][0]) / 2, (lat + ring[i][1]) / 2));
+        expect(Math.max(...middles.map(d => Math.abs(d - 500)))).toBeLessThan(1);
+    });
+
     it('leaves a hole where the inside is farther away, until the radius fills it', () => {
         const withHole: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-4, -4, 4, 4)] };
         const rings = BufferUtil.toRing(withHole, 200);
@@ -100,12 +110,13 @@ describe('BufferUtil', () => {
         expect(around.filter(ring => Math.abs(turns(ring)) === 1)).toHaveLength(1);
     });
 
-    it('draws large countries at the radius, a preview with fewer places too', () => {
-        [country('Russia'), country('Canada')].forEach(geometry => [100, 1000].forEach(radius => {
-            const rings = BufferUtil.toRing(geometry, radius);
-            expect(rings.length).toBeGreaterThan(0);
-            expectRings(geometry, radius, rings);
-        }));
+    it.each([['Russia', 100], ['Russia', 1000], ['Canada', 100], ['Canada', 1000]] as [string, number][])('draws %s at %i km', (name, radius) => {
+        const rings = BufferUtil.toRing(country(name), radius);
+        expect(rings.length).toBeGreaterThan(0);
+        expectRings(country(name), radius, rings);
+    });
+
+    it('draws a preview with fewer places', () => {
         const count = (rings: TLonLat[][]) => rings.reduce((sum, ring) => sum + ring.length, 0);
         expect(count(BufferUtil.toRing(country('Canada'), 1000, true))).toBeLessThan(count(BufferUtil.toRing(country('Canada'), 1000)) / 2);
     });

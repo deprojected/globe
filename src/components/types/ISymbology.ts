@@ -56,6 +56,25 @@ export interface ITriangleLook extends IRouteLook {
 }
 
 /**
+ * how all geodetic buffers look: the line of the rings and the fill
+ */
+export interface IBufferLook {
+    route: IRouteSymbol;
+    /**
+     * 0..1, 0 for no fill (see BufferFillUtil)
+     */
+    fillOpacity: number;
+    /**
+     * undefined for the color of the rings
+     */
+    fillColor?: number;
+    /**
+     * the fill of a buffer with several rings fainter from ring to ring outwards
+     */
+    fillFade: boolean;
+}
+
+/**
  * how a level of the wind looks, and whether it is shown (wherever the wind was fetched for the instant)
  */
 export interface IWindLevelLook extends IWindStyle {
@@ -91,6 +110,7 @@ export interface ISymbology {
     label: ILabelLook;
     circle: IRouteLook;
     triangle: ITriangleLook;
+    buffer: IBufferLook;
     eclipse: IEclipseLook;
     /**
      * by level (hPa), what a level sets, the level's defaults for the rest (see WindUtil.toLevelLook)

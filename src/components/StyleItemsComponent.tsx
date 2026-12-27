@@ -8,6 +8,7 @@ import { GroupEyeUtil } from "../utils/GroupEyeUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { BufferUtil } from "../utils/BufferUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
@@ -15,7 +16,7 @@ import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
 import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
-import { ICloudLayerLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
+import { IBufferLook, ICloudLayerLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
     /**
@@ -55,6 +56,7 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string
 type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
+    | { kind: 'buffer' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -134,6 +136,26 @@ function RouteLookRows(props: { name: string, owner: string, line: string, look:
                 ownerColor={look.route.color}
                 shown={{ checked: look.labelShown, onChange: labelShown => onChange({ ...look, labelShown }) }}
             />
+        </>
+    );
+}
+
+/**
+ * the fill of triangles or buffers: its opacity and its color, that of the line until set
+ */
+function FillRows(props: { opacity: number, color?: number, lineColor: number, line: string, onChange: (change: { fillOpacity?: number, fillColor?: number }) => void }) {
+    const { opacity, color, lineColor, line, onChange } = props;
+    return (
+        <>
+            <PaneSection title="fill" />
+            <PanePercentRow label="opacity" title="opacity of the fill, 0 % for none" value={opacity} onChange={fillOpacity => onChange({ fillOpacity })} />
+            <PaneRow>
+                <PaneLabel>color</PaneLabel>
+                <PaneColor label="fill color" title="color of the fill" value={color ?? lineColor} disabled={opacity === 0} onChange={fillColor => onChange({ fillColor })} />
+                {color !== undefined ? (
+                    <IconButton aria-label={`back to the color of the ${line}`} title={`back to the color of the ${line}`} onClick={() => onChange({ fillColor: undefined })}><ResetIcon fontSize="small" /></IconButton>
+                ) : <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>as the {line}</Box>}
+            </PaneRow>
         </>
     );
 }
@@ -224,7 +246,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 }
 
 /**
- * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, eclipses) and groups that fold for the levels of the wind and the layers of the clouds, the storms as a single row between them, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
+ * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, buffers, eclipses) and groups that fold for the levels of the wind and the layers of the clouds, the storms as a single row between them, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
  * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
@@ -233,7 +255,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 function StyleItemsComponent(props: IStyleItemsProps) {
 
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
-    const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, eclipses } = state;
+    const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, buffers, eclipses } = state;
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
     const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
@@ -268,6 +290,14 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         }
         onChange({ symbology: { ...symbology, triangle } });
     };
+    const changeBuffer = (change: Partial<IBufferLook>) => {
+        const buffer: IBufferLook = { ...symbology.buffer, ...change };
+        // the color of the rings again
+        if (buffer.fillColor === undefined) {
+            delete buffer.fillColor;
+        }
+        onChange({ symbology: { ...symbology, buffer } });
+    };
     const toggleLayer = (id: string) => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === id ? { ...l, visible: !l.visible } : l) });
 
     /**
@@ -300,6 +330,13 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             toggle: () => {
                 const visible = !triangles.some(t => t.visible);
                 onChange({ triangles: triangles.map(t => ({ ...t, visible })) });
+            },
+        },
+        buffer: {
+            shown: buffers.filter(b => b.visible).length, all: buffers.length,
+            toggle: () => {
+                const visible = !buffers.some(b => b.visible);
+                onChange({ buffers: buffers.map(b => ({ ...b, visible })) });
             },
         },
         // those stored, i.e. shown once in content
@@ -346,15 +383,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <PaneNumberField label="text size of the angles in pixels" min={4} max={100} step={1} value={symbology.triangle.angleSize} disabled={!symbology.triangle.angleShown} onChange={angleSize => changeTriangle({ angleSize })} />
                             <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
                         </PaneRow>
-                        <PaneSection title="fill" />
-                        <PanePercentRow label="opacity" title="opacity of the fill, 0 % for none" value={symbology.triangle.fillOpacity} onChange={fillOpacity => changeTriangle({ fillOpacity })} />
-                        <PaneRow>
-                            <PaneLabel>color</PaneLabel>
-                            <PaneColor label="fill color" title="color of the fill" value={symbology.triangle.fillColor ?? look.route.color} disabled={symbology.triangle.fillOpacity === 0} onChange={fillColor => changeTriangle({ fillColor })} />
-                            {symbology.triangle.fillColor !== undefined ? (
-                                <IconButton aria-label="back to the color of the sides" title="back to the color of the sides" onClick={() => changeTriangle({ fillColor: undefined })}><ResetIcon fontSize="small" /></IconButton>
-                            ) : <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>as the sides</Box>}
-                        </PaneRow>
+                        <FillRows opacity={symbology.triangle.fillOpacity} color={symbology.triangle.fillColor} lineColor={look.route.color} line="sides" onChange={changeTriangle} />
                     </>
                 ) : undefined} />
                 {routeKind.kind === 'eclipse' ? (
@@ -415,6 +444,34 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         label: l.text || GroundLabelUtil.formatCoordinates(l.lon, l.lat),
                         shown: l.visible,
                         onToggle: () => onChange({ labels: labels.map(o => o.id === l.id ? { ...o, visible: !l.visible } : o) }),
+                    }))}
+                />
+            </Box>
+        );
+    }
+
+    if (page?.kind === 'buffer') {
+        const look = symbology.buffer;
+        return (
+            <Box>
+                <PageHead crumb="style › items" name="buffers" onBack={back} eye={toEye('buffer')} />
+                <PaneSection title="line" />
+                <PaneRow>
+                    <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>the rings</Box>
+                    <RouteSymbolSwatch title="buffers" symbol={look.route} onChange={route => changeBuffer({ route })} />
+                </PaneRow>
+                <FillRows opacity={look.fillOpacity} color={look.fillColor} lineColor={look.route.color} line="rings" onChange={changeBuffer} />
+                <PaneRow>
+                    <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="with several rings: the innermost has the opacity set, each further one is fainter, off all are alike">fainter from ring to ring</Box>
+                    <Switch id="buffer-fade" checked={look.fillFade} disabled={look.fillOpacity === 0} onChange={e => changeBuffer({ fillFade: e.target.checked })} />
+                </PaneRow>
+                <EachRows
+                    empty="none yet, place one in content"
+                    entries={buffers.map(b => ({
+                        key: b.id,
+                        label: `${b.name} · ${BufferUtil.formatRadii(b.radiiKm)}`,
+                        shown: b.visible,
+                        onToggle: () => onChange({ buffers: buffers.map(o => o.id === b.id ? { ...o, visible: !b.visible } : o) }),
                     }))}
                 />
             </Box>
@@ -486,6 +543,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} toggleDisabled={kinds.label.all === 0} onToggle={kinds.label.toggle} onOpen={() => setPage({ kind: 'label' })} />
             <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} toggleDisabled={kinds.circle.all === 0} onToggle={kinds.circle.toggle} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
             <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
+            <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
 
             {windLevels.length > 0 ? (

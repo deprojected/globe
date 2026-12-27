@@ -8,7 +8,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 
 | Component | Draws |
 | --- | --- |
-| `GlobeComponent` | land mesh with relief displacement, water, day/night + twilight + eclipse shading in shaders, atmosphere, gloss, wash, ground fills of GeoJSON polygons and triangles (all as uniforms on one material) |
+| `GlobeComponent` | land mesh with relief displacement, water, day/night + twilight + eclipse shading in shaders, atmosphere, gloss, wash, ground fills of GeoJSON polygons, triangles and buffers (all as uniforms on one material) |
 | `SunCompoment` (sic) / `MoonComponent` | sun light + sprite, moon + its track |
 | `TerminatorComponent` | day/night line with the twilight ends |
 | `WindComponent` | GPU particle trails per wind level (one instance per level, keyed by level) |

@@ -18,6 +18,7 @@ const isColor = (value: unknown): value is number => isFiniteNumber(value) && Nu
  * a light fill, the ground stays readable below it
  */
 const TRIANGLE_FILL_OPACITY = 0.2;
+const BUFFER_FILL_OPACITY = 0.2;
 /**
  * smaller than the labels (17 px)
  */
@@ -47,7 +48,7 @@ const sanitizeRouteLook = (value: any, defaults: IRouteLook, kind: TLabelKind): 
 export class SymbologyUtil {
 
     /**
-     * flights in the yellow of the first flight, great circles in its cyan, triangles in orange, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
+     * flights in the yellow of the first flight, great circles in its cyan, triangles in orange, buffers in green, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
      */
     static defaults(): ISymbology {
         const eclipse: IEclipseLook = { ...toRouteLook('eclipse', EclipseUtil.SOLAR_COLOR), position: 50 };
@@ -56,6 +57,7 @@ export class SymbologyUtil {
             label: toLabelLook('ground'),
             circle: toRouteLook('circle', FlightUtil.COLORS[1]),
             triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, angleShown: true, angleSize: TRIANGLE_ANGLE_SIZE, fillOpacity: TRIANGLE_FILL_OPACITY },
+            buffer: { route: RouteSymbolUtil.create(FlightUtil.COLORS[3]), fillOpacity: BUFFER_FILL_OPACITY, fillFade: true },
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
@@ -79,6 +81,12 @@ export class SymbologyUtil {
                 fillOpacity: isFiniteNumber(value?.triangle?.fillOpacity) ? Math.max(0, Math.min(1, value.triangle.fillOpacity)) : defaults.triangle.fillOpacity,
                 // left out rather than undefined, as in the defaults
                 ...(isColor(value?.triangle?.fillColor) ? { fillColor: value.triangle.fillColor } : {}),
+            },
+            buffer: {
+                route: RouteSymbolUtil.sanitize(value?.buffer?.route, defaults.buffer.route),
+                fillOpacity: isFiniteNumber(value?.buffer?.fillOpacity) ? Math.max(0, Math.min(1, value.buffer.fillOpacity)) : defaults.buffer.fillOpacity,
+                fillFade: typeof value?.buffer?.fillFade === 'boolean' ? value.buffer.fillFade : defaults.buffer.fillFade,
+                ...(isColor(value?.buffer?.fillColor) ? { fillColor: value.buffer.fillColor } : {}),
             },
             eclipse: {
                 ...sanitizeRouteLook(value?.eclipse, defaults.eclipse, 'eclipse'),
