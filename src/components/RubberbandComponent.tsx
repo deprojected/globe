@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { BufferUtil } from "../utils/BufferUtil";
+import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { IRubberband } from "../utils/RubberbandUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
@@ -28,7 +29,7 @@ export interface IRubberbandProps {
 }
 
 /**
- * the lines to the mouse while a great circle or a triangle is placed (see RubberbandUtil), where the lines placed would run, always dashed
+ * the lines to the mouse while a great circle, a triangle or a buffer is placed (see RubberbandUtil), where the lines placed would run, always dashed
  * one object whose geometry is replaced and disposed as the mouse moves (drei's lines leave the geometries they replace to the garbage collector)
  *
  * @author deprojected
@@ -56,12 +57,14 @@ function RubberbandComponent(props: IRubberbandProps) {
 
     const positions = useMemo(() => {
         const values: number[] = [];
-        rubberband.lines.forEach(([a, b]) => GreatCircleUtil.toPath(a, b).arc.forEach(run => {
+        const addRun = (run: TLonLat[]) => {
             const points = GreatCircleUtil.toScenePoints(run, degS, rasterData, reliefHeight);
             for (let i = 1; i < points.length; i++) {
                 values.push(points[i - 1].x, points[i - 1].y, points[i - 1].z, points[i].x, points[i].y, points[i].z);
             }
-        }));
+        };
+        rubberband.lines.forEach(([a, b]) => GreatCircleUtil.toPath(a, b).arc.forEach(addRun));
+        rubberband.rings?.forEach(ring => addRun(BufferUtil.toDense(ring)));
         return new Float32Array(values);
     }, [rubberband, degS, rasterData, reliefHeight]);
 

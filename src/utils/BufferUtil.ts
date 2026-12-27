@@ -1,10 +1,13 @@
 import { Position } from "geojson";
 import { IBuffer } from "../components/types/IBuffer";
+import { IRouteSymbol } from "../components/types/IRouteSymbol";
 import { IGeoJsonLayerFeature, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
+import { FlightUtil } from "./FlightUtil";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
 import { ObjectUtil } from "./ObjectUtil";
+import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { TerrainUtil } from "./TerrainUtil";
 
 const STORAGE_KEY = 'globe.buffers.v1';
@@ -438,6 +441,11 @@ const sanitizeBuffer = (value: any): IBuffer | undefined => {
  */
 export class BufferUtil {
 
+    /**
+     * the line of all buffers, in the green of the fourth flight
+     */
+    static readonly ROUTE_SYMBOL: IRouteSymbol = RouteSymbolUtil.create(FlightUtil.COLORS[3]);
+
     static readonly MIN_RADIUS_KM = 1;
     /**
      * half way around the earth, there is no place farther away
@@ -468,6 +476,27 @@ export class BufferUtil {
         }
         const source = toSource(geometry);
         return traceRings(source, radius, toLevel(source.chunks, radius, coarse));
+    }
+
+    /**
+     * a ring with places in between, close enough to follow the terrain (as great circles do)
+     */
+    static toDense(ring: TLonLat[]): TLonLat[] {
+        const dense: TLonLat[] = ring.slice(0, 1);
+        for (let i = 1; i < ring.length; i++) {
+            const [lonA, latA] = ring[i - 1];
+            const [lonB, latB] = ring[i];
+            // the short way across the antimeridian
+            const lonStep = ((lonB - lonA) % 360 + 540) % 360 - 180;
+            const cos = Math.cos((latA + latB) / 2 * Math.PI / 180);
+            // near a pole many degrees of longitude are a short way, but on the flat disc they still run along its rim
+            const steps = Math.max(1, Math.ceil(Math.max(Math.abs(latB - latA), Math.abs(lonStep) * Math.max(cos, 0.1)) / GreatCircleUtil.STEP_DEG));
+            for (let s = 1; s < steps; s++) {
+                dense.push([normalizeLon(lonA + lonStep * s / steps), latA + (latB - latA) * s / steps]);
+            }
+            dense.push(ring[i]);
+        }
+        return dense;
     }
 
     /**
@@ -507,6 +536,10 @@ export class BufferUtil {
     static roundRadius(radiusKm: number): number {
         const step = radiusKm < 20 ? 1 : radiusKm < 100 ? 5 : radiusKm < 1000 ? 10 : 50;
         return Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, Math.round(radiusKm / step) * step));
+    }
+
+    static formatRadius(radiusKm: number): string {
+        return `${radiusKm.toLocaleString('en-US')} km`;
     }
 
     static create(name: string, source: TGeoJsonLayerGeometry, radiusKm: number): IBuffer {

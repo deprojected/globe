@@ -1,3 +1,4 @@
+import { IBuffer } from "./IBuffer";
 import { IControlsProps } from "./IControlsProps";
 import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
@@ -57,7 +58,11 @@ export interface ISceneProps {
      */
     triangles?: ITriangle[];
     /**
-     * the lines to the mouse while a great circle or a triangle is placed
+     * geodetic buffers around features picked on the globe
+     */
+    buffers?: IBuffer[];
+    /**
+     * the lines to the mouse while a great circle, a triangle or a buffer is placed
      */
     rubberband?: IRubberband;
     /**
@@ -69,7 +74,7 @@ export interface ISceneProps {
      */
     symbology: ISymbology;
     /**
-     * called when a flight, label, great circle, triangle or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
+     * called when a flight, label, great circle, triangle, buffer or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;
 

@@ -15,6 +15,8 @@ import GlobeComponent from "./GlobeComponent";
 import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
 import RubberbandComponent from './RubberbandComponent';
+import BufferComponent from './BufferComponent';
+import { BufferUtil } from '../utils/BufferUtil';
 import TriangleComponent from './TriangleComponent';
 import { TriangleUtil } from '../utils/TriangleUtil';
 import GroundLabelComponent from './GroundLabelComponent';
@@ -58,7 +60,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, rubberband, eclipses, symbology, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, onSelectElement } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -200,9 +202,14 @@ function SceneComponent(props: ISceneProps) {
                         triangles?.map((triangle, index) => <TriangleComponent key={triangle.id} triangle={triangle} stencilRef={LineStencilUtil.triangleRef(index)} routeSymbol={triangleLook.route} index={index} labelled={triangleLabelled[index]} angleShown={triangleLook.angleShown} angleSize={triangleLook.angleSize} restShown={triangleLook.restShown} labelSymbols={triangleLabelSymbols} labelShown={triangleLook.labelShown} labelLength={triangleLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('triangle', triangle.id)} />)
                     }
 
-                    {/* the lines to the mouse while a great circle or a triangle is placed */}
+                    {/* geodetic buffers placed through the content panel, their outlines are only worked out while shown */}
                     {
-                        rubberband ? <RubberbandComponent rubberband={rubberband} routeSymbol={rubberband.kind === 'circle' ? circleLook.route : triangleLook.route} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        buffers?.map((buffer, index) => buffer.visible && <BufferComponent key={buffer.id} buffer={buffer} stencilRef={LineStencilUtil.bufferRef(index)} routeSymbol={BufferUtil.ROUTE_SYMBOL} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('buffer', buffer.id)} />)
+                    }
+
+                    {/* the lines to the mouse while a great circle, a triangle or a buffer is placed */}
+                    {
+                        rubberband ? <RubberbandComponent rubberband={rubberband} routeSymbol={rubberband.kind === 'circle' ? circleLook.route : rubberband.kind === 'buffer' ? BufferUtil.ROUTE_SYMBOL : triangleLook.route} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* eclipses the style shows, their paths are built when they are first shown */}

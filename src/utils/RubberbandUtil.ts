@@ -1,6 +1,8 @@
 import { TPickMode } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
-import { GreatCircleUtil } from "./GreatCircleUtil";
+import { TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
+import { BufferUtil } from "./BufferUtil";
+import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
 import { TriangleStripUtil } from "./TriangleStripUtil";
 
 interface ILonLat {
@@ -9,17 +11,21 @@ interface ILonLat {
 }
 
 /**
- * the lines shown while a great circle or a triangle is placed, from the places picked so far to the one under the mouse
+ * the lines shown while a great circle or a triangle is placed, from the places picked so far to the one under the mouse, or the outline of a buffer through the mouse
  */
 export interface IRubberband {
     /**
      * whose line's color and width it takes
      */
-    kind: 'circle' | 'triangle';
+    kind: 'circle' | 'triangle' | 'buffer';
     /**
      * the ends of each line, drawn the short way along the great circle through them
      */
     lines: [ILonLat, ILonLat][];
+    /**
+     * the outline of a buffer (see BufferUtil.toRing)
+     */
+    rings?: TLonLat[][];
 }
 
 /**
@@ -56,6 +62,13 @@ export class RubberbandUtil {
         }
         const defined = lines.filter(([a, b]) => GreatCircleUtil.isDefined(a, b));
         return defined.length > 0 ? { kind, lines: defined } : undefined;
+    }
+
+    /**
+     * the outline a buffer would get with the radius under the mouse, undefined without one
+     */
+    static toBufferRubberband(source: TGeoJsonLayerGeometry | undefined, radiusKm: number | undefined): IRubberband | undefined {
+        return source && radiusKm !== undefined ? { kind: 'buffer', lines: [], rings: BufferUtil.toRing(source, radiusKm, true) } : undefined;
     }
 
 }

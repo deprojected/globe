@@ -131,6 +131,14 @@ describe('BufferUtil', () => {
         expect(BufferUtil.toSourceGeometry(countries, france, 'short')).toBe(france.geometry);
     });
 
+    it('puts places in between, the short way across the antimeridian', () => {
+        const dense = BufferUtil.toDense([[179.8, 0], [-179.8, 0], [-179.8, 0.05]]);
+        expect(dense[0]).toEqual([179.8, 0]);
+        expect(dense.length).toBeGreaterThanOrEqual(6);
+        expect(dense.every(([lon]) => Math.abs(lon) >= 179.79 && Math.abs(lon) <= 180)).toBe(true);
+        expect(dense[dense.length - 1]).toEqual([-179.8, 0.05]);
+    });
+
     it('rounds a picked radius', () => {
         expect([0.2, 7.4, 63, 344, 1234].map(BufferUtil.roundRadius)).toEqual([1, 7, 65, 340, 1250]);
     });

@@ -15,8 +15,8 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `StormComponent` / `CloudComponent` | radar reflectivity shell / three cloud shells, moved by the wind between steps |
 | `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
-| `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `EclipsePathComponent` | user content placed on the ground |
-| `RubberbandComponent` | the dashed lines to the mouse while a great circle or a triangle is placed |
+| `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (outlines on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
+| `RubberbandComponent` | the dashed lines to the mouse while a great circle, a triangle or a buffer is placed |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
 | `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |
 | `Object3DComponent` | not imported anywhere at the moment |
@@ -44,7 +44,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 ## Panel UI
 
 - [UserInterfaceComponent.tsx](UserInterfaceComponent.tsx):
-  - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners), keyframe rendering.
+  - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners, buffers), keyframe rendering.
   - Each list comes from `useStoredList` with a `xxxStored` flag (whether it's written to storage).
   - Picking (`usePicking`), the mgrs grid for the view (`useMgrsView`) and what the component stores itself (`UiStorageUtil`) live in src/utils/; the keyframe render loop stays in the component.
   - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
@@ -52,7 +52,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - Tabs:
   - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles; in keys, which set it with `setView({ fov })` so the camera isn't moved for it), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
-  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, eclipses).
+  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
 - Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.

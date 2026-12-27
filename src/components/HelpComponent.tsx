@@ -108,14 +108,14 @@ function HelpComponent(props: IHelpProps) {
                 ]} />
                 <P>
                     On a phone the panel is a sheet at the bottom with its tabs below it: folded it shows the time with an hour back and on, a tab opens it halfway, a tap on its handle makes it larger or smaller again, a tap on the shown tab folds it.
-                    While a label, great circle or triangle is placed the sheet folds so the globe is free to tap, a banner at the top cancels.
+                    While a label, great circle, triangle or buffer is placed the sheet folds so the globe is free to tap, a banner at the top cancels.
                 </P>
             </Section>
 
             <Section title="keyboard">
                 <Terms rows={[
                     [<Key>h</Key>, 'show / hide this help'],
-                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle or triangle'],
+                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
                     [<Key>p</Key>, 'save the current view as a single PNG (camera button in the header of the panel)'],
                 ]} />
@@ -153,9 +153,9 @@ function HelpComponent(props: IHelpProps) {
 
             <Section title="content">
                 <P>
-                    The content tab loads flights and geodata, places labels, great circles and triangles, shows eclipses, and removes them; how it looks, and which flights, labels, great circles, triangles and layers are shown, is part of the style (the items of the style tab): all flights look the same, as do all labels, great circles, triangles and eclipses.
-                    Flights, great circles and triangles are listed with a chevron that unfolds their details; one just dropped or placed unfolds at once. "follow in capture ›" (on flights, great circles and eclipses) opens the capture tab with that path chosen to follow.
-                    Clicking an element on the globe shows it in the content tab (the pointer turns into a hand over it): a flight's marker or label, a label, the lines or labels of a great circle or triangle, a solar eclipse's label.
+                    The content tab loads flights and geodata, places labels, great circles, triangles and buffers, shows eclipses, and removes them; how it looks, and which flights, labels, great circles, triangles and layers are shown, is part of the style (the items of the style tab): all flights look the same, as do all labels, great circles, triangles and eclipses.
+                    Flights, great circles, triangles and buffers are listed with a chevron that unfolds their details; one just dropped or placed unfolds at once. "follow in capture ›" (on flights, great circles and eclipses) opens the capture tab with that path chosen to follow.
+                    Clicking an element on the globe shows it in the content tab (the pointer turns into a hand over it): a flight's marker or label, a label, the lines or labels of a great circle or triangle, the outline of a buffer, a solar eclipse's label.
                 </P>
                 <P>
                     Files are dropped anywhere on the window (a card in the middle tells what goes where while they are dragged over it), or chosen by "browse" in the content tab: flights and geodata go to the content tab, keyframes to the capture tab and a style to the style row; a .json is told apart by what it holds. Files are read in the browser, nothing is sent anywhere.
@@ -211,6 +211,10 @@ function HelpComponent(props: IHelpProps) {
                     "+ add a corner" (unfolded) grows it into a strip: every further click adds a corner (D, E ...) and a triangle, joined to the side that gives the best angles without overlapping the strip (the cursor tells which), until esc or the button stops it; the ✕ at the last corner takes it back.
                     A strip shows how surveyors found the size of the earth: one length is measured, the baseline AB (drawn wider), all others follow from the angles, as each triangle shares a side with another one. "radius by excess" is the square root of the area divided by the excess, "radius by arc" (from two triangles on) the length of the arc from the middle of the first to the middle of the last triangle divided by the angle the verticals turn by between its ends, which is measured by the stars (along a meridian it is the difference of the latitudes).
                     "arc through the strip" draws this arc, with both ways to the radius written as formulas on top of the vertical at its end (the angles count in radians there, 1° is π / 180), "verticals to the center" the verticals at its ends, through the earth to its center with the angle between them, best seen from the side; these fade out towards the flat map, where the numbers no longer match the surface shown. No radius goes into either, but as the angles are exact ones of a sphere of 6371 km, both find it again, from one triangle as well as from many. Triangles are remembered in this browser.
+                </P>
+                <P>
+                    Buffers: "+ place a buffer", then click a feature on the globe, found like for a label among the visible layers with a label field (hovering shows its name), then a place at the distance the buffer reaches to; with a mouse a dashed outline shows the buffer through the pointer and its radius, rounded (esc or the button again cancels). The outline is everywhere at this distance from the feature, measured on the ground, on a sphere of 6371 km: around a city it is a circle, around a country or a river it follows its shape, also over the poles and the date line.
+                    A country is taken with all of its islands, a river with all pieces of its name that join end to end. The buffer keeps the shape of its feature, also when the layer is removed or hidden. The name (unfolded) can be changed, ✕ removes the buffer. Buffers are remembered in this browser.
                 </P>
                 <P>
                     Eclipses: the list under "eclipses" (it unfolds) holds the total and annular solar eclipses and the lunar eclipses from 3 years ago to 7 years ahead, and any shown before; the eye shows one (its path is built then), "go" sets the instant to its greatest eclipse, "follow ›" shows it and chooses it to follow in capture, ✕ forgets it and removes its keyframes. How they look is set in the style's items.

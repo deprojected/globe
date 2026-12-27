@@ -1,7 +1,7 @@
 # globe-r3f
 
 An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/) and [three.js](https://threejs.org/).
-It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML), labels, great circles and eclipses.
+It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML), labels, great circles, geodetic buffers and eclipses.
 Keyframe animations of the view can be exported as MP4 videos, encoded in the browser, or as PNG sequences.
 
 **Live:** https://deprojected.github.io/globe/

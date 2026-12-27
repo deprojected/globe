@@ -34,6 +34,7 @@ import { IViewApi } from "./types/IControlsProps";
 import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
+import { BufferUtil } from "../utils/BufferUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
@@ -448,6 +449,10 @@ function UserInterfaceComponent() {
    * spherical triangles through three places picked on the globe
    */
   const [triangles, setTriangles, trianglesStored] = useStoredList(TriangleUtil.load, TriangleUtil.save);
+  /**
+   * geodetic buffers around features picked on the globe
+   */
+  const [buffers, setBuffers, buffersStored] = useStoredList(BufferUtil.load, BufferUtil.save);
 
   /**
    * solar and lunar eclipses shown through the style
@@ -496,9 +501,9 @@ function UserInterfaceComponent() {
   };
 
   /**
-   * placing a label, a great circle or the corners of a triangle by clicks on the globe, see usePicking
+   * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -553,7 +558,7 @@ function UserInterfaceComponent() {
       setPanelTab(openTab);
     }
   };
-  // a render takes over the view, placing a label, great circle or triangle stops
+  // a render takes over the view, placing a label, great circle, triangle or buffer stops
   useEffect(() => {
     if (renderProgress?.active) {
       setPicking(undefined);
@@ -668,7 +673,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} rubberband={rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -742,6 +747,9 @@ function UserInterfaceComponent() {
               triangles={triangles}
               onTrianglesChange={setTriangles}
               trianglesStored={trianglesStored}
+              buffers={buffers}
+              onBuffersChange={setBuffers}
+              buffersStored={buffersStored}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}
               eclipsesStored={eclipsesStored}

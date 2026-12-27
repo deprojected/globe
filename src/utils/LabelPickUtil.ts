@@ -18,6 +18,7 @@ export interface ILabelPick {
      * id of the layer the feature belongs to
      */
     layerId: string;
+    feature: IGeoJsonLayerFeature;
 }
 
 /**
@@ -61,7 +62,7 @@ export class LabelPickUtil {
             if (!layer.visible || !labelField) {
                 continue;
             }
-            let best: (ICandidate & { text: string }) | undefined;
+            let best: (ICandidate & { text: string, feature: IGeoJsonLayerFeature }) | undefined;
             for (const feature of layer.features) {
                 const value = feature.properties[labelField];
                 if (value === null || value === undefined || String(value).trim() === '') {
@@ -69,11 +70,11 @@ export class LabelPickUtil {
                 }
                 const candidate = LabelPickUtil.measure(feature, x, y, ground, project);
                 if (candidate && candidate.distance <= tolerance && (!best || candidate.distance < best.distance)) {
-                    best = { ...candidate, text: String(value) };
+                    best = { ...candidate, text: String(value), feature };
                 }
             }
             if (best) {
-                return { text: best.text, lon: best.lon, lat: best.lat, layerId: layer.id };
+                return { text: best.text, lon: best.lon, lat: best.lat, layerId: layer.id, feature: best.feature };
             }
         }
         return undefined;

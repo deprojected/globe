@@ -26,6 +26,13 @@ describe('RubberbandUtil', () => {
         expect(RubberbandUtil.toRubberband('triangleNext', [], strip, undefined)).toBeUndefined();
     });
 
+    it('shows the outline of a buffer at the radius under the mouse', () => {
+        const point = { type: 'Point' as const, coordinates: [10, 20] };
+        expect(RubberbandUtil.toBufferRubberband(point, 500)?.rings).toHaveLength(1);
+        expect(RubberbandUtil.toBufferRubberband(point, undefined)).toBeUndefined();
+        expect(RubberbandUtil.toBufferRubberband(undefined, 500)).toBeUndefined();
+    });
+
     it('leaves out lines without a great circle of their own, and has none before the first place or for a label', () => {
         expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, A)).toBeUndefined();
         expect(RubberbandUtil.toRubberband('circleTo', [A], undefined, { lon: 180, lat: 0 })).toBeUndefined();

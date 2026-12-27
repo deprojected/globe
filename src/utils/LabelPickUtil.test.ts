@@ -25,7 +25,7 @@ describe('LabelPickUtil', () => {
         const cities = layerOf('cities', [feature({ type: 'Point', coordinates: [10, 20] }, 'Ten')]);
         // 5 px off
         const near = at(10.3, 20.4);
-        expect(LabelPickUtil.pick([cities], near.x, near.y, { lon: 10.3, lat: 20.4 }, project)).toEqual({ text: 'Ten', lon: 10, lat: 20, layerId: 'cities' });
+        expect(LabelPickUtil.pick([cities], near.x, near.y, { lon: 10.3, lat: 20.4 }, project)).toEqual({ text: 'Ten', lon: 10, lat: 20, layerId: 'cities', feature: cities.features[0] });
         // 8 px off
         const far = at(10.8, 20);
         expect(LabelPickUtil.pick([cities], far.x, far.y, { lon: 10.8, lat: 20 }, project)).toBeUndefined();
@@ -38,7 +38,7 @@ describe('LabelPickUtil', () => {
         expect(LabelPickUtil.pick([cities, countries], onCity.x, onCity.y, { lon: 10.2, lat: 20 }, project)?.text).toBe('Ten');
         // inside the polygon, away from the city: the polygon's name, where clicked
         const inside = at(5, 15);
-        expect(LabelPickUtil.pick([cities, countries], inside.x, inside.y, { lon: 5, lat: 15 }, project)).toEqual({ text: 'Squareland', lon: 5, lat: 15, layerId: 'countries' });
+        expect(LabelPickUtil.pick([cities, countries], inside.x, inside.y, { lon: 5, lat: 15 }, project)).toEqual({ text: 'Squareland', lon: 5, lat: 15, layerId: 'countries', feature: countries.features[0] });
     });
 
     it('leaves out hidden layers, layers without a label field and features without a name', () => {
@@ -69,7 +69,7 @@ describe('LabelPickUtil', () => {
         expect(LabelPickUtil.pick([ring], nearEdge.x, nearEdge.y, { lon: 5.4, lat: 10 }, project)).toBeUndefined();
         // inside, the label goes where the pointer is
         const inside = at(2.5, 10);
-        expect(LabelPickUtil.pick([ring], inside.x, inside.y, { lon: 2.5, lat: 10 }, project)).toEqual({ text: 'Ring', lon: 2.5, lat: 10, layerId: 'ring' });
+        expect(LabelPickUtil.pick([ring], inside.x, inside.y, { lon: 2.5, lat: 10 }, project)).toEqual({ text: 'Ring', lon: 2.5, lat: 10, layerId: 'ring', feature: ring.features[0] });
     });
 
     it('tests polygons across the antimeridian a full turn either way', () => {

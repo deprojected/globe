@@ -2,6 +2,7 @@ import { Box, Button, IconButton, Switch } from "@mui/material";
 import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
+import { BufferUtil } from "../utils/BufferUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
@@ -14,6 +15,7 @@ import { TriangleUtil } from "../utils/TriangleUtil";
 import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
 import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneRow, PaneSection } from "./PaneUi";
 import { ACCENT, blurOnEnter, WARNING_COLOR } from "./panelStyles";
+import { IBuffer } from "./types/IBuffer";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
@@ -51,7 +53,7 @@ export interface IFeaturePanelProps {
      */
     labelsStored?: boolean;
     /**
-     * set while the next click on the globe places a label, the start or end of a great circle, or a corner of a triangle
+     * set while the next click on the globe places a label, the start or end of a great circle, a corner of a triangle, or the feature or the radius of a buffer
      */
     picking?: TPickMode;
     onPickingChange: (picking?: TPickMode) => void;
@@ -84,6 +86,15 @@ export interface IFeaturePanelProps {
      */
     trianglesStored?: boolean;
     /**
+     * geodetic buffers around features picked on the globe
+     */
+    buffers: IBuffer[];
+    onBuffersChange: (buffers: IBuffer[]) => void;
+    /**
+     * false if the buffers could not be stored (they are lost on reload)
+     */
+    buffersStored?: boolean;
+    /**
      * the eclipses shown or shown before, stored with their keyframes
      */
     eclipses: IEclipseItem[];
@@ -109,7 +120,7 @@ export interface IFeaturePanelProps {
      */
     onStyleLayer: (id: string) => void;
     /**
-     * true while a keyframe sequence renders, no labels, great circles or triangles can be placed then
+     * true while a keyframe sequence renders, no labels, great circles, triangles or buffers can be placed then
      */
     renderActive: boolean;
 }
@@ -210,11 +221,11 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // the flights, great circles and triangles unfolded, by id
+    // the flights, great circles, triangles and buffers unfolded, by id
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
     const toggleUnfolded = (id: string) => setUnfolded(prev => {
         const next = new Set(prev);
@@ -232,7 +243,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             return;
         }
         const { kind, id } = selectRequest;
-        if (kind === 'flight' || kind === 'circle' || kind === 'triangle') {
+        if (kind === 'flight' || kind === 'circle' || kind === 'triangle' || kind === 'buffer') {
             setUnfolded(prev => new Set(prev).add(id));
         } else if (kind === 'eclipse') {
             setEclipsesOpen(true);
@@ -248,16 +259,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return () => cancelAnimationFrame(frame);
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // a flight, great circle or triangle just added unfolds
-    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles, ...triangles].map(item => item.id)));
+    // a flight, great circle, triangle or buffer just added unfolds
+    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles, ...triangles, ...buffers].map(item => item.id)));
     useEffect(() => {
-        const items = [...flights, ...greatCircles, ...triangles];
+        const items = [...flights, ...greatCircles, ...triangles, ...buffers];
         const added = items.filter(item => !knownRef.current.has(item.id));
         knownRef.current = new Set(items.map(item => item.id));
         if (added.length > 0) {
             setUnfolded(prev => new Set([...prev, ...added.map(item => item.id)]));
         }
-    }, [flights, greatCircles, triangles]);
+    }, [flights, greatCircles, triangles, buffers]);
 
     // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
     const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
@@ -302,6 +313,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     const warning = (show: boolean, what: string) => show ? <Box sx={{ color: WARNING_COLOR, mt: '4px' }}>browser storage full, {what} will be lost on reload</Box> : null;
     const uploadedLayers = geoJsonLayers.filter(l => !l.builtIn);
     const pickingCircle = picking === 'circleFrom' || picking === 'circleTo';
+    const pickingBuffer = picking === 'bufferSource' || picking === 'bufferRadius';
     const pickingTriangle = picking === 'triangleA' || picking === 'triangleB' || picking === 'triangleC';
 
     return (
@@ -535,6 +547,46 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 );
             })}
             {warning(!trianglesStored, 'triangles')}
+
+            <PaneSection title={`buffers · ${buffers.length}`} />
+            <PickButton
+                active={pickingBuffer}
+                disabled={renderActive}
+                idle="+ place a buffer"
+                picking={picking === 'bufferRadius' ? 'click the radius' : 'click a feature'}
+                title="place a geodetic buffer: click this, then a feature with a name on the globe (a country, a city, a river ...), then a place at the distance the buffer reaches to"
+                onClick={() => onPickingChange(pickingBuffer ? undefined : 'bufferSource')}
+            />
+            {buffers.map(buffer => (
+                <FoldingItem
+                    key={buffer.id}
+                    id={buffer.id}
+                    kind="buffer"
+                    open={unfolded.has(buffer.id)}
+                    onToggle={() => toggleUnfolded(buffer.id)}
+                    title={(
+                        <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
+                            <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="the distance the buffer reaches to, on the ground">{buffer.radiiKm.map(BufferUtil.formatRadius).join(', ')}</Box>
+                            <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{buffer.name}</Box>
+                        </Box>
+                    )}
+                    actions={<IconButton aria-label="remove this buffer" title="remove this buffer" onClick={() => onBuffersChange(buffers.filter(b => b.id !== buffer.id))}>✕</IconButton>}
+                >
+                    <PaneRow>
+                        <Box component="span" sx={{ width: 40, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>name</Box>
+                        <PaneField
+                            mono={false}
+                            sx={{ flex: 1, minWidth: 0 }}
+                            value={buffer.name}
+                            placeholder="name of the buffer"
+                            inputProps={{ 'aria-label': 'name of the buffer' }}
+                            onChange={e => onBuffersChange(buffers.map(b => b.id === buffer.id ? { ...b, name: e.target.value } : b))}
+                            onKeyDown={blurOnEnter}
+                        />
+                    </PaneRow>
+                </FoldingItem>
+            ))}
+            {warning(!buffersStored, 'buffers')}
 
             <Box sx={{ mt: '18px' }}>
                 <PaneGroupHead
