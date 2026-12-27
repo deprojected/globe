@@ -2,6 +2,7 @@ import { TLabelKind } from "../components/types/ILabelSymbol";
 import { IEclipseLook, ILabelLook, IRouteLook, ISymbology } from "../components/types/ISymbology";
 import { EclipseUtil } from "./EclipseUtil";
 import { FlightUtil } from "./FlightUtil";
+import { GeoJsonLayerUtil, sanitizeAreaLabels } from "./GeoJsonLayerUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
 import { LabelSymbolUtil } from "./LabelSymbolUtil";
 import { RouteSymbolUtil } from "./RouteSymbolUtil";
@@ -19,6 +20,10 @@ const isColor = (value: unknown): value is number => isFiniteNumber(value) && Nu
  */
 const TRIANGLE_FILL_OPACITY = 0.2;
 const BUFFER_FILL_OPACITY = 0.2;
+/**
+ * the largest letters of the radii along the rings of the buffers, in km, about as large as the labels when the whole globe is in view
+ */
+const BUFFER_RADIUS_SIZE = 250;
 /**
  * smaller than the labels (17 px)
  */
@@ -57,7 +62,11 @@ export class SymbologyUtil {
             label: toLabelLook('ground'),
             circle: toRouteLook('circle', FlightUtil.COLORS[1]),
             triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, angleShown: true, angleSize: TRIANGLE_ANGLE_SIZE, fillOpacity: TRIANGLE_FILL_OPACITY },
-            buffer: { route: RouteSymbolUtil.create(FlightUtil.COLORS[3]), fillOpacity: BUFFER_FILL_OPACITY, fillFade: true },
+            buffer: {
+                ...toRouteLook('buffer', FlightUtil.COLORS[3]),
+                radiusText: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, color: FlightUtil.COLORS[3], opacity: 0.95, size: BUFFER_RADIUS_SIZE, offset: 0 },
+                fillOpacity: BUFFER_FILL_OPACITY, fillFade: true,
+            },
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
@@ -83,7 +92,9 @@ export class SymbologyUtil {
                 ...(isColor(value?.triangle?.fillColor) ? { fillColor: value.triangle.fillColor } : {}),
             },
             buffer: {
-                route: RouteSymbolUtil.sanitize(value?.buffer?.route, defaults.buffer.route),
+                ...sanitizeRouteLook(value?.buffer, defaults.buffer, 'buffer'),
+                // always on the line
+                radiusText: { ...sanitizeAreaLabels(value?.buffer?.radiusText, defaults.buffer.radiusText, 'point'), offset: 0 },
                 fillOpacity: isFiniteNumber(value?.buffer?.fillOpacity) ? Math.max(0, Math.min(1, value.buffer.fillOpacity)) : defaults.buffer.fillOpacity,
                 fillFade: typeof value?.buffer?.fillFade === 'boolean' ? value.buffer.fillFade : defaults.buffer.fillFade,
                 ...(isColor(value?.buffer?.fillColor) ? { fillColor: value.buffer.fillColor } : {}),

@@ -1,4 +1,5 @@
 import { IGeoJsonLayerGeometry } from "./GeoJsonLayerGeometryUtil";
+import { TLonLat } from "./GreatCircleUtil";
 import { IPlacedName } from "./GroundNameUtil";
 
 type TLineData = IGeoJsonLayerGeometry['lines'];
@@ -104,6 +105,59 @@ export class LineGapUtil {
             }
         }
         return inside;
+    }
+
+    /**
+     * a line in one piece with the parts under the names left out, the pieces that remain, as cut does for the lines of layers
+     * the line itself where no name is on it
+     */
+    static cutPath(path: TLonLat[], names: IPlacedName[] | undefined): TLonLat[][] {
+        const gaps = (names ?? []).map(name => ({ gap: LineGapUtil.toGap(name), stepDeg: name.heightKm / 2 / KM_PER_DEG }));
+        const pieces: TLonLat[][] = [];
+        let piece: TLonLat[] = path.slice(0, 1);
+        const isInside = ([lon, lat]: TLonLat) => gaps.some(({ gap }) => LineGapUtil.isInside(gap, lon, lat));
+        let inside = path.length > 0 && isInside(path[0]);
+        if (inside) {
+            piece = [];
+        }
+        for (let i = 1; i < path.length; i++) {
+            const [a, b] = [path[i - 1], path[i]];
+            const dLon = wrapLon(b[0] - a[0]);
+            const dLat = b[1] - a[1];
+            const at = (f: number): TLonLat => f === 1 ? b : [wrapLon(a[0] + dLon * f), a[1] + dLat * f];
+            // steps short enough not to pass over a name, where one is near
+            const length = Math.hypot(dLon * Math.cos(a[1] * DEG_TO_RAD), dLat);
+            const steps = gaps.reduce((most, { gap, stepDeg }) => {
+                const reach = length + Math.hypot(Math.max(-gap.minX, gap.maxX), Math.max(-gap.minY, gap.maxY));
+                const near = Math.abs(a[1] - gap.lat0) <= reach && Math.abs(wrapLon(a[0] - gap.lon0)) * gap.cos <= reach;
+                return near ? Math.max(most, Math.ceil(length / stepDeg)) : most;
+            }, 1);
+            for (let k = 1; k <= steps; k++) {
+                const next = isInside(at(k / steps));
+                if (next !== inside) {
+                    let [lo, hi] = [(k - 1) / steps, k / steps];
+                    for (let n = 0; n < BISECTIONS; n++) {
+                        const f = (lo + hi) / 2;
+                        if (isInside(at(f)) === inside) {
+                            lo = f;
+                        } else {
+                            hi = f;
+                        }
+                    }
+                    piece.push(at((lo + hi) / 2));
+                    if (next) {
+                        pieces.push(piece);
+                        piece = [];
+                    }
+                    inside = next;
+                }
+            }
+            if (!inside) {
+                piece.push(b);
+            }
+        }
+        pieces.push(piece);
+        return pieces.filter(({ length }) => length >= 2);
     }
 
     /**

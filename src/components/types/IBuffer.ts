@@ -1,3 +1,4 @@
+import { Position } from "geojson";
 import { TGeoJsonLayerGeometry } from "./IGeoJsonLayer";
 
 /**
@@ -22,5 +23,9 @@ export interface IBuffer {
      * the distances in km, ascending, each once, at least one
      */
     radiiKm: number[];
+    /**
+     * where the first radius was clicked, the rings are labelled at their places next to it, so the labels line up; missing in buffers stored before the rings were labelled
+     */
+    labelAt?: Position;
     visible: boolean;
 }

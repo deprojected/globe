@@ -7,6 +7,7 @@ import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroupEyeUtil } from "../utils/GroupEyeUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { IStyleState } from "../utils/StyleUtil";
+import { SymbolUtil } from "../utils/SymbolUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { BufferUtil } from "../utils/BufferUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
@@ -16,6 +17,8 @@ import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
 import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
+import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
+import { IAreaLabelSymbol } from "./types/IGeoJsonLayer";
 import { IBufferLook, ICloudLayerLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
@@ -161,6 +164,22 @@ function FillRows(props: { opacity: number, color?: number, lineColor: number, l
 }
 
 /**
+ * the radii along the rings of the buffers: shown, and their text
+ */
+function RadiusTextRow(props: { symbol: IAreaLabelSymbol, onChange: (symbol: IAreaLabelSymbol) => void }) {
+    const { symbol, onChange } = props;
+    const [anchor, setAnchor] = useState<DOMRect>();
+    return (
+        <PaneRow>
+            <Box component="label" htmlFor="buffer-radius-text" sx={{ flex: 1, cursor: 'pointer' }} title="the radius of each ring on the ground, in a gap of its line, in smaller letters where the ring is small or bends">radii on the rings</Box>
+            <Switch id="buffer-radius-text" checked={symbol.shown} onChange={e => onChange({ ...symbol, shown: e.target.checked })} />
+            <SymbolSwatch symbol={symbol} active={!!anchor} title="the radii on the rings" onClick={rect => setAnchor(current => current ? undefined : rect)} />
+            {anchor ? <SymbolDialog anchor={anchor} title="buffers: radii" symbol={symbol} hidden={['offset']} onChange={(prop, value) => onChange(SymbolUtil.set(symbol, prop, value))} onClose={() => setAnchor(undefined)} /> : null}
+        </PaneRow>
+    );
+}
+
+/**
  * a level of the wind: how its particles look and move
  */
 function WindLevelRows(props: { look: IWindLevelLook, set: Partial<IWindLevelLook>, onChange: (change: Partial<IWindLevelLook>) => void, autoColor: number }) {
@@ -292,6 +311,10 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     };
     const changeBuffer = (change: Partial<IBufferLook>) => {
         const buffer: IBufferLook = { ...symbology.buffer, ...change };
+        // the radii stay in the color of their rings until they have their own
+        if (change.route && !change.radiusText && buffer.radiusText.color === symbology.buffer.route.color) {
+            buffer.radiusText = { ...buffer.radiusText, color: change.route.color };
+        }
         // the color of the rings again
         if (buffer.fillColor === undefined) {
             delete buffer.fillColor;
@@ -455,11 +478,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         return (
             <Box>
                 <PageHead crumb="style › items" name="buffers" onBack={back} eye={toEye('buffer')} />
-                <PaneSection title="line" />
-                <PaneRow>
-                    <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>the rings</Box>
-                    <RouteSymbolSwatch title="buffers" symbol={look.route} onChange={route => changeBuffer({ route })} />
-                </PaneRow>
+                <RouteLookRows name="buffers" owner="buffer" line="the rings" look={look} onChange={({ route, label, labelShown }) => changeBuffer({ ...(route !== look.route ? { route } : {}), label, labelShown })} lineRows={<RadiusTextRow symbol={look.radiusText} onChange={radiusText => changeBuffer({ radiusText })} />} />
                 <FillRows opacity={look.fillOpacity} color={look.fillColor} lineColor={look.route.color} line="rings" onChange={changeBuffer} />
                 <PaneRow>
                     <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="with several rings: the innermost has the opacity set, each further one is fainter, off all are alike">fainter from ring to ring</Box>

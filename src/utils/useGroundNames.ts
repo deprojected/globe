@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { RasterUtil } from "../raster/RasterUtil";
 import { AssetUtil } from "./AssetUtil";
-import { IGeoJsonLayer, IGeoJsonLayerFeature, ILabelRank, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
+import { IBuffer } from "../components/types/IBuffer";
+import { IAreaLabelSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, ILabelRank, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { AreaLabelUtil, IAreaAnchor } from "./AreaLabelUtil";
+import { BufferLabelUtil } from "./BufferLabelUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GroundNameTextUtil } from "./GroundNameTextUtil";
 import { TFontStyle, TTextFont, useHudFont } from "./FontUtil";
@@ -77,14 +79,16 @@ export const showsGroundNames = (layer: IGeoJsonLayer): boolean => layer.visible
 
 /**
  * the names on the ground of all layers, placed together so they do not overlap (see GroundNameUtil.place), by layer id
+ * the radii of the geodetic buffers too, by BufferLabelUtil.NAMES_ID, before all others
  * the names of large areas first, then the layers in list order: points, then lines, then polygons (see GeoJsonLayerUtil.sortByKind)
  * placed again only when what is shown changes (layers shown, their features, label fields, ranks, sizes, offsets, fonts and styles, the land once the raster is loaded, the font of the frame info once it is loaded), not when the names are only restyled
  * the names of lines go over the sea where they can, by the elevation raster (placed without it until it is loaded)
  */
-export const useGroundNames = (layers: IGeoJsonLayer[] | undefined): Map<string, IPlacedName[]> => {
+export const useGroundNames = (layers: IGeoJsonLayer[] | undefined, buffers: IBuffer[] | undefined, radiusText: IAreaLabelSymbol): Map<string, IPlacedName[]> => {
     const shown = (layers ?? []).filter(showsGroundNames);
+    const labelled = radiusText.shown ? (buffers ?? []).filter(({ visible }) => visible) : [];
     const fontLoaded = useHudFont();
-    const waitsForFont = !fontLoaded && shown.some(layer => layer.areaLabels.font === 'hud');
+    const waitsForFont = !fontLoaded && (shown.some(layer => layer.areaLabels.font === 'hud') || labelled.length > 0 && radiusText.font === 'hud');
     const showsLines = shown.some(layer => GeoJsonLayerUtil.kindOf(layer) === 'line');
     const [land, setLand] = useState<TCoverage | undefined>(() => landCoverage);
     useEffect(() => {
@@ -102,11 +106,12 @@ export const useGroundNames = (layers: IGeoJsonLayer[] | undefined): Map<string,
             cancelled = true;
         };
     }, [showsLines, land]);
-    const key = shown.map(layer => `${layer.id}:${GeoJsonLayerUtil.kindOf(layer)}:${layer.labelField}:${layer.areaLabels.size}:${layer.areaLabels.offset}:${layer.areaLabels.font}:${layer.areaLabels.fontStyle}:${rankKeyOf(layer.labelRank)}:${featureIdOf(layer.features)}`).join('|') + `|land:${showsLines && land ? 1 : 0}|font:${waitsForFont ? 0 : 1}`;
+    const key = shown.map(layer => `${layer.id}:${GeoJsonLayerUtil.kindOf(layer)}:${layer.labelField}:${layer.areaLabels.size}:${layer.areaLabels.offset}:${layer.areaLabels.font}:${layer.areaLabels.fontStyle}:${rankKeyOf(layer.labelRank)}:${featureIdOf(layer.features)}`).join('|') + `|land:${showsLines && land ? 1 : 0}|font:${waitsForFont ? 0 : 1}|buffers:${labelled.map(({ id, radiiKm }) => `${id}:${radiiKm.join(',')}`).join(';')}:${radiusText.size}:${radiusText.font}:${radiusText.fontStyle}`;
     return useMemo(() => {
         const candidates = shown.map(layer => candidatesOf(layer.features, GeoJsonLayerUtil.kindOf(layer), layer.labelField!, layer.areaLabels.size, layer.areaLabels.offset, layer.labelRank, land, layer.areaLabels.font, layer.areaLabels.fontStyle, fontLoaded));
-        const placed = GroundNameUtil.place(candidates);
-        return new Map(shown.map((layer, index) => [layer.id, placed[index]]));
+        const radii = BufferLabelUtil.toCandidates(labelled, radiusText.size, text => GroundNameTextUtil.measure('line', text, radiusText.font, radiusText.fontStyle), `${radiusText.font}|${radiusText.fontStyle}|${waitsForFont}`);
+        const [placedRadii, ...placed] = GroundNameUtil.place([radii, ...candidates]);
+        return new Map([[BufferLabelUtil.NAMES_ID, placedRadii], ...shown.map((layer, index): [string, IPlacedName[]] => [layer.id, placed[index]])]);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key]);
 };

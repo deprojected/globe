@@ -759,22 +759,8 @@ export class GroundNameUtil {
         const block = GroundNameUtil.toBlockKm(text, size);
         const lengthKm = paths.reduce((sum, path) => sum + path[path.length - 1].s, 0);
         const candidates: { candidate: INameCandidate, lengthKm: number, rankValue?: number }[] = [];
-        for (const [lon, lat] of positions) {
-            // the nearest vertex of a densified path (lons compared across the antimeridian)
-            let best: { path: IPathPoint[], s: number, d: number } | undefined;
-            for (const path of paths) {
-                const total = path[path.length - 1].s;
-                const count = Math.max(1, Math.ceil(total / (GroundNameUtil.GRID_DEG * KM_PER_DEG)));
-                for (let i = 0; i <= count; i++) {
-                    const s = total * i / count;
-                    const [pLon, pLat] = pathAt(path, s);
-                    const dLon = ((pLon - lon) % 360 + 540) % 360 - 180;
-                    const d = Math.hypot(dLon * Math.cos(lat * DEG_TO_RAD), pLat - lat);
-                    if (!best || d < best.d) {
-                        best = { path, s, d };
-                    }
-                }
-            }
+        for (const position of positions) {
+            const best = GroundNameUtil.toNearest(paths, position);
             const centered = best && toCentered(best.path, best.s);
             const stretch = centered && GroundNameUtil.toLineStretch(centered.path, centered.s, block.widthKm, block.heightKm, size, offsetShare);
             if (stretch) {
@@ -782,6 +768,70 @@ export class GroundNameUtil {
             }
         }
         return candidates;
+    }
+
+    /**
+     * where the label of a ring is tried, as shares of the ring's length away from the place wanted: next to it with smaller and smaller letters, then farther along the ring
+     */
+    static readonly RING_NEAR_SHARES = [0, 0.02, -0.02, 0.05, -0.05];
+    static readonly RING_FAR_SHARES = [0.12, -0.12, 0.25, -0.25, 0.4, -0.4];
+    static readonly RING_SHRINK_SHARES = [1, 0.75, 0.55, 0.4, 0.3, 0.2, 0.14, 0.1];
+    /**
+     * enough places to find a free one
+     */
+    static readonly RING_MAX_PLACEMENTS = 8;
+
+    /**
+     * a label on a closed line, in place of a part of it (see LineGapUtil), at the place of the ring closest to the one wanted, its letters as large as the bends of the ring allow there
+     * placed before the names of all layers and not moved for them, as it is part of what the user placed
+     * @param rings the closed lines, the label goes on the closest one
+     * @param size the largest height of the letters in km
+     */
+    static toRingCandidate(rings: Position[][], at: Position, text: INameText, size: number): INameCandidate | undefined {
+        const paths = rings.map(toPath).filter(path => path.length >= 2);
+        const nearest = GroundNameUtil.toNearest(paths, at);
+        if (!nearest) {
+            return undefined;
+        }
+        const { path, s } = toCentered(nearest.path, nearest.s);
+        const total = path[path.length - 1].s;
+        const collect = (shares: number[]): INamePlacement[] => {
+            const placements: INamePlacement[] = [];
+            for (const shrink of GroundNameUtil.RING_SHRINK_SHARES) {
+                const block = GroundNameUtil.toBlockKm(text, size * shrink);
+                for (const share of shares) {
+                    const stretch = placements.length < GroundNameUtil.RING_MAX_PLACEMENTS ? GroundNameUtil.toLineStretch(path, s + share * total, block.widthKm, block.heightKm, size * shrink, 0) : undefined;
+                    if (stretch) {
+                        placements.push(stretch.placement);
+                    }
+                }
+            }
+            return placements;
+        };
+        const placements = [...collect(GroundNameUtil.RING_NEAR_SHARES), ...collect(GroundNameUtil.RING_FAR_SHARES)];
+        return placements.length > 0 ? { text, placements, major: true, kept: true } : undefined;
+    }
+
+    /**
+     * the place on the paths closest to a position, in steps of GRID_DEG
+     */
+    private static toNearest(paths: IPathPoint[][], [lon, lat]: Position): { path: IPathPoint[], s: number } | undefined {
+        // lons compared across the antimeridian
+        let best: { path: IPathPoint[], s: number, d: number } | undefined;
+        for (const path of paths) {
+            const total = path[path.length - 1].s;
+            const count = Math.max(1, Math.ceil(total / (GroundNameUtil.GRID_DEG * KM_PER_DEG)), Math.min(64, path.length));
+            for (let i = 0; i <= count; i++) {
+                const s = total * i / count;
+                const [pLon, pLat] = pathAt(path, s);
+                const dLon = ((pLon - lon) % 360 + 540) % 360 - 180;
+                const d = Math.hypot(dLon * Math.cos(lat * DEG_TO_RAD), pLat - lat);
+                if (!best || d < best.d) {
+                    best = { path, s, d };
+                }
+            }
+        }
+        return best;
     }
 
     /**

@@ -22,8 +22,9 @@ describe('SymbologyUtil', () => {
         expect(SymbologyUtil.sanitize({ triangle: { fillOpacity: 'x', fillColor: -1 } }).triangle).toEqual(defaults.triangle);
         // a symbology stored before there were buffers
         expect(SymbologyUtil.sanitize({}).buffer).toEqual(defaults.buffer);
-        expect(SymbologyUtil.sanitize({ buffer: { route: { width: 5 }, fillOpacity: 2, fillFade: false, fillColor: 0x00ff00 } }).buffer).toEqual({ route: { ...defaults.buffer.route, width: 5 }, fillOpacity: 1, fillFade: false, fillColor: 0x00ff00 });
+        expect(SymbologyUtil.sanitize({ buffer: { route: { width: 5 }, fillOpacity: 2, fillFade: false, fillColor: 0x00ff00 } }).buffer).toEqual({ ...defaults.buffer, route: { ...defaults.buffer.route, width: 5 }, fillOpacity: 1, fillFade: false, fillColor: 0x00ff00 });
         expect(SymbologyUtil.sanitize({ buffer: { fillOpacity: 'x', fillColor: -1, fillFade: 1 } }).buffer).toEqual(defaults.buffer);
+        expect(SymbologyUtil.sanitize({ buffer: { radiusText: { shown: false, size: 100, offset: 2, color: 'x' }, labelShown: false } }).buffer).toMatchObject({ radiusText: { shown: false, size: 100, offset: 0, color: defaults.buffer.radiusText.color }, labelShown: false });
         expect(defaults.eclipse.route.color).toBe(EclipseUtil.SOLAR_COLOR);
         expect(defaults.label.symbols).toEqual(LabelSymbolUtil.defaults('ground'));
         expect(defaults.flight.label.symbols).toEqual(LabelSymbolUtil.defaults('flight'));

@@ -15,7 +15,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `StormComponent` / `CloudComponent` | radar reflectivity shell / three cloud shells, moved by the wind between steps |
 | `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
-| `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (outlines on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
+| `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (outlines, with gaps for the radii, which a `GroundNameComponent` of its own draws; on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
 | `RubberbandComponent` | the dashed lines to the mouse while a great circle, a triangle or a buffer is placed |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
 | `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |

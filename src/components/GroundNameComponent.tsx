@@ -10,10 +10,22 @@ import { GeoUtil } from "../utils/GeoUtil";
 import { GroundNameTextUtil } from "../utils/GroundNameTextUtil";
 import { IPlacedName } from "../utils/GroundNameUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
-import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
+import { IGeoJsonLayer, TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
 
 export interface IGroundNameProps {
-    layer: IGeoJsonLayer;
+    /**
+     * a layer, or how else the names look (see SceneComponent for the radii of the buffers)
+     */
+    layer: Pick<IGeoJsonLayer, 'fileName' | 'areaLabels' | 'opacity' | 'nightDim' | 'builtIn'>;
+    kind: TGeoJsonLayerKind;
+    /**
+     * on the water instead of on the seafloor, as great circles and buffers are
+     */
+    onWater?: boolean;
+    /**
+     * that of the lines the names belong to, those of the layer by default
+     */
+    lineRenderOrder?: number;
     /**
      * the layer's names that are shown, placed together with those of the other layers (see useGroundNames), undefined for none
      */
@@ -56,8 +68,9 @@ interface INameMesh {
 /**
  * the names' grids in one mesh, textured from where each name is drawn in the texture
  * @param followTerrain false to keep the names at sea level (see IGeoJsonLayerRendering)
+ * @param onWater no lower than sea level
  */
-const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: number, y: number }>, textureHeight: number, rasterData: IRasterData, followTerrain: boolean): INameMesh => {
+const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: number, y: number }>, textureHeight: number, rasterData: IRasterData, followTerrain: boolean, onWater: boolean): INameMesh => {
     const lons: number[] = [];
     const lats: number[] = [];
     const values: number[] = [];
@@ -81,7 +94,8 @@ const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: n
                 lons.push(lon);
                 lats.push(lat);
                 const wrapped = ((((lon + 180) % 360) + 360) % 360) - 180;
-                values.push(followTerrain ? TerrainUtil.toSurfaceValueUV(TerrainUtil.toU(wrapped), TerrainUtil.toV(Math.max(-90, Math.min(90, lat))), rasterData) : GeoUtil.TERRAIN_SEA_LEVEL_VALUE);
+                const value = followTerrain ? TerrainUtil.toSurfaceValueUV(TerrainUtil.toU(wrapped), TerrainUtil.toV(Math.max(-90, Math.min(90, lat))), rasterData) : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
+                values.push(onWater ? Math.max(value, GeoUtil.TERRAIN_SEA_LEVEL_VALUE) : value);
                 // the canvas runs down, the texture's v up (flipY)
                 uvs.push((at.x + i / nx * w) / width, 1 - (at.y + (1 - t) * h) / textureHeight);
             }
@@ -123,12 +137,12 @@ const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: n
  */
 function GroundNameComponent(props: IGroundNameProps) {
 
-    const { layer, names, instant, degS, orderOffset, reliefHeight, dayNight } = props;
+    const { layer, kind, onWater = false, names, instant, degS, orderOffset, reliefHeight, dayNight } = props;
     const { areaLabels, opacity, nightDim } = layer;
     const { color } = areaLabels;
     const active = !!names && names.length > 0;
-    const kind = GeoJsonLayerUtil.kindOf(layer);
-    const { followTerrain } = GeoJsonLayerUtil.renderingOf(layer.builtIn);
+    const { followTerrain, lineRenderOrder: layerRenderOrder } = GeoJsonLayerUtil.renderingOf(layer.builtIn);
+    const lineRenderOrder = props.lineRenderOrder ?? layerRenderOrder;
 
     const gl = useThree(state => state.gl);
 
@@ -180,9 +194,9 @@ function GroundNameComponent(props: IGroundNameProps) {
         GroundNameTextUtil.draw(canvas, kind, drawings, areaLabels.font, areaLabels.fontStyle);
         texture.dispose();
         texture.needsUpdate = true;
-        return toNameMesh(names, new Map(drawings.map(({ text, x, y }) => [text, { x, y }])), canvas.height, rasterData, followTerrain);
+        return toNameMesh(names, new Map(drawings.map(({ text, x, y }) => [text, { x, y }])), canvas.height, rasterData, followTerrain, onWater);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [names, rasterData, kind, followTerrain, areaLabels.font, areaLabels.fontStyle]);
+    }, [names, rasterData, kind, followTerrain, onWater, areaLabels.font, areaLabels.fontStyle]);
 
     const colors = useMemo(() => nameMesh ? { base: new Float32Array(nameMesh.lons.length * 3), drawn: new Float32Array(nameMesh.lons.length * 3) } : undefined, [nameMesh]);
 
@@ -239,10 +253,10 @@ function GroundNameComponent(props: IGroundNameProps) {
 
     useEffect(() => {
         material.opacity = areaLabels.opacity * opacity;
-        mesh.renderOrder = GeoJsonLayerUtil.renderingOf(layer.builtIn).lineRenderOrder + RENDER_ORDER_STEP + orderOffset;
+        mesh.renderOrder = lineRenderOrder + RENDER_ORDER_STEP + orderOffset;
         mesh.visible = active && !!nameMesh;
         invalidate();
-    }, [material, mesh, areaLabels.opacity, opacity, orderOffset, layer.builtIn, active, nameMesh]);
+    }, [material, mesh, areaLabels.opacity, opacity, orderOffset, lineRenderOrder, active, nameMesh]);
 
     return <primitive object={mesh} />;
 

@@ -323,7 +323,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                     return;
                 }
                 console.log(`◎ buffer placed around ${radiusSource.name}, ${BufferUtil.formatRadius(radiusKm)}`);
-                setBuffers(prev => [...prev, BufferUtil.create(radiusSource.name, radiusSource.geometry, radiusKm)]);
+                setBuffers(prev => [...prev, BufferUtil.create(radiusSource.name, radiusSource.geometry, radiusKm, [ground!.lon, ground!.lat])]);
                 setPicking(undefined);
                 return;
             }

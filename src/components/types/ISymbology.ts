@@ -1,4 +1,5 @@
 import { IWindStyle } from "../../utils/WindUtil";
+import { IAreaLabelSymbol } from "./IGeoJsonLayer";
 import { ILabelSymbols } from "./ILabelSymbol";
 import { IRouteSymbol } from "./IRouteSymbol";
 
@@ -56,10 +57,13 @@ export interface ITriangleLook extends IRouteLook {
 }
 
 /**
- * how all geodetic buffers look: the line of the rings and the fill
+ * how all geodetic buffers look: the line of the rings, the label with the name at the feature, the radii along the rings and the fill
  */
-export interface IBufferLook {
-    route: IRouteSymbol;
+export interface IBufferLook extends IRouteLook {
+    /**
+     * the radii on the ground, each in a gap of its ring (see BufferLabelUtil), the letters no larger than size, smaller on small rings
+     */
+    radiusText: IAreaLabelSymbol;
     /**
      * 0..1, 0 for no fill (see BufferFillUtil)
      */

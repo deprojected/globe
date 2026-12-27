@@ -16,6 +16,9 @@ import EclipsePathComponent from './EclipsePathComponent';
 import GreatCircleComponent from './GreatCircleComponent';
 import RubberbandComponent from './RubberbandComponent';
 import BufferComponent from './BufferComponent';
+import { BufferLabelUtil } from '../utils/BufferLabelUtil';
+import { GeoJsonLayerUtil } from '../utils/GeoJsonLayerUtil';
+import { GreatCircleUtil } from '../utils/GreatCircleUtil';
 import TriangleComponent from './TriangleComponent';
 import { TriangleUtil } from '../utils/TriangleUtil';
 import GroundLabelComponent from './GroundLabelComponent';
@@ -64,11 +67,13 @@ function SceneComponent(props: ISceneProps) {
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
 
-    // the names on the ground of all layers, placed together so they do not overlap
-    const groundNames = useGroundNames(geoJsonLayers);
 
     // every item of a kind looks the same (see ISymbology), leader lines may take the color of their item's line
     const { flight: flightLook, label: labelLook, circle: circleLook, triangle: triangleLook, buffer: bufferLook, eclipse: eclipseLook } = symbology;
+    // the names on the ground of all layers and the radii of the buffers, placed together so they do not overlap
+    const groundNames = useGroundNames(geoJsonLayers, buffers, bufferLook.radiusText);
+    const radiusLayer = useMemo(() => ({ fileName: 'the buffers', areaLabels: bufferLook.radiusText, opacity: 1, nightDim: false }), [bufferLook.radiusText]);
+    const bufferLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(bufferLook.label.symbols, bufferLook.route.color), [bufferLook.label.symbols, bufferLook.route.color]);
     const flightLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(flightLook.label.symbols, flightLook.route.color), [flightLook.label.symbols, flightLook.route.color]);
     const circleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(circleLook.label.symbols, circleLook.route.color), [circleLook.label.symbols, circleLook.route.color]);
     const triangleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(triangleLook.label.symbols, triangleLook.route.color), [triangleLook.label.symbols, triangleLook.route.color]);
@@ -170,7 +175,7 @@ function SceneComponent(props: ISceneProps) {
                         geoJsonLayers?.map((layer, index) => (
                             <group key={layer.id} visible={layer.visible}>
                                 <GeoJsonLayerComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} stencilRef={LineStencilUtil.geoJsonRef(index)} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
-                                <GroundNameComponent layer={layer} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+                                <GroundNameComponent layer={layer} kind={GeoJsonLayerUtil.kindOf(layer)} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
                     }
@@ -203,8 +208,9 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* geodetic buffers placed through the content panel, their outlines are only worked out while shown */}
                     {
-                        buffers?.map((buffer, index) => buffer.visible && <BufferComponent key={buffer.id} buffer={buffer} stencilRef={LineStencilUtil.bufferRef(index)} routeSymbol={bufferLook.route} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('buffer', buffer.id)} />)
+                        buffers?.map((buffer, index) => buffer.visible && <BufferComponent key={buffer.id} buffer={buffer} stencilRef={LineStencilUtil.bufferRef(index)} routeSymbol={bufferLook.route} radiusNames={groundNames.get(BufferLabelUtil.NAMES_ID)} labelSymbols={bufferLabelSymbols} labelShown={bufferLook.labelShown} labelLength={bufferLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('buffer', buffer.id)} />)
                     }
+                    <GroundNameComponent layer={radiusLayer} kind="line" onWater lineRenderOrder={GreatCircleUtil.LINE_RENDER_ORDER} names={groundNames.get(BufferLabelUtil.NAMES_ID)} instant={instant} degS={degS} orderOffset={0} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
 
                     {/* the lines to the mouse while a great circle, a triangle or a buffer is placed */}
                     {

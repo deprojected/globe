@@ -167,7 +167,7 @@ const toColor = (value: unknown, fallback: number): number => isFiniteNumber(val
 /**
  * the names on the ground, sizes between 10 and 2000 km
  */
-const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol, kind: TGeoJsonLayerKind): IAreaLabelSymbol => ({
+export const sanitizeAreaLabels = (value: any, defaults: IAreaLabelSymbol, kind: TGeoJsonLayerKind): IAreaLabelSymbol => ({
     type: 'areaText',
     shown: toBoolean(value?.shown, defaults.shown),
     // missing in names stored before the font could be chosen

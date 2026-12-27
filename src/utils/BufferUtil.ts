@@ -119,6 +119,12 @@ export interface IBufferFillMap {
     data: Uint16Array;
 }
 
+/**
+ * see BufferUtil.toOutline
+ */
+const OUTLINES_KEPT = 32;
+const outlines = new WeakMap<TGeoJsonLayerGeometry, Map<number, TLonLat[][]>>();
+
 const sources = new WeakMap<TGeoJsonLayerGeometry, ISource>();
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -505,6 +511,8 @@ const isGeometry = (value: any): value is TGeoJsonLayerGeometry => !!value && Ob
 /**
  * validate a stored buffer, undefined if it is not usable
  */
+const isPlace = (value: any): value is Position => Array.isArray(value) && value.length >= 2 && isFiniteNumber(value[0]) && isFiniteNumber(value[1]) && Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90;
+
 const sanitizeBuffer = (value: any): IBuffer | undefined => {
     if (!isGeometry(value?.source) || !Array.isArray(value.radiiKm)) {
         return undefined;
@@ -518,6 +526,7 @@ const sanitizeBuffer = (value: any): IBuffer | undefined => {
         name: typeof value.name === 'string' ? value.name : '',
         source: value.source,
         radiiKm,
+        ...(isPlace(value.labelAt) ? { labelAt: value.labelAt } : {}),
         visible: typeof value.visible === 'boolean' ? value.visible : true,
     };
 };
@@ -642,6 +651,22 @@ export class BufferUtil {
     }
 
     /**
+     * the ring as it is drawn, dense, kept for the few radii asked for last: the line and its label both need it, and it can take a second around a large country
+     */
+    static toOutline(source: TGeoJsonLayerGeometry, radiusKm: number): TLonLat[][] {
+        const kept = outlines.get(source) ?? new Map<number, TLonLat[][]>();
+        outlines.set(source, kept);
+        const outline = kept.get(radiusKm) ?? BufferUtil.toRing(source, radiusKm).map(BufferUtil.toDense);
+        // the last one asked for at the end
+        kept.delete(radiusKm);
+        kept.set(radiusKm, outline);
+        if (kept.size > OUTLINES_KEPT) {
+            kept.delete(kept.keys().next().value!);
+        }
+        return outline;
+    }
+
+    /**
      * the geometry a buffer is made from: the whole feature, with all of its parts
      * a line together with the lines of the same name whose ends meet its ends, one after the other (rivers come in pieces)
      */
@@ -709,12 +734,16 @@ export class BufferUtil {
         return `${radiusKm.toLocaleString('en-US')} km`;
     }
 
-    static create(name: string, source: TGeoJsonLayerGeometry, radiusKm: number): IBuffer {
+    /**
+     * @param labelAt where the radius was clicked (see IBuffer)
+     */
+    static create(name: string, source: TGeoJsonLayerGeometry, radiusKm: number, labelAt?: Position): IBuffer {
         return {
             id: ObjectUtil.createId(),
             name,
             source,
             radiiKm: [radiusKm],
+            ...(labelAt ? { labelAt } : {}),
             visible: true,
         };
     }
