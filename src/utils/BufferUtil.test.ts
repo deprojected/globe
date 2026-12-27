@@ -1,0 +1,148 @@
+import { IGeoJsonLayerFeature, TGeoJsonLayerGeometry } from '../components/types/IGeoJsonLayer';
+import { BufferUtil } from './BufferUtil';
+import { GreatCircleUtil, TLonLat } from './GreatCircleUtil';
+
+/**
+ * the features of a file of the app, node:fs is imported untyped, since the project has no node types (as in ElevationUtil.test)
+ */
+const readFeatures = async (file: string): Promise<IGeoJsonLayerFeature[]> => {
+    const fs = 'node:fs';
+    const { readFileSync } = await import(/* @vite-ignore */ fs);
+    return JSON.parse(readFileSync(`public/images/${file}`, 'utf8')).features;
+};
+const countries = await readFeatures('custom.geo6.json');
+const rivers = await readFeatures('rivers.json');
+const country = (name: string) => countries.find(f => f.properties.short === name)!.geometry;
+
+const box = (west: number, south: number, east: number, north: number) => [[west, south], [east, south], [east, north], [west, north], [west, south]];
+
+/**
+ * the rings at the radius (up to 200 places of each, measuring is slow for large countries), neighbours close to each other, closed
+ */
+const expectRings = (geometry: TGeoJsonLayerGeometry, radiusKm: number, rings: TLonLat[][]) => {
+    rings.forEach(ring => {
+        expect(ring[ring.length - 1]).toEqual(ring[0]);
+        const every = Math.ceil(ring.length / 200);
+        const distances = ring.filter((_, i) => i % every === 0).map(([lon, lat]) => BufferUtil.toDistanceKm(geometry, lon, lat));
+        expect(Math.max(...distances.map(d => Math.abs(d - radiusKm)))).toBeLessThan(0.01);
+        const steps = ring.slice(1).map(([lon, lat], i) => GreatCircleUtil.toDistanceKm({ lon, lat }, { lon: ring[i][0], lat: ring[i][1] }));
+        expect(Math.max(...steps)).toBeLessThan(80);
+    });
+};
+
+/**
+ * how often a ring goes around the axis of the earth
+ */
+const turns = (ring: TLonLat[]) => Math.round(ring.slice(1).reduce((sum, [lon], i) => sum + ((lon - ring[i][0]) % 360 + 540) % 360 - 180, 0) / 360);
+
+describe('BufferUtil', () => {
+
+    it('measures the distance to points, lines and polygons, none inside of a polygon', () => {
+        expect(BufferUtil.toDistanceKm({ type: 'Point', coordinates: [0, 0] }, 90, 0)).toBeCloseTo(Math.PI / 2 * GreatCircleUtil.EARTH_RADIUS_KM, 3);
+        const degree = Math.PI / 180 * GreatCircleUtil.EARTH_RADIUS_KM;
+        expect(BufferUtil.toDistanceKm({ type: 'LineString', coordinates: [[-10, 0], [10, 0]] }, 3.3, 5)).toBeCloseTo(5 * degree, 3);
+        expect(BufferUtil.toDistanceKm({ type: 'LineString', coordinates: [[-10, 0], [10, 0]] }, 15, 0)).toBeCloseTo(5 * degree, 3);
+        const withHole: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-4, -4, 4, 4)] };
+        expect(BufferUtil.toDistanceKm(withHole, 7, 0)).toBe(0);
+        expect(BufferUtil.toDistanceKm(withHole, 1, 0)).toBeCloseTo(3 * degree, 0);
+    });
+
+    it('measures to an edge as it is drawn, along the parallel', () => {
+        const border: TGeoJsonLayerGeometry = { type: 'LineString', coordinates: [[-120, 49], [-95, 49]] };
+        expect(BufferUtil.toDistanceKm(border, -107.5, 49)).toBeLessThan(0.05);
+    });
+
+    it('draws a circle around a point, also over a pole and the antimeridian', () => {
+        ([[16, 48], [179.5, -17], [30, 89]] as TLonLat[]).forEach(coordinates => {
+            const point: TGeoJsonLayerGeometry = { type: 'Point', coordinates };
+            const rings = BufferUtil.toRing(point, 500);
+            expect(rings).toHaveLength(1);
+            expectRings(point, 500, rings);
+        });
+    });
+
+    it('goes around a line and a polygon at the radius', () => {
+        const line: TGeoJsonLayerGeometry = { type: 'LineString', coordinates: [[0, 40], [10, 50], [20, 45]] };
+        const rings = BufferUtil.toRing(line, 200);
+        expect(rings).toHaveLength(1);
+        expectRings(line, 200, rings);
+        [50, 500, 3000].forEach(radius => {
+            const around = BufferUtil.toRing(country('Austria'), radius);
+            expect(around).toHaveLength(1);
+            expectRings(country('Austria'), radius, around);
+        });
+    });
+
+    it('merges parts that are close and keeps those apart', () => {
+        const islands: TGeoJsonLayerGeometry = { type: 'MultiPoint', coordinates: [[0, 0], [4, 0]] };
+        expect(BufferUtil.toRing(islands, 200)).toHaveLength(2);
+        const merged = BufferUtil.toRing(islands, 300);
+        expect(merged).toHaveLength(1);
+        expectRings(islands, 300, merged);
+    });
+
+    it('leaves a hole where the inside is farther away, until the radius fills it', () => {
+        const withHole: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-4, -4, 4, 4)] };
+        const rings = BufferUtil.toRing(withHole, 200);
+        expect(rings).toHaveLength(2);
+        expectRings(withHole, 200, rings);
+        expect(BufferUtil.toRing(withHole, 600)).toHaveLength(1);
+    });
+
+    it('closes across the antimeridian and around a pole', () => {
+        const strait: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(175, 0, 185, 5).map(([lon, lat]) => [lon > 180 ? lon - 360 : lon, lat])] };
+        const across = BufferUtil.toRing(strait, 300);
+        expect(across).toHaveLength(1);
+        expect(turns(across[0])).toBe(0);
+        expectRings(strait, 300, across);
+        const around = BufferUtil.toRing(country('Antarctica'), 500);
+        expectRings(country('Antarctica'), 500, around);
+        expect(around.filter(ring => Math.abs(turns(ring)) === 1)).toHaveLength(1);
+    });
+
+    it('draws large countries at the radius, a preview with fewer places too', () => {
+        [country('Russia'), country('Canada')].forEach(geometry => [100, 1000].forEach(radius => {
+            const rings = BufferUtil.toRing(geometry, radius);
+            expect(rings.length).toBeGreaterThan(0);
+            expectRings(geometry, radius, rings);
+        }));
+        const count = (rings: TLonLat[][]) => rings.reduce((sum, ring) => sum + ring.length, 0);
+        expect(count(BufferUtil.toRing(country('Canada'), 1000, true))).toBeLessThan(count(BufferUtil.toRing(country('Canada'), 1000)) / 2);
+    });
+
+    it('has no outline once it covers the earth', () => {
+        expect(BufferUtil.toRing(country('Russia'), 19000)).toHaveLength(0);
+    });
+
+    it('joins the parts of a river whose ends meet, not another river of the same name', () => {
+        const line = (name: string, coordinates: number[][]): IGeoJsonLayerFeature => ({ geometry: { type: 'LineString', coordinates }, properties: { name } });
+        const upper = line('Colorado', [[0, 0], [1, 0]]);
+        const middle = line('Colorado', [[1, 0.001], [2, 0]]);
+        const lower = line('Colorado', [[3, 0], [2, 0]]);
+        const features = [upper, middle, lower, line('Colorado', [[50, 0], [51, 0]]), line('Gila', [[1, 0], [1, 1]])];
+        expect(BufferUtil.toSourceGeometry(features, upper, 'name')).toEqual({ type: 'MultiLineString', coordinates: [upper, middle, lower].map(f => f.geometry.type === 'LineString' ? f.geometry.coordinates : []) });
+        expect(BufferUtil.toSourceGeometry(features, features[3], 'name')).toBe(features[3].geometry);
+        const colorados = rivers.filter(f => f.properties.name === 'Colorado');
+        expect(colorados.map(f => BufferUtil.toSourceGeometry(rivers, f, 'name').type === 'MultiLineString').filter(joined => joined).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('takes the whole feature of a polygon', () => {
+        const france = countries.find(f => f.properties.short === 'France')!;
+        expect(BufferUtil.toSourceGeometry(countries, france, 'short')).toBe(france.geometry);
+    });
+
+    it('rounds a picked radius', () => {
+        expect([0.2, 7.4, 63, 344, 1234].map(BufferUtil.roundRadius)).toEqual([1, 7, 65, 340, 1250]);
+    });
+
+    it('drops what is not usable when stored buffers are read', () => {
+        const buffer = BufferUtil.create('Vienna', { type: 'Point', coordinates: [16.37, 48.21] }, 100);
+        expect(BufferUtil.sanitize(JSON.parse(JSON.stringify(buffer)))).toEqual(buffer);
+        expect(BufferUtil.sanitize({ ...buffer, radiiKm: [500, 'x', 100, 500, -3, null] })?.radiiKm).toEqual([100, 500]);
+        expect(BufferUtil.sanitize({ ...buffer, radiiKm: [] })).toBeUndefined();
+        expect(BufferUtil.sanitize({ ...buffer, source: { type: 'Polygon', coordinates: [[1, 2]] } })).toBeUndefined();
+        expect(BufferUtil.sanitize({ ...buffer, source: { type: 'toString', coordinates: [] } })).toBeUndefined();
+        expect(BufferUtil.sanitize(null)).toBeUndefined();
+    });
+
+});

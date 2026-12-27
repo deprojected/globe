@@ -13,7 +13,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 | Weather | `WindUtil` (wind index, levels, looks, `useWindLevels`), `CloudUtil` (`useCloudIndex`), `useWindPair` (images around the instant), `useMoveWind` (moves clouds/storms with a level's wind) |
 | GeoJSON layers | `GeoJsonLayerUtil` (load/save, the built-in layers and their files, 2 MB upload limit `MAX_FILE_BYTES`), `GeoJsonLayerGeometryUtil` (a border two polygons share is drawn once, by the first polygon), `GraticuleUtil`, `LatitudeCircleUtil` (tropics and polar circles of the date, the built-in "circles"), `LineGapUtil`, `GroundNameUtil` / `GroundNameTextUtil` / `useGroundNames` / `AreaLabelUtil` (names on the ground) |
 | Flights | `KmlUtil` (FlightAware gx:Track), `FlightUtil` (position at instant, keyframes along a route), `FlightStorageUtil` |
-| User content | `GroundLabelUtil`, `GreatCircleUtil`, `TriangleUtil` + `TriangleStripUtil` (spherical triangles, strips, the radius of the earth) |
+| User content | `GroundLabelUtil`, `GreatCircleUtil`, `TriangleUtil` + `TriangleStripUtil` (spherical triangles, strips, the radius of the earth), `BufferUtil` (geodetic buffers, not in the app yet: the exact outline at a distance from any feature, on the sphere; edges are measured as drawn, straight in lon/lat; joins the pieces of a river) |
 | Grids | `MgrsUtil`, `MgrsViewUtil` (the built-in "mgrs" layer, rebuilt for the view) |
 | Look / style | `StyleUtil` (styles: look + what's shown, built-ins, saved styles), `SymbologyUtil` / `ISymbology`, `SymbolUtil`, `RouteSymbolUtil`, `LabelSymbolUtil`, `LineShapeUtil`, `LineStencilUtil`, `DayNightColorUtil`, `HudStyle`, `ThemeUtil`, `FontUtil` |
 | Capture | `CaptureFrameUtil` (the sizes to choose from, `SIZES`, and the frame: full height of a wide view, a band across a narrow one; everything is measured by the frame's **shorter side**: the field of view set spans it, the camera's is widened for that, labels and frame info are laid out in units of 1/800 of it, `toFrameShare` / `toLayout`), `useCaptureSize` (the size chosen, a context, also inside the canvas; `ScreenshotUtil.setSize` for the captures; where the screen has fewer pixels than the output, the canvas holds the frame's part of the view alone at the output's pixels, `ScreenshotUtil.enterCapture`, for a sequence until `endSequence`, as a new canvas size per frame is slow), `KeyframeUtil` (interpolation), `IKeyframe`, `KeyframeStorageUtil`, `PathUtil`, `ScreenshotUtil` (MP4 via mediabunny, software encoder first: hardware H.264 had damaged blocks; PNG sequence), `FrameInfoUtil`, `SceneWorkUtil` (wait for scene work before a frame) |
@@ -25,7 +25,7 @@ Logic without React, mostly `XxxUtil` classes of static methods, each with a `Xx
 
 - Keys are `globe.<name>.v1`:
   - settings: `layers`, `symbology`, `windRanges`, `view`, `styles`, `style`
-  - content: `flights`, `geojsonLayers`, `groundLabels`, `greatCircles`, `triangles`, `eclipses`, `keyframes`
+  - content: `flights`, `geojsonLayers`, `groundLabels`, `greatCircles`, `triangles`, `buffers`, `eclipses`, `keyframes`
   - texts and flags: `title`, `subtitle`, `welcome`, `renderNotice`, `renderOutput`, `captureSize`
   - Add new keys to this list.
 - Every loader validates and sanitizes what it reads, and returns `undefined` or defaults for unusable entries.
