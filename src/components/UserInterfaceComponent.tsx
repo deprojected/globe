@@ -503,7 +503,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
@@ -750,6 +750,8 @@ function UserInterfaceComponent() {
               buffers={buffers}
               onBuffersChange={setBuffers}
               buffersStored={buffersStored}
+              extendBufferId={extendingBuffer ? extendBufferId : undefined}
+              onExtendBuffer={handleExtendBuffer}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}
               eclipsesStored={eclipsesStored}

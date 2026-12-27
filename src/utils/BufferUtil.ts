@@ -538,6 +538,31 @@ export class BufferUtil {
         return Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, Math.round(radiusKm / step) * step));
     }
 
+    /**
+     * a buffer with another ring, undefined if it has one at this radius already
+     */
+    static addRadius(buffer: IBuffer, radiusKm: number): IBuffer | undefined {
+        return buffer.radiiKm.includes(radiusKm) ? undefined : { ...buffer, radiiKm: BufferUtil.toRadii([...buffer.radiiKm, radiusKm]) };
+    }
+
+    /**
+     * a buffer with a ring moved to another radius, undefined if there is one already
+     */
+    static changeRadius(buffer: IBuffer, fromKm: number, toKm: number): IBuffer | undefined {
+        return BufferUtil.addRadius(BufferUtil.removeRadius(buffer, fromKm), toKm);
+    }
+
+    static removeRadius(buffer: IBuffer, radiusKm: number): IBuffer {
+        return { ...buffer, radiiKm: buffer.radiiKm.filter(r => r !== radiusKm) };
+    }
+
+    /**
+     * all radii of a buffer for the list, i.e. "100 · 500 · 1,000 km"
+     */
+    static formatRadii(radiiKm: number[]): string {
+        return `${radiiKm.map(radiusKm => radiusKm.toLocaleString('en-US')).join(' · ')} km`;
+    }
+
     static formatRadius(radiusKm: number): string {
         return `${radiusKm.toLocaleString('en-US')} km`;
     }

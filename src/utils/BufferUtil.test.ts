@@ -143,6 +143,19 @@ describe('BufferUtil', () => {
         expect([0.2, 7.4, 63, 344, 1234].map(BufferUtil.roundRadius)).toEqual([1, 7, 65, 340, 1250]);
     });
 
+    it('adds, changes and removes radii, in order and each once', () => {
+        const buffer = BufferUtil.create('Vienna', { type: 'Point', coordinates: [16.37, 48.21] }, 500);
+        const more = BufferUtil.addRadius(BufferUtil.addRadius(buffer, 1000)!, 100)!;
+        expect(more.radiiKm).toEqual([100, 500, 1000]);
+        expect(BufferUtil.formatRadii(more.radiiKm)).toBe('100 · 500 · 1,000 km');
+        expect(BufferUtil.addRadius(more, 500)).toBeUndefined();
+        expect(BufferUtil.changeRadius(more, 100, 700)?.radiiKm).toEqual([500, 700, 1000]);
+        expect(BufferUtil.changeRadius(more, 100, 1000)).toBeUndefined();
+        expect(BufferUtil.removeRadius(more, 500).radiiKm).toEqual([100, 1000]);
+        // the source stays the same object, what is worked out for it is kept
+        expect(more.source).toBe(buffer.source);
+    });
+
     it('drops what is not usable when stored buffers are read', () => {
         const buffer = BufferUtil.create('Vienna', { type: 'Point', coordinates: [16.37, 48.21] }, 100);
         expect(BufferUtil.sanitize(JSON.parse(JSON.stringify(buffer)))).toEqual(buffer);

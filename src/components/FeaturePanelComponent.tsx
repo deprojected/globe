@@ -10,10 +10,11 @@ import { IKeyframeSample } from "../utils/IKeyframe";
 import { IMPORT_ACCEPT } from "../utils/FileImportUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
+import { NotificationUtil } from "../utils/NotificationUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
-import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneRow, PaneSection } from "./PaneUi";
+import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneNumberField, PaneRow, PaneSection } from "./PaneUi";
 import { ACCENT, blurOnEnter, WARNING_COLOR } from "./panelStyles";
 import { IBuffer } from "./types/IBuffer";
 import { IEclipseItem } from "./types/IEclipseItem";
@@ -94,6 +95,11 @@ export interface IFeaturePanelProps {
      * false if the buffers could not be stored (they are lost on reload)
      */
     buffersStored?: boolean;
+    /**
+     * the buffer whose further radii are picked, undefined stops
+     */
+    extendBufferId?: string;
+    onExtendBuffer: (id?: string) => void;
     /**
      * the eclipses shown or shown before, stored with their keyframes
      */
@@ -211,6 +217,86 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
 }
 
 /**
+ * the radii of a buffer: a field for each, one to type another, and the button to pick them on the globe
+ */
+function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => void, extending: boolean, disabled: boolean, onExtend: () => void }) {
+    const { buffer, onChange, extending, disabled, onExtend } = props;
+    const { radiiKm } = buffer;
+    const [input, setInput] = useState<string>('');
+    // a change refused shows the radius as it was, the field starts anew
+    const [refusals, setRefusals] = useState<number>(0);
+    const refuse = (radiusKm: number) => {
+        setRefusals(count => count + 1);
+        NotificationUtil.info(`there is a ring at ${BufferUtil.formatRadius(radiusKm)} already`);
+    };
+    const changeRadius = (fromKm: number, toKm: number) => {
+        // the field also reports when it is left unchanged
+        if (toKm === fromKm) {
+            return;
+        }
+        const changed = BufferUtil.changeRadius(buffer, fromKm, toKm);
+        if (changed) {
+            onChange(changed);
+        } else {
+            refuse(toKm);
+        }
+    };
+    const addTyped = () => {
+        const parsed = Math.round(parseFloat(input));
+        setInput('');
+        if (!Number.isFinite(parsed)) {
+            return;
+        }
+        const radiusKm = Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, parsed));
+        const added = BufferUtil.addRadius(buffer, radiusKm);
+        if (added) {
+            onChange(added);
+        } else {
+            refuse(radiusKm);
+        }
+    };
+    const unit = <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM }}>km</Box>;
+    const label = (text: string) => <Box component="span" sx={{ width: 40, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{text}</Box>;
+    return (
+        <>
+            {radiiKm.map((radiusKm, index) => (
+                <PaneRow key={`${radiusKm}-${refusals}`}>
+                    {label(index === 0 ? 'radius' : '')}
+                    <PaneNumberField label={`radius ${index + 1} in km`} title="the distance this ring is at, on the ground" min={BufferUtil.MIN_RADIUS_KM} max={BufferUtil.MAX_RADIUS_KM} step={1} width={96} value={radiusKm} onChange={value => changeRadius(radiusKm, value)} />
+                    {unit}
+                    {radiiKm.length > 1 ? <IconButton aria-label={`remove the ring at ${BufferUtil.formatRadius(radiusKm)}`} title="remove this ring" onClick={() => onChange(BufferUtil.removeRadius(buffer, radiusKm))}>✕</IconButton> : null}
+                </PaneRow>
+            ))}
+            <PaneRow>
+                {label('')}
+                <PaneField
+                    type="number"
+                    sx={{ width: 96, flex: 'none' }}
+                    value={input}
+                    placeholder="more"
+                    title="type another radius, enter adds a ring"
+                    inputProps={{ min: BufferUtil.MIN_RADIUS_KM, max: BufferUtil.MAX_RADIUS_KM, step: 1, 'aria-label': 'another radius in km' }}
+                    onChange={e => setInput(e.target.value)}
+                    onBlur={addTyped}
+                    onKeyDown={blurOnEnter}
+                />
+                {unit}
+            </PaneRow>
+            <Box sx={{ mt: '6px' }}>
+                <PickButton
+                    active={extending}
+                    disabled={disabled}
+                    idle="+ add a radius"
+                    picking="click a radius"
+                    title="add concentric rings: click places on the globe, each adds a ring at its distance"
+                    onClick={onExtend}
+                />
+            </Box>
+        </>
+    );
+}
+
+/**
  * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe, and the eclipses
  * which of it is shown and how it looks is part of the style, set in the style tab (see StyleItemsComponent), the eclipses are shown here
  * files are dropped anywhere on the window (see DropOverlayComponent) or chosen by "browse": FlightAware style kml or kmz files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), keyframes and styles go to their tabs; files are read in the browser, nothing is sent to a server
@@ -221,7 +307,7 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -566,7 +652,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                     onToggle={() => toggleUnfolded(buffer.id)}
                     title={(
                         <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
-                            <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="the distance the buffer reaches to, on the ground">{buffer.radiiKm.map(BufferUtil.formatRadius).join(', ')}</Box>
+                            <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 'none', maxWidth: '70%' }} title={`the distances of the rings, on the ground: ${BufferUtil.formatRadii(buffer.radiiKm)}`}>{BufferUtil.formatRadii(buffer.radiiKm)}</Box>
                             <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{buffer.name}</Box>
                         </Box>
                     )}
@@ -584,6 +670,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             onKeyDown={blurOnEnter}
                         />
                     </PaneRow>
+                    <BufferRadii
+                        buffer={buffer}
+                        onChange={changed => onBuffersChange(buffers.map(b => b.id === changed.id ? changed : b))}
+                        extending={extendBufferId === buffer.id}
+                        disabled={renderActive}
+                        onExtend={() => onExtendBuffer(extendBufferId === buffer.id ? undefined : buffer.id)}
+                    />
                 </FoldingItem>
             ))}
             {warning(!buffersStored, 'buffers')}

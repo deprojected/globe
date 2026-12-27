@@ -41,6 +41,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     triangleNext: 'the next corner of the strip',
     bufferSource: 'the feature for the buffer',
     bufferRadius: 'the radius of the buffer',
+    bufferNext: 'another radius of the buffer',
 };
 
 export interface IPickHover {
@@ -56,6 +57,7 @@ export interface IPickingProps {
     reliefHeightRef: RefObject<number>;
     geoJsonLayers: IGeoJsonLayer[];
     triangles: ITriangle[];
+    buffers: IBuffer[];
     setGroundLabels: Dispatch<SetStateAction<IGroundLabel[]>>;
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
@@ -63,13 +65,13 @@ export interface IPickingProps {
 }
 
 /**
- * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radius of the buffer around it
+ * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
  * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, setGroundLabels, setGreatCircles, setTriangles, setBuffers }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -92,9 +94,38 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
     useEffect(() => {
         if (picking !== 'bufferRadius') {
             setBufferSource(undefined);
+        }
+        if (picking !== 'bufferRadius' && picking !== 'bufferNext') {
             setMouseRadiusKm(undefined);
         }
     }, [picking]);
+    /**
+     * the buffer that gets further radii, one after the other until picking is stopped
+     */
+    const [extendBufferId, setExtendBufferId] = useState<string>();
+    const buffersRef = useRef<IBuffer[]>(buffers);
+    buffersRef.current = buffers;
+    const handleExtendBuffer = (id?: string) => {
+        setExtendBufferId(id);
+        setPicking(id !== undefined ? 'bufferNext' : undefined);
+    };
+    const extendingBuffer = picking === 'bufferNext';
+    const extendedBuffer = extendingBuffer ? buffers.find(b => b.id === extendBufferId) : undefined;
+    const bufferGone = extendingBuffer && !extendedBuffer;
+    useEffect(() => {
+        if (bufferGone) {
+            setPicking(undefined);
+        }
+    }, [bufferGone]);
+    /**
+     * what the radius being picked is measured from, the same while radii are added
+     */
+    const extendedName = extendedBuffer?.name;
+    const extendedGeometry = extendedBuffer?.source;
+    const radiusSource = useMemo(
+        () => extendedGeometry ? { name: extendedName ?? '', geometry: extendedGeometry } : bufferSource,
+        [extendedName, extendedGeometry, bufferSource]
+    );
     /**
      * the triangle growing into a strip while its next corners are picked, one after the other until picking is stopped
      */
@@ -131,8 +162,8 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         }
     }, [picking]);
     const rubberband = useMemo(
-        () => picking === 'bufferRadius' ? RubberbandUtil.toBufferRubberband(bufferSource?.geometry, mouseRadiusKm) : mousePlace !== undefined ? RubberbandUtil.toRubberband(picking, picked, triangles.find(t => t.id === extendTriangleId), mousePlace ?? undefined) : undefined,
-        [picking, picked, triangles, extendTriangleId, mousePlace, bufferSource, mouseRadiusKm]
+        () => picking === 'bufferRadius' || picking === 'bufferNext' ? RubberbandUtil.toBufferRubberband(radiusSource?.geometry, mouseRadiusKm) : mousePlace !== undefined ? RubberbandUtil.toRubberband(picking, picked, triangles.find(t => t.id === extendTriangleId), mousePlace ?? undefined) : undefined,
+        [picking, picked, triangles, extendTriangleId, mousePlace, radiusSource, mouseRadiusKm]
     );
     /**
      * the layers as rendered, for the label search while picking (the picking handlers are set up once per picking)
@@ -149,6 +180,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             return;
         }
         const subject = PICK_SUBJECTS[picking];
+        const pickingRadius = picking === 'bufferRadius' || picking === 'bufferNext';
         const canvas = viewApi.getCanvas();
         const previousCursor = canvas.style.cursor;
         canvas.style.cursor = 'crosshair';
@@ -187,14 +219,14 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             const { origin, direction } = viewApi.getRay(clientX, clientY);
             const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData, reliefHeightRef.current);
             // the radius of a buffer goes to the ground clicked, not to a feature there
-            const named = picking === 'bufferRadius' ? undefined : LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
+            const named = pickingRadius ? undefined : LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
             return { ground, named };
         };
         /**
          * the radius of a buffer through a place, undefined inside of its feature
          */
         const toRadiusKm = ({ lon, lat }: { lon: number, lat: number }): number | undefined => {
-            const distanceKm = bufferSource ? BufferUtil.toDistanceKm(bufferSource.geometry, lon, lat) : 0;
+            const distanceKm = radiusSource ? BufferUtil.toDistanceKm(radiusSource.geometry, lon, lat) : 0;
             return distanceKm > 0 ? BufferUtil.roundRadius(distanceKm) : undefined;
         };
         // the search runs once per frame at most while the pointer moves
@@ -209,12 +241,12 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         return;
                     }
                     const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
-                    if (picking === 'bufferSource' || picking === 'bufferRadius') {
+                    if (picking === 'bufferSource' || pickingRadius) {
                         const at = { x: hoverEvent.clientX, y: hoverEvent.clientY };
-                        const radiusKm = ground && picking === 'bufferRadius' ? toRadiusKm(ground) : undefined;
+                        const radiusKm = ground && pickingRadius ? toRadiusKm(ground) : undefined;
                         setMouseRadiusKm(hoverEvent.pointerType === 'touch' ? undefined : radiusKm);
                         const text = picking === 'bufferSource' ? named?.text ?? (ground ? 'no feature with a name here' : undefined)
-                            : radiusKm !== undefined ? `${bufferSource?.name} · ${BufferUtil.formatRadius(radiusKm)}` : ground ? `inside of ${bufferSource?.name}` : undefined;
+                            : radiusKm !== undefined ? `${radiusSource?.name} · ${BufferUtil.formatRadius(radiusKm)}` : ground ? `inside of ${radiusSource?.name}` : undefined;
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
                         return;
                     }
@@ -271,14 +303,27 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                 setPicking('bufferRadius');
                 return;
             }
-            if (picking === 'bufferRadius') {
+            if (pickingRadius) {
                 const radiusKm = ground && toRadiusKm(ground);
-                if (!bufferSource || !radiusKm) {
-                    NotificationUtil.info(`click outside of ${bufferSource?.name ?? 'the feature'} to set the radius of the buffer`);
+                if (!radiusSource || !radiusKm) {
+                    NotificationUtil.info(`click outside of ${radiusSource?.name || 'the feature'} to set the radius of the buffer`);
                     return;
                 }
-                console.log(`◎ buffer placed around ${bufferSource.name}, ${BufferUtil.formatRadius(radiusKm)}`);
-                setBuffers(prev => [...prev, BufferUtil.create(bufferSource.name, bufferSource.geometry, radiusKm)]);
+                if (picking === 'bufferNext') {
+                    const buffer = buffersRef.current.find(b => b.id === extendBufferId);
+                    const extended = buffer && BufferUtil.addRadius(buffer, radiusKm);
+                    if (!extended) {
+                        NotificationUtil.info(`there is a ring at ${BufferUtil.formatRadius(radiusKm)} already, pick another place`);
+                        return;
+                    }
+                    console.log(`◎ ring at ${BufferUtil.formatRadius(radiusKm)} added around ${extended.name}`);
+                    // at once, for a second click before the next render
+                    buffersRef.current = buffersRef.current.map(b => b.id === extended.id ? extended : b);
+                    setBuffers(prev => prev.map(b => b.id === extended.id ? extended : b));
+                    return;
+                }
+                console.log(`◎ buffer placed around ${radiusSource.name}, ${BufferUtil.formatRadius(radiusKm)}`);
+                setBuffers(prev => [...prev, BufferUtil.create(radiusSource.name, radiusSource.geometry, radiusKm)]);
                 setPicking(undefined);
                 return;
             }
@@ -366,7 +411,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         };
         // the refs and setters passed in keep their identity
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [picking, picked, extendTriangleId, bufferSource]);
-    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, focusLabelId, setFocusLabelId, pickHover, rubberband };
+    }, [picking, picked, extendTriangleId, extendBufferId, radiusSource]);
+    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband };
 
 };
