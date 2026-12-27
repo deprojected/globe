@@ -1,6 +1,6 @@
 import { invalidate, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, InterleavedBufferAttribute, NotEqualStencilFunc, Points, PointsMaterial, ReplaceStencilOp, Texture, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Color, InterleavedBufferAttribute, NotEqualStencilFunc, Points, PointsMaterial, ReplaceStencilOp, Vector3 } from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
@@ -12,6 +12,7 @@ import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { IPlacedName } from "../utils/GroundNameUtil";
 import { LineGapUtil } from "../utils/LineGapUtil";
+import { PointTextureUtil } from "../utils/PointTextureUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { IGeoJsonLayer, TSymbol } from "./types/IGeoJsonLayer";
@@ -209,30 +210,6 @@ const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, follo
 };
 
 /**
- * round point symbol with a darker rim, tinted by the vertex color
- */
-let pointTexture: Texture | undefined;
-const getPointTexture = (): Texture => {
-    if (!pointTexture) {
-        const size = 64;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const context = canvas.getContext('2d')!;
-        context.beginPath();
-        context.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
-        context.fillStyle = '#333333';
-        context.fill();
-        context.beginPath();
-        context.arc(size / 2, size / 2, size / 2 - 7, 0, Math.PI * 2);
-        context.fillStyle = '#ffffff';
-        context.fill();
-        pointTexture = new CanvasTexture(canvas);
-    }
-    return pointTexture;
-};
-
-/**
  * functional react component rendering a geojson file uploaded through the content panel
  * polygon outlines, lines or points (a layer holds one kind), following the rendered terrain (see GeoJsonLayerGeometryUtil), the polygon fills are drawn onto the ground by the globe (see GroundFillUtil)
  * every feature is drawn with its symbol (see GeoJsonLayerUtil.featureSymbols), features with equal width, dashes, size and opacity are drawn together
@@ -304,7 +281,7 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
         const object = isPoint
             ? new Points(new BufferGeometry(), new PointsMaterial({
                 vertexColors: true,
-                map: getPointTexture(),
+                map: PointTextureUtil.get(),
                 sizeAttenuation: false,
                 transparent: true,
                 depthWrite: false,

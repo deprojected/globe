@@ -311,7 +311,10 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     };
     const changeBuffer = (change: Partial<IBufferLook>) => {
         const buffer: IBufferLook = { ...symbology.buffer, ...change };
-        // the radii stay in the color of their rings until they have their own
+        // the feature and the radii stay in the color of the rings until they have their own
+        if (change.route && !change.featureLine && buffer.featureLine.color === symbology.buffer.route.color) {
+            buffer.featureLine = { ...buffer.featureLine, color: change.route.color };
+        }
         if (change.route && !change.radiusText && buffer.radiusText.color === symbology.buffer.route.color) {
             buffer.radiusText = { ...buffer.radiusText, color: change.route.color };
         }
@@ -478,10 +481,19 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         return (
             <Box>
                 <PageHead crumb="style › items" name="buffers" onBack={back} eye={toEye('buffer')} />
-                <RouteLookRows name="buffers" owner="buffer" line="the rings" look={look} onChange={({ route, label, labelShown }) => changeBuffer({ ...(route !== look.route ? { route } : {}), label, labelShown })} lineRows={<RadiusTextRow symbol={look.radiusText} onChange={radiusText => changeBuffer({ radiusText })} />} />
+                <RouteLookRows name="buffers" owner="buffer" line="the rings" look={look} onChange={({ route, label, labelShown }) => changeBuffer({ ...(route !== look.route ? { route } : {}), label, labelShown })} lineRows={(
+                    <>
+                        <PaneRow>
+                            <Box component="label" htmlFor="buffer-feature" sx={{ flex: 1, cursor: 'pointer' }} title="the feature each buffer was made from: a dot for a point, a line, the outline of an area">the feature itself</Box>
+                            <Switch id="buffer-feature" checked={look.featureShown} onChange={e => changeBuffer({ featureShown: e.target.checked })} />
+                            <RouteSymbolSwatch title="buffers' features" symbol={look.featureLine} onChange={featureLine => changeBuffer({ featureLine })} />
+                        </PaneRow>
+                        <RadiusTextRow symbol={look.radiusText} onChange={radiusText => changeBuffer({ radiusText })} />
+                    </>
+                )} />
                 <FillRows opacity={look.fillOpacity} color={look.fillColor} lineColor={look.route.color} line="rings" onChange={changeBuffer} />
                 <PaneRow>
-                    <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="with several rings: the innermost has the opacity set, each further one is fainter, off all are alike">fainter from ring to ring</Box>
+                    <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="a country or another area the buffer was made from, while shown, or else the innermost ring has the opacity set, each further ring is fainter, off all are alike">fainter from ring to ring</Box>
                     <Switch id="buffer-fade" checked={look.fillFade} disabled={look.fillOpacity === 0} onChange={e => changeBuffer({ fillFade: e.target.checked })} />
                 </PaneRow>
                 <EachRows

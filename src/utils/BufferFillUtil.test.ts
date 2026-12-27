@@ -62,20 +62,40 @@ describe('BufferFillUtil', () => {
     it('gives the rings from the outermost in, fainter outwards, or the outermost alone', () => {
         const buffer = { ...BufferUtil.create('a', square, 100), radiiKm: [100, 200, 400, 800] };
         const hidden = { ...buffer, id: 'b', visible: false };
-        expect(BufferFillUtil.toRings([buffer, hidden], true).map(({ radiusKm, share, first }) => [radiusKm, share, first])).toEqual([[800, 0.25, true], [400, 0.5, false], [200, 0.75, false], [100, 1, false]]);
-        expect(BufferFillUtil.toRings([buffer], false).map(({ radiusKm, share, first }) => [radiusKm, share, first])).toEqual([[800, 1, true]]);
+        expect(BufferFillUtil.toRings([buffer, hidden], true, false).map(({ radiusKm, share, first }) => [radiusKm, share, first])).toEqual([[800, 0.25, true], [400, 0.5, false], [200, 0.75, false], [100, 1, false]]);
+        expect(BufferFillUtil.toRings([buffer], false, false).map(({ radiusKm, share, first }) => [radiusKm, share, first])).toEqual([[800, 1, true]]);
+    });
+
+    it('takes the polygon as the innermost step while it is shown and the rings fade', () => {
+        const buffer = { ...BufferUtil.create('a', square, 100), radiiKm: [100, 200] };
+        const toSteps = (fade: boolean, feature: boolean, b = buffer) => BufferFillUtil.toRings([b], fade, feature).map(({ radiusKm, share, first }) => [radiusKm, share, first]);
+        expect(toSteps(true, true)).toEqual([[200, expect.closeTo(1 / 3, 9), true], [100, expect.closeTo(2 / 3, 9), false], [0, 1, false]]);
+        expect(toSteps(false, true)).toEqual([[200, 1, true]]);
+        // a line has no area
+        expect(toSteps(true, true, { ...buffer, source: { type: 'LineString', coordinates: [[0, 0], [10, 0]] } })).toEqual([[200, 0.5, true], [100, 1, false]]);
+    });
+
+    it('cuts the fill of the polygon off at its border, holes left out', () => {
+        const holed: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, 40, 10, 50), box(-3, 43, 3, 47)] };
+        const map = BufferUtil.toFillMap(holed, 0, 512);
+        const pixelKm = 2 * map.extent / map.size * 6371;
+        for (let t = 0.05; t < 1; t += 0.05) {
+            [[-10 + 20 * t, 40], [-10 + 20 * t, 50], [10, 40 + 10 * t], [-3 + 6 * t, 43], [3, 43 + 4 * t]].forEach(([lon, lat]) => expect(Math.abs(read(map, lon, lat))).toBeLessThan(pixelKm * 0.6));
+        }
+        [[-8, 45], [8, 45], [0, 41.5], [0, 48.5]].forEach(([lon, lat]) => expect(read(map, lon, lat)).toBeLessThan(-pixelKm));
+        [[0, 45], [-12, 45], [12, 45], [0, 52], [0, 38], [170, -45]].forEach(([lon, lat]) => expect(read(map, lon, lat)).toBeGreaterThan(pixelKm));
     });
 
     it('makes a map for lines and polygons only, and keeps those it has', () => {
         const uniforms = BufferFillUtil.createUniforms();
         const point = BufferUtil.create('p', { type: 'Point', coordinates: [16, 48] }, 500);
         const area = BufferUtil.create('a', square, 500);
-        const first = BufferFillUtil.updateRings(uniforms, BufferFillUtil.toRings([point, area], true), [], true);
+        const first = BufferFillUtil.updateRings(uniforms, BufferFillUtil.toRings([point, area], true, false), [], true);
         expect(first).toHaveLength(1);
         expect(uniforms.uBufferCount.value).toBe(2);
         expect(uniforms.uBufferRings.value.image).toMatchObject({ width: 3, height: 2 });
         const maps = uniforms.uBufferMaps.value;
-        const more = BufferFillUtil.updateRings(uniforms, BufferFillUtil.toRings([point, { ...area, radiiKm: [500, 900] }], true), first, true);
+        const more = BufferFillUtil.updateRings(uniforms, BufferFillUtil.toRings([point, { ...area, radiiKm: [500, 900] }], true, false), first, true);
         expect(more).toHaveLength(2);
         expect(more).toContain(first[0]);
         expect(uniforms.uBufferMaps.value).not.toBe(maps);

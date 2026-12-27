@@ -133,7 +133,11 @@ const dot = (a: TVector, b: TVector): number => a[0] * b[0] + a[1] * b[1] + a[2]
 
 const toAngle = (a: TVector, b: TVector): number => {
     // by the chord, precise for places close to each other too
-    const chord = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    // a plain root, not Math.hypot: most of the time of a fill map went there
+    const x = a[0] - b[0];
+    const y = a[1] - b[1];
+    const z = a[2] - b[2];
+    const chord = Math.sqrt(x * x + y * y + z * z);
     return 2 * Math.asin(Math.min(1, chord / 2));
 };
 
@@ -157,6 +161,7 @@ const toSegmentAngle = (p: TVector, { a, b, normal }: ISegment): number => {
         if (pa - ab * pb > 0 && pb - ab * pa > 0) {
             return Math.asin(Math.min(1, Math.abs(dot(p, normal))));
         }
+        return toAngle(p, pa > pb ? a : b);
     }
     return Math.min(toAngle(p, a), toAngle(p, b));
 };
@@ -221,18 +226,19 @@ const toSource = (geometry: TGeoJsonLayerGeometry): ISource => {
 
 /**
  * the angle to the nearest border, line or point, also for a place inside of a polygon
+ * @param bounds filled with the least each chunk can be away
  */
-const toBorderAngle = (p: TVector, chunks: IChunk[]): number => {
+const toBorderAngle = (p: TVector, chunks: IChunk[], bounds: number[] = []): number => {
     let best = Infinity;
     let first: IChunk | undefined;
     let firstBound = Infinity;
-    const bounds = chunks.map(chunk => {
+    chunks.forEach((chunk, i) => {
         const bound = toAngle(p, chunk.center) - chunk.radius;
         if (bound < firstBound) {
             firstBound = bound;
             first = chunk;
         }
-        return bound;
+        bounds[i] = bound;
     });
     const measure = ({ segments }: IChunk) => {
         for (const segment of segments) {
@@ -270,11 +276,10 @@ const isInside = ({ polygons }: ISource, lon: number, lat: number): boolean => p
 const normalizeLon = (lon: number): number => ((lon + 180) % 360 + 360) % 360 - 180;
 
 /**
- * how much farther than the radius a place is, negative within
+ * how much farther than the radius a place is, negative within, with a radius of 0 the distance to the border of a polygon, negative inside of it
  */
-const toExcess = (source: ISource, unit: TVector, radius: number, chunks = source.chunks): number => {
-    const angle = toBorderAngle(unit, chunks);
-    return angle >= radius && isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? -radius : angle - radius;
+const toExcess = (source: ISource, unit: TVector, radius: number, angle = toBorderAngle(unit, source.chunks)): number => {
+    return angle >= radius && isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? -Math.max(radius, angle) : angle - radius;
 };
 
 const normalize = ([x, y, z]: TVector): TVector => {
@@ -575,6 +580,7 @@ export class BufferUtil {
 
     /**
      * the image of the distances to a ring (see IBufferFillMap), only worked out along the ring
+     * @param radiusKm 0 for a polygon itself
      * @param size a power of two
      */
     static toFillMap(geometry: TGeoJsonLayerGeometry, radiusKm: number, size: number): IBufferFillMap {
@@ -604,7 +610,8 @@ export class BufferUtil {
                 center[1] * cos + east[1] * right + north[1] * up,
                 center[2] * cos + east[2] * right + north[2] * up,
             ];
-            const border = toBorderAngle(unit, chunks);
+            const bounds: number[] = [];
+            const border = toBorderAngle(unit, chunks, bounds);
             // no way on the ground is longer than in the image
             const reach = cells === 1 ? 0 : cells * pixel * Math.SQRT1_2 * 1.001;
             if (Math.abs(border - radius) >= reach + band) {
@@ -615,10 +622,10 @@ export class BufferUtil {
                 return;
             }
             if (cells === 1) {
-                data[row * size + col] = DataUtils.toHalfFloat(Math.max(-1, Math.min(1, toExcess(source, unit, radius, chunks) / band)));
+                data[row * size + col] = DataUtils.toHalfFloat(Math.max(-1, Math.min(1, toExcess(source, unit, radius, border) / band)));
                 return;
             }
-            const near = chunks.filter(chunk => toAngle(unit, chunk.center) - chunk.radius <= border + 2 * reach);
+            const near = chunks.filter((_chunk, i) => bounds[i] <= border + 2 * reach);
             const half = cells / 2;
             visit(col, row, half, near);
             visit(col + half, row, half, near);
@@ -648,6 +655,48 @@ export class BufferUtil {
             dense.push(ring[i]);
         }
         return dense;
+    }
+
+    /**
+     * the feature a buffer was made from as it is drawn: its points, and its lines or the outlines of its polygons as pairs of places, one per segment, close enough to follow the terrain
+     * edges are straight in lon/lat, as the distances are measured; those where a dataset cut a polygon are left out, as in the layers
+     */
+    static toFeature(source: TGeoJsonLayerGeometry): { points: TLonLat[], segments: TLonLat[] } {
+        const segments: TLonLat[] = [];
+        const addPath = (path: TLonLat[], isCut: (a: TLonLat, b: TLonLat) => boolean = () => false) => {
+            for (let i = 1; i < path.length; i++) {
+                const [a, b] = [path[i - 1], path[i]];
+                if (isCut(a, b)) {
+                    continue;
+                }
+                const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / GreatCircleUtil.STEP_DEG));
+                const at = (s: number): TLonLat => [normalizeLon(a[0] + (b[0] - a[0]) * s / steps), a[1] + (b[1] - a[1]) * s / steps];
+                for (let s = 0; s < steps; s++) {
+                    segments.push(at(s), at(s + 1));
+                }
+            }
+        };
+        const addPolygon = (rings: Position[][]) => rings.map(ring => GeoJsonLayerGeometryUtil.toRing(ring)).filter(({ ring }) => ring.length >= 3)
+            .forEach(({ ring, poleClosed }) => addPath(poleClosed ? ring.slice(0, -2) : [...ring, ring[0]], GeoJsonLayerGeometryUtil.isCutEdge));
+        switch (source.type) {
+            case 'Point':
+                return { points: [[source.coordinates[0], source.coordinates[1]]], segments };
+            case 'MultiPoint':
+                return { points: source.coordinates.map(([lon, lat]) => [lon, lat]), segments };
+            case 'LineString':
+                addPath(TerrainUtil.unwrapLons(source.coordinates));
+                break;
+            case 'MultiLineString':
+                source.coordinates.forEach(line => addPath(TerrainUtil.unwrapLons(line)));
+                break;
+            case 'Polygon':
+                addPolygon(source.coordinates);
+                break;
+            case 'MultiPolygon':
+                source.coordinates.forEach(addPolygon);
+                break;
+        }
+        return { points: [], segments };
     }
 
     /**

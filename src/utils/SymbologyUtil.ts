@@ -21,6 +21,10 @@ const isColor = (value: unknown): value is number => isFiniteNumber(value) && Nu
 const TRIANGLE_FILL_OPACITY = 0.2;
 const BUFFER_FILL_OPACITY = 0.2;
 /**
+ * the feature of a buffer thinner than its rings (3 px)
+ */
+const BUFFER_FEATURE_WIDTH = 1.5;
+/**
  * the largest letters of the radii along the rings of the buffers, in km, about as large as the labels when the whole globe is in view
  */
 const BUFFER_RADIUS_SIZE = 250;
@@ -64,6 +68,8 @@ export class SymbologyUtil {
             triangle: { ...toRouteLook('triangle', FlightUtil.COLORS[2]), restShown: false, angleShown: true, angleSize: TRIANGLE_ANGLE_SIZE, fillOpacity: TRIANGLE_FILL_OPACITY },
             buffer: {
                 ...toRouteLook('buffer', FlightUtil.COLORS[3]),
+                featureShown: true,
+                featureLine: { ...RouteSymbolUtil.create(FlightUtil.COLORS[3]), width: BUFFER_FEATURE_WIDTH },
                 radiusText: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, color: FlightUtil.COLORS[3], opacity: 0.95, size: BUFFER_RADIUS_SIZE, offset: 0 },
                 fillOpacity: BUFFER_FILL_OPACITY, fillFade: true,
             },
@@ -93,6 +99,8 @@ export class SymbologyUtil {
             },
             buffer: {
                 ...sanitizeRouteLook(value?.buffer, defaults.buffer, 'buffer'),
+                featureShown: typeof value?.buffer?.featureShown === 'boolean' ? value.buffer.featureShown : defaults.buffer.featureShown,
+                featureLine: RouteSymbolUtil.sanitize(value?.buffer?.featureLine, defaults.buffer.featureLine),
                 // always on the line
                 radiusText: { ...sanitizeAreaLabels(value?.buffer?.radiusText, defaults.buffer.radiusText, 'point'), offset: 0 },
                 fillOpacity: isFiniteNumber(value?.buffer?.fillOpacity) ? Math.max(0, Math.min(1, value.buffer.fillOpacity)) : defaults.buffer.fillOpacity,

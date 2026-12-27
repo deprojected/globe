@@ -65,6 +65,14 @@ export interface IBufferLook extends IRouteLook {
      */
     radiusText: IAreaLabelSymbol;
     /**
+     * the feature the buffer was made from drawn too, without a text: a point as a dot, a line, the outline of a polygon
+     */
+    featureShown: boolean;
+    /**
+     * its line, a dot in the same color, six times as wide
+     */
+    featureLine: IRouteSymbol;
+    /**
      * 0..1, 0 for no fill (see BufferFillUtil)
      */
     fillOpacity: number;
@@ -73,7 +81,7 @@ export interface IBufferLook extends IRouteLook {
      */
     fillColor?: number;
     /**
-     * the fill of a buffer with several rings fainter from ring to ring outwards
+     * the fill of a buffer with several rings fainter from ring to ring outwards, a polygon it was made from is the innermost step, where the feature is shown
      */
     fillFade: boolean;
 }

@@ -91,7 +91,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -165,14 +165,14 @@ function GlobeComponent(props: IGlobeProps) {
     const bufferFillKey = bufferFilled ? (buffers ?? []).filter(b => b.visible).map(b => `${b.id}:${b.radiiKm.join(',')}`).join('|') : '';
     useEffect(() => {
         const start = performance.now();
-        const rings = bufferFilled ? BufferFillUtil.toRings(buffers ?? [], bufferFillFade) : [];
+        const rings = bufferFilled ? BufferFillUtil.toRings(buffers ?? [], bufferFillFade, bufferFillFeature) : [];
         bufferFillEntries.current = BufferFillUtil.updateRings(bufferFillUniforms, rings, bufferFillEntries.current);
         if (rings.length > 0) {
             console.debug(`⚙ buffer fill, ${rings.length} rings, ${bufferFillEntries.current.length} maps in ${(performance.now() - start).toFixed(0)} ms`);
         }
         invalidate();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [bufferFillKey, bufferFillFade, bufferFillUniforms, invalidate]);
+    }, [bufferFillKey, bufferFillFade, bufferFillFeature, bufferFillUniforms, invalidate]);
     useEffect(() => {
         bufferFillUniforms.uBufferOpacity.value = bufferFillOpacity;
         bufferFillUniforms.uBufferColor.value.setHex(bufferFillColor);

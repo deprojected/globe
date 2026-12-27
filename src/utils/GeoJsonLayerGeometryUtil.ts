@@ -179,6 +179,11 @@ export class GeoJsonLayerGeometryUtil {
      */
     static readonly toRing = toRing;
 
+    /**
+     * see isCutEdge, also left out of the outline of a buffer's feature (see BufferUtil.toFeature)
+     */
+    static readonly isCutEdge = isCutEdge;
+
     static build(features: IGeoJsonLayerFeature[], rasterData: IRasterData): IGeoJsonLayerGeometry {
 
         const lines = new VertexBuilder(rasterData);

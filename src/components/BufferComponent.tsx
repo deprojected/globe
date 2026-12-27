@@ -6,6 +6,7 @@ import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { IPlacedName } from "../utils/GroundNameUtil";
 import { LineGapUtil } from "../utils/LineGapUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { PointTextureUtil } from "../utils/PointTextureUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundLabelComponent from "./GroundLabelComponent";
@@ -39,6 +40,10 @@ interface IBufferLookProps {
 export interface IBufferProps extends IBufferLookProps {
     buffer: IBuffer;
     /**
+     * the symbol of the feature the buffer was made from, undefined to leave it out
+     */
+    featureLine?: IRouteSymbol;
+    /**
      * the symbols of the label with the name, resolved (see LabelSymbolUtil.resolve)
      */
     labelSymbols: ILabelSymbols;
@@ -69,14 +74,52 @@ function BufferRing(props: IBufferLookProps & { source: TGeoJsonLayerGeometry, r
 }
 
 /**
- * a geodetic buffer on the ground: the outline of everything within its radii of its source (see BufferUtil), following the terrain, on the water like a great circle, and a label with its name on the source
+ * a dot is this much wider than the line of the feature would be
+ */
+const DOT_SHARE = 6;
+
+/**
+ * the feature a buffer was made from: a dot for a point, its line, or the outline of a polygon
+ */
+function BufferFeature(props: Omit<IBufferLookProps, 'radiusNames'> & { source: TGeoJsonLayerGeometry }) {
+
+    const { source, stencilRef, routeSymbol, degS, reliefHeight, onSelect } = props;
+    const { color, opacity, width, dashed } = routeSymbol;
+    const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
+    const dash = dashed ? { dashed: true, dashScale: 100, dashSize: 1 } : {};
+    const rasterData = useElevationRaster();
+
+    const feature = useMemo(() => BufferUtil.toFeature(source), [source]);
+    const segments = useMemo(() => GreatCircleUtil.toScenePoints(feature.segments, degS, rasterData, reliefHeight), [feature, degS, rasterData, reliefHeight]);
+    const dots = useMemo(() => new Float32Array(GreatCircleUtil.toScenePoints(feature.points, degS, rasterData, reliefHeight).flatMap(({ x, y, z }) => [x, y, z])), [feature, degS, rasterData, reliefHeight]);
+
+    return (
+        <>
+            {segments.length > 0 ? (
+                <Line segments points={segments} color={color} opacity={opacity} transparent={true} lineWidth={width} {...dash} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER} {...LineStencilUtil.toProps(stencilRef)} {...selectHandlers} />
+            ) : null}
+            {dots.length > 0 ? (
+                <points frustumCulled={false} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER}>
+                    <bufferGeometry key={dots.length}>
+                        <bufferAttribute key={`${degS}|${reliefHeight}|${!!rasterData}`} attach="attributes-position" args={[dots, 3]} />
+                    </bufferGeometry>
+                    <pointsMaterial map={PointTextureUtil.get()} color={color} opacity={opacity} size={width * DOT_SHARE} sizeAttenuation={false} transparent={true} depthWrite={false} alphaTest={0.05} />
+                </points>
+            ) : null}
+        </>
+    );
+
+}
+
+/**
+ * a geodetic buffer on the ground: the outline of everything within its radii of its source (see BufferUtil), following the terrain, on the water like a great circle, the source itself, and a label with its name on it
  *
  * @author deprojected
  * @since 27.12.2026
  */
 function BufferComponent(props: IBufferProps) {
 
-    const { buffer, labelSymbols, labelShown, labelLength, ...look } = props;
+    const { buffer, featureLine, labelSymbols, labelShown, labelLength, ...look } = props;
     const { id, name, source } = buffer;
 
     const label = useMemo<IGroundLabel | undefined>(() => {
@@ -90,6 +133,7 @@ function BufferComponent(props: IBufferProps) {
     return (
         <group frustumCulled={false}>
             {buffer.radiiKm.map(radiusKm => <BufferRing key={radiusKm} source={buffer.source} radiusKm={radiusKm} {...look} />)}
+            {featureLine ? <BufferFeature source={source} stencilRef={look.stencilRef} routeSymbol={featureLine} degS={look.degS} reliefHeight={look.reliefHeight} onSelect={look.onSelect} /> : null}
             {label ? <GroundLabelComponent label={label} symbols={labelSymbols} length={labelLength} degS={look.degS} reliefHeight={look.reliefHeight} onSelect={look.onSelect} /> : null}
         </group>
     );

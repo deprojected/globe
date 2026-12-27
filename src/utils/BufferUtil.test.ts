@@ -91,6 +91,20 @@ describe('BufferUtil', () => {
         expect(Math.max(...middles.map(d => Math.abs(d - 500)))).toBeLessThan(1);
     });
 
+    it('gives the feature itself, straight in lon/lat, without the edges where a dataset cut it', () => {
+        expect(BufferUtil.toFeature({ type: 'MultiPoint', coordinates: [[1, 2], [3, 4]] })).toEqual({ points: [[1, 2], [3, 4]], segments: [] });
+        // across the antimeridian the short way
+        const line = BufferUtil.toFeature({ type: 'LineString', coordinates: [[179.8, 0], [-179.8, 0]] }).segments;
+        expect(line).toHaveLength(8);
+        line.forEach(([lon]) => expect(Math.abs(lon)).toBeGreaterThan(179.7));
+        // a box cut at the antimeridian: three sides are left
+        const { points, segments } = BufferUtil.toFeature({ type: 'Polygon', coordinates: [[[170, 0], [180, 0], [180, 10], [170, 10], [170, 0]]] });
+        expect(points).toHaveLength(0);
+        expect(segments.some(([lonA], i) => i % 2 === 0 && Math.abs(lonA) === 180 && Math.abs(segments[i + 1][0]) === 180)).toBe(false);
+        expect(segments).toHaveLength(2 * 300);
+        BufferUtil.toFeature(country('Russia')).segments.forEach(([lon, lat]) => expect(Math.abs(lon) <= 180 && Math.abs(lat) <= 90).toBe(true));
+    });
+
     it('leaves a hole where the inside is farther away, until the radius fills it', () => {
         const withHole: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-4, -4, 4, 4)] };
         const rings = BufferUtil.toRing(withHole, 200);

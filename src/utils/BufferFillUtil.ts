@@ -105,11 +105,13 @@ export class BufferFillUtil {
 
     /**
      * the rings to fill of the visible buffers
+     * @param feature with fade the polygons the buffers were made from as the innermost step, each a ring at the distance 0, otherwise they are part of the innermost ring
      * @param fade each ring fainter than the one inside of it, the innermost with the full opacity, otherwise the outermost ring fills all of a buffer alike
      */
-    static toRings(buffers: IBuffer[], fade: boolean): IBufferFillRing[] {
+    static toRings(buffers: IBuffer[], fade: boolean, feature: boolean): IBufferFillRing[] {
         return buffers.filter(({ visible }) => visible).flatMap(({ source, radiiKm }) => {
-            const outward = fade ? radiiKm : radiiKm.slice(-1);
+            const isArea = source.type === 'Polygon' || source.type === 'MultiPolygon';
+            const outward = fade ? [...(feature && isArea ? [0] : []), ...radiiKm] : radiiKm.slice(-1);
             const count = outward.length;
             return outward.map((radiusKm, index) => ({ source, radiusKm, share: (count - index) / count, first: index === count - 1 })).reverse();
         });

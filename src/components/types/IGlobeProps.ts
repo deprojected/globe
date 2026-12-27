@@ -66,5 +66,9 @@ export interface IGlobeProps {
      * the fill fainter from ring to ring outwards
      */
     bufferFillFade: boolean;
+    /**
+     * with the fade: the polygons the buffers were made from filled as the innermost step
+     */
+    bufferFillFeature: boolean;
     completeCallback: (canvas?: HTMLCanvasElement) => void;
 }
