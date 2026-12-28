@@ -221,7 +221,7 @@ const toPositions = (data: IGeoJsonVertexData, degS: number, offH: number, follo
 function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
 
     const { layer, instant, degS, stencilRef, orderOffset, reliefHeight, dayNight, names } = props;
-    const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf(layer.builtIn), [layer.builtIn]);
+    const rendering = useMemo(() => GeoJsonLayerUtil.renderingOf({ builtIn: layer.builtIn, drawn: layer.drawn }), [layer.builtIn, layer.drawn]);
     const { features, symbol, field, scheme, reversed, period, overrides, opacity, nightDim } = layer;
     const isPoint = symbol.type === 'point';
 
@@ -240,6 +240,9 @@ function GeoJsonLayerComponent(props: IGeoJsonLayerProps) {
             }
             const start = performance.now();
             const _geometry = GeoJsonLayerGeometryUtil.build(features, rasterData);
+            if (rendering.onWater) {
+                [_geometry.lines.values, _geometry.points.values].forEach(values => values.forEach((value, i) => values[i] = Math.max(value, GeoUtil.TERRAIN_SEA_LEVEL_VALUE)));
+            }
             console.debug(`⚙ geojson layer ${layer.fileName}: ${_geometry.lines.lons.length / 2} segments, ${_geometry.points.lons.length} points in ${(performance.now() - start).toFixed(0)} ms`);
             setGeometry(_geometry);
         }).catch(error => {

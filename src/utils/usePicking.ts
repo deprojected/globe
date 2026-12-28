@@ -1,20 +1,15 @@
 import { Dispatch, RefObject, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
-import { Vector3 } from "three";
 import { IViewApi } from "../components/types/IControlsProps";
 import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
-import { IRasterData } from "../raster/IRasterData";
-import { RasterUtil } from "../raster/RasterUtil";
-import { AssetUtil } from "./AssetUtil";
 import { BufferUtil } from "./BufferUtil";
-import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
-import { LabelPickUtil, TLabelProjector } from "./LabelPickUtil";
 import { NotificationUtil } from "./NotificationUtil";
+import { PlacePickUtil } from "./PlacePickUtil";
 import { RubberbandUtil } from "./RubberbandUtil";
 import { TJoinRefusal, TriangleStripUtil } from "./TriangleStripUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
@@ -185,43 +180,9 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         const previousCursor = canvas.style.cursor;
         canvas.style.cursor = 'crosshair';
 
-        // positions are found on the terrain, where the layers' points and lines are drawn (at sea level until the elevation is loaded)
-        let rasterData: IRasterData | undefined;
-        RasterUtil.getRasterData(AssetUtil.url(GroundLabelUtil.ELEVATION_PATH)).then(data => {
-            rasterData = data;
-        }).catch(e => console.warn('elevation for labels not loaded', e));
-
-        /**
-         * screen positions of geographic positions on the surface at the labels' height, none on the far side of the globe (its surface facing away from the camera)
-         */
-        const toProjector = (): TLabelProjector => {
-            const baseGeo = GeoUtil.toSphereCapGeo(degSRef.current, 0);
-            const sphereCapGeo = { ...baseGeo };
-            const camera = new Vector3(...viewApi.getGeoCamera());
-            const project = viewApi.getProjector();
-            const position = new Vector3();
-            const normal = new Vector3();
-            const toCamera = new Vector3();
-            return (lon, lat) => {
-                sphereCapGeo.scale = (baseGeo.radius + GroundLabelUtil.toOffH(lon, lat, rasterData, reliefHeightRef.current)) / baseGeo.radius;
-                GeoUtil.toCapPosition(lon, lat, sphereCapGeo, position);
-                GeoUtil.toCapNormal(lon, lat, sphereCapGeo, normal);
-                if (normal.dot(toCamera.copy(camera).sub(position)) <= 0) {
-                    return undefined;
-                }
-                return project(position.x, position.y, position.z);
-            };
-        };
-        /**
-         * the ground under the pointer, and the feature there with its name (searched top down through the layers with a label field)
-         */
-        const pick = (clientX: number, clientY: number) => {
-            const { origin, direction } = viewApi.getRay(clientX, clientY);
-            const ground = GroundLabelUtil.intersectSurface(new Vector3(...origin), new Vector3(...direction), degSRef.current, rasterData, reliefHeightRef.current);
-            // the radius of a buffer goes to the ground clicked, not to a feature there
-            const named = pickingRadius ? undefined : LabelPickUtil.pick(geoJsonLayersRef.current, clientX, clientY, ground, toProjector());
-            return { ground, named };
-        };
+        const picker = PlacePickUtil.create(viewApi, { degSRef, reliefHeightRef, geoJsonLayersRef });
+        // the radius of a buffer goes to the ground clicked, not to a feature there
+        const pick = (clientX: number, clientY: number) => picker.pick(clientX, clientY, !pickingRadius);
         /**
          * the radius of a buffer through a place, negative inside of a polygon, undefined right on its feature
          */

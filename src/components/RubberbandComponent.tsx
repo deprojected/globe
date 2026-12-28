@@ -6,6 +6,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { BufferUtil } from "../utils/BufferUtil";
 import { GreatCircleUtil, TLonLat } from "../utils/GreatCircleUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { PointTextureUtil } from "../utils/PointTextureUtil";
 import { IRubberband } from "../utils/RubberbandUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import { IRouteSymbol } from "./types/IRouteSymbol";
@@ -14,6 +15,10 @@ import { IRouteSymbol } from "./types/IRouteSymbol";
  * width of the rubberband as a share of the line's, thinner so it reads as a preview and hides less of the place under the mouse
  */
 const WIDTH_SHARE = 0.5;
+/**
+ * diameter of the dots of the vertices, in pixels
+ */
+const DOT_SIZE = 9;
 
 export interface IRubberbandProps {
     rubberband: IRubberband;
@@ -29,7 +34,7 @@ export interface IRubberbandProps {
 }
 
 /**
- * the lines to the mouse while a great circle, a triangle or a buffer is placed (see RubberbandUtil), where the lines placed would run, always dashed
+ * the lines to the mouse while a great circle, a triangle or a buffer is placed or a line or polygon is drawn (see RubberbandUtil), where the lines placed would run, always dashed
  * one object whose geometry is replaced and disposed as the mouse moves (drei's lines leave the geometries they replace to the garbage collector)
  *
  * @author deprojected
@@ -68,8 +73,20 @@ function RubberbandComponent(props: IRubberbandProps) {
         return new Float32Array(values);
     }, [rubberband, degS, rasterData, reliefHeight]);
 
+    const { dots } = rubberband;
+    const dotPositions = useMemo(
+        () => dots ? new Float32Array(GreatCircleUtil.toScenePoints(dots, degS, rasterData, reliefHeight).flatMap(p => [p.x, p.y, p.z])) : undefined,
+        [dots, degS, rasterData, reliefHeight]
+    );
+
     // before the frame is drawn, so the line does not lag behind the mouse
     useLayoutEffect(() => {
+        // nothing but the first vertex yet, an empty geometry has no bounds
+        line.visible = positions.length > 0;
+        if (positions.length === 0) {
+            invalidate();
+            return;
+        }
         const geometry = new LineSegmentsGeometry();
         geometry.setPositions(positions);
         line.geometry = geometry;
@@ -87,7 +104,20 @@ function RubberbandComponent(props: IRubberbandProps) {
 
     useEffect(() => () => line.material.dispose(), [line]);
 
-    return <primitive object={line} />;
+    return (
+        <>
+            <primitive object={line} />
+            {dotPositions ? (
+                <points frustumCulled={false} renderOrder={GreatCircleUtil.LINE_RENDER_ORDER}>
+                    {/* a new buffer for other places, its size can not change */}
+                    <bufferGeometry key={dotPositions.length}>
+                        <bufferAttribute key={`${degS}|${reliefHeight}|${!!rasterData}|${dots?.join()}`} attach="attributes-position" args={[dotPositions, 3]} />
+                    </bufferGeometry>
+                    <pointsMaterial map={PointTextureUtil.get()} color={color} size={DOT_SIZE} sizeAttenuation={false} transparent={true} depthWrite={false} alphaTest={0.05} />
+                </points>
+            ) : null}
+        </>
+    );
 
 }
 

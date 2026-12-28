@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Chip, IconButton, InputBase, InputBaseProps, Slider, SliderProps, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Chip, IconButton, InputBase, InputBaseProps, Slider, SliderProps, Typography } from "@mui/material";
 import { ReactNode, SelectHTMLAttributes, useEffect, useRef, useState } from "react";
 import { FONT_FAMILY, UI_FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
@@ -307,3 +307,41 @@ export const PaneSelect = (props: SelectHTMLAttributes<HTMLSelectElement> & { gr
         />
     );
 };
+
+/**
+ * an element that unfolds: a chevron, its title, buttons at the end, and below it its details while open
+ */
+export function PaneFoldingItem(props: { id: string, kind: string, open: boolean, onToggle: () => void, title: ReactNode, actions?: ReactNode, children: ReactNode }) {
+    const { id, kind, open, onToggle, title, actions, children } = props;
+    return (
+        <Box data-select={`${kind}:${id}`} sx={{ borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 56 }}>
+                <IconButton aria-expanded={open} aria-label={open ? 'fold' : 'unfold'} onClick={onToggle} sx={{ flex: 'none' }}>
+                    {open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                </IconButton>
+                <Box onClick={onToggle} sx={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>{title}</Box>
+                {actions}
+            </Box>
+            {open ? <Box sx={{ pl: '48px', pb: '12px' }}>{children}</Box> : null}
+        </Box>
+    );
+}
+
+/**
+ * the button that places something on the globe, pressed (amber) while its place is picked on the globe, a click then stops picking
+ */
+export function PanePickButton(props: { active: boolean, disabled: boolean, idle: string, picking: string, title: string, onClick: () => void }) {
+    const { active, disabled, idle, picking, title, onClick } = props;
+    return (
+        <Button
+            fullWidth
+            disabled={disabled}
+            title={active ? `${picking}, esc stops` : title}
+            aria-pressed={active}
+            onClick={onClick}
+            sx={active ? { borderColor: ACCENT, color: '#f3dc80', backgroundColor: 'rgba(230, 200, 74, 0.16)', '&:hover': { borderColor: ACCENT, backgroundColor: 'rgba(230, 200, 74, 0.24)' } } : undefined}
+        >
+            {active ? `${picking} · esc stops` : idle}
+        </Button>
+    );
+}

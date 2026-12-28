@@ -9,6 +9,11 @@ import { ObjectUtil } from "./ObjectUtil";
 const STORAGE_KEY = 'globe.drawings.v1';
 
 /**
+ * the vertex under the pointer while drawing
+ */
+export type TNearVertex = 'first' | 'last';
+
+/**
  * the longest step along a great circle, in degrees of arc and of longitude (near a pole a short way spans many of them)
  * the edges of geodata are straight in lon/lat, steps this short stay within about 100 m of the great circle
  */
@@ -143,6 +148,29 @@ export class DrawingUtil {
         return DrawingUtil.isApart(a, b) && (edges === 'grid' || angleBetween(a, b) <= 180 - MIN_ANGLE_DEG);
     }
 
+    static toTooFew(kind: TGeoJsonLayerKind): string {
+        return `a ${kind} needs at least ${DrawingUtil.MIN_POSITIONS[kind]} places`;
+    }
+
+    /**
+     * what a click does to the vertices drawn so far: another vertex, or the element is done, or why the place can not be taken
+     * a click on the last vertex is done, as is one on the first vertex of a polygon, a line that comes back to its first vertex goes on from there
+     * @param near the vertex clicked, if one was
+     */
+    static toClicked(kind: TGeoJsonLayerKind, positions: Position[], place: Position, near: TNearVertex | undefined, edges: TDrawingEdges): { positions: Position[], done?: boolean, refusal?: string } {
+        if (kind === 'point') {
+            return { positions: [place], done: true };
+        }
+        if (near === 'last' || (near === 'first' && kind === 'polygon')) {
+            return positions.length < DrawingUtil.MIN_POSITIONS[kind] ? { positions, refusal: DrawingUtil.toTooFew(kind) } : { positions, done: true };
+        }
+        const last = positions[positions.length - 1];
+        if (last && !DrawingUtil.isEdge(last, place, edges)) {
+            return { positions, refusal: DrawingUtil.isApart(last, place) ? 'that place is opposite to the last one, there is no shortest path, pick another place' : 'that is the last place, pick another one' };
+        }
+        return { positions: [...positions, place] };
+    }
+
     /**
      * the way through all vertices, with places in between where the edges are great circles, so straight in lon/lat from one to the next it is the line drawn
      */
@@ -178,6 +206,10 @@ export class DrawingUtil {
             groups.set(key, group);
         }));
         return Array.from(groups.values());
+    }
+
+    static isOfKind(layer: IGeoJsonLayer, kind: TGeoJsonLayerKind): boolean {
+        return GeoJsonLayerUtil.kindOf(layer) === kind;
     }
 
     static toGroupKey(kind: TGeoJsonLayerKind, group: string): string {

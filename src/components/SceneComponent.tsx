@@ -26,6 +26,7 @@ import KmlComponent from './KmlComponent';
 import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
+import { IRouteSymbol } from "./types/IRouteSymbol";
 import { ISceneProps } from "./types/ISceneProps";
 import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
@@ -41,6 +42,11 @@ import { TSceneSelectKind } from "../utils/SceneSelectUtil";
 
 export const ID_CANVAS = 'dashcanvas';
 
+
+/**
+ * the line of an element while it is drawn, in the color of everything being picked, it takes the look of its group once it is done
+ */
+const DRAWING_LINE: IRouteSymbol = { type: 'route', color: 0xe6c84a, opacity: 1, width: 4, dashed: true };
 
 /**
  * observers of the sun virtual components, spread evenly over the surface on a fibonacci lattice: each takes about the same area, without crowding at the poles like a grid of latitudes and longitudes
@@ -212,9 +218,9 @@ function SceneComponent(props: ISceneProps) {
                     }
                     <GroundNameComponent layer={radiusLayer} kind="line" onWater lineRenderOrder={GreatCircleUtil.LINE_RENDER_ORDER} names={groundNames.get(BufferLabelUtil.NAMES_ID)} instant={instant} degS={degS} orderOffset={0} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
 
-                    {/* the lines to the mouse while a great circle, a triangle or a buffer is placed */}
+                    {/* the lines to the mouse while a great circle, a triangle or a buffer is placed, or a line or polygon is drawn */}
                     {
-                        rubberband ? <RubberbandComponent rubberband={rubberband} routeSymbol={rubberband.kind === 'circle' ? circleLook.route : rubberband.kind === 'buffer' ? bufferLook.route : triangleLook.route} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        rubberband ? <RubberbandComponent rubberband={rubberband} routeSymbol={rubberband.kind === 'drawing' ? DRAWING_LINE : rubberband.kind === 'circle' ? circleLook.route : rubberband.kind === 'buffer' ? bufferLook.route : triangleLook.route} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* eclipses the style shows, their paths are built when they are first shown */}

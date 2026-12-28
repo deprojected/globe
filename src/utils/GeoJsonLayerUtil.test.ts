@@ -132,8 +132,10 @@ describe('GeoJsonLayerUtil', () => {
         const features = await GeoJsonLayerUtil.loadBuiltInFeatures('graticule');
         const graticule = { ...GeoJsonLayerUtil.createBuiltIn('graticule', true), features };
         expect(GeoJsonLayerUtil.distinctValues(graticule).map(v => [v.label, v.color])).toEqual([['5°', 0x6c6c6c], ['15°', 0xffffff]]);
-        expect(GeoJsonLayerUtil.renderingOf('graticule')).toEqual({ followTerrain: false, waterDim: false, lineRenderOrder: 5 });
-        expect(GeoJsonLayerUtil.renderingOf(undefined)).toMatchObject({ followTerrain: true, waterDim: true });
+        expect(GeoJsonLayerUtil.renderingOf({ builtIn: 'graticule' })).toEqual({ followTerrain: false, onWater: false, waterDim: false, lineRenderOrder: 5 });
+        expect(GeoJsonLayerUtil.renderingOf({})).toMatchObject({ followTerrain: true, onWater: false, waterDim: true });
+        // drawn elements lie where they were clicked, on the water
+        expect(GeoJsonLayerUtil.renderingOf({ drawn: true })).toMatchObject({ followTerrain: true, onWater: true });
     });
 
     it('stores the style of built-in layers, not their features, and restores it', () => {

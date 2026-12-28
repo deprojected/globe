@@ -16,10 +16,10 @@ export interface IGroundNameProps {
     /**
      * a layer, or how else the names look (see SceneComponent for the radii of the buffers)
      */
-    layer: Pick<IGeoJsonLayer, 'fileName' | 'areaLabels' | 'opacity' | 'nightDim' | 'builtIn'>;
+    layer: Pick<IGeoJsonLayer, 'fileName' | 'areaLabels' | 'opacity' | 'nightDim' | 'builtIn' | 'drawn'>;
     kind: TGeoJsonLayerKind;
     /**
-     * on the water instead of on the seafloor, as great circles and buffers are
+     * on the water instead of on the seafloor, as great circles and buffers are, that of the layer by default (see GeoJsonLayerUtil.renderingOf)
      */
     onWater?: boolean;
     /**
@@ -137,11 +137,12 @@ const toNameMesh = (names: IPlacedName[], drawn: Map<IPlacedName['text'], { x: n
  */
 function GroundNameComponent(props: IGroundNameProps) {
 
-    const { layer, kind, onWater = false, names, instant, degS, orderOffset, reliefHeight, dayNight } = props;
+    const { layer, kind, names, instant, degS, orderOffset, reliefHeight, dayNight } = props;
     const { areaLabels, opacity, nightDim } = layer;
     const { color } = areaLabels;
     const active = !!names && names.length > 0;
-    const { followTerrain, lineRenderOrder: layerRenderOrder } = GeoJsonLayerUtil.renderingOf(layer.builtIn);
+    const { followTerrain, onWater: layerOnWater, lineRenderOrder: layerRenderOrder } = GeoJsonLayerUtil.renderingOf(layer);
+    const onWater = props.onWater ?? layerOnWater;
     const lineRenderOrder = props.lineRenderOrder ?? layerRenderOrder;
 
     const gl = useThree(state => state.gl);

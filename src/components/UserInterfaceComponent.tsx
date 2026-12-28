@@ -50,6 +50,10 @@ import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
+import { DrawingUtil } from "../utils/DrawingUtil";
+import { useDrawing } from "../utils/useDrawing";
+import { useDrawnLayers } from "../utils/useDrawnLayers";
+import { TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
 import { useMgrsView } from "../utils/useMgrsView";
 
 /**
@@ -453,6 +457,11 @@ function UserInterfaceComponent() {
    * geodetic buffers around features picked on the globe
    */
   const [buffers, setBuffers, buffersStored] = useStoredList(BufferUtil.load, BufferUtil.save);
+  /**
+   * points, lines and polygons drawn on the globe, each of their groups is one of the geojson layers
+   */
+  const [drawings, setDrawings, drawingsStored] = useStoredList(DrawingUtil.load, DrawingUtil.save);
+  useDrawnLayers(drawings, setGeoJsonLayers);
 
   /**
    * solar and lunar eclipses shown through the style
@@ -507,6 +516,26 @@ function UserInterfaceComponent() {
    */
   const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
   /**
+   * drawing points, lines and polygons, see useDrawing, either this or picking
+   */
+  const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, setDrawings });
+  const startDrawing = (kind?: TGeoJsonLayerKind) => {
+    setPicking(undefined);
+    drawing.start(kind);
+  };
+  useEffect(() => {
+    if (picking) {
+      drawing.start(undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picking]);
+  const placing = !!picking || !!drawing.kind;
+  const placeHover = picking ? pickHover : drawing.kind ? drawing.hover : undefined;
+  const stopPlacing = () => {
+    setPicking(undefined);
+    drawing.start(undefined);
+  };
+  /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
    */
   const [selectRequest, setSelectRequest] = useState<ISceneSelection & { count: number }>();
@@ -560,11 +589,12 @@ function UserInterfaceComponent() {
       setPanelTab(openTab);
     }
   };
-  // a render takes over the view, placing a label, great circle, triangle or buffer stops
+  // a render takes over the view, placing a label, great circle, triangle or buffer stops, and drawing
   useEffect(() => {
     if (renderProgress?.active) {
-      setPicking(undefined);
+      stopPlacing();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renderProgress?.active]);
 
   const [sceneProps, setSceneProps] = useState<Omit<ISceneProps, 'layers' | 'symbology'>>({
@@ -675,7 +705,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={picking || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -697,8 +727,14 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : undefined}
-        onCancelPicking={() => setPicking(undefined)}
+        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : undefined}
+        onCancelPicking={stopPlacing}
+        pickingActions={drawing.kind && drawing.kind !== 'point' ? (
+          <>
+            <Button disabled={drawing.count === 0} onClick={drawing.undo}>undo</Button>
+            <Button disabled={drawing.count < DrawingUtil.MIN_POSITIONS[drawing.kind]} onClick={drawing.finish}>finish</Button>
+          </>
+        ) : undefined}
         footers={{ style: <StyleSectionComponent state={styleState} onApplyStyle={applyStyle} importRequest={styleImport} />, capture: <div ref={setCaptureFooter} /> }}
         panes={{
           view: (
@@ -755,6 +791,10 @@ function UserInterfaceComponent() {
               buffersStored={buffersStored}
               extendBufferId={extendingBuffer ? extendBufferId : undefined}
               onExtendBuffer={handleExtendBuffer}
+              drawings={drawings}
+              onDrawingsChange={setDrawings}
+              drawingControl={{ ...drawing, start: startDrawing }}
+              drawingsStored={drawingsStored}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}
               eclipsesStored={eclipsesStored}
@@ -792,26 +832,26 @@ function UserInterfaceComponent() {
           help: <HelpComponent active={panel.open && panel.tab === 'help'} />,
         }}
       />
-      {picking && pickHover ? (
+      {placeHover ? (
         <div style={{
           position: 'fixed',
-          left: pickHover.x + 14,
-          top: pickHover.y + 14,
+          left: placeHover.x + 14,
+          top: placeHover.y + 14,
           padding: '2px 6px',
           backgroundColor: 'rgba(30, 30, 28, 0.85)',
           border: '1px solid rgba(255, 255, 255, 0.15)',
           borderRadius: '2px',
-          color: pickHover.text ? '#e6c84a' : 'rgba(230, 230, 230, 0.6)',
+          color: placeHover.text ? '#e6c84a' : 'rgba(230, 230, 230, 0.6)',
           // the name of a feature, which the label will take
-          fontWeight: pickHover.named ? 'bold' : 'normal',
+          fontWeight: placeHover.named ? 'bold' : 'normal',
           fontFamily: FONT_FAMILY,
           fontSize: '11px',
           whiteSpace: 'nowrap',
           pointerEvents: 'none',
           zIndex: 12,
-        }}>{pickHover.text ?? 'off the globe'}</div>
+        }}>{placeHover.text ?? 'off the globe'}</div>
       ) : null}
-      <ReadoutComponent active={layers.readout && !picking && !renderProgress?.active} getViewApi={getViewApi} instant={sceneProps.instant} degS={sceneProps.degS} reliefHeight={layers.reliefHeight} />
+      <ReadoutComponent active={layers.readout && !placing && !renderProgress?.active} getViewApi={getViewApi} instant={sceneProps.instant} degS={sceneProps.degS} reliefHeight={layers.reliefHeight} />
       <DropOverlayComponent onFiles={importFiles} disabled={!!renderProgress?.active} />
       <LoadingComponent />
       <NotificationComponent />

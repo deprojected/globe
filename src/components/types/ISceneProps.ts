@@ -62,7 +62,7 @@ export interface ISceneProps {
      */
     buffers?: IBuffer[];
     /**
-     * the lines to the mouse while a great circle, a triangle or a buffer is placed
+     * the lines to the mouse while a great circle, a triangle or a buffer is placed, or a line or polygon is drawn
      */
     rubberband?: IRubberband;
     /**

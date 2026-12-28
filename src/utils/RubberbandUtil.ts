@@ -1,7 +1,10 @@
+import { Position } from "geojson";
+import { TDrawingEdges } from "../components/types/IDrawing";
 import { TPickMode } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
-import { TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
+import { TGeoJsonLayerGeometry, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { BufferUtil } from "./BufferUtil";
+import { DrawingUtil } from "./DrawingUtil";
 import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
 import { TriangleStripUtil } from "./TriangleStripUtil";
 
@@ -11,21 +14,25 @@ interface ILonLat {
 }
 
 /**
- * the lines shown while a great circle or a triangle is placed, from the places picked so far to the one under the mouse, or the outline of a buffer through the mouse
+ * the lines shown while a great circle or a triangle is placed, from the places picked so far to the one under the mouse, or the outline of a buffer through the mouse, or a line or polygon being drawn
  */
 export interface IRubberband {
     /**
      * whose line's color and width it takes
      */
-    kind: 'circle' | 'triangle' | 'buffer';
+    kind: 'circle' | 'triangle' | 'buffer' | 'drawing';
     /**
      * the ends of each line, drawn the short way along the great circle through them
      */
     lines: [ILonLat, ILonLat][];
     /**
-     * the outline of a buffer (see BufferUtil.toRing)
+     * the outline of a buffer (see BufferUtil.toRing), or the line drawn so far, straight in lon/lat from one place to the next
      */
     rings?: TLonLat[][];
+    /**
+     * places shown with a dot, the vertices drawn so far
+     */
+    dots?: TLonLat[];
 }
 
 /**
@@ -69,6 +76,19 @@ export class RubberbandUtil {
      */
     static toBufferRubberband(source: TGeoJsonLayerGeometry | undefined, radiusKm: number | undefined): IRubberband | undefined {
         return source && radiusKm !== undefined ? { kind: 'buffer', lines: [], rings: BufferUtil.toRing(source, radiusKm, true) } : undefined;
+    }
+
+    /**
+     * a line or polygon with its vertices so far and the place under the mouse, a polygon closed back to its first vertex, undefined before the first vertex
+     */
+    static toDrawingRubberband(kind: TGeoJsonLayerKind, positions: Position[], edges: TDrawingEdges, place: Position | undefined): IRubberband | undefined {
+        if (kind === 'point' || positions.length === 0) {
+            return undefined;
+        }
+        const vertices = place && DrawingUtil.isApart(positions[positions.length - 1], place) ? [...positions, place] : positions;
+        const closed = kind === 'polygon' && vertices.length > 2 ? [...vertices, vertices[0]] : vertices;
+        const path = DrawingUtil.toPath(closed, edges) as TLonLat[];
+        return { kind: 'drawing', lines: [], rings: path.length > 1 ? [path] : [], dots: positions as TLonLat[] };
     }
 
 }

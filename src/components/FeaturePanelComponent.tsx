@@ -1,5 +1,5 @@
 import { Box, Button, IconButton, Switch } from "@mui/material";
-import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { BufferUtil } from "../utils/BufferUtil";
@@ -13,10 +13,11 @@ import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
-import { ChevronDownIcon, ChevronRightIcon } from "./PanelIcons";
-import { Pane, PaneEye, PaneField, PaneGroupHead, PaneNote, PaneNumberField, PaneRow, PaneSection } from "./PaneUi";
-import { ACCENT, blurOnEnter, WARNING_COLOR } from "./panelStyles";
+import DrawingsComponent, { IDrawingControl } from "./DrawingsComponent";
+import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PanePickButton, PaneRow, PaneSection } from "./PaneUi";
+import { blurOnEnter, WARNING_COLOR } from "./panelStyles";
 import { IBuffer } from "./types/IBuffer";
+import { IDrawing } from "./types/IDrawing";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
@@ -101,6 +102,16 @@ export interface IFeaturePanelProps {
     extendBufferId?: string;
     onExtendBuffer: (id?: string) => void;
     /**
+     * points, lines and polygons drawn on the globe, and the drawing itself (see useDrawing)
+     */
+    drawings: IDrawing[];
+    onDrawingsChange: (drawings: IDrawing[]) => void;
+    drawingControl: IDrawingControl;
+    /**
+     * false if the drawings could not be stored (they are lost on reload)
+     */
+    drawingsStored?: boolean;
+    /**
      * the eclipses shown or shown before, stored with their keyframes
      */
     eclipses: IEclipseItem[];
@@ -153,44 +164,6 @@ const toYearsFromToday = (years: number): number => {
 };
 
 const MONO_SX = { fontFamily: FONT_FAMILY, fontSize: '13px' };
-
-/**
- * an element that unfolds: a chevron, its title, buttons at the end, and below it its details while open
- */
-function FoldingItem(props: { id: string, kind: string, open: boolean, onToggle: () => void, title: ReactNode, actions?: ReactNode, children: ReactNode }) {
-    const { id, kind, open, onToggle, title, actions, children } = props;
-    return (
-        <Box data-select={`${kind}:${id}`} sx={{ borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px', minHeight: 56 }}>
-                <IconButton aria-expanded={open} aria-label={open ? 'fold' : 'unfold'} onClick={onToggle} sx={{ flex: 'none' }}>
-                    {open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-                </IconButton>
-                <Box onClick={onToggle} sx={{ flex: 1, minWidth: 0, cursor: 'pointer' }}>{title}</Box>
-                {actions}
-            </Box>
-            {open ? <Box sx={{ pl: '48px', pb: '12px' }}>{children}</Box> : null}
-        </Box>
-    );
-}
-
-/**
- * the button that places a label or a great circle, pressed (amber) while its place is picked on the globe, a click then stops picking
- */
-function PickButton(props: { active: boolean, disabled: boolean, idle: string, picking: string, title: string, onClick: () => void }) {
-    const { active, disabled, idle, picking, title, onClick } = props;
-    return (
-        <Button
-            fullWidth
-            disabled={disabled}
-            title={active ? `${picking}, esc stops` : title}
-            aria-pressed={active}
-            onClick={onClick}
-            sx={active ? { borderColor: ACCENT, color: '#f3dc80', backgroundColor: 'rgba(230, 200, 74, 0.16)', '&:hover': { borderColor: ACCENT, backgroundColor: 'rgba(230, 200, 74, 0.24)' } } : undefined}
-        >
-            {active ? `${picking} · esc stops` : idle}
-        </Button>
-    );
-}
 
 /**
  * one geojson layer dropped here: what it holds, its look in the style tab, removing it (the built-in layers are only in the style tab)
@@ -302,7 +275,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
                 {unit}
             </PaneRow>
             <Box sx={{ mt: '6px' }}>
-                <PickButton
+                <PanePickButton
                     active={extending}
                     disabled={disabled}
                     idle="+ add a radius"
@@ -326,7 +299,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -416,7 +389,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
     };
 
     const warning = (show: boolean, what: string) => show ? <Box sx={{ color: WARNING_COLOR, mt: '4px' }}>browser storage full, {what} will be lost on reload</Box> : null;
-    const uploadedLayers = geoJsonLayers.filter(l => !l.builtIn);
+    const uploadedLayers = geoJsonLayers.filter(l => !l.builtIn && !l.drawn);
     const pickingCircle = picking === 'circleFrom' || picking === 'circleTo';
     const pickingBuffer = picking === 'bufferSource' || picking === 'bufferRadius';
     const pickingTriangle = picking === 'triangleA' || picking === 'triangleB' || picking === 'triangleC';
@@ -446,7 +419,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             <PaneSection title={`flights · ${flights.length}`} />
             {flights.length === 0 ? <PaneNote>Drop a FlightAware .kml above. Which flights are shown and how they look is set in style.</PaneNote> : null}
             {flights.map(flight => (
-                <FoldingItem
+                <PaneFoldingItem
                     key={flight.id}
                     id={flight.id}
                     kind="flight"
@@ -468,12 +441,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         <Button sx={{ flex: 1 }} disabled={renderActive} title="choose this flight to follow in the capture tab" onClick={() => onFollow(flight.id)}>follow in capture ›</Button>
                         <IconButton aria-label={`remove ${flight.fileName}`} title={`remove ${flight.fileName} and its keyframes`} onClick={() => onChange(flights.filter(f => f.id !== flight.id))}>✕</IconButton>
                     </Box>
-                </FoldingItem>
+                </PaneFoldingItem>
             ))}
             {warning(!stored, 'flights')}
 
             <PaneSection title={`labels · ${labels.length}`} />
-            <PickButton
+            <PanePickButton
                 active={picking === 'label'}
                 disabled={renderActive}
                 idle="+ place a label"
@@ -507,7 +480,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             {warning(!labelsStored, 'labels')}
 
             <PaneSection title={`great circles · ${greatCircles.length}`} />
-            <PickButton
+            <PanePickButton
                 active={pickingCircle}
                 disabled={renderActive}
                 idle="+ place a great circle"
@@ -516,7 +489,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 onClick={() => onPickingChange(pickingCircle ? undefined : 'circleFrom')}
             />
             {greatCircles.map(circle => (
-                <FoldingItem
+                <PaneFoldingItem
                     key={circle.id}
                     id={circle.id}
                     kind="circle"
@@ -546,12 +519,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         </PaneRow>
                     ))}
                     <Button fullWidth sx={{ mt: '6px' }} disabled={renderActive} title="choose this great circle to follow in the capture tab" onClick={() => onFollow(circle.id)}>follow in capture ›</Button>
-                </FoldingItem>
+                </PaneFoldingItem>
             ))}
             {warning(!greatCirclesStored, 'great circles')}
 
             <PaneSection title={`triangles · ${triangles.length}`} />
-            <PickButton
+            <PanePickButton
                 active={pickingTriangle}
                 disabled={renderActive}
                 idle="+ place a triangle"
@@ -570,7 +543,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 const { formatKm } = TriangleUtil;
                 const changeStrip = (change: Partial<ITriangle>) => onTrianglesChange(triangles.map(t => t.id === triangle.id ? { ...t, ...change } : t));
                 return (
-                    <FoldingItem
+                    <PaneFoldingItem
                         key={triangle.id}
                         id={triangle.id}
                         kind="triangle"
@@ -605,7 +578,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                             </PaneRow>
                         ))}
                         <Box sx={{ mt: '6px' }}>
-                            <PickButton
+                            <PanePickButton
                                 active={extendTriangleId === triangle.id}
                                 disabled={renderActive}
                                 idle="+ add a corner"
@@ -648,13 +621,13 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                                 </Box>
                             ))}
                         </Box>
-                    </FoldingItem>
+                    </PaneFoldingItem>
                 );
             })}
             {warning(!trianglesStored, 'triangles')}
 
             <PaneSection title={`buffers · ${buffers.length}`} />
-            <PickButton
+            <PanePickButton
                 active={pickingBuffer}
                 disabled={renderActive}
                 idle="+ place a buffer"
@@ -663,7 +636,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 onClick={() => onPickingChange(pickingBuffer ? undefined : 'bufferSource')}
             />
             {buffers.map(buffer => (
-                <FoldingItem
+                <PaneFoldingItem
                     key={buffer.id}
                     id={buffer.id}
                     kind="buffer"
@@ -696,9 +669,12 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                         disabled={renderActive}
                         onExtend={() => onExtendBuffer(extendBufferId === buffer.id ? undefined : buffer.id)}
                     />
-                </FoldingItem>
+                </PaneFoldingItem>
             ))}
             {warning(!buffersStored, 'buffers')}
+
+            <DrawingsComponent drawings={drawings} onChange={onDrawingsChange} control={drawingControl} geoJsonLayers={geoJsonLayers} onStyleLayer={onStyleLayer} disabled={renderActive} />
+            {warning(!drawingsStored, 'drawings')}
 
             <Box sx={{ mt: '18px' }}>
                 <PaneGroupHead

@@ -40,6 +40,10 @@ export interface IPanelProps {
      */
     picking?: string;
     onCancelPicking?: () => void;
+    /**
+     * on a phone, buttons in the banner while picking, in place of its cancel button (there is one in the sheet too)
+     */
+    pickingActions?: ReactNode;
 }
 
 const MAIN_TABS: { tab: TPanelTab, label: string, icon: ReactElement }[] = [
@@ -75,7 +79,7 @@ const PICK_TEXT = '#f3dc80';
  */
 function PanelComponent(props: IPanelProps) {
 
-    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onZoomFull, onScreenshot, peek, picking, onCancelPicking } = props;
+    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onZoomFull, onScreenshot, peek, picking, onCancelPicking, pickingActions } = props;
 
     const phone = useMediaQuery(PHONE_QUERY);
     /**
@@ -146,7 +150,7 @@ function PanelComponent(props: IPanelProps) {
                 {picking ? (
                     <Box role="status" sx={{ position: 'absolute', left: 14, right: 14, top: 14, display: 'flex', alignItems: 'center', gap: 1.25, p: '6px 6px 6px 16px', borderRadius: '16px', backgroundColor: 'rgba(26, 26, 24, 0.95)', border: `1px solid ${PICK_COLOR}`, zIndex: 11, fontFamily: UI_FONT_FAMILY }}>
                         <Box component="span" sx={{ flex: 1, fontSize: '15px', color: PICK_TEXT }}>{picking}</Box>
-                        <Button onClick={onCancelPicking}>cancel</Button>
+                        {pickingActions ?? <Button onClick={onCancelPicking}>cancel</Button>}
                     </Box>
                 ) : peeking ? (
                     <>

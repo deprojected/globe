@@ -209,3 +209,29 @@ describe('DrawingUtil storage', () => {
     });
 
 });
+
+describe('DrawingUtil clicks', () => {
+
+    const A = [0, 0], B = [10, 0], C = [10, 10];
+    const click = (kind: 'point' | 'line' | 'polygon', positions: Position[], place: Position, near?: 'first' | 'last') => DrawingUtil.toClicked(kind, positions, place, near, 'shortest');
+
+    it('adds vertices, a point is done at once', () => {
+        expect(click('point', [], A)).toEqual({ positions: [A], done: true });
+        expect(click('line', [], A)).toEqual({ positions: [A] });
+        expect(click('line', [A], B)).toEqual({ positions: [A, B] });
+    });
+
+    it('is done at the last vertex, a polygon at its first too, once there are enough', () => {
+        expect(click('line', [A, B], B, 'last')).toEqual({ positions: [A, B], done: true });
+        expect(click('polygon', [A, B, C], A, 'first')).toEqual({ positions: [A, B, C], done: true });
+        expect(click('line', [A], A, 'last').refusal).toContain('2 places');
+        expect(click('polygon', [A, B], A, 'first').refusal).toContain('3 places');
+        expect(click('line', [A, B, C], A, 'first')).toEqual({ positions: [A, B, C, A] });
+    });
+
+    it('refuses a place opposite to the last one, unless the edges follow the grid', () => {
+        expect(click('line', [A], [180, 0]).refusal).toContain('opposite');
+        expect(DrawingUtil.toClicked('line', [A], [180, 0], undefined, 'grid').positions).toHaveLength(2);
+    });
+
+});

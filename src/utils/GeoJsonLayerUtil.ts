@@ -35,6 +35,10 @@ export interface IGeoJsonLayerRendering {
      */
     followTerrain: boolean;
     /**
+     * on the water instead of on the seafloor, as great circles and buffers are (only with followTerrain), nothing is dimmed then
+     */
+    onWater: boolean;
+    /**
      * dim by the depth of the water below sea level (only with followTerrain)
      */
     waterDim: boolean;
@@ -46,6 +50,7 @@ export interface IGeoJsonLayerRendering {
 
 const DEFAULT_RENDERING: IGeoJsonLayerRendering = {
     followTerrain: true,
+    onWater: false,
     waterDim: true,
     lineRenderOrder: 3.1,
 };
@@ -584,10 +589,10 @@ export class GeoJsonLayerUtil {
     };
 
     /**
-     * placement and drawing of a layer, uploads follow the terrain
+     * placement and drawing of a layer, uploads follow the terrain, drawn groups too, but on the water, where their vertices were placed
      */
-    static renderingOf(builtIn: TBuiltInLayer | undefined): IGeoJsonLayerRendering {
-        return { ...DEFAULT_RENDERING, ...(builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].rendering : undefined) };
+    static renderingOf({ builtIn, drawn }: Pick<IGeoJsonLayer, 'builtIn' | 'drawn'>): IGeoJsonLayerRendering {
+        return { ...DEFAULT_RENDERING, onWater: !!drawn, ...(builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].rendering : undefined) };
     }
 
     /**

@@ -41,4 +41,12 @@ describe('RubberbandUtil', () => {
         expect(RubberbandUtil.toRubberband(undefined, [], undefined, PLACE)).toBeUndefined();
     });
 
+    it('shows a line or polygon being drawn, the polygon closed, with a dot at each vertex', () => {
+        expect(RubberbandUtil.toDrawingRubberband('line', [], 'grid', [0, 0])).toBeUndefined();
+        expect(RubberbandUtil.toDrawingRubberband('point', [], 'grid', [0, 0])).toBeUndefined();
+        expect(RubberbandUtil.toDrawingRubberband('line', [[0, 0]], 'grid', undefined)).toEqual({ kind: 'drawing', lines: [], rings: [], dots: [[0, 0]] });
+        expect(RubberbandUtil.toDrawingRubberband('polygon', [[0, 0], [10, 0]], 'grid', [10, 10])).toEqual({ kind: 'drawing', lines: [], rings: [[[0, 0], [10, 0], [10, 10], [0, 0]]], dots: [[0, 0], [10, 0]] });
+        expect(RubberbandUtil.toDrawingRubberband('line', [[0, 50]], 'shortest', [90, 50])?.rings?.[0].length).toBeGreaterThan(50);
+    });
+
 });

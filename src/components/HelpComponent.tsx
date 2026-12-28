@@ -108,14 +108,15 @@ function HelpComponent(props: IHelpProps) {
                 ]} />
                 <P>
                     On a phone the panel is a sheet at the bottom with its tabs below it: folded it shows the time with an hour back and on, a tab opens it halfway, a tap on its handle makes it larger or smaller again, a tap on the shown tab folds it.
-                    While a label, great circle, triangle or buffer is placed the sheet folds so the globe is free to tap, a banner at the top cancels.
+                    While a label, great circle, triangle or buffer is placed the sheet folds so the globe is free to tap, a banner at the top cancels; while a line or polygon is drawn it has the buttons to undo and finish.
                 </P>
             </Section>
 
             <Section title="keyboard">
                 <Terms rows={[
                     [<Key>h</Key>, 'show / hide this help'],
-                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer'],
+                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing'],
+                    [<><Key>enter</Key> <Key>backspace</Key></>, 'while a line or polygon is drawn: finish it / take its last place back'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
                     [<Key>p</Key>, 'save the current view as a single PNG (camera button in the header of the panel)'],
                 ]} />
@@ -154,7 +155,7 @@ function HelpComponent(props: IHelpProps) {
 
             <Section title="content">
                 <P>
-                    The content tab loads flights and geodata, places labels, great circles, triangles and buffers, shows eclipses, and removes them; how it looks, and which flights, labels, great circles, triangles, buffers and layers are shown, is part of the style (the items of the style tab): all flights look the same, as do all labels, great circles, triangles, buffers and eclipses.
+                    The content tab loads flights and geodata, places labels, great circles, triangles and buffers, draws points, lines and polygons, shows eclipses, and removes them; how it looks, and which flights, labels, great circles, triangles, buffers and layers are shown, is part of the style (the items of the style tab): all flights look the same, as do all labels, great circles, triangles, buffers and eclipses.
                     Flights, great circles, triangles and buffers are listed with a chevron that unfolds their details; one just dropped or placed unfolds at once. "follow in capture ›" (on flights, great circles and eclipses) opens the capture tab with that path chosen to follow.
                     Clicking an element on the globe shows it in the content tab (the pointer turns into a hand over it): a flight's marker or label, a label, the lines or labels of a great circle or triangle, the outline or label of a buffer, a solar eclipse's label.
                 </P>
@@ -217,6 +218,14 @@ function HelpComponent(props: IHelpProps) {
                     Buffers: "+ place a buffer", then click a feature on the globe, found like for a label among the visible layers with a label field (hovering shows its name), then a place at the distance the buffer reaches to, for a country or another area also inside of it, for a ring at this distance from its border with a negative radius; with a mouse a dashed outline shows the buffer through the pointer and its radius, rounded (esc or the button again cancels). The outline is everywhere at this distance from the feature, measured on the ground, on a sphere of 6371 km: around a city it is a circle, around a country or a river it follows its shape, also over the poles and the date line.
                     A country is taken with all of its islands, a river with all pieces of its name that join end to end. The buffer keeps the shape of its feature, also when the layer is removed or hidden. The name (unfolded) can be changed, ✕ in its row removes the buffer; it is shown in a label on the feature, which is drawn too: a dot for a point, a line, the outline of a country.
                     A buffer can have several rings, one inside of the other: "+ add a radius" (unfolded), then every click on the globe adds a ring at its distance, until esc or the button stops it; or type a radius in km into the empty field, a negative one for a ring inside of an area. The other fields change the radius of a ring, their ✕ removes it, one always stays. Each ring has its radius written along its line, next to where the first one was clicked, or where there is room for it. Buffers are remembered in this browser.
+                </P>
+                <P>
+                    Drawings: "+ point", "+ line" or "+ polygon", then click the places on the globe; a click on or next to a point or a line of a visible layer with a label field takes a place on it. Points are placed one after the other until esc. A line or polygon is finished with enter, "finish" or a click on its last place, a polygon also with a click on its first one; backspace or "undo" takes the last place back, esc cancels. A drag still turns the globe.
+                    "edges" sets how the sides run, for new elements and (unfolded) for each one: "shortest path" along great circles, "along the grid" straight in longitude and latitude, i.e. along a parallel between two places on it.
+                </P>
+                <P>
+                    Every element is in a group, "points", "lines" or "polygons" at first. "draw into" names the group new elements go to, the field "group" (unfolded) moves an element to another one: a new name makes a new group, with the look of the group the element comes from, a group without elements is gone. Points, lines and polygons are in groups of their own, also under the same name.
+                    Each group is a layer under geodata in the style tab ("style ›"), with its own colors, names on the ground and eye. "rename" gives the whole group another name; the name of another group joins the two, with the look of that one. A saved style knows a group by its name. Labels and buffers can be placed on drawn elements like on those of other layers. Drawings are remembered in this browser.
                 </P>
                 <P>
                     Eclipses: the list under "eclipses" (it unfolds) holds the total and annular solar eclipses and the lunar eclipses from 3 years ago to 7 years ahead, and any shown before; the eye shows one (its path is built then), "go" sets the instant to its greatest eclipse, "follow ›" shows it and chooses it to follow in capture, ✕ forgets it and removes its keyframes. How they look is set in the style's items.
