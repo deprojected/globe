@@ -572,7 +572,7 @@ export class GeoJsonLayerUtil {
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
-        // about 280 rivers and lake centerlines (properties name, scalerank), thin and dark blue, on the terrain, below the circles and the graticule in the list
+        // about 280 rivers and lake centerlines (properties name, scalerank; names edited by hand: english, and one name along a river that changes it by country), thin and dark blue, on the terrain, below the circles and the graticule in the list
         rivers: {
             label: 'rivers',
             kind: 'line',
