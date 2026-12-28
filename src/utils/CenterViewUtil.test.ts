@@ -1,5 +1,6 @@
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { CenterViewUtil } from './CenterViewUtil';
+import { CaptureFrameUtil } from './CaptureFrameUtil';
 import { EclipticTiltUtil } from './EclipticTiltUtil';
 import { GeoUtil } from './GeoUtil';
 import { TVec3 } from './IKeyframe';
@@ -17,6 +18,90 @@ const toScreenY = (point: Vector3, position: TVec3, target: TVec3): number => {
 };
 
 describe('CenterViewUtil', () => {
+
+    it('zoomed in, centers a tilted disc or cap with all of it in front of the camera, or goes back to the center of the globe', () => {
+        const direction = new Vector3(0.1, 2.4, 3.7).normalize();
+        for (const degS of [0, 30, 90]) {
+            const cap = GeoUtil.toSphereCapGeo(degS, 0);
+            for (const distance of [1.5, 1.2, 1, 0.8, 0.5, 0.2]) {
+                const from = direction.clone().multiplyScalar(distance);
+                const view = CenterViewUtil.toCenteredView([from.x, from.y, from.z], [0, 0, 0], degS);
+                const p = new Vector3(...view.position);
+                expect(p.clone().sub(new Vector3(...view.target)).distanceTo(from)).toBeLessThan(1e-9);
+                if (Math.hypot(...view.target) === 0) {
+                    // only close to a curved cap
+                    expect(degS).toBeGreaterThan(0);
+                    expect(distance).toBeLessThan(0.8);
+                    continue;
+                }
+                const forward = new Vector3(...view.target).sub(p).normalize();
+                const ys: number[] = [];
+                for (let lat = -90; lat <= 90; lat += 3) {
+                    for (let lon = 0; lon < 360; lon += 3) {
+                        const point = GeoUtil.degToSphereCapPos(lon, lat, cap);
+                        expect(point.clone().sub(p).dot(forward)).toBeGreaterThan(0);
+                        ys.push(toScreenY(point, view.position, view.target));
+                    }
+                }
+                expect(Math.max(...ys) + Math.min(...ys)).toBeCloseTo(0, 5);
+            }
+        }
+    });
+
+    it('leaves a zoomed in view of a tilted disc as it is when the curvature changes', () => {
+        const close = { position: [0.3, 0.27, 0.6] as TVec3, target: [0.3, 0, 0.18] as TVec3 };
+        expect(CenterViewUtil.toViewAtDegS(close, Date.UTC(2026, 11, 28), 0, 30, false)).toBe(close);
+    });
+
+    describe('toFullView', () => {
+
+        const from = { position: [0.4, 2.5, 3.2] as TVec3, target: [0.3, 0.1, -0.5] as TVec3 };
+        const toDirection = (view: { position: TVec3, target: TVec3 }) => new Vector3(...view.position).sub(new Vector3(...view.target)).normalize();
+
+        it('shows the whole globe from the same direction, at any curvature, field of view and shape of the frame', () => {
+            for (const degS of [0, 90, 180]) {
+                const cap = GeoUtil.toSphereCapGeo(degS, 0);
+                for (const fov of [10, 40, 120]) {
+                    for (const size of CaptureFrameUtil.SIZES) {
+                        const view = CenterViewUtil.toFullView(from, degS, fov, size);
+                        expect(toDirection(view).distanceTo(toDirection(from))).toBeLessThan(1e-9);
+                        // the outline against the frame, as three.js projects it
+                        const camera = new PerspectiveCamera(CaptureFrameUtil.toCameraFov(fov, size.width / size.height, size), size.width / size.height, 0.001, 1000);
+                        camera.position.set(...view.position);
+                        camera.lookAt(...view.target);
+                        camera.updateMatrixWorld();
+                        let reach = 0;
+                        let behind = 0;
+                        for (let lat = -90; lat <= 90; lat += 3) {
+                            for (let lon = 0; lon < 360; lon += 3) {
+                                const point = GeoUtil.degToSphereCapPos(lon, lat, cap);
+                                behind += point.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0 ? 1 : 0;
+                                const p = point.project(camera);
+                                reach = Math.max(reach, Math.abs(p.x), Math.abs(p.y));
+                            }
+                        }
+                        expect(behind).toBe(0);
+                        if (degS === 90 && fov === 120) {
+                            // seen that wide the near part of a curved map would get behind the camera before the map fills the frame
+                            expect(reach).toBeLessThan(CenterViewUtil.FULL_SHARE);
+                        } else {
+                            expect(reach).toBeCloseTo(CenterViewUtil.FULL_SHARE, 2);
+                        }
+                    }
+                }
+            }
+        });
+
+        it('gives the same view again, also looking straight down', () => {
+            const size = CaptureFrameUtil.DEFAULT_SIZE;
+            const full = CenterViewUtil.toFullView(from, 0, 40, size);
+            CenterViewUtil.toFullView(full, 0, 40, size).position.forEach((v, i) => expect(v).toBeCloseTo(full.position[i], 6));
+            const down = CenterViewUtil.toFullView({ position: [0, 1.2, 0], target: [0, 0, 0] }, 0, 40, size);
+            expect(down.position[1]).toBeGreaterThan(1.2);
+            expect(down.position.every(Number.isFinite)).toBe(true);
+        });
+
+    });
 
     // camera tilted 50° from straight down, panned away from the center
     const position: TVec3 = [0.4, 2.5, 3.2];

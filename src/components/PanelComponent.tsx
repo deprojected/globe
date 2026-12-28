@@ -3,7 +3,7 @@ import { ReactElement, ReactNode, useState } from "react";
 import { FONT_FAMILY, UI_FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_BACKGROUND, PANEL_BORDER, PANEL_DIVIDER, PANEL_TEXT, PHONE_QUERY } from "../utils/ThemeUtil";
 import { TPanelTab } from "../utils/usePanelState";
-import { CaptureIcon, CenterIcon, ContentIcon, FoldIcon, HelpIcon, ScreenshotIcon, StyleIcon, UnfoldIcon, ViewIcon } from "./PanelIcons";
+import { CaptureIcon, CenterIcon, ContentIcon, FoldIcon, HelpIcon, ScreenshotIcon, StyleIcon, UnfoldIcon, ViewIcon, ZoomFullIcon } from "./PanelIcons";
 
 export interface IPanelProps {
     tab: TPanelTab;
@@ -25,10 +25,11 @@ export interface IPanelProps {
      */
     footers?: Partial<Record<TPanelTab, ReactNode>>;
     /**
-     * true while a keyframe sequence renders: the capture tab is marked, center and screenshot are disabled
+     * true while a keyframe sequence renders: the capture tab is marked, center, zoom full and screenshot are disabled
      */
     renderActive: boolean;
     onCenter: () => void;
+    onZoomFull: () => void;
     onScreenshot: () => void;
     /**
      * shown on a phone while the sheet is folded to its peek (i.e. the time with buttons to move it)
@@ -74,7 +75,7 @@ const PICK_TEXT = '#f3dc80';
  */
 function PanelComponent(props: IPanelProps) {
 
-    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onScreenshot, peek, picking, onCancelPicking } = props;
+    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onZoomFull, onScreenshot, peek, picking, onCancelPicking } = props;
 
     const phone = useMediaQuery(PHONE_QUERY);
     /**
@@ -104,6 +105,11 @@ function PanelComponent(props: IPanelProps) {
             <Tooltip title="center the globe in the view: the camera target goes back to the globe's center (right drag moves it away), a tilted flat disk is moved until its outline is centered on screen">
                 <span>
                     <IconButton aria-label="center the globe" disabled={renderActive} onClick={onCenter}><CenterIcon /></IconButton>
+                </span>
+            </Tooltip>
+            <Tooltip title="zoom full: show the whole globe, centered, from the same direction">
+                <span>
+                    <IconButton aria-label="zoom to the full globe" disabled={renderActive} onClick={onZoomFull}><ZoomFullIcon /></IconButton>
                 </span>
             </Tooltip>
             <Tooltip title="screenshot: save the current view as a PNG [p]">
@@ -145,7 +151,8 @@ function PanelComponent(props: IPanelProps) {
                 ) : peeking ? (
                     <>
                         <IconButton sx={{ ...fabSx, top: 14 }} aria-label="center the globe" disabled={renderActive} onClick={onCenter}><CenterIcon /></IconButton>
-                        <IconButton sx={{ ...fabSx, top: 72 }} aria-label="screenshot" disabled={renderActive} onClick={onScreenshot}><ScreenshotIcon /></IconButton>
+                        <IconButton sx={{ ...fabSx, top: 72 }} aria-label="zoom to the full globe" disabled={renderActive} onClick={onZoomFull}><ZoomFullIcon /></IconButton>
+                        <IconButton sx={{ ...fabSx, top: 130 }} aria-label="screenshot" disabled={renderActive} onClick={onScreenshot}><ScreenshotIcon /></IconButton>
                     </>
                 ) : null}
                 <Box

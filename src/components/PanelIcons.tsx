@@ -43,6 +43,10 @@ export const CenterIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><circle cx="12" cy="12" r="7" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></LineIcon>
 );
 
+export const ZoomFullIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><circle cx="12" cy="12" r="5" /><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /></LineIcon>
+);
+
 export const ScreenshotIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></LineIcon>
 );

@@ -686,6 +686,7 @@ function UserInterfaceComponent() {
         onOpenChange={setPanelOpen}
         renderActive={!!renderProgress?.active}
         onCenter={() => CenterViewUtil.centerView(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation)}
+        onZoomFull={() => CenterViewUtil.zoomFull(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation, layers.fov, captureSize)}
         onScreenshot={() => handleActionRequested('p')}
         peek={
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

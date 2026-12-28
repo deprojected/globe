@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import { CameraHeightUtil } from "./CameraHeightUtil";
+import { ICaptureSize } from "./CaptureFrameUtil";
 import { GeoUtil } from "./GeoUtil";
 import { TVec3 } from "./IKeyframe";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
@@ -19,6 +20,11 @@ const MAX_SHIFT = 3;
  * bisection steps, 3 / 2^40 is far below a pixel
  */
 const BISECTION_STEPS = 40;
+
+/**
+ * bisection steps for the distance of the full view, each centers the view anew; below a pixel too
+ */
+const FULL_STEPS = 16;
 
 /**
  * how far a target may be from the centered one and still count as centered, in scene units (well above the bisection's precision, well below a pixel)
@@ -44,7 +50,7 @@ const toSurfaceSamples = (degS: number): Vector3[] => {
 /**
  * vertical middle of the outline on screen, as the tangent of the angle from the view direction (0 = centered)
  * independent of the camera's field of view and aspect, the camera's up is +y (like OrbitControls)
- * points behind the camera are left out, they are not on screen
+ * points behind the camera count as infinitely far up or down, so centering moves towards a view that has the whole surface in front of the camera (left out, a view with all of it behind the camera would count as centered)
  */
 const toOutlineMiddle = (samples: Vector3[], position: Vector3, target: Vector3): number => {
     const forward = target.clone().sub(position).normalize();
@@ -56,14 +62,12 @@ const toOutlineMiddle = (samples: Vector3[], position: Vector3, target: Vector3)
     for (const sample of samples) {
         v.subVectors(sample, position);
         const z = v.dot(forward);
-        if (z <= 1e-6) {
-            continue;
-        }
-        const y = v.dot(up) / z;
+        const y = z > 1e-6 ? v.dot(up) / z : v.dot(up) < 0 ? -Infinity : Infinity;
         min = Math.min(min, y);
         max = Math.max(max, y);
     }
-    return min <= max ? (min + max) / 2 : 0;
+    // infinitely far both up and down there is no middle, infinitely far to one side the middle is there too
+    return min <= max && !(min === -Infinity && max === Infinity) ? (min + max) / 2 : 0;
 };
 
 /**
@@ -85,6 +89,34 @@ const toOutlineReach = (samples: Vector3[], position: Vector3, forward: Vector3)
 };
 
 /**
+ * how much of the capture frame the outline takes, 1 where it touches an edge of the frame, Infinity where a part of the surface is not in front of the camera
+ * the field of view spans the frame's shorter side (see CaptureFrameUtil.toCameraFov)
+ */
+const toFrameFill = (samples: Vector3[], view: { position: TVec3, target: TVec3 }, fov: number, size: ICaptureSize): number => {
+    const position = new Vector3(...view.position);
+    const forward = new Vector3(...view.target).sub(position).normalize();
+    const right = forward.clone().cross(new Vector3(0, 1, 0));
+    if (right.lengthSq() < 1e-18) {
+        // straight down or up
+        right.set(1, 0, 0);
+    }
+    right.normalize();
+    const up = right.clone().cross(forward);
+    const unit = Math.tan(fov * Math.PI / 360) / Math.min(size.width, size.height);
+    let fill = 0;
+    const v = new Vector3();
+    for (const sample of samples) {
+        v.subVectors(sample, position);
+        const z = v.dot(forward);
+        if (z <= 1e-6) {
+            return Infinity;
+        }
+        fill = Math.max(fill, Math.abs(v.dot(right)) / z / (unit * size.width), Math.abs(v.dot(up)) / z / (unit * size.height));
+    }
+    return fill;
+};
+
+/**
  * true if the whole surface is in front of the camera, so it has an outline on screen
  */
 const isInFront = (samples: Vector3[], view: { position: TVec3, target: TVec3 }): boolean => {
@@ -95,7 +127,7 @@ const isInFront = (samples: Vector3[], view: { position: TVec3, target: TVec3 })
 };
 
 /**
- * centering of the globe in the view (the "center" button)
+ * centering of the globe in the view (the "center" button) and showing all of it (the "zoom full" button)
  *
  * @author deprojected
  * @since 07.12.2026
@@ -107,8 +139,10 @@ export class CenterViewUtil {
      * the target first goes back to the globe's center, which centers a sphere
      * a tilted flat disk (or curved cap) then still looks off-center, since its near part appears larger than its far part, so camera and target are moved together along the ground (towards or away from the camera) until the outline is centered vertically
      * sideways the outline is centered already, the view is symmetric to the plane through the camera and the globe's axis
+     * close to a curved cap there may be no such view with the whole surface in front of the camera, the target then is the globe's center
+     * @param surface the surface (see toSurfaceSamples), given by toFullView, which centers many times
      */
-    static toCenteredView(position: TVec3, target: TVec3, degS: number): { position: TVec3, target: TVec3 } {
+    static toCenteredView(position: TVec3, target: TVec3, degS: number, surface?: Vector3[]): { position: TVec3, target: TVec3 } {
 
         // relative to the target, kept while moving
         const offset = new Vector3(position[0] - target[0], position[1] - target[1], position[2] - target[2]);
@@ -126,7 +160,7 @@ export class CenterViewUtil {
         }
         ground.normalize();
 
-        const samples = toSurfaceSamples(degS);
+        const samples = surface ?? toSurfaceSamples(degS);
         const middleAt = (shift: number) => {
             const shiftedTarget = ground.clone().multiplyScalar(shift);
             return toOutlineMiddle(samples, shiftedTarget.clone().add(offset), shiftedTarget);
@@ -153,12 +187,50 @@ export class CenterViewUtil {
 
         const shift = (lo + hi) / 2;
         const shiftedTarget = ground.multiplyScalar(shift);
-        return {
-            position: [shiftedTarget.x + offset.x, shiftedTarget.y + offset.y, shiftedTarget.z + offset.z],
-            target: [shiftedTarget.x, shiftedTarget.y, shiftedTarget.z],
+        const shifted = {
+            position: [shiftedTarget.x + offset.x, shiftedTarget.y + offset.y, shiftedTarget.z + offset.z] as TVec3,
+            target: [shiftedTarget.x, shiftedTarget.y, shiftedTarget.z] as TVec3,
         };
+        return isInFront(samples, shifted) ? shifted : centered;
 
     }
+
+    /**
+     * a centered view (see toCenteredView) at the same camera angles, from the distance where the whole globe takes FULL_SHARE of the capture frame, so it is whole in captures too
+     * @param view in the geographic frame (see EclipticTiltUtil)
+     * @param fov the field of view set (see CaptureFrameUtil.toCameraFov)
+     */
+    static toFullView(view: { position: TVec3, target: TVec3 }, degS: number, fov: number, size: ICaptureSize): { position: TVec3, target: TVec3 } {
+        const direction = new Vector3(...view.position).sub(new Vector3(...view.target));
+        if (direction.length() < 1e-12) {
+            return view;
+        }
+        direction.normalize();
+        const samples = toSurfaceSamples(degS);
+        // the middle of a tilted disk moves with the distance, so each distance is tried centered
+        const viewAt = (distance: number) => CenterViewUtil.toCenteredView([direction.x * distance, direction.y * distance, direction.z * distance], [0, 0, 0], degS, samples);
+        const isWhole = (distance: number) => toFrameFill(samples, viewAt(distance), fov, size) <= CenterViewUtil.FULL_SHARE;
+        let lo = 0;
+        let hi = 1;
+        while (!isWhole(hi) && hi < 1e4) {
+            lo = hi;
+            hi *= 2;
+        }
+        for (let i = 0; i < FULL_STEPS; i++) {
+            const mid = (lo + hi) / 2;
+            if (isWhole(mid)) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        return viewAt(hi);
+    }
+
+    /**
+     * the share of the capture frame the whole globe takes after "zoom full", the rest is a margin for the relief, the atmosphere and labels at the edge
+     */
+    static readonly FULL_SHARE = 0.9;
 
     /**
      * true if the view is centered as toCenteredView would center it (i.e. after the "center" button, not panned since)
@@ -182,7 +254,10 @@ export class CenterViewUtil {
             const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
             const local = EclipticTiltUtil.toLocalView(view, tilt);
             const centered = CenterViewUtil.toCenteredView(local.position, local.target, degS);
-            if (!isInFront(toSurfaceSamples(degS), centered)) {
+            // zoomed in is where the surface reaches behind the camera with the target at the globe's center, the centered view moves back from the surface until it does not
+            const atCenter = { position: local.position.map((v, i) => v - local.target[i]) as TVec3, target: [0, 0, 0] as TVec3 };
+            const samples = toSurfaceSamples(degS);
+            if (!isInFront(samples, atCenter) || !isInFront(samples, centered)) {
                 return view;
             }
             targets.push(EclipticTiltUtil.toScene(centered.target, tilt));
@@ -274,6 +349,21 @@ export class CenterViewUtil {
         const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
         const local = EclipticTiltUtil.toLocalView(view, tilt);
         viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(local.position, local.target, degS), tilt));
+    }
+
+    /**
+     * show the whole globe, centered, from the same camera angles (see toFullView), in the geographic frame like centerView
+     * @param viewApi the camera, nothing happens while it is not available yet
+     * @param rotation whether the earth turns under a resting sun (see ILayerSettings.rotation)
+     */
+    static zoomFull(viewApi: IViewApi | undefined, instant: number, degS: number, rotation: boolean, fov: number, size: ICaptureSize): void {
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
+        const local = EclipticTiltUtil.toLocalView(view, tilt);
+        viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toFullView(local, degS, fov, size), tilt));
     }
 
 }
