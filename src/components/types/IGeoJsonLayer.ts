@@ -190,6 +190,10 @@ export interface IGeoJsonLayer {
      * set for a layer that comes with the app (see TBuiltInLayer), its id is the same
      */
     builtIn?: TBuiltInLayer;
+    /**
+     * true for the layer of a group of elements drawn on the globe, its file name is the group's, its features come from the elements (see DrawingUtil.toLayers)
+     */
+    drawn?: boolean;
     features: IGeoJsonLayerFeature[];
     visible: boolean;
     /**

@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { FlightUtil } from "../utils/FlightUtil";
+import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroupEyeUtil } from "../utils/GroupEyeUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
@@ -604,7 +605,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 <>
                     <PaneItemRow label="geodata" note={count(geoShown.length, geoJsonLayers.length)} shown={geoShown.length > 0} onToggle={toggleGeo} expanded={groups.geo} onOpen={() => toggleGroup('geo')} />
                     {groups.geo ? geoJsonLayers.map(l => (
-                        <PaneItemRow key={l.id} indent label={l.fileName} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
+                        <PaneItemRow key={l.id} indent label={l.fileName} note={l.drawn ? `drawn ${GeoJsonLayerUtil.kindOf(l)}s` : undefined} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
                     )) : null}
                 </>
             ) : null}

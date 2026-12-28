@@ -29,11 +29,15 @@ export type TStyleDisplay = Pick<ILayerSettings, Exclude<TStyleDisplayKey, 'stor
 export type TLayerLook = TGeoJsonLayerStyle;
 
 /**
- * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name and kind (applied when a layer of that name and kind is loaded)
+ * the look of one layer in a style: a built-in layer by its id, an uploaded one by its file name and kind (applied when a layer of that name and kind is loaded), a drawn group by its name and kind
  */
 export interface IStyleLayer {
     builtIn?: TBuiltInLayer;
     fileName?: string;
+    /**
+     * true for a drawn group, so it is told apart from a file of the same name
+     */
+    drawn?: boolean;
     /**
      * the kind of an uploaded layer, its look holds a symbol for that kind
      */
@@ -149,7 +153,7 @@ const stableStringify = (value: unknown): string => JSON.stringify(value, (_key,
  */
 const findStyleLayer = (style: IStyle, layer: IGeoJsonLayer): IStyleLayer | undefined => layer.builtIn
     ? style.layers.find(s => s.builtIn === layer.builtIn)
-    : style.layers.find(s => !s.builtIn && s.fileName === layer.fileName && s.kind === GeoJsonLayerUtil.kindOf(layer));
+    : style.layers.find(s => !s.builtIn && !!s.drawn === !!layer.drawn && s.fileName === layer.fileName && s.kind === GeoJsonLayerUtil.kindOf(layer));
 
 const KINDS: TGeoJsonLayerKind[] = ['point', 'line', 'polygon'];
 
@@ -294,8 +298,8 @@ export class StyleUtil {
             name,
             display: { ...ObjectUtil.pick(state.layers, STYLE_DISPLAY_KEYS) },
             layers: state.geoJsonLayers.map(layer => {
-                const { id, fileName, builtIn, features, visible, ...look } = layer;
-                return builtIn ? { builtIn, visible, look } : { fileName, kind: GeoJsonLayerUtil.kindOf(layer), visible, look };
+                const { id, fileName, builtIn, drawn, features, visible, ...look } = layer;
+                return builtIn ? { builtIn, visible, look } : { fileName, ...(drawn ? { drawn } : {}), kind: GeoJsonLayerUtil.kindOf(layer), visible, look };
             }),
             symbology: JSON.parse(JSON.stringify(state.symbology)),
             visibility: {
@@ -422,7 +426,7 @@ export class StyleUtil {
             const visible = typeof layer.visible === 'boolean' ? layer.visible : true;
             // stored before layers had a single kind: a look for every kind, each with its symbol from the settings the look had for all kinds
             const kinds = KINDS.includes(layer.kind) ? [layer.kind as TGeoJsonLayerKind] : KINDS;
-            return kinds.map(kind => ({ fileName, kind, visible, look: GeoJsonLayerUtil.sanitizeStyle(layer.look, undefined, kind) }));
+            return kinds.map(kind => ({ fileName, ...(layer.drawn === true ? { drawn: true } : {}), kind, visible, look: GeoJsonLayerUtil.sanitizeStyle(layer.look, undefined, kind) }));
         });
         return {
             id: typeof value.id === 'string' ? value.id : ObjectUtil.createId(),

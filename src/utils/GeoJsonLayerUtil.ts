@@ -24,7 +24,7 @@ const LEGACY_LAYERS_KEY = 'globe.layers.v1';
 /**
  * style of a layer, everything but identity and features
  */
-export type TGeoJsonLayerStyle = Omit<IGeoJsonLayer, 'id' | 'fileName' | 'builtIn' | 'features' | 'visible'>;
+export type TGeoJsonLayerStyle = Omit<IGeoJsonLayer, 'id' | 'fileName' | 'builtIn' | 'drawn' | 'features' | 'visible'>;
 
 /**
  * how a layer is placed and drawn, fixed per layer (not part of its style), see GeoJsonLayerUtil.renderingOf
@@ -452,14 +452,16 @@ const sanitizeStyle = (value: any, defaults: TGeoJsonLayerStyle): TGeoJsonLayerS
  */
 const sanitizeLayer = (value: any, features: IGeoJsonLayerFeature[], kind: TGeoJsonLayerKind): IGeoJsonLayer | undefined => {
     const builtIn = typeof value?.builtIn === 'string' && value.builtIn in GeoJsonLayerUtil.BUILT_IN ? value.builtIn as TBuiltInLayer : undefined;
-    // the features of a built-in layer are loaded later, see loadBuiltInFeatures
-    if (!value || typeof value.id !== 'string' || (features.length === 0 && !builtIn)) {
+    const drawn = !builtIn && value?.drawn === true;
+    // the features of a built-in layer are loaded later, see loadBuiltInFeatures, those of a drawn group come from its elements, see DrawingUtil.toLayers
+    if (!value || typeof value.id !== 'string' || (features.length === 0 && !builtIn && !drawn)) {
         return undefined;
     }
     return {
         id: builtIn ?? value.id,
         fileName: builtIn ? GeoJsonLayerUtil.BUILT_IN[builtIn].label : typeof value.fileName === 'string' ? value.fileName : value.id,
         builtIn,
+        ...(drawn ? { drawn } : {}),
         features,
         visible: typeof value.visible === 'boolean' ? value.visible : true,
         // stored style over the defaults, for a built-in layer over its own defaults
@@ -1030,14 +1032,14 @@ export class GeoJsonLayerUtil {
     }
 
     /**
-     * stored layers, invalid entries are dropped, the built-in layers first (without features, see loadBuiltInFeatures), created with their defaults when not stored yet
+     * stored layers, invalid entries are dropped, the drawn groups first, then the built-in layers (without features, see loadBuiltInFeatures), created with their defaults when not stored yet
      */
     static load(): IGeoJsonLayer[] {
         const uploads = GeoJsonLayerUtil.loadStored();
         const builtIns = (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn =>
             uploads.find(l => l.builtIn === builtIn) ?? GeoJsonLayerUtil.createBuiltIn(builtIn, GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? GeoJsonLayerUtil.legacyVisible(builtIn))
         );
-        return GeoJsonLayerUtil.sortByKind([...builtIns, ...uploads.filter(l => !l.builtIn)]);
+        return GeoJsonLayerUtil.sortByKind([...uploads.filter(l => l.drawn), ...builtIns, ...uploads.filter(l => !l.builtIn && !l.drawn)]);
     }
 
     /**
@@ -1104,6 +1106,14 @@ export class GeoJsonLayerUtil {
                     }
                     continue;
                 }
+                if (value.drawn === true) {
+                    const kind = KINDS[value.symbol?.type as TSymbolType];
+                    const layer = kind ? sanitizeLayer(value, [], kind) : undefined;
+                    if (layer) {
+                        layers.push(layer);
+                    }
+                    continue;
+                }
                 try {
                     const { features } = toFeatures(JSON.parse(window.localStorage.getItem(DATA_KEY_PREFIX + value.id) ?? 'null'));
                     const parts = splitByKind(features);
@@ -1135,7 +1145,7 @@ export class GeoJsonLayerUtil {
 
     /**
      * store the symbology of all layers, the features of new uploads, and remove the features of layers no longer present
-     * the features of built-in layers are not stored, they come from the app's assets
+     * the features of built-in layers are not stored, they come from the app's assets, nor are those of drawn groups, their elements are stored (see DrawingUtil)
      * @returns false if something could not be stored (i.e. the storage quota is exceeded)
      */
     static save(layers: IGeoJsonLayer[]): boolean {
@@ -1151,7 +1161,7 @@ export class GeoJsonLayerUtil {
             }
             let complete = true;
             for (const layer of layers) {
-                if (layer.builtIn || storedDataIds.has(layer.id)) {
+                if (layer.builtIn || layer.drawn || storedDataIds.has(layer.id)) {
                     continue;
                 }
                 try {
@@ -1166,9 +1176,9 @@ export class GeoJsonLayerUtil {
                     complete = false;
                 }
             }
-            // only layers with stored (or built-in) features are listed, the others could not be restored anyway
+            // only layers with stored (or built-in, or drawn) features are listed, the others could not be restored anyway
             // labelField and labelRank null: none chosen, so they do not fall back to the defaults of a built-in layer when loaded
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || storedDataIds.has(l.id)).map(({ features, ...style }) => ({ ...style, labelField: style.labelField ?? null, labelRank: style.labelRank ?? null }))));
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layers.filter(l => l.builtIn || l.drawn || storedDataIds.has(l.id)).map(({ features, ...style }) => ({ ...style, labelField: style.labelField ?? null, labelRank: style.labelRank ?? null }))));
             return complete;
         } catch (error) {
             console.warn('failed to store geojson layers', error);
