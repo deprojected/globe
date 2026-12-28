@@ -67,7 +67,7 @@ export interface IGlobeProps {
      */
     bufferFillFade: boolean;
     /**
-     * with the fade: the polygons the buffers were made from filled as the innermost step
+     * the polygons the buffers were made from are a step of the fill too
      */
     bufferFillFeature: boolean;
     completeCallback: (canvas?: HTMLCanvasElement) => void;

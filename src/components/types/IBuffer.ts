@@ -20,7 +20,7 @@ export interface IBuffer {
      */
     source: TGeoJsonLayerGeometry;
     /**
-     * the distances in km, ascending, each once, at least one
+     * the distances in km, ascending, each once, at least one, negative for rings inside of a polygon, this far from its border
      */
     radiiKm: number[];
     /**

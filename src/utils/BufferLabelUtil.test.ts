@@ -59,6 +59,8 @@ describe('BufferLabelUtil', () => {
     it('takes smaller letters for small rings and rings close to each other', () => {
         expect(BufferLabelUtil.toSizes([1000, 3000], 250)).toEqual([250, 250]);
         expect(BufferLabelUtil.toSizes([100, 1000, 1100], 250)).toEqual([60, 60, 60].map(size => expect.closeTo(size, 6)));
+        // the feature is between them
+        expect(BufferLabelUtil.toSizes([-100, 200], 250)).toEqual([60, 120]);
         const [small] = place([BufferUtil.create('a', point(0, 0), 10, [0, 0.1])]);
         expect(small.heightKm).toBeLessThan(6);
     });

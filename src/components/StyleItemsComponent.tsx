@@ -493,7 +493,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 )} />
                 <FillRows opacity={look.fillOpacity} color={look.fillColor} lineColor={look.route.color} line="rings" onChange={changeBuffer} />
                 <PaneRow>
-                    <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="a country or another area the buffer was made from, while shown, or else the innermost ring has the opacity set, each further ring is fainter, off all are alike">fainter from ring to ring</Box>
+                    <Box component="label" htmlFor="buffer-fade" sx={{ flex: 1, cursor: 'pointer' }} title="the innermost step has the opacity set, each further one outwards is fainter, a country or another area the buffer was made from is a step too while it is shown, off all are alike">fainter from ring to ring</Box>
                     <Switch id="buffer-fade" checked={look.fillFade} disabled={look.fillOpacity === 0} onChange={e => changeBuffer({ fillFade: e.target.checked })} />
                 </PaneRow>
                 <EachRows

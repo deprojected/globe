@@ -71,8 +71,28 @@ describe('BufferFillUtil', () => {
         const toSteps = (fade: boolean, feature: boolean, b = buffer) => BufferFillUtil.toRings([b], fade, feature).map(({ radiusKm, share, first }) => [radiusKm, share, first]);
         expect(toSteps(true, true)).toEqual([[200, expect.closeTo(1 / 3, 9), true], [100, expect.closeTo(2 / 3, 9), false], [0, 1, false]]);
         expect(toSteps(false, true)).toEqual([[200, 1, true]]);
+        // between the rings inside and outside of it
+        expect(toSteps(true, true, { ...buffer, radiiKm: [-50, 100] })).toEqual([[100, expect.closeTo(1 / 3, 9), true], [0, expect.closeTo(2 / 3, 9), false], [-50, 1, false]]);
+        expect(toSteps(false, true, { ...buffer, radiiKm: [-50] })).toEqual([[0, 1, true]]);
+        expect(toSteps(false, false, { ...buffer, radiiKm: [-50] })).toEqual([[-50, 1, true]]);
         // a line has no area
         expect(toSteps(true, true, { ...buffer, source: { type: 'LineString', coordinates: [[0, 0], [10, 0]] } })).toEqual([[200, 0.5, true], [100, 1, false]]);
+    });
+
+    it('cuts the fill inside of a polygon off at the ring there, without a seam where a dataset cut it', () => {
+        const halves: TGeoJsonLayerGeometry = { type: 'MultiPolygon', coordinates: [[box(170, 0, 180, 10)], [box(-180, 0, -170, 10)]] };
+        [0, -200].forEach(radiusKm => {
+            const map = BufferUtil.toFillMap(halves, radiusKm, 512);
+            const pixelKm = 2 * map.extent / map.size * 6371;
+            for (let lat = -3; lat <= 13; lat += 0.7) {
+                for (let lon = 166; lon <= 194; lon += 0.5) {
+                    const excess = BufferUtil.toRadiusKm(halves, lon > 180 ? lon - 360 : lon, lat) - radiusKm;
+                    if (Math.abs(excess) > pixelKm * 2.5) {
+                        expect(read(map, lon, lat)).toBeCloseTo(Math.sign(excess) * map.band * 6371, 0);
+                    }
+                }
+            }
+        });
     });
 
     it('cuts the fill of the polygon off at its border, holes left out', () => {

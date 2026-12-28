@@ -81,7 +81,7 @@ export interface IBufferLook extends IRouteLook {
      */
     fillColor?: number;
     /**
-     * the fill of a buffer with several rings fainter from ring to ring outwards, a polygon it was made from is the innermost step, where the feature is shown
+     * the fill of a buffer with several rings fainter from ring to ring outwards, a polygon it was made from is a step between the rings inside and outside of it, where the feature is shown
      */
     fillFade: boolean;
 }

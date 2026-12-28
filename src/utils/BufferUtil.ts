@@ -44,6 +44,10 @@ type TEdge = [number, number, number, number];
 interface ISource {
     chunks: IChunk[];
     /**
+     * without the edges where a dataset cut a polygon (see GeoJsonLayerGeometryUtil.isCutEdge), which are no border: what the distances inside of a polygon are measured to
+     */
+    borders: IChunk[];
+    /**
      * the edges of each polygon's rings in unwrapped lon/lat (see GeoJsonLayerGeometryUtil.toRing), by the bands of latitude they pass through, a place inside of a polygon has no distance to it
      */
     polygons: TEdge[][][];
@@ -206,6 +210,28 @@ const toEdgeBands = (rings: TLonLat[][]): TEdge[][] => {
     return bands;
 };
 
+/**
+ * the real borders of a polygon in unwrapped lon/lat, split where a dataset cut it
+ */
+const toBorderPaths = (rings: Position[][]): TLonLat[][] => rings.map(ring => GeoJsonLayerGeometryUtil.toRing(ring)).filter(({ ring }) => ring.length >= 3).flatMap(({ ring, poleClosed }) => {
+    const closed = poleClosed ? ring.slice(0, -2) : [...ring, ring[0]];
+    const paths: TLonLat[][] = [[closed[0]]];
+    for (let i = 1; i < closed.length; i++) {
+        if (GeoJsonLayerGeometryUtil.isCutEdge(closed[i - 1], closed[i])) {
+            paths.push([]);
+        }
+        paths[paths.length - 1].push(closed[i]);
+    }
+    return paths.filter(({ length }) => length >= 2);
+});
+
+const isArea = ({ type }: TGeoJsonLayerGeometry): boolean => type === 'Polygon' || type === 'MultiPolygon';
+
+/**
+ * what the distance of a ring is measured to, inside of a polygon for a radius of 0 or less
+ */
+const toMeasured = (source: ISource, radius: number): IChunk[] => radius > 0 ? source.chunks : source.borders;
+
 const toSource = (geometry: TGeoJsonLayerGeometry): ISource => {
     let source = sources.get(geometry);
     if (!source) {
@@ -218,7 +244,9 @@ const toSource = (geometry: TGeoJsonLayerGeometry): ISource => {
             ...lines.map(line => TerrainUtil.unwrapLons(line)),
             ...polygons.flatMap(rings => rings.map(ring => [...ring, ring[0]])),
         ];
-        source = { chunks: paths.flatMap(path => toChunks(toSegments(path))), polygons: polygons.map(toEdgeBands) };
+        const chunks = paths.flatMap(path => toChunks(toSegments(path)));
+        const borders = areas.flatMap(toBorderPaths).flatMap(path => toChunks(toSegments(path)));
+        source = { chunks, borders: borders.length > 0 ? borders : chunks, polygons: polygons.map(toEdgeBands) };
         sources.set(geometry, source);
     }
     return source;
@@ -276,10 +304,21 @@ const isInside = ({ polygons }: ISource, lon: number, lat: number): boolean => p
 const normalizeLon = (lon: number): number => ((lon + 180) % 360 + 360) % 360 - 180;
 
 /**
- * how much farther than the radius a place is, negative within, with a radius of 0 the distance to the border of a polygon, negative inside of it
+ * how much farther out than the radius a place is, negative within
+ * with a radius of 0 or less the distances inside of a polygon count as negative: 0 is its border, below are the rings inside of it
  */
-const toExcess = (source: ISource, unit: TVector, radius: number, angle = toBorderAngle(unit, source.chunks)): number => {
-    return angle >= radius && isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? -Math.max(radius, angle) : angle - radius;
+const toExcess = (source: ISource, unit: TVector, radius: number, angle = toBorderAngle(unit, toMeasured(source, radius)), lonLat = GeoUtil.toLonLat(new Vector3(...unit))): number => {
+    if (radius <= 0) {
+        return (isInside(source, ...lonLat) ? -angle : angle) - radius;
+    }
+    return angle >= radius && isInside(source, ...lonLat) ? -Math.max(radius, angle) : angle - radius;
+};
+
+/**
+ * whether a place is beyond the radius, by its distance to the source
+ */
+const isBeyond = (source: ISource, radius: number, angle: number, lon: number, lat: number): boolean => {
+    return radius > 0 ? angle >= radius && !isInside(source, lon, lat) : angle < -radius || !isInside(source, lon, lat);
 };
 
 const normalize = ([x, y, z]: TVector): TVector => {
@@ -349,7 +388,7 @@ const toCircle = (lon: number, lat: number, radius: number): TLonLat[] => {
  */
 const toLevel = (chunks: IChunk[], radius: number, coarse: boolean): number => {
     const lengthDeg = chunks.reduce((sum, { segments }) => sum + segments.reduce((s, { a, b }) => s + toAngle(a, b), 0), 0) * 180 / Math.PI;
-    const step = Math.max(Math.min(MAX_STEP_DEG, radius * 180 / Math.PI * STEP_SHARE), lengthDeg / MAX_CELLS_ALONG) * (coarse ? 4 : 1);
+    const step = Math.max(Math.min(MAX_STEP_DEG, Math.abs(radius) * 180 / Math.PI * STEP_SHARE), lengthDeg / MAX_CELLS_ALONG) * (coarse ? 4 : 1);
     return Math.max(0, Math.min(MAX_LEVEL, Math.ceil(Math.log2(ROOT_DEG / step))));
 };
 
@@ -373,7 +412,7 @@ const traceRings = (source: ISource, radius: number, level: number): TLonLat[][]
         const key = row * cols + c;
         let outside = corners.get(key);
         if (outside === undefined) {
-            outside = toBorderAngle(toUnit(toLon(c), toLat(row)), chunks) >= radius && !isInside(source, toLon(c), toLat(row));
+            outside = isBeyond(source, radius, toBorderAngle(toUnit(toLon(c), toLat(row)), chunks), toLon(c), toLat(row));
             corners.set(key, outside);
         }
         return outside;
@@ -389,8 +428,8 @@ const traceRings = (source: ISource, radius: number, level: number): TLonLat[][]
             const at = (t: number): TLonLat => [toLon(colA + (colB - colA) * t), toLat(rowA + (rowB - rowA) * t)];
             const excessAt = (t: number): number => {
                 const [lon, lat] = at(t);
-                const angle = toBorderAngle(toUnit(lon, lat), chunks);
-                return angle >= radius && isInside(source, lon, lat) ? -radius : angle - radius;
+                const unit = toUnit(lon, lat);
+                return toExcess(source, unit, radius, toBorderAngle(unit, chunks), [lon, lat]);
             };
             // regula falsi between the end within and the end outside, halved now and then so it always closes in
             let within = outsideA ? 1 : 0;
@@ -453,13 +492,13 @@ const traceRings = (source: ISource, radius: number, level: number): TLonLat[][]
         // from the middle to a corner, no way on the ground is longer than in lon/lat
         const reach = size * step * Math.SQRT1_2 * Math.PI / 180 * 1.001 + TOLERANCE;
         const border = toBorderAngle(middle, chunks);
-        if (Math.abs(border - radius) > reach) {
+        if (Math.abs(border - Math.abs(radius)) > reach) {
             return;
         }
         // what may be the nearest for any place in the cell
         const near = chunks.filter(chunk => toAngle(middle, chunk.center) - chunk.radius <= border + 2 * reach);
         if (size === 1) {
-            traceCell(col, row, near, () => border >= radius && !isInside(source, lon, lat));
+            traceCell(col, row, near, () => isBeyond(source, radius, border, lon, lat));
             return;
         }
         const half = size / 2;
@@ -471,7 +510,7 @@ const traceRings = (source: ISource, radius: number, level: number): TLonLat[][]
     const root = 2 ** level;
     for (let row = 0; row < rows; row += root) {
         for (let col = 0; col < cols; col += root) {
-            visit(col, row, root, source.chunks);
+            visit(col, row, root, toMeasured(source, radius));
         }
     }
 
@@ -496,6 +535,11 @@ const traceRings = (source: ISource, radius: number, level: number): TLonLat[][]
     return rings;
 
 };
+
+/**
+ * with a real minus sign
+ */
+const formatNumber = (value: number): string => value.toLocaleString('en-US').replace('-', '−');
 
 const isPosition = (value: unknown): value is Position => Array.isArray(value) && isFiniteNumber(value[0]) && isFiniteNumber(value[1]) && Math.abs(value[1]) <= 90;
 const isListOf = (isItem: (value: unknown) => boolean, min = 1) => (value: unknown): boolean => Array.isArray(value) && value.length >= min && value.every(isItem);
@@ -522,7 +566,7 @@ const sanitizeBuffer = (value: any): IBuffer | undefined => {
     if (!isGeometry(value?.source) || !Array.isArray(value.radiiKm)) {
         return undefined;
     }
-    const radiiKm = BufferUtil.toRadii(value.radiiKm);
+    const radiiKm = BufferUtil.toRadii(value.radiiKm, value.source);
     if (radiiKm.length === 0) {
         return undefined;
     }
@@ -564,14 +608,31 @@ export class BufferUtil {
     }
 
     /**
+     * the radius of the ring through a place, not rounded: its distance, negative inside of a polygon, where it is that to the border
+     */
+    static toRadiusKm(geometry: TGeoJsonLayerGeometry, lon: number, lat: number): number {
+        const source = toSource(geometry);
+        return isInside(source, lon, lat) ? -toBorderAngle(toUnit(lon, lat), source.borders) * GreatCircleUtil.EARTH_RADIUS_KM : BufferUtil.toDistanceKm(geometry, lon, lat);
+    }
+
+    /**
+     * true for a feature that can have rings inside of it
+     */
+    static readonly isArea = isArea;
+
+    /**
      * the outline of everything within a distance of a feature: closed lines (the last position is the first), lon in -180..180, they step from one side to the other where they cross the antimeridian
      * several where the buffer has holes or parts, none where it covers the whole earth
+     * @param radiusKm negative for the ring inside of a polygon, around everything at least this far from its border, none where no place is
      * @param coarse with fewer positions, for a preview that follows the mouse (each still at the exact distance)
      */
     static toRing(geometry: TGeoJsonLayerGeometry, radiusKm: number, coarse = false): TLonLat[][] {
         const radius = radiusKm / GreatCircleUtil.EARTH_RADIUS_KM;
         if (geometry.type === 'Point') {
             return [toCircle(geometry.coordinates[0], geometry.coordinates[1], radius)];
+        }
+        if (radiusKm < 0 && !isArea(geometry)) {
+            return [];
         }
         const source = toSource(geometry);
         const rings = traceRings(source, radius, toLevel(source.chunks, radius, coarse));
@@ -580,7 +641,7 @@ export class BufferUtil {
 
     /**
      * the image of the distances to a ring (see IBufferFillMap), only worked out along the ring
-     * @param radiusKm 0 for a polygon itself
+     * @param radiusKm 0 for a polygon itself, negative for a ring inside of it
      * @param size a power of two
      */
     static toFillMap(geometry: TGeoJsonLayerGeometry, radiusKm: number, size: number): IBufferFillMap {
@@ -590,7 +651,7 @@ export class BufferUtil {
         const center: TVector = Math.hypot(...sum) > 1e-6 ? normalize(sum) : source.chunks[0].center;
         const east: TVector = Math.hypot(center[0], center[1]) > 1e-6 ? normalize([-center[1], center[0], 0]) : [1, 0, 0];
         const north: TVector = [center[1] * east[2] - center[2] * east[1], center[2] * east[0] - center[0] * east[2], center[0] * east[1] - center[1] * east[0]];
-        const reachMax = Math.max(...source.chunks.map(chunk => toAngle(center, chunk.center) + chunk.radius)) + radius;
+        const reachMax = Math.max(...source.chunks.map(chunk => toAngle(center, chunk.center) + chunk.radius)) + Math.max(0, radius);
         // a few pixels around the ring, so its band is not cut
         const extent = Math.min(Math.PI, reachMax * (1 + 4 * FILL_BAND_PX / size));
         const pixel = 2 * extent / size;
@@ -614,8 +675,8 @@ export class BufferUtil {
             const border = toBorderAngle(unit, chunks, bounds);
             // no way on the ground is longer than in the image
             const reach = cells === 1 ? 0 : cells * pixel * Math.SQRT1_2 * 1.001;
-            if (Math.abs(border - radius) >= reach + band) {
-                const value = border < radius || isInside(source, ...GeoUtil.toLonLat(new Vector3(...unit))) ? within : outside;
+            if (Math.abs(border - Math.abs(radius)) >= reach + band) {
+                const value = isBeyond(source, radius, border, ...GeoUtil.toLonLat(new Vector3(...unit))) ? outside : within;
                 for (let r = row; r < row + cells; r++) {
                     data.fill(value, r * size + col, r * size + col + cells);
                 }
@@ -632,7 +693,7 @@ export class BufferUtil {
             visit(col, row + half, half, near);
             visit(col + half, row + half, half, near);
         };
-        visit(0, 0, size, source.chunks);
+        visit(0, 0, size, toMeasured(source, radius));
         return { center, east, extent, band, size, data };
     }
 
@@ -663,12 +724,9 @@ export class BufferUtil {
      */
     static toFeature(source: TGeoJsonLayerGeometry): { points: TLonLat[], segments: TLonLat[] } {
         const segments: TLonLat[] = [];
-        const addPath = (path: TLonLat[], isCut: (a: TLonLat, b: TLonLat) => boolean = () => false) => {
+        const addPath = (path: TLonLat[]) => {
             for (let i = 1; i < path.length; i++) {
                 const [a, b] = [path[i - 1], path[i]];
-                if (isCut(a, b)) {
-                    continue;
-                }
                 const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / GreatCircleUtil.STEP_DEG));
                 const at = (s: number): TLonLat => [normalizeLon(a[0] + (b[0] - a[0]) * s / steps), a[1] + (b[1] - a[1]) * s / steps];
                 for (let s = 0; s < steps; s++) {
@@ -676,8 +734,7 @@ export class BufferUtil {
                 }
             }
         };
-        const addPolygon = (rings: Position[][]) => rings.map(ring => GeoJsonLayerGeometryUtil.toRing(ring)).filter(({ ring }) => ring.length >= 3)
-            .forEach(({ ring, poleClosed }) => addPath(poleClosed ? ring.slice(0, -2) : [...ring, ring[0]], GeoJsonLayerGeometryUtil.isCutEdge));
+        const addPolygon = (rings: Position[][]) => toBorderPaths(rings).forEach(addPath);
         switch (source.type) {
             case 'Point':
                 return { points: [[source.coordinates[0], source.coordinates[1]]], segments };
@@ -739,26 +796,45 @@ export class BufferUtil {
     }
 
     /**
-     * usable radii: ascending, each once, in the range there is
+     * usable radii: ascending, each once, in the range there is, negative ones only for a polygon
      */
-    static toRadii(radiiKm: unknown[]): number[] {
-        const usable = radiiKm.filter(isFiniteNumber).filter(radius => radius >= BufferUtil.MIN_RADIUS_KM && radius <= BufferUtil.MAX_RADIUS_KM);
+    static toRadii(radiiKm: unknown[], source: TGeoJsonLayerGeometry): number[] {
+        const usable = radiiKm.filter(isFiniteNumber).filter(radius => radius === BufferUtil.clampRadius(radius, source));
         return Array.from(new Set(usable)).sort((a, b) => a - b);
     }
 
     /**
+     * the closest radius in the range there is, the same inwards for a polygon
+     */
+    static clampRadius(radiusKm: number, source: TGeoJsonLayerGeometry): number {
+        const inward = radiusKm < 0 && isArea(source);
+        const clamped = Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, inward ? -radiusKm : radiusKm));
+        return inward ? -clamped : clamped;
+    }
+
+    /**
+     * false for a ring inside of a polygon where no place is that far from the border
+     */
+    static hasRing(source: TGeoJsonLayerGeometry, radiusKm: number): boolean {
+        return radiusKm > 0 || BufferUtil.toOutline(source, radiusKm).length > 0;
+    }
+
+    /**
      * a radius picked on the globe as a round number: to 1 km below 20 km, 5 km below 100 km, 10 km below 1000 km, else 50 km
+     * inside of a polygon towards its border, so there is a ring wherever the place is
      */
     static roundRadius(radiusKm: number): number {
-        const step = radiusKm < 20 ? 1 : radiusKm < 100 ? 5 : radiusKm < 1000 ? 10 : 50;
-        return Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, Math.round(radiusKm / step) * step));
+        const size = Math.abs(radiusKm);
+        const step = size < 20 ? 1 : size < 100 ? 5 : size < 1000 ? 10 : 50;
+        const toRange = (rounded: number) => Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, rounded));
+        return radiusKm < 0 ? -toRange(Math.floor(size / step) * step) : toRange(Math.round(size / step) * step);
     }
 
     /**
      * a buffer with another ring, undefined if it has one at this radius already
      */
     static addRadius(buffer: IBuffer, radiusKm: number): IBuffer | undefined {
-        return buffer.radiiKm.includes(radiusKm) ? undefined : { ...buffer, radiiKm: BufferUtil.toRadii([...buffer.radiiKm, radiusKm]) };
+        return buffer.radiiKm.includes(radiusKm) ? undefined : { ...buffer, radiiKm: BufferUtil.toRadii([...buffer.radiiKm, radiusKm], buffer.source) };
     }
 
     /**
@@ -773,14 +849,14 @@ export class BufferUtil {
     }
 
     /**
-     * all radii of a buffer for the list, i.e. "100 · 500 · 1,000 km"
+     * all radii of a buffer for the list, i.e. "−100 · 500 · 1,000 km"
      */
     static formatRadii(radiiKm: number[]): string {
-        return `${radiiKm.map(radiusKm => radiusKm.toLocaleString('en-US')).join(' · ')} km`;
+        return `${radiiKm.map(formatNumber).join(' · ')} km`;
     }
 
     static formatRadius(radiusKm: number): string {
-        return `${radiusKm.toLocaleString('en-US')} km`;
+        return `${formatNumber(radiusKm)} km`;
     }
 
     /**

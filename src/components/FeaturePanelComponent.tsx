@@ -221,20 +221,36 @@ function GeoJsonLayerRow(props: { layer: IGeoJsonLayer, onStyle: () => void, onR
  */
 function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => void, extending: boolean, disabled: boolean, onExtend: () => void }) {
     const { buffer, onChange, extending, disabled, onExtend } = props;
-    const { radiiKm } = buffer;
+    const { radiiKm, source } = buffer;
+    const isArea = BufferUtil.isArea(source);
+    // also for other features, so a negative radius is refused with the reason and not set to the smallest
+    const minKm = -BufferUtil.MAX_RADIUS_KM;
     const [input, setInput] = useState<string>('');
     // a change refused shows the radius as it was, the field starts anew
     const [refusals, setRefusals] = useState<number>(0);
     const refuse = (radiusKm: number) => {
         setRefusals(count => count + 1);
-        NotificationUtil.info(`there is a ring at ${BufferUtil.formatRadius(radiusKm)} already`);
+        NotificationUtil.info(BufferUtil.hasRing(source, radiusKm) ? `there is a ring at ${BufferUtil.formatRadius(radiusKm)} already` : `no place in ${buffer.name || 'the area'} is ${BufferUtil.formatRadius(-radiusKm)} from its border`);
     };
-    const changeRadius = (fromKm: number, toKm: number) => {
+    // a ring is outside of the feature, or inside of an area, not on it
+    const isRefused = (typedKm: number): boolean => {
+        const refused = typedKm === 0 || (typedKm < 0 && !isArea);
+        if (refused) {
+            setRefusals(count => count + 1);
+            NotificationUtil.info(isArea ? 'the radius of a ring can not be 0' : 'only areas can have rings inside, the radius has to be above 0');
+        }
+        return refused;
+    };
+    const changeRadius = (fromKm: number, typedKm: number) => {
+        if (isRefused(typedKm)) {
+            return;
+        }
+        const toKm = BufferUtil.clampRadius(typedKm, source);
         // the field also reports when it is left unchanged
         if (toKm === fromKm) {
             return;
         }
-        const changed = BufferUtil.changeRadius(buffer, fromKm, toKm);
+        const changed = BufferUtil.hasRing(source, toKm) ? BufferUtil.changeRadius(buffer, fromKm, toKm) : undefined;
         if (changed) {
             onChange(changed);
         } else {
@@ -247,8 +263,11 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
         if (!Number.isFinite(parsed)) {
             return;
         }
-        const radiusKm = Math.max(BufferUtil.MIN_RADIUS_KM, Math.min(BufferUtil.MAX_RADIUS_KM, parsed));
-        const added = BufferUtil.addRadius(buffer, radiusKm);
+        if (isRefused(parsed)) {
+            return;
+        }
+        const radiusKm = BufferUtil.clampRadius(parsed, source);
+        const added = BufferUtil.hasRing(source, radiusKm) ? BufferUtil.addRadius(buffer, radiusKm) : undefined;
         if (added) {
             onChange(added);
         } else {
@@ -262,7 +281,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
             {radiiKm.map((radiusKm, index) => (
                 <PaneRow key={`${radiusKm}-${refusals}`}>
                     {label(index === 0 ? 'radius' : '')}
-                    <PaneNumberField label={`radius ${index + 1} in km`} title="the distance this ring is at, on the ground" min={BufferUtil.MIN_RADIUS_KM} max={BufferUtil.MAX_RADIUS_KM} step={1} width={96} value={radiusKm} onChange={value => changeRadius(radiusKm, value)} />
+                    <PaneNumberField label={`radius ${index + 1} in km`} title={`the distance this ring is at, on the ground${isArea ? ', negative inside of the area' : ''}`} min={minKm} max={BufferUtil.MAX_RADIUS_KM} step={1} width={96} value={radiusKm} onChange={value => changeRadius(radiusKm, value)} />
                     {unit}
                     {radiiKm.length > 1 ? <IconButton aria-label={`remove the ring at ${BufferUtil.formatRadius(radiusKm)}`} title="remove this ring" onClick={() => onChange(BufferUtil.removeRadius(buffer, radiusKm))}>✕</IconButton> : null}
                 </PaneRow>
@@ -274,8 +293,8 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
                     sx={{ width: 96, flex: 'none' }}
                     value={input}
                     placeholder="more"
-                    title="type another radius, enter adds a ring"
-                    inputProps={{ min: BufferUtil.MIN_RADIUS_KM, max: BufferUtil.MAX_RADIUS_KM, step: 1, 'aria-label': 'another radius in km' }}
+                    title={`type another radius, enter adds a ring${isArea ? ', a negative one inside of the area' : ''}`}
+                    inputProps={{ min: minKm, max: BufferUtil.MAX_RADIUS_KM, step: 1, 'aria-label': 'another radius in km' }}
                     onChange={e => setInput(e.target.value)}
                     onBlur={addTyped}
                     onKeyDown={blurOnEnter}

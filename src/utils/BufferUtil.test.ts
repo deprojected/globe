@@ -23,7 +23,7 @@ const expectRings = (geometry: TGeoJsonLayerGeometry, radiusKm: number, rings: T
     rings.forEach(ring => {
         expect(ring[ring.length - 1]).toEqual(ring[0]);
         const every = Math.ceil(ring.length / 200);
-        const distances = ring.filter((_, i) => i % every === 0).map(([lon, lat]) => BufferUtil.toDistanceKm(geometry, lon, lat));
+        const distances = ring.filter((_, i) => i % every === 0).map(([lon, lat]) => BufferUtil.toRadiusKm(geometry, lon, lat));
         expect(Math.max(...distances.map(d => Math.abs(d - radiusKm)))).toBeLessThan(0.01);
         const steps = ring.slice(1).map(([lon, lat], i) => GreatCircleUtil.toDistanceKm({ lon, lat }, { lon: ring[i][0], lat: ring[i][1] }));
         expect(Math.max(...steps)).toBeLessThan(80);
@@ -105,6 +105,41 @@ describe('BufferUtil', () => {
         BufferUtil.toFeature(country('Russia')).segments.forEach(([lon, lat]) => expect(Math.abs(lon) <= 180 && Math.abs(lat) <= 90).toBe(true));
     });
 
+    it('goes inside of a polygon with a negative radius, in parts where it is narrow, none where no place is that deep', () => {
+        const [austria] = [country('Austria')];
+        const inner = BufferUtil.toRing(austria, -30);
+        expect(inner.length).toBeGreaterThan(0);
+        expectRings(austria, -30, inner);
+        inner.flat().forEach(([lon, lat]) => expect(BufferUtil.toDistanceKm(austria, lon, lat)).toBe(0));
+        expect(BufferUtil.hasRing(austria, -30)).toBe(true);
+        expect(BufferUtil.hasRing(austria, -500)).toBe(false);
+        // two rooms with a narrow door
+        const rooms: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 4], [12, 4], [12, 0], [22, 0], [22, 10], [12, 10], [12, 6], [10, 6], [10, 10], [0, 10], [0, 0]]] };
+        expect(BufferUtil.toRing(rooms, -60)).toHaveLength(1);
+        expect(BufferUtil.toRing(rooms, -300)).toHaveLength(2);
+        // around a hole too
+        const holed: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-3, -3, 3, 3)] };
+        const around = BufferUtil.toRing(holed, -200);
+        expect(around).toHaveLength(2);
+        expectRings(holed, -200, around);
+        expect(BufferUtil.toRing({ type: 'LineString', coordinates: [[0, 0], [10, 0]] }, -100)).toHaveLength(0);
+    });
+
+    it('measures inside of a polygon to its real border, not to where a dataset cut it', () => {
+        // two halves that meet at the antimeridian, as in Russia
+        const halves: TGeoJsonLayerGeometry = { type: 'MultiPolygon', coordinates: [[box(170, 0, 180, 10)], [box(-180, 0, -170, 10)]] };
+        expect(BufferUtil.toRadiusKm(halves, 180, 5)).toBeCloseTo(-5 * 111.19, 0);
+        const inner = BufferUtil.toRing(halves, -200);
+        expect(inner).toHaveLength(1);
+        expectRings(halves, -200, inner);
+        // closed along the pole
+        const cap: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [[[-180, -90], [-180, -70], [-90, -70], [0, -70], [90, -70], [180, -70], [180, -90], [-180, -90]]] };
+        const around = BufferUtil.toRing(cap, -500);
+        expect(around).toHaveLength(1);
+        expect(Math.abs(turns(around[0]))).toBe(1);
+        expectRings(cap, -500, around);
+    });
+
     it('leaves a hole where the inside is farther away, until the radius fills it', () => {
         const withHole: TGeoJsonLayerGeometry = { type: 'Polygon', coordinates: [box(-10, -10, 10, 10), box(-4, -4, 4, 4)] };
         const rings = BufferUtil.toRing(withHole, 200);
@@ -166,6 +201,8 @@ describe('BufferUtil', () => {
 
     it('rounds a picked radius', () => {
         expect([0.2, 7.4, 63, 344, 1234].map(BufferUtil.roundRadius)).toEqual([1, 7, 65, 340, 1250]);
+        // inside towards the border
+        expect([-0.2, -7.6, -64, -349].map(BufferUtil.roundRadius)).toEqual([-1, -7, -60, -340]);
     });
 
     it('adds, changes and removes radii, in order and each once', () => {
@@ -177,6 +214,12 @@ describe('BufferUtil', () => {
         expect(BufferUtil.changeRadius(more, 100, 700)?.radiiKm).toEqual([500, 700, 1000]);
         expect(BufferUtil.changeRadius(more, 100, 1000)).toBeUndefined();
         expect(BufferUtil.removeRadius(more, 500).radiiKm).toEqual([100, 1000]);
+        // negative ones only for an area
+        const area = BufferUtil.create('a', { type: 'Polygon', coordinates: [box(0, 0, 10, 10)] }, 500);
+        expect(BufferUtil.addRadius(area, -100)!.radiiKm).toEqual([-100, 500]);
+        expect(BufferUtil.formatRadii([-1100, 500])).toBe('−1,100 · 500 km');
+        expect([-5, 0, 7].map(radius => BufferUtil.clampRadius(radius, area.source))).toEqual([-5, 1, 7]);
+        expect(BufferUtil.clampRadius(-5, { type: 'Point', coordinates: [0, 0] })).toBe(1);
         // the source stays the same object, what is worked out for it is kept
         expect(more.source).toBe(buffer.source);
     });

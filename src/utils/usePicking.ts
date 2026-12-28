@@ -87,7 +87,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         }
     }, [picking]);
     /**
-     * the feature picked for a buffer while its radius is picked, and the radius under the mouse (rounded, undefined off the globe, inside of the feature and without a mouse)
+     * the feature picked for a buffer while its radius is picked, and the radius under the mouse (rounded, negative inside of a polygon, undefined off the globe, right on the feature and without a mouse)
      */
     const [bufferSource, setBufferSource] = useState<{ name: string, geometry: TGeoJsonLayerGeometry }>();
     const [mouseRadiusKm, setMouseRadiusKm] = useState<number>();
@@ -223,11 +223,11 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             return { ground, named };
         };
         /**
-         * the radius of a buffer through a place, undefined inside of its feature
+         * the radius of a buffer through a place, negative inside of a polygon, undefined right on its feature
          */
         const toRadiusKm = ({ lon, lat }: { lon: number, lat: number }): number | undefined => {
-            const distanceKm = radiusSource ? BufferUtil.toDistanceKm(radiusSource.geometry, lon, lat) : 0;
-            return distanceKm > 0 ? BufferUtil.roundRadius(distanceKm) : undefined;
+            const throughKm = radiusSource ? BufferUtil.toRadiusKm(radiusSource.geometry, lon, lat) : 0;
+            return throughKm !== 0 ? BufferUtil.roundRadius(throughKm) : undefined;
         };
         // the search runs once per frame at most while the pointer moves
         let hoverFrame: number | undefined;
@@ -246,7 +246,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         const radiusKm = ground && pickingRadius ? toRadiusKm(ground) : undefined;
                         setMouseRadiusKm(hoverEvent.pointerType === 'touch' ? undefined : radiusKm);
                         const text = picking === 'bufferSource' ? named?.text ?? (ground ? 'no feature with a name here' : undefined)
-                            : radiusKm !== undefined ? `${radiusSource?.name} · ${BufferUtil.formatRadius(radiusKm)}` : ground ? `inside of ${radiusSource?.name}` : undefined;
+                            : radiusKm !== undefined ? `${radiusSource?.name} · ${BufferUtil.formatRadius(radiusKm)}` : ground ? `on ${radiusSource?.name}` : undefined;
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
                         return;
                     }
@@ -305,8 +305,8 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             }
             if (pickingRadius) {
                 const radiusKm = ground && toRadiusKm(ground);
-                if (!radiusSource || !radiusKm) {
-                    NotificationUtil.info(`click outside of ${radiusSource?.name || 'the feature'} to set the radius of the buffer`);
+                if (!radiusSource || !radiusKm || !BufferUtil.hasRing(radiusSource.geometry, radiusKm)) {
+                    NotificationUtil.info(`click farther from ${radiusSource && BufferUtil.isArea(radiusSource.geometry) ? 'the border of ' : ''}${radiusSource?.name || 'the feature'} to set the radius of the buffer`);
                     return;
                 }
                 if (picking === 'bufferNext') {

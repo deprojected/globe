@@ -34,8 +34,10 @@ export class BufferLabelUtil {
      * the largest letters for each radius, in km
      */
     static toSizes(radiiKm: number[], size: number): number[] {
-        return radiiKm.map((radiusKm, i) => {
-            const room = Math.min(radiusKm - (radiiKm[i - 1] ?? 0), (radiiKm[i + 1] ?? Infinity) - radiusKm);
+        // the feature is at 0, between the rings inside and outside of it
+        const lines = [0, ...radiiKm];
+        return radiiKm.map(radiusKm => {
+            const room = Math.min(...lines.filter(other => other !== radiusKm).map(other => Math.abs(other - radiusKm)));
             return Math.min(size, room * BufferLabelUtil.SIZE_SHARE);
         });
     }
