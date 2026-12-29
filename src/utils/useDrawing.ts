@@ -9,6 +9,7 @@ import { NotificationUtil } from "./NotificationUtil";
 import { PlacePickUtil } from "./PlacePickUtil";
 import { RubberbandUtil } from "./RubberbandUtil";
 import { SceneSelectUtil } from "./SceneSelectUtil";
+import { SnapUtil, TSnapSettings } from "./SnapUtil";
 import { IPickHover } from "./usePicking";
 
 /**
@@ -16,6 +17,10 @@ import { IPickHover } from "./usePicking";
  */
 const VERTEX_TOLERANCE_PX = 8;
 const VERTEX_TOLERANCE_TOUCH_PX = 18;
+/**
+ * a place this close (in pixels) to a point, a vertex, a crossing or a line snaps to it
+ */
+const SNAP_TOLERANCE_PX = 10;
 
 export interface IDrawingProps {
     viewApiRef: RefObject<IViewApi | undefined>;
@@ -28,6 +33,7 @@ export interface IDrawingProps {
 
 /**
  * drawing points, lines and polygons by clicks on the globe: each click places a point or adds a vertex, a drag still rotates the view
+ * the places snap to what is shown near them (see SnapUtil), not while shift is held
  * enter, or a click on the last vertex, finishes a line or a polygon, a click on its first vertex closes a polygon, backspace takes the last vertex back, esc cancels; points are placed one after the other until esc
  *
  * @author deprojected
@@ -46,6 +52,14 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
     const [group, setGroup] = useState<string>('');
     const [edges, setEdges] = useState<TDrawingEdges>('shortest');
     /**
+     * what the places snap to, remembered in this browser
+     */
+    const [snap, setSnapState] = useState<TSnapSettings>(SnapUtil.load);
+    const setSnap = (settings: TSnapSettings) => {
+        setSnapState(settings);
+        SnapUtil.save(settings);
+    };
+    /**
      * the place a click would take, null off the globe, undefined without a mouse
      */
     const [mousePlace, setMousePlace] = useState<Position | null>();
@@ -54,8 +68,8 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
     // read by the handlers, which are set up once per element
     const geoJsonLayersRef = useRef(geoJsonLayers);
     geoJsonLayersRef.current = geoJsonLayers;
-    const stateRef = useRef({ kind, positions, group, edges, drawings });
-    stateRef.current = { kind, positions, group, edges, drawings };
+    const stateRef = useRef({ kind, positions, group, edges, drawings, snap });
+    stateRef.current = { kind, positions, group, edges, drawings, snap };
 
     // at once, for a second click before the next render
     const changePositions = (next: Position[]) => {
@@ -108,45 +122,66 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         const picker = PlacePickUtil.create(viewApi, { degSRef, reliefHeightRef, geoJsonLayersRef });
 
         /**
-         * the place under the pointer: the first or last vertex if it is close, else a point or line of a layer with names, else the ground
+         * the place under the pointer: the first or last vertex if it is close, else what it snaps to, else the ground
          */
-        const toPlace = (e: PointerEvent): { place: Position, near?: TNearVertex, text: string, named: boolean } | undefined => {
+        const toPlace = (e: PointerEvent, free: boolean): { place: Position, near?: TNearVertex, text: string, named: boolean, marker?: IPickHover['marker'] } | undefined => {
             const vertices = stateRef.current.positions;
             const project = picker.toProjector();
+            const toScreen = (vertex: Position | undefined) => vertex && project(vertex[0], vertex[1]);
             const distanceTo = (vertex: Position | undefined) => {
-                const at = vertex && project(vertex[0], vertex[1]);
+                const at = toScreen(vertex);
                 return at ? Math.hypot(at.x - e.clientX, at.y - e.clientY) : Infinity;
             };
             const toLast = distanceTo(vertices[vertices.length - 1]);
             const toFirst = vertices.length > 1 ? distanceTo(vertices[0]) : Infinity;
             if (Math.min(toFirst, toLast) <= (e.pointerType === 'touch' ? VERTEX_TOLERANCE_TOUCH_PX : VERTEX_TOLERANCE_PX)) {
                 const near: TNearVertex = toFirst < toLast ? 'first' : 'last';
+                const place = near === 'first' ? vertices[0] : vertices[vertices.length - 1];
                 const ends = near === 'last' || kind === 'polygon';
                 return {
                     near,
-                    place: near === 'first' ? vertices[0] : vertices[vertices.length - 1],
+                    place,
+                    marker: { kind: 'vertex', ...toScreen(place)! },
                     text: ends && vertices.length >= DrawingUtil.MIN_POSITIONS[kind] ? `finish the ${kind}` : near === 'first' ? 'the first place' : 'the last place',
                     named: true,
                 };
             }
-            const { ground, named } = picker.pick(e.clientX, e.clientY);
-            const place = named ?? ground;
-            return place && { place: [place.lon, place.lat], text: named?.text ?? GroundLabelUtil.formatCoordinates(place.lon, place.lat), named: !!named };
+            const { ground } = picker.pick(e.clientX, e.clientY, false);
+            if (!ground) {
+                return undefined;
+            }
+            const found = free ? undefined : SnapUtil.find(geoJsonLayersRef.current, e.clientX, e.clientY, ground, project, stateRef.current.snap, e.pointerType === 'touch' ? VERTEX_TOLERANCE_TOUCH_PX : SNAP_TOLERANCE_PX);
+            const place = found ?? ground;
+            return { place: [place.lon, place.lat], text: found?.text ?? GroundLabelUtil.formatCoordinates(place.lon, place.lat), named: !!found, marker: found && { kind: found.kind, x: found.x, y: found.y } };
         };
 
         // the search runs once per frame at most while the pointer moves
         let hoverFrame: number | undefined;
         let hoverEvent: PointerEvent | undefined;
-        const handlePointerMove = (e: PointerEvent) => {
-            hoverEvent = e;
+        // held shift places freely
+        let free = false;
+        const updateHover = () => {
             hoverFrame ??= requestAnimationFrame(() => {
                 hoverFrame = undefined;
                 if (hoverEvent) {
-                    const found = toPlace(hoverEvent);
+                    const found = toPlace(hoverEvent, free);
                     setMousePlace(hoverEvent.pointerType === 'touch' ? undefined : found?.place ?? null);
-                    setHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: found?.text, named: found?.named });
+                    setHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: found?.text, named: found?.named, marker: hoverEvent.pointerType === 'touch' ? undefined : found?.marker });
                 }
             });
+        };
+        const handlePointerMove = (e: PointerEvent) => {
+            hoverEvent = e;
+            free = e.shiftKey;
+            updateHover();
+        };
+        // the globe moves below a resting pointer, i.e. while zooming
+        const unsubscribe = viewApi.subscribe(updateHover);
+        const handleShift = (e: KeyboardEvent) => {
+            if (e.key === 'Shift') {
+                free = e.type === 'keydown';
+                updateHover();
+            }
         };
         const handlePointerLeave = () => {
             hoverEvent = undefined;
@@ -167,7 +202,7 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             if (!clicked || stateRef.current.kind !== kind) {
                 return;
             }
-            const found = toPlace(e);
+            const found = toPlace(e, e.shiftKey);
             if (!found) {
                 NotificationUtil.info(`click on the globe to draw the ${kind}`);
                 return;
@@ -204,12 +239,17 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         canvas.addEventListener('pointermove', handlePointerMove);
         canvas.addEventListener('pointerleave', handlePointerLeave);
         window.addEventListener('keydown', handleKeyDown, true);
+        window.addEventListener('keydown', handleShift);
+        window.addEventListener('keyup', handleShift);
         return () => {
             canvas.removeEventListener('pointerdown', handlePointerDown);
             canvas.removeEventListener('pointerup', handlePointerUp);
             canvas.removeEventListener('pointermove', handlePointerMove);
             canvas.removeEventListener('pointerleave', handlePointerLeave);
             window.removeEventListener('keydown', handleKeyDown, true);
+            window.removeEventListener('keydown', handleShift);
+            window.removeEventListener('keyup', handleShift);
+            unsubscribe();
             if (hoverFrame !== undefined) {
                 cancelAnimationFrame(hoverFrame);
             }
@@ -226,6 +266,6 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         [kind, positions, edges, mousePlace]
     );
 
-    return { kind, count: positions.length, start, undo, finish, group, setGroup, edges, setEdges, hover, rubberband };
+    return { kind, count: positions.length, start, undo, finish, group, setGroup, edges, setEdges, snap, setSnap, hover, rubberband };
 
 };

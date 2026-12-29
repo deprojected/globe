@@ -2,8 +2,9 @@ import { Box, Button, IconButton } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { SnapUtil, TSnapKind, TSnapSettings } from "../utils/SnapUtil";
 import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
-import { PaneField, PaneFoldingItem, PaneLabel, PaneNote, PanePickButton, PaneRow, PaneSection, PaneSelect } from "./PaneUi";
+import { PANE_LABEL_COLOR, PaneField, PaneFoldingItem, PaneLabel, PaneNote, PanePickButton, PaneRow, PaneSection, PaneSelect, PaneToggleChip } from "./PaneUi";
 import { blurOnEnter } from "./panelStyles";
 import { IDrawing, TDrawingEdges } from "./types/IDrawing";
 import { IGeoJsonLayer, TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
@@ -30,6 +31,11 @@ export interface IDrawingControl {
     setGroup: (group: string) => void;
     edges: TDrawingEdges;
     setEdges: (edges: TDrawingEdges) => void;
+    /**
+     * what the places clicked snap to
+     */
+    snap: TSnapSettings;
+    setSnap: (snap: TSnapSettings) => void;
 }
 
 export interface IDrawingsProps {
@@ -45,6 +51,13 @@ export interface IDrawingsProps {
 }
 
 const GROUPS_ID = 'drawing-groups';
+
+const SNAPS: Record<TSnapKind, { label: string, title: string }> = {
+    point: { label: 'points', title: 'snap to points, i.e. cities' },
+    vertex: { label: 'vertices', title: 'snap to the vertices of lines and outlines' },
+    crossing: { label: 'crossings', title: 'snap to where two lines or outlines cross, i.e. on the graticule' },
+    edge: { label: 'lines', title: 'snap to the closest place along a line or an outline, where there is nothing else to snap to' },
+};
 
 /**
  * a text applied on enter or when the field is left, not while typing: a group is only made once its name is complete
@@ -95,7 +108,7 @@ function EdgesSelect(props: { value: TDrawingEdges, onChange: (edges: TDrawingEd
 function DrawingsComponent(props: IDrawingsProps) {
 
     const { drawings, onChange, control, geoJsonLayers, onStyleLayer, disabled } = props;
-    const { kind: drawing, count, start, undo, finish, group: drawGroup, setGroup, edges, setEdges } = control;
+    const { kind: drawing, count, start, undo, finish, group: drawGroup, setGroup, edges, setEdges, snap, setSnap } = control;
 
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
     const toggleUnfolded = (id: string) => setUnfolded(previous => {
@@ -140,10 +153,18 @@ function DrawingsComponent(props: IDrawingsProps) {
                 <PaneLabel title="how the edges of new lines and polygons run">edges</PaneLabel>
                 <EdgesSelect value={edges} onChange={setEdges} />
             </PaneRow>
+            <Box role="group" aria-label="snap to" sx={{ mt: '6px' }}>
+                <Box component="span" title="what the places clicked snap to, of the layers shown; hold shift to place freely" sx={{ color: PANE_LABEL_COLOR }}>snap to</Box>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px', mt: '6px' }}>
+                    {SnapUtil.KINDS.map(kind => (
+                        <PaneToggleChip key={kind} on={snap[kind]} label={SNAPS[kind].label} title={`${SNAPS[kind].title}; hold shift to place freely`} onToggle={() => setSnap({ ...snap, [kind]: !snap[kind] })} />
+                    ))}
+                </Box>
+            </Box>
             <datalist id={GROUPS_ID}>{namesOf(DrawingUtil.KINDS).map(name => <option key={name} value={name} />)}</datalist>
             {DrawingUtil.KINDS.map(kind => <datalist key={kind} id={`${GROUPS_ID}-${kind}`}>{namesOf([kind]).map(name => <option key={name} value={name} />)}</datalist>)}
 
-            <Box sx={{ mt: '6px' }}>
+            <Box sx={{ mt: '12px' }}>
                 {drawing ? (
                     <>
                         <PanePickButton

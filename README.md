@@ -16,7 +16,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
 - GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
-- Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, in named groups that are styled like GeoJSON layers
+- Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, snapping to points, vertices, lines and their crossings, in named groups that are styled like GeoJSON layers
 - Weather from NOAA GFS: wind at 250, 500 and 850 hPa as moving particles, storms (simulated radar reflectivity) and clouds in three layers; the live version has the last 14 days and the hours ahead, locally any range from 2021 on can be fetched with `npm run fetch:weather -- <from> <to>`
 - Readout next to the pointer (switched in the view tab): coordinates, elevation (detailed from terrain tiles where they can be fetched), local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses

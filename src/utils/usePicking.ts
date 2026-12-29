@@ -11,6 +11,7 @@ import { GroundLabelUtil } from "./GroundLabelUtil";
 import { NotificationUtil } from "./NotificationUtil";
 import { PlacePickUtil } from "./PlacePickUtil";
 import { RubberbandUtil } from "./RubberbandUtil";
+import { TSnapKind } from "./SnapUtil";
 import { TJoinRefusal, TriangleStripUtil } from "./TriangleStripUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 
@@ -44,6 +45,10 @@ export interface IPickHover {
     y: number;
     text?: string;
     named?: boolean;
+    /**
+     * the place it snaps to while drawing
+     */
+    marker?: { kind: TSnapKind, x: number, y: number };
 }
 
 export interface IPickingProps {

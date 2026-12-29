@@ -50,6 +50,7 @@ import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
+import SnapMarkerComponent from "./SnapMarkerComponent";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { useDrawing } from "../utils/useDrawing";
 import { useDrawnLayers } from "../utils/useDrawnLayers";
@@ -832,6 +833,7 @@ function UserInterfaceComponent() {
           help: <HelpComponent active={panel.open && panel.tab === 'help'} />,
         }}
       />
+      {placeHover?.marker ? <SnapMarkerComponent {...placeHover.marker} /> : null}
       {placeHover ? (
         <div style={{
           position: 'fixed',
