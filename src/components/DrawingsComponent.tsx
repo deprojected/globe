@@ -1,11 +1,11 @@
-import { Box, Button, IconButton } from "@mui/material";
+import { Autocomplete, Box, Button, IconButton } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { DrawingExportUtil } from "../utils/DrawingExportUtil";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
-import { PaneField, PaneFoldingItem, PaneLabel, PaneNote, PanePickButton, PaneRow, PaneSection, PaneSelect } from "./PaneUi";
+import { PANE_FIELD_BACKGROUND, PANE_FIELD_BORDER, PANE_FIELD_HEIGHT, PaneField, PaneFoldingItem, PaneLabel, PaneNote, PanePickButton, PaneRow, PaneSection, PaneSelect } from "./PaneUi";
 import { DownloadIcon } from "./PanelIcons";
 import { blurOnEnter } from "./panelStyles";
 import { IDrawing, TDrawingEdges } from "./types/IDrawing";
@@ -56,30 +56,73 @@ export interface IDrawingsProps {
     disabled: boolean;
 }
 
-const GROUPS_ID = 'drawing-groups';
-
 /**
  * a text applied on enter or when the field is left, not while typing: a group is only made once its name is complete
+ * with options it also has a list to choose from, which shows all of them until something is typed (a native datalist only offers what matches the text already in the field, so never another group)
  */
-export function DraftField(props: { value: string, label: string, title?: string, placeholder?: string, list?: string, autoFocus?: boolean, onCommit: (value: string) => void }) {
-    const { value, label, title, placeholder, list, autoFocus, onCommit } = props;
+export function DraftField(props: { value: string, label: string, title?: string, placeholder?: string, options?: string[], autoFocus?: boolean, onCommit: (value: string) => void }) {
+    const { value, label, title, placeholder, options, autoFocus, onCommit } = props;
     const [draft, setDraft] = useState<string>();
+    // choosing an option blurs the field at once, before a state set for it would be there
+    const chosenRef = useRef<string>(undefined);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    const commit = () => {
+        const text = chosenRef.current ?? draft ?? value;
+        chosenRef.current = undefined;
+        setDraft(undefined);
+        onCommit(text.trim());
+    };
+
+    if (!options) {
+        return (
+            <PaneField
+                mono={false}
+                sx={{ flex: 1, minWidth: 0 }}
+                value={draft ?? value}
+                title={title}
+                placeholder={placeholder}
+                autoFocus={autoFocus}
+                inputProps={{ 'aria-label': label }}
+                onChange={e => setDraft(e.target.value)}
+                onBlur={commit}
+                onKeyDown={blurOnEnter}
+            />
+        );
+    }
     return (
-        <PaneField
-            mono={false}
-            sx={{ flex: 1, minWidth: 0 }}
-            value={draft ?? value}
-            title={title}
-            placeholder={placeholder}
-            autoFocus={autoFocus}
-            inputProps={{ 'aria-label': label, list }}
-            onChange={e => setDraft(e.target.value)}
-            onBlur={() => {
-                setDraft(undefined);
-                onCommit((draft ?? value).trim());
-            }}
-            onKeyDown={blurOnEnter}
-        />
+        // enter arrives here after the autocomplete took the highlighted option, if there is one
+        <Box sx={{ flex: 1, minWidth: 0 }} onKeyDown={e => e.key === 'Enter' && inputRef.current?.blur()}>
+            <Autocomplete
+                freeSolo
+                disableClearable
+                blurOnSelect
+                forcePopupIcon={options.length > 0}
+                options={options}
+                value={value}
+                inputValue={draft ?? value}
+                onInputChange={(_e, text, reason) => reason === 'input' && setDraft(text)}
+                onChange={(_e, chosen) => chosenRef.current = chosen}
+                onBlur={commit}
+                slotProps={{
+                    paper: { sx: { backgroundColor: PANE_FIELD_BACKGROUND, backgroundImage: 'none', border: `1px solid ${PANE_FIELD_BORDER}`, fontSize: '14px' } },
+                    listbox: { sx: { '& .MuiAutocomplete-option': { minHeight: PANE_FIELD_HEIGHT, overflowWrap: 'anywhere' } } },
+                }}
+                renderInput={params => (
+                    <PaneField
+                        {...params.InputProps}
+                        mono={false}
+                        fullWidth
+                        sx={options.length > 0 ? { pr: '44px' } : undefined}
+                        title={title}
+                        placeholder={placeholder}
+                        autoFocus={autoFocus}
+                        inputRef={inputRef}
+                        inputProps={{ ...params.inputProps, 'aria-label': label }}
+                    />
+                )}
+            />
+        </Box>
     );
 }
 
@@ -150,7 +193,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                     label="group of new elements"
                     title="the group new elements go to: choose one or type a new name; empty: points, lines or polygons"
                     placeholder="points, lines, polygons"
-                    list={GROUPS_ID}
+                    options={namesOf(DrawingUtil.KINDS)}
                     onCommit={setGroup}
                 />
             </PaneRow>
@@ -158,8 +201,6 @@ function DrawingsComponent(props: IDrawingsProps) {
                 <PaneLabel title="how the edges of new lines and polygons run">edges</PaneLabel>
                 <EdgesSelect value={edges} onChange={setEdges} />
             </PaneRow>
-            <datalist id={GROUPS_ID}>{namesOf(DrawingUtil.KINDS).map(name => <option key={name} value={name} />)}</datalist>
-            {DrawingUtil.KINDS.map(kind => <datalist key={kind} id={`${GROUPS_ID}-${kind}`}>{namesOf([kind]).map(name => <option key={name} value={name} />)}</datalist>)}
 
             <Box sx={{ mt: '12px' }}>
                 {drawing ? (
@@ -199,7 +240,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                                     value={group}
                                     label={`new name of the group ${group}`}
                                     title="the new name; the name of another group joins them, with the look of that group"
-                                    list={`${GROUPS_ID}-${kind}`}
+                                    options={namesOf([kind])}
                                     onCommit={name => {
                                         setRenaming(undefined);
                                         if (name) {
@@ -246,7 +287,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                                         value={group}
                                         label="group"
                                         title="choose a group or type a new name, which makes a new group"
-                                        list={`${GROUPS_ID}-${kind}`}
+                                        options={namesOf([kind])}
                                         onCommit={name => DrawingUtil.toGroup(kind, name) !== group && change(member.id, { group: DrawingUtil.toGroup(kind, name) })}
                                     />
                                 </PaneRow>

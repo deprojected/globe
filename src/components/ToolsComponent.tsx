@@ -41,8 +41,6 @@ const TOOLS: { tool: TPolygonTool, text: string, title: string }[] = [
     { tool: 'difference', text: 'A without B', title: 'the area of the first polygon that is not in the second one' },
 ];
 
-const GROUPS_ID = 'tool-groups';
-
 /**
  * the tools tab: making a new polygon of two others, i.e. the part of a buffer that lies in a country
  *
@@ -98,11 +96,10 @@ function ToolsComponent(props: IToolsProps) {
                     label="group of results"
                     title="the group of drawn polygons the result goes to: choose one or type a new name; empty: polygons"
                     placeholder={DrawingUtil.DEFAULT_GROUPS.polygon}
-                    list={GROUPS_ID}
+                    options={DrawingUtil.toGroups(drawings).filter(g => g.kind === 'polygon').map(g => g.group)}
                     onCommit={setGroup}
                 />
             </PaneRow>
-            <datalist id={GROUPS_ID}>{DrawingUtil.toGroups(drawings).filter(g => g.kind === 'polygon').map(g => <option key={g.key} value={g.group} />)}</datalist>
             <Button fullWidth variant="contained" sx={{ mt: '12px' }} disabled={disabled || !canRun || !!slot} title="make a new polygon, the two stay as they are" onClick={run}>{tool}</Button>
             {picks.a && picks.b && !canRun ? <PaneNote>A and B are the same polygon, pick another one.</PaneNote> : null}
 
