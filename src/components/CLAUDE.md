@@ -46,13 +46,14 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - [UserInterfaceComponent.tsx](UserInterfaceComponent.tsx):
   - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners, buffers), keyframe rendering.
   - Each list comes from `useStoredList` with a `xxxStored` flag (whether it's written to storage).
-  - Picking (`usePicking`), drawing (`useDrawing`), moving the places of a drawn element (`useDrawingEdit`; only one of the three is active), the mgrs grid for the view (`useMgrsView`) and what the component stores itself (`UiStorageUtil`) live in src/utils/; the keyframe render loop stays in the component.
+  - Picking (`usePicking`), drawing (`useDrawing`), moving the places of a drawn element (`useDrawingEdit`; only one of these and the picking of `useTools` is active), the mgrs grid for the view (`useMgrsView`) and what the component stores itself (`UiStorageUtil`) live in src/utils/; the keyframe render loop stays in the component.
   - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
 - [PanelComponent.tsx](PanelComponent.tsx): the rail and the tab header. Tabs are in `usePanelState`. Below 640px (`ThemeUtil.PHONE_QUERY`) it's a bottom sheet (peek / half / full by tapping).
 - Tabs:
   - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles; in keys, which set it with `setView({ fov })` so the camera isn't moved for it), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
   - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
+  - **Tools:** `ToolsComponent` (intersect, union, difference of two polygons picked on the globe, `useTools`; the result is a drawing).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
 - Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.

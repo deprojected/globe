@@ -31,6 +31,10 @@ export const ContentIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><path d="M12 3 2 8l10 5 10-5-10-5z" /><path d="m2 12.5 10 5 10-5" /><path d="m2 17 10 5 10-5" /></LineIcon>
 );
 
+export const ToolsIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><circle cx="9" cy="12" r="6.5" /><circle cx="15" cy="12" r="6.5" /></LineIcon>
+);
+
 export const CaptureIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" /></LineIcon>
 );

@@ -61,7 +61,7 @@ const GROUPS_ID = 'drawing-groups';
 /**
  * a text applied on enter or when the field is left, not while typing: a group is only made once its name is complete
  */
-function DraftField(props: { value: string, label: string, title?: string, placeholder?: string, list?: string, autoFocus?: boolean, onCommit: (value: string) => void }) {
+export function DraftField(props: { value: string, label: string, title?: string, placeholder?: string, list?: string, autoFocus?: boolean, onCommit: (value: string) => void }) {
     const { value, label, title, placeholder, list, autoFocus, onCommit } = props;
     const [draft, setDraft] = useState<string>();
     return (
@@ -230,7 +230,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                                     <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
                                         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{member.name || kind}</Box>
                                         <Box component="span" sx={{ fontSize: '12px', color: PANEL_TEXT_DIM, whiteSpace: 'nowrap' }}>
-                                            {kind === 'point' ? GroundLabelUtil.formatCoordinates(member.positions[0][0], member.positions[0][1]) : `${member.positions.length} places`}
+                                            {kind === 'point' ? GroundLabelUtil.formatCoordinates(member.positions[0][0], member.positions[0][1]) : member.parts ? member.parts.length === 1 ? 'made by a tool' : `made by a tool, ${member.parts.length} parts` : `${member.positions.length} places`}
                                         </Box>
                                     </Box>
                                 )}
@@ -250,13 +250,13 @@ function DrawingsComponent(props: IDrawingsProps) {
                                         onCommit={name => DrawingUtil.toGroup(kind, name) !== group && change(member.id, { group: DrawingUtil.toGroup(kind, name) })}
                                     />
                                 </PaneRow>
-                                {kind !== 'point' ? (
+                                {kind !== 'point' && !member.parts ? (
                                     <PaneRow>
                                         <PaneLabel>edges</PaneLabel>
                                         <EdgesSelect value={member.edges} onChange={value => change(member.id, { edges: value })} />
                                     </PaneRow>
                                 ) : null}
-                                <Box sx={{ mt: '6px' }}>
+                                {member.parts ? null : <Box sx={{ mt: '6px' }}>
                                     <PanePickButton
                                         active={editId === member.id}
                                         disabled={disabled}
@@ -265,7 +265,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                                         title={kind === 'point' ? 'drag the point to another place on the globe' : `drag the places of this ${kind} on the globe, each has a dot`}
                                         onClick={() => edit(editId === member.id ? undefined : member.id)}
                                     />
-                                </Box>
+                                </Box>}
                             </PaneFoldingItem>
                         ))}
                     </Box>

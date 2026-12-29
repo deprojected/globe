@@ -28,4 +28,8 @@ export interface IDrawing {
      * the vertices as placed, lon -180..180: one for a point, at least two for a line, at least three for a polygon (its first is not repeated at the end)
      */
     positions: Position[];
+    /**
+     * a polygon made by a tool (see PolygonToolUtil) instead of clicks, it has no positions then: the outer ring and the holes of each of its parts, straight in lon/lat, cut along the antimeridian, its places can not be moved
+     */
+    parts?: Position[][][];
 }

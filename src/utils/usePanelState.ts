@@ -3,7 +3,7 @@ import { useState } from "react";
 /**
  * the tabs of the panel, help is drawn apart from the others at the bottom of the rail
  */
-export type TPanelTab = 'view' | 'style' | 'content' | 'capture' | 'help';
+export type TPanelTab = 'view' | 'style' | 'content' | 'tools' | 'capture' | 'help';
 
 export interface IPanelState {
     tab: TPanelTab;
@@ -18,7 +18,7 @@ const STORAGE_KEY = 'globe.panel.v2';
  * set by the welcome card of earlier versions once it was dismissed: such a visitor has seen the app before
  */
 const LEGACY_WELCOME_KEY = 'globe.welcome.v1';
-const TABS: TPanelTab[] = ['view', 'style', 'content', 'capture', 'help'];
+const TABS: TPanelTab[] = ['view', 'style', 'content', 'tools', 'capture', 'help'];
 
 /**
  * the state stored last, else the help for a first visit (the view for a visitor of an earlier version)

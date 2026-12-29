@@ -82,7 +82,13 @@ const sanitizeDrawing = (value: any): IDrawing | undefined => {
         return undefined;
     }
     const kind = value.kind as TGeoJsonLayerKind;
-    const valid = value.positions.every((p: unknown) => Array.isArray(p) && isFiniteNumber(p[0]) && isFiniteNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90);
+    const isPosition = (p: unknown) => Array.isArray(p) && isFiniteNumber(p[0]) && isFiniteNumber(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+    if (value.parts !== undefined) {
+        const isList = (list: unknown, isItem: (item: unknown) => boolean, min = 1) => Array.isArray(list) && list.length >= min && list.every(isItem);
+        const isShape = kind === 'polygon' && isList(value.parts, part => isList(part, ring => isList(ring, isPosition, 4)));
+        return isShape ? { ...DrawingUtil.createShape(typeof value.name === 'string' ? value.name : '', typeof value.group === 'string' ? value.group : '', value.parts), id: value.id } : undefined;
+    }
+    const valid = value.positions.every(isPosition);
     if (!valid || value.positions.length < DrawingUtil.MIN_POSITIONS[kind]) {
         return undefined;
     }
@@ -113,6 +119,13 @@ export class DrawingUtil {
 
     static create(kind: TGeoJsonLayerKind, positions: Position[], group: string, edges: TDrawingEdges, drawings: IDrawing[]): IDrawing {
         return { id: ObjectUtil.createId(), kind, name: DrawingUtil.toNextName(kind, drawings), group: DrawingUtil.toGroup(kind, group), edges, positions };
+    }
+
+    /**
+     * a polygon as a tool gives it, see IDrawing.parts
+     */
+    static createShape(name: string, group: string, parts: Position[][][]): IDrawing {
+        return { id: ObjectUtil.createId(), kind: 'polygon', name, group: DrawingUtil.toGroup('polygon', group), edges: 'grid', positions: [], parts };
     }
 
     /**
@@ -198,8 +211,11 @@ export class DrawingUtil {
         if (known) {
             return known;
         }
-        const { kind, positions, edges, name } = drawing;
-        const feature: IGeoJsonLayerFeature = {
+        const { kind, positions, edges, name, parts } = drawing;
+        const feature: IGeoJsonLayerFeature = parts ? {
+            geometry: parts.length === 1 ? { type: 'Polygon', coordinates: parts[0] } : { type: 'MultiPolygon', coordinates: parts },
+            properties: { name },
+        } : {
             geometry: kind === 'point' ? { type: 'Point', coordinates: positions[0] }
                 : kind === 'line' ? { type: 'LineString', coordinates: DrawingUtil.toPath(positions, edges) }
                     : { type: 'Polygon', coordinates: [toRing(positions, edges)] },

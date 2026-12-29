@@ -3,7 +3,7 @@ import { ReactElement, ReactNode, useState } from "react";
 import { FONT_FAMILY, UI_FONT_FAMILY } from "../utils/FontUtil";
 import { PANEL_BACKGROUND, PANEL_BORDER, PANEL_DIVIDER, PANEL_TEXT, PHONE_QUERY } from "../utils/ThemeUtil";
 import { TPanelTab } from "../utils/usePanelState";
-import { CaptureIcon, CenterIcon, ContentIcon, FoldIcon, HelpIcon, ScreenshotIcon, StyleIcon, UnfoldIcon, ViewIcon, ZoomFullIcon } from "./PanelIcons";
+import { CaptureIcon, CenterIcon, ContentIcon, FoldIcon, HelpIcon, ScreenshotIcon, StyleIcon, ToolsIcon, UnfoldIcon, ViewIcon, ZoomFullIcon } from "./PanelIcons";
 
 export interface IPanelProps {
     tab: TPanelTab;
@@ -54,6 +54,7 @@ const MAIN_TABS: { tab: TPanelTab, label: string, icon: ReactElement }[] = [
     { tab: 'view', label: 'View', icon: <ViewIcon /> },
     { tab: 'style', label: 'Style', icon: <StyleIcon /> },
     { tab: 'content', label: 'Content', icon: <ContentIcon /> },
+    { tab: 'tools', label: 'Tools', icon: <ToolsIcon /> },
     { tab: 'capture', label: 'Capture', icon: <CaptureIcon /> },
 ];
 const ALL_TABS = [...MAIN_TABS, { tab: 'help' as TPanelTab, label: 'Help', icon: <HelpIcon /> }];
@@ -62,6 +63,7 @@ const TITLES: Record<TPanelTab, string> = {
     view: 'View',
     style: 'Style',
     content: 'Content',
+    tools: 'Tools',
     capture: 'Capture',
     help: 'Help',
 };
@@ -73,7 +75,7 @@ const PICK_COLOR = '#e6c84a';
 const PICK_TEXT = '#f3dc80';
 
 /**
- * the one panel of the app: a rail of tabs (view, style, content, capture, help at the bottom) and the shown tab with a header (its title, center and screenshot)
+ * the one panel of the app: a rail of tabs (view, style, content, tools, capture, help at the bottom) and the shown tab with a header (its title, center and screenshot)
  * the rail stays when the panel is folded, a click on the shown tab folds it too
  * on a phone it is a sheet at the bottom with the tabs in a bar below it, folded to a peek (the time), opened halfway or (a tap on its handle) to most of the screen
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames

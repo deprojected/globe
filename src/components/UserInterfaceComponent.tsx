@@ -50,8 +50,10 @@ import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
+import ToolsComponent from "./ToolsComponent";
 import SnapMarkerComponent from "./SnapMarkerComponent";
 import { DrawingUtil } from "../utils/DrawingUtil";
+import { TToolSlot, useTools } from "../utils/useTools";
 import { useSnapping } from "../utils/useSnapping";
 import { useDrawing } from "../utils/useDrawing";
 import { useDrawingEdit } from "../utils/useDrawingEdit";
@@ -528,29 +530,43 @@ function UserInterfaceComponent() {
    */
   const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, drawings, setDrawings });
   const drawingEdit = useDrawingEdit({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, drawings, setDrawings });
+  /**
+   * combining polygons, picked by clicks on the globe, which is like picking and drawing one thing at a time
+   */
+  const tools = useTools({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setDrawings, active: panel.open && panel.tab === 'tools' });
   const startDrawing = (kind?: TGeoJsonLayerKind) => {
     setPicking(undefined);
     drawingEdit.setId(undefined);
+    tools.pick(undefined);
     drawing.start(kind);
   };
   const editDrawing = (id?: string) => {
     setPicking(undefined);
     drawing.start(undefined);
+    tools.pick(undefined);
     drawingEdit.setId(id);
+  };
+  const pickToolSource = (slot?: TToolSlot) => {
+    setPicking(undefined);
+    drawing.start(undefined);
+    drawingEdit.setId(undefined);
+    tools.pick(slot);
   };
   useEffect(() => {
     if (picking) {
       drawing.start(undefined);
       drawingEdit.setId(undefined);
+      tools.pick(undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picking]);
-  const placing = !!picking || !!drawing.kind || !!drawingEdit.drawing;
-  const placeHover = picking ? pickHover : drawing.kind ? drawing.hover : drawingEdit.hover;
+  const placing = !!picking || !!drawing.kind || !!drawingEdit.drawing || !!tools.slot;
+  const placeHover = picking ? pickHover : drawing.kind ? drawing.hover : drawingEdit.drawing ? drawingEdit.hover : tools.hover;
   const stopPlacing = () => {
     setPicking(undefined);
     drawing.start(undefined);
     drawingEdit.setId(undefined);
+    tools.pick(undefined);
   };
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
@@ -723,7 +739,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -745,7 +761,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
         onCancelPicking={stopPlacing}
         cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
@@ -826,6 +842,7 @@ function UserInterfaceComponent() {
               renderActive={!!renderProgress?.active}
             />
           ),
+          tools: <ToolsComponent control={{ ...tools, pick: pickToolSource }} drawings={drawings} onShow={id => handleSelectElement({ kind: 'drawing', id })} disabled={!!renderProgress?.active} />,
           capture: (
             <KeyframePanelComponent
               instant={sceneProps.instant}

@@ -115,7 +115,7 @@ function HelpComponent(props: IHelpProps) {
             <Section title="keyboard">
                 <Terms rows={[
                     [<Key>h</Key>, 'show / hide this help'],
-                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing, or moving the places of a drawn element, a place being dragged goes back first'],
+                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing, or moving the places of a drawn element, or picking a polygon for a tool, a place being dragged goes back first'],
                     [<><Key>enter</Key> <Key>backspace</Key></>, 'while a line or polygon is drawn: finish it / take its last place back'],
                     [<Key>shift</Key>, 'held while placing a label, great circle or triangle, drawing or moving places: they do not snap'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
@@ -233,6 +233,10 @@ function HelpComponent(props: IHelpProps) {
                 <P>
                     Every element is in a group, "points", "lines" or "polygons" at first. "draw into" names the group new elements go to, the field "group" (unfolded) moves an element to another one: a new name makes a new group, with the look of the group the element comes from, a group without elements is gone. Points, lines and polygons are in groups of their own, also under the same name.
                     Each group is a layer under geodata in the style tab ("style ›"), with its own colors, names on the ground and eye. "rename" gives the whole group another name; the name of another group joins the two, with the look of that one. A saved style knows a group by its name. The arrow next to "rename" downloads the group as a GeoJSON file for other programs, with the great circles in short steps and cut at the antimeridian; here it can be added again as a file, not as drawn elements. Labels and buffers can be placed on drawn elements like on those of other layers. Drawings are remembered in this browser.
+                </P>
+                <P>
+                    Tools: the tools tab makes a new polygon of two others. Pick polygon A, then B: click the button, then the polygon on the globe, a country or another polygon of a visible layer, a buffer (everything within its radius), a triangle or a drawing; the pointer shows its name and how many more lie there, and the field next to A or B changes to one of these. A dashed line shows what is picked. "intersect" makes what both have in common, i.e. the part of a buffer inside of a country, "union" both together, "difference" A without B ("swap" for the other way around).
+                    The result goes to the drawings, into the group under "result into", and is styled, renamed, downloaded and removed there, or used in the tools again. It is a copy: it stays as it is when A or B is changed or removed, and its places can not be moved. Hidden polygons can not be picked.
                 </P>
                 <P>
                     Eclipses: the list under "eclipses" (it unfolds) holds the total and annular solar eclipses and the lunar eclipses from 3 years ago to 7 years ahead, and any shown before; the eye shows one (its path is built then), "go" sets the instant to its greatest eclipse, "follow ›" shows it and chooses it to follow in capture, ✕ forgets it and removes its keyframes. How they look is set in the style's items.
