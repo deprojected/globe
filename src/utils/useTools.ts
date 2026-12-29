@@ -197,6 +197,8 @@ export const useTools = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, 
         console.log(`✂ ${drawing.name} added to ${drawing.group}`);
         setDrawings(previous => [...previous, drawing]);
         setResult({ id: drawing.id, name: drawing.name, group: drawing.group });
+        // ready for the next two, without a result the picks stay, to change one of them or the tool
+        setPicks({});
     };
 
     return { tool, setTool, picks, changePick, swap, group, setGroup, slot, pick: setSlot, canRun, run, result, hover, rubberband };
