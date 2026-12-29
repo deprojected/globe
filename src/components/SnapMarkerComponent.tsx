@@ -13,7 +13,7 @@ const SHAPES: Record<TSnapKind, ReactNode> = {
 };
 
 /**
- * marks the place a click would snap to while drawing (see SnapUtil)
+ * marks the place a click would snap to (see SnapUtil)
  * rendered as dom (outside the webgl canvas), so it does not appear in captured frames
  *
  * @author deprojected

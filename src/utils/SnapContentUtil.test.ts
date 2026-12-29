@@ -1,6 +1,7 @@
 import { BufferUtil } from './BufferUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
 import { TLabelProjector } from './LabelPickUtil';
+import { GroundLabelUtil } from './GroundLabelUtil';
 import { ISnapContent, SnapContentUtil } from './SnapContentUtil';
 import { SnapUtil } from './SnapUtil';
 import { SymbologyUtil } from './SymbologyUtil';
@@ -49,6 +50,14 @@ describe('SnapContentUtil', () => {
         expect(snap(c, 0.2, 0)).toMatchObject({ kind: 'point', text: 'here' });
         expect(snap(content({ buffers: [buffer], symbology: look(false) }), 0.2, 0)).toBeUndefined();
         expect(snap(content({ buffers: [buffer], circles: [circle] }), 10.2, 0.2)).toMatchObject({ kind: 'crossing' });
+    });
+
+    it('passes a name on, but neither coordinates nor the letter of a corner', () => {
+        const unnamed = GreatCircleUtil.create({ text: GroundLabelUtil.formatCoordinates(0, 0), lon: 0, lat: 0 }, { text: 'b', lon: 40, lat: 0 });
+        expect(snap(content({ circles: [unnamed] }), 40, 0)?.name).toBe('b');
+        expect(snap(content({ circles: [unnamed] }), 0, 0)).toMatchObject({ kind: 'point', name: undefined });
+        expect(snap(content({ triangles: [triangle] }), 20, 20)).toMatchObject({ text: 'B', name: undefined });
+        expect(snap(content({ triangles: [triangle] }), 50, 10)?.name).toBe('z');
     });
 
     it('leaves out what is hidden, and keeps the lines of what did not change', () => {

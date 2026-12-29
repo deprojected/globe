@@ -4,7 +4,7 @@ import { IGeoJsonLayer, IGeoJsonLayerFeature, TSymbol } from "../components/type
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GeoUtil } from "./GeoUtil";
-import { LabelPickUtil, TLabelProjector } from "./LabelPickUtil";
+import { ILabelPick, LabelPickUtil, TLabelProjector } from "./LabelPickUtil";
 import { TerrainUtil } from "./TerrainUtil";
 
 /**
@@ -30,6 +30,10 @@ export interface ISnap {
      * what it is, by the names of the features
      */
     text: string;
+    /**
+     * the name of a point, undefined for one without a name of its own and for the other kinds
+     */
+    name?: string;
     /**
      * the feature it belongs to, the first of the two of a crossing
      */
@@ -160,9 +164,16 @@ const isFeatureShown = (layer: IGeoJsonLayer, feature: number): boolean => {
     return isShown(known[feature]);
 };
 
-const nameOf = (layer: IGeoJsonLayer, feature: number): string => {
+/**
+ * the name of a feature by its layer's label field, undefined without one
+ */
+const ownNameOf = (layer: IGeoJsonLayer, feature: number): string | undefined => {
     const value = layer.labelField ? layer.features[feature].properties[layer.labelField] : undefined;
-    return value === null || value === undefined || String(value).trim() === '' ? layer.fileName : String(value);
+    return value === null || value === undefined || String(value).trim() === '' ? undefined : String(value);
+};
+
+const nameOf = (layer: IGeoJsonLayer, feature: number): string => {
+    return ownNameOf(layer, feature) ?? layer.fileName;
 };
 
 const normalizeLon = (lon: number): number => ((lon + 180) % 360 + 360) % 360 - 180;
@@ -218,12 +229,12 @@ export class SnapUtil {
         const east = ground.lon + lonRadius;
 
         let best: (ISnap & { distance: number }) | undefined;
-        const offer = (kind: TSnapKind, lon: number, lat: number, feature: IGeoJsonLayerFeature, toText: () => string) => {
+        const offer = (kind: TSnapKind, lon: number, lat: number, feature: IGeoJsonLayerFeature, toText: () => string, toName?: () => string | undefined) => {
             const at = project(lon, lat);
             const distance = at ? Math.hypot(at.x - x, at.y - y) : Infinity;
             // of two at the same place the first one stays: points, vertices, crossings, by the order of the layers
             if (at && distance <= tolerance && (!best || distance < best.distance - 1e-3)) {
-                best = { kind, lon: normalizeLon(lon), lat, x: at.x, y: at.y, text: toText(), feature, distance };
+                best = { kind, lon: normalizeLon(lon), lat, x: at.x, y: at.y, text: toText(), name: toName?.(), feature, distance };
             }
         };
         const offerPlaces = (kind: 'point' | 'vertex') => layers.filter(l => l.visible).forEach(layer => {
@@ -232,7 +243,7 @@ export class SnapUtil {
                 const lat = places[i + 1];
                 if (lat >= south && lat <= north && Math.abs(normalizeLon(places[i] - ground.lon)) <= lonRadius && isFeatureShown(layer, places[i + 2])) {
                     // as it is given, not turned back from a difference, so the same place gets the same numbers
-                    offer(kind, places[i], lat, layer.features[places[i + 2]], () => kind === 'point' ? nameOf(layer, places[i + 2]) : `vertex · ${nameOf(layer, places[i + 2])}`);
+                    offer(kind, places[i], lat, layer.features[places[i + 2]], () => kind === 'point' ? nameOf(layer, places[i + 2]) : `vertex · ${nameOf(layer, places[i + 2])}`, () => kind === 'point' && !layer.features[places[i + 2]].unnamed ? ownNameOf(layer, places[i + 2]) : undefined);
                 }
             }
         });
@@ -289,6 +300,28 @@ export class SnapUtil {
         }
         return best ?? (settings.edge ? edge : undefined);
 
+    }
+
+    /**
+     * where something with a name goes, a label, the end of a great circle or the corner of a triangle, and the name it takes, undefined without one
+     * a point gives both, as does a named line where there is nothing but lines to snap to; at a vertex or a crossing, which have no name, and along other lines it is the name of the feature under the pointer
+     * @param ground the place under the pointer, undefined off the globe
+     * @param named the feature under the pointer (see LabelPickUtil)
+     * @param found what the place snaps to, undefined for nothing
+     * @param free true to place it right under the pointer, a feature there still gives the name
+     */
+    static toNamedPlace(ground: { lon: number, lat: number } | undefined, named: ILabelPick | undefined, found: ISnap | undefined, free: boolean): { lon: number, lat: number, name?: string, snapped?: ISnap } | undefined {
+        if (free && ground) {
+            return { lon: ground.lon, lat: ground.lat, name: named?.text };
+        }
+        const namedType = named?.feature.geometry.type;
+        const isNamedPoint = namedType === 'Point' || namedType === 'MultiPoint';
+        const isNamedLine = namedType === 'LineString' || namedType === 'MultiLineString';
+        if (found && !(isNamedPoint && found.kind !== 'point') && !(isNamedLine && found.kind === 'edge' && found.feature !== named!.feature)) {
+            return { lon: found.lon, lat: found.lat, name: found.name ?? named?.text, snapped: found };
+        }
+        const place = named ?? ground;
+        return place && { lon: place.lon, lat: place.lat, name: named?.text };
     }
 
     /**

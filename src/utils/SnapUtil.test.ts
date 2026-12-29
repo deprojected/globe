@@ -120,3 +120,30 @@ describe('SnapUtil', () => {
     });
 
 });
+
+describe('SnapUtil.toNamedPlace', () => {
+
+    const ground = { lon: 1, lat: 1 };
+    const toNamed = (type: string): any => ({ text: 'river', lon: 2, lat: 2, layerId: 'l', feature: { geometry: { type }, properties: {} } });
+    const toFound = (kind: string, name?: string, feature = {}): any => ({ kind, lon: 3, lat: 3, x: 0, y: 0, text: '', name, feature });
+
+    it('takes the place and name of a point, whatever else is there', () => {
+        expect(SnapUtil.toNamedPlace(ground, toNamed('Polygon'), toFound('point', 'Bern'), false)).toMatchObject({ lon: 3, name: 'Bern' });
+        expect(SnapUtil.toNamedPlace(ground, toNamed('Point'), toFound('crossing'), false)).toEqual({ lon: 2, lat: 2, name: 'river' });
+    });
+
+    it('takes the name of the feature under the pointer at a place without one', () => {
+        expect(SnapUtil.toNamedPlace(ground, toNamed('Polygon'), toFound('edge'), false)).toMatchObject({ lon: 3, name: 'river' });
+        expect(SnapUtil.toNamedPlace(ground, toNamed('LineString'), toFound('crossing'), false)).toMatchObject({ lon: 3, name: 'river' });
+        expect(SnapUtil.toNamedPlace(ground, undefined, toFound('vertex'), false)).toMatchObject({ lon: 3, name: undefined });
+        // a named line before another one closer by, so the name fits the place
+        expect(SnapUtil.toNamedPlace(ground, toNamed('LineString'), toFound('edge'), false)).toEqual({ lon: 2, lat: 2, name: 'river' });
+    });
+
+    it('places freely, with nothing to snap to, and nowhere off the globe', () => {
+        expect(SnapUtil.toNamedPlace(ground, toNamed('Point'), undefined, true)).toEqual({ lon: 1, lat: 1, name: 'river' });
+        expect(SnapUtil.toNamedPlace(ground, undefined, undefined, false)).toEqual({ lon: 1, lat: 1, name: undefined });
+        expect(SnapUtil.toNamedPlace(undefined, undefined, undefined, false)).toBeUndefined();
+    });
+
+});

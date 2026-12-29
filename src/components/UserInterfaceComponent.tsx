@@ -52,7 +52,7 @@ import { useStoredList } from "../utils/useStoredList";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
 import SnapMarkerComponent from "./SnapMarkerComponent";
 import { DrawingUtil } from "../utils/DrawingUtil";
-import { SnapContentUtil } from "../utils/SnapContentUtil";
+import { useSnapping } from "../utils/useSnapping";
 import { useDrawing } from "../utils/useDrawing";
 import { useDrawingEdit } from "../utils/useDrawingEdit";
 import { useDrawingSelect } from "../utils/useDrawingSelect";
@@ -516,15 +516,18 @@ function UserInterfaceComponent() {
   };
 
   /**
+   * what everything placed below snaps to
+   */
+  const { snap, setSnap, getSnapContent } = useSnapping({ circles: greatCircles, triangles, buffers, symbology });
+  /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
-  const getSnapContent = () => SnapContentUtil.toLayers({ circles: greatCircles, triangles, buffers, symbology });
-  const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, drawings, setDrawings });
-  const drawingEdit = useDrawingEdit({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap: drawing.snap, drawings, setDrawings });
+  const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, drawings, setDrawings });
+  const drawingEdit = useDrawingEdit({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, drawings, setDrawings });
   const startDrawing = (kind?: TGeoJsonLayerKind) => {
     setPicking(undefined);
     drawingEdit.setId(undefined);
@@ -810,6 +813,8 @@ function UserInterfaceComponent() {
               drawings={drawings}
               onDrawingsChange={setDrawings}
               drawingControl={{ ...drawing, start: startDrawing, editId: drawingEdit.id, edit: editDrawing }}
+              snap={snap}
+              onSnapChange={setSnap}
               drawingsStored={drawingsStored}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}

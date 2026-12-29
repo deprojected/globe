@@ -11,7 +11,7 @@ import { GroundLabelUtil } from "./GroundLabelUtil";
 import { NotificationUtil } from "./NotificationUtil";
 import { PlacePickUtil } from "./PlacePickUtil";
 import { RubberbandUtil } from "./RubberbandUtil";
-import { TSnapKind } from "./SnapUtil";
+import { SnapUtil, TSnapKind, TSnapSettings } from "./SnapUtil";
 import { TJoinRefusal, TriangleStripUtil } from "./TriangleStripUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 
@@ -46,7 +46,7 @@ export interface IPickHover {
     text?: string;
     named?: boolean;
     /**
-     * the place it snaps to while drawing
+     * the place it snaps to
      */
     marker?: { kind: TSnapKind, x: number, y: number };
 }
@@ -56,6 +56,11 @@ export interface IPickingProps {
     degSRef: RefObject<number>;
     reliefHeightRef: RefObject<number>;
     geoJsonLayers: IGeoJsonLayer[];
+    /**
+     * the other content to snap to, without the triangle of the given id, asked for only while picking
+     */
+    getSnapContent: (exceptTriangleId?: string) => IGeoJsonLayer[];
+    snap: TSnapSettings;
     triangles: ITriangle[];
     buffers: IBuffer[];
     setGroundLabels: Dispatch<SetStateAction<IGroundLabel[]>>;
@@ -66,12 +71,13 @@ export interface IPickingProps {
 
 /**
  * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
+ * labels, ends and corners snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
  * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -170,6 +176,8 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
      */
     const geoJsonLayersRef = useRef<IGeoJsonLayer[]>(geoJsonLayers);
     geoJsonLayersRef.current = geoJsonLayers;
+    const snapRef = useRef({ snap, getSnapContent });
+    snapRef.current = { snap, getSnapContent };
     useEffect(() => {
         if (!picking) {
             return;
@@ -195,19 +203,32 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             const throughKm = radiusSource ? BufferUtil.toRadiusKm(radiusSource.geometry, lon, lat) : 0;
             return throughKm !== 0 ? BufferUtil.roundRadius(throughKm) : undefined;
         };
+        /**
+         * where a label, an end or a corner goes, and its name if there is one
+         */
+        const pickPlace = (e: PointerEvent, free: boolean) => {
+            const { ground, named } = pick(e.clientX, e.clientY);
+            const project = picker.toProjector();
+            const layers = [...snapRef.current.getSnapContent(picking === 'triangleNext' ? extendTriangleId : undefined), ...geoJsonLayersRef.current];
+            const found = ground && !free ? SnapUtil.find(layers, e.clientX, e.clientY, ground, project, snapRef.current.snap, SnapUtil.toTolerance(e.pointerType)) : undefined;
+            // a place at a crossing of the graticule is more than one of its lines, the coordinates say both
+            const isOnGraticule = !!found && found.kind !== 'edge' && geoJsonLayersRef.current.some(l => l.id === named?.layerId && l.builtIn === 'graticule');
+            return SnapUtil.toNamedPlace(ground, isOnGraticule ? undefined : named, found, free);
+        };
+        // held shift places freely
+        let free = false;
         // the search runs once per frame at most while the pointer moves
         let hoverFrame: number | undefined;
         let hoverEvent: PointerEvent | undefined;
-        const handlePointerMove = (e: PointerEvent) => {
-            hoverEvent = e;
+        const updateHover = () => {
             if (hoverFrame === undefined) {
                 hoverFrame = requestAnimationFrame(() => {
                     hoverFrame = undefined;
                     if (!hoverEvent) {
                         return;
                     }
-                    const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
                     if (picking === 'bufferSource' || pickingRadius) {
+                        const { ground, named } = pick(hoverEvent.clientX, hoverEvent.clientY);
                         const at = { x: hoverEvent.clientX, y: hoverEvent.clientY };
                         const radiusKm = ground && pickingRadius ? toRadiusKm(ground) : undefined;
                         setMouseRadiusKm(hoverEvent.pointerType === 'touch' ? undefined : radiusKm);
@@ -216,24 +237,40 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
                         return;
                     }
+                    const place = pickPlace(hoverEvent, free);
                     if (hoverEvent.pointerType === 'touch') {
                         setMousePlace(undefined);
                     } else {
-                        setMousePlace(named ? { lon: named.lon, lat: named.lat } : ground ? { lon: ground.lon, lat: ground.lat } : null);
+                        setMousePlace(place ? { lon: place.lon, lat: place.lat } : null);
                     }
-                    const name = named?.text ?? (ground ? GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) : undefined);
+                    const name = place && (place.name ?? GroundLabelUtil.formatCoordinates(place.lon, place.lat));
+                    const snapped = hoverEvent.pointerType === 'touch' ? undefined : place?.snapped;
+                    const marker = snapped && { kind: snapped.kind, x: snapped.x, y: snapped.y };
                     const strip = picking === 'triangleNext' ? trianglesRef.current.find(t => t.id === extendTriangleId) : undefined;
-                    if (strip && (named || ground)) {
+                    if (strip && place) {
                         // the side it would be joined to
-                        const side = TriangleStripUtil.toJoin(strip, named ?? ground!);
+                        const side = TriangleStripUtil.toJoin(strip, place);
                         const before = typeof side === 'string' ? '' : `${side.map(TriangleUtil.toCornerName).join('')} → `;
-                        setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: `${before}${name}`, named: !!named && typeof side !== 'string' });
+                        setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: `${before}${name}`, named: place.name !== undefined && typeof side !== 'string', marker });
                         return;
                     }
                     const before = picking === 'circleFrom' ? 'from ' : picking === 'triangleA' ? 'A: ' : picked.map(end => `${end.text} → `).join('');
                     const text = name !== undefined ? `${before}${name}` : name;
-                    setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: !!named });
+                    setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text, named: place?.name !== undefined, marker });
                 });
+            }
+        };
+        const handlePointerMove = (e: PointerEvent) => {
+            hoverEvent = e;
+            free = e.shiftKey;
+            updateHover();
+        };
+        // the globe moves below a resting pointer, i.e. while zooming
+        const unsubscribe = viewApi.subscribe(updateHover);
+        const handleShift = (e: KeyboardEvent) => {
+            if (e.key === 'Shift') {
+                free = e.type === 'keydown';
+                updateHover();
             }
         };
         const handlePointerLeave = () => {
@@ -293,8 +330,9 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                 setPicking(undefined);
                 return;
             }
-            // on a point the label goes onto the point, on a line onto its closest place, in a polygon or elsewhere where clicked
-            const end: IGreatCircleEnd = named ? { text: named.text, lon: named.lon, lat: named.lat } : { text: GroundLabelUtil.formatCoordinates(ground!.lon, ground!.lat), lon: ground!.lon, lat: ground!.lat };
+            // onto what it snaps to, or a named point or line, else where clicked
+            const { lon, lat, name: placeName } = pickPlace(e, e.shiftKey)!;
+            const end: IGreatCircleEnd = { text: placeName ?? GroundLabelUtil.formatCoordinates(lon, lat), lon, lat };
             if (picking === 'label') {
                 const label = GroundLabelUtil.create(end.lon, end.lat, end.text);
                 console.log(`🏷 label placed at ${label.text}`);
@@ -325,14 +363,14 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                     return;
                 }
                 const name = TriangleUtil.toCornerName(strip.corners.length);
-                const extended = TriangleStripUtil.extend(strip, named ? end : { ...end, text: name }, side);
+                const extended = TriangleStripUtil.extend(strip, placeName !== undefined ? end : { ...end, text: name }, side);
                 console.log(`△ corner ${name} joined to ${side.map(TriangleUtil.toCornerName).join('')}`);
                 // at once, for a second click before the next render
                 trianglesRef.current = trianglesRef.current.map(t => t.id === strip.id ? extended : t);
                 setTriangles(prev => prev.map(t => t.id === strip.id ? extended : t));
             } else {
                 // a corner without a named place is just A, B or C, its coordinates show in the panel
-                const corner: IGreatCircleEnd = named ? end : { ...end, text: TriangleUtil.toCornerName(picked.length) };
+                const corner: IGreatCircleEnd = placeName !== undefined ? end : { ...end, text: TriangleUtil.toCornerName(picked.length) };
                 if (picked.some(other => !GreatCircleUtil.isDefined(other, corner))) {
                     NotificationUtil.info('a corner must not be another corner or opposite to it, pick another place');
                     return;
@@ -363,12 +401,17 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         canvas.addEventListener('pointermove', handlePointerMove);
         canvas.addEventListener('pointerleave', handlePointerLeave);
         window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keydown', handleShift);
+        window.addEventListener('keyup', handleShift);
         return () => {
             canvas.removeEventListener('pointerdown', handlePointerDown);
             canvas.removeEventListener('pointerup', handlePointerUp);
             canvas.removeEventListener('pointermove', handlePointerMove);
             canvas.removeEventListener('pointerleave', handlePointerLeave);
             window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keydown', handleShift);
+            window.removeEventListener('keyup', handleShift);
+            unsubscribe();
             if (hoverFrame !== undefined) {
                 cancelAnimationFrame(hoverFrame);
             }

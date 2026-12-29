@@ -12,10 +12,12 @@ import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
+import { TSnapSettings } from "../utils/SnapUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import DrawingsComponent, { IDrawingControl } from "./DrawingsComponent";
 import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PanePickButton, PaneRow, PaneSection } from "./PaneUi";
 import { blurOnEnter, WARNING_COLOR } from "./panelStyles";
+import SnapSettingsComponent from "./SnapSettingsComponent";
 import { IBuffer } from "./types/IBuffer";
 import { IDrawing } from "./types/IDrawing";
 import { IEclipseItem } from "./types/IEclipseItem";
@@ -107,6 +109,11 @@ export interface IFeaturePanelProps {
     drawings: IDrawing[];
     onDrawingsChange: (drawings: IDrawing[]) => void;
     drawingControl: IDrawingControl;
+    /**
+     * what everything placed by clicks snaps to
+     */
+    snap: TSnapSettings;
+    onSnapChange: (snap: TSnapSettings) => void;
     /**
      * false if the drawings could not be stored (they are lost on reload)
      */
@@ -299,7 +306,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -444,6 +451,8 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 </PaneFoldingItem>
             ))}
             {warning(!stored, 'flights')}
+
+            <SnapSettingsComponent snap={snap} onChange={onSnapChange} />
 
             <PaneSection title={`labels · ${labels.length}`} />
             <PanePickButton

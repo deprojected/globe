@@ -52,13 +52,13 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - Tabs:
   - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles; in keys, which set it with `setView({ fov })` so the camera isn't moved for it), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
-  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses), `DrawingsComponent` (its section for drawn points, lines and polygons by group).
+  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.
 - Building blocks: [PaneUi.tsx](PaneUi.tsx) (fields 44px, rows 48px), [panelStyles.ts](panelStyles.ts), [PanelIcons.tsx](PanelIcons.tsx). Use these rather than raw MUI for new controls.
 - **Files dropped on the window:** `DropOverlayComponent` (the "drop to add" card; it swallows every drop so the browser never opens a file) → `UserInterfaceComponent.importFiles`. That function sorts the files with `FileImportUtil.importAll` and adds flights and geodata itself. Keyframes and styles go to `KeyframePanelComponent` / `StyleSectionComponent` as counted `importRequest`s. "browse" in Content takes the same path (`onFiles`).
 - **Readout:** `ReadoutComponent` is a tooltip by the pointer that shows `ReadoutUtil` values for the ground under it. After the pointer rests 150 ms on a place, it fetches that place's AWS terrain tile and updates the elevation to the meter. Until then the value comes from the 16-bit image, marked "≈". Its switch is `layers.readout`, in View, not part of a style. It's off during picking and rendering and isn't shown on phones.
-- Overlays: `HudComponent` (frame info, also drawn into captured frames through `FrameInfoUtil`), `CaptureFrameComponent`, `SnapMarkerComponent` (what a click snaps to while drawing), `LoadingComponent`, `NotificationComponent` (messages through `NotificationUtil`), `SceneErrorBoundary`.
+- Overlays: `HudComponent` (frame info, also drawn into captured frames through `FrameInfoUtil`), `CaptureFrameComponent`, `SnapMarkerComponent` (what a click snaps to), `LoadingComponent`, `NotificationComponent` (messages through `NotificationUtil`), `SceneErrorBoundary`.
 
 ## Adding something new
 

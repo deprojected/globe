@@ -27,6 +27,7 @@ export interface IDrawingProps {
      * the other content the places snap to, asked for only while drawing
      */
     getSnapContent: () => IGeoJsonLayer[];
+    snap: TSnapSettings;
     drawings: IDrawing[];
     setDrawings: Dispatch<SetStateAction<IDrawing[]>>;
 }
@@ -39,7 +40,7 @@ export interface IDrawingProps {
  * @author deprojected
  * @since 28.12.2026
  */
-export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, drawings, setDrawings }: IDrawingProps) => {
+export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, drawings, setDrawings }: IDrawingProps) => {
 
     /**
      * what is being drawn, undefined while nothing is
@@ -51,14 +52,6 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
      */
     const [group, setGroup] = useState<string>('');
     const [edges, setEdges] = useState<TDrawingEdges>('shortest');
-    /**
-     * what the places snap to, remembered in this browser
-     */
-    const [snap, setSnapState] = useState<TSnapSettings>(SnapUtil.load);
-    const setSnap = (settings: TSnapSettings) => {
-        setSnapState(settings);
-        SnapUtil.save(settings);
-    };
     /**
      * the place a click would take, null off the globe, undefined without a mouse
      */
@@ -268,6 +261,6 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         [kind, positions, edges, mousePlace]
     );
 
-    return { kind, count: positions.length, start, undo, finish, group, setGroup, edges, setEdges, snap, setSnap, hover, rubberband };
+    return { kind, count: positions.length, start, undo, finish, group, setGroup, edges, setEdges, hover, rubberband };
 
 };

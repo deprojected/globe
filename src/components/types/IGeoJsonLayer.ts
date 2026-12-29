@@ -24,6 +24,11 @@ export interface IGeoJsonLayerFeature {
      * only set by drawn elements and other content of the globe, not by uploads, not stored
      */
     vertices?: Position[];
+    /**
+     * its name is a stand-in, the letter of a corner or coordinates, which something else placed there does not take over
+     * only set by other content of the globe while snapping (see SnapContentUtil)
+     */
+    unnamed?: boolean;
 }
 
 /**

@@ -117,7 +117,7 @@ function HelpComponent(props: IHelpProps) {
                     [<Key>h</Key>, 'show / hide this help'],
                     [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing, or moving the places of a drawn element, a place being dragged goes back first'],
                     [<><Key>enter</Key> <Key>backspace</Key></>, 'while a line or polygon is drawn: finish it / take its last place back'],
-                    [<Key>shift</Key>, 'held while drawing or moving places: they do not snap'],
+                    [<Key>shift</Key>, 'held while placing a label, great circle or triangle, drawing or moving places: they do not snap'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
                     [<Key>p</Key>, 'save the current view as a single PNG (camera button in the header of the panel)'],
                 ]} />
@@ -195,7 +195,10 @@ function HelpComponent(props: IHelpProps) {
                     ['opacity', 'of the whole layer, over the opacities of its symbols'],
                 ]} />
                 <P>
-                    Labels: "+ place a label", then click on the globe to place a label there (dragging still turns the view, esc or the button again cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first.
+                    Snapping: while labels, great circles, triangles and drawings are placed, the places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off for all of them. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely. The feature and the radii of a buffer do not snap.
+                </P>
+                <P>
+                    Labels: "+ place a label", then click on the globe to place a label there (dragging still turns the view, esc or the button again cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first. The label goes onto a named point or line also with snapping switched off, unless shift is held.
                     Without a name the text starts as the coordinates; type into its field in the list to replace it.
                     ✕ removes it.
                     Whether labels are shown, the length of the leader lines and the text of the labels are set in the style's items: the font (B612 Mono, the font of the frame info, by default, or the serif of the names on the ground), style (plain, italic, bold or bold italic), color, opacity, size and halo.
@@ -223,9 +226,6 @@ function HelpComponent(props: IHelpProps) {
                 <P>
                     Drawings: "+ point", "+ line" or "+ polygon", then click the places on the globe. Points are placed one after the other until esc. A line or polygon is finished with enter, "finish" or a click on its last place, a polygon also with a click on its first one; backspace or "undo" takes the last place back, esc cancels. A drag still turns the globe.
                     "edges" sets how the sides run, for new elements and (unfolded) for each one: "shortest path" along great circles, "along the grid" straight in longitude and latitude, i.e. along a parallel between two places on it.
-                </P>
-                <P>
-                    The places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely.
                 </P>
                 <P>
                     A click on a drawn point, line or outline on the globe opens it in this list, the inside of a polygon does not count. "move places" (unfolded) puts a dot on each of its places: drag one to another place, it snaps like while drawing; a drag elsewhere still turns the globe. Esc while dragging takes the place back, else it ends the moving, as does the button. Places that lie on each other, i.e. the ends of a closed line, move together.

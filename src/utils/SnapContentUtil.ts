@@ -7,6 +7,7 @@ import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
+import { GroundLabelUtil } from "./GroundLabelUtil";
 import { TriangleUtil } from "./TriangleUtil";
 
 /**
@@ -32,7 +33,13 @@ const keep = (item: object, key: string, make: () => IGeoJsonLayer): IGeoJsonLay
     return layer;
 };
 
-const toPlace = ({ text, lon, lat }: IGreatCircleEnd, fallback: string): IGeoJsonLayerFeature => ({ geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { name: text.trim() || fallback } });
+/**
+ * an end or a corner, one without a name has its coordinates or its letter for a text
+ */
+const toPlace = ({ text, lon, lat }: IGreatCircleEnd, fallback: string): IGeoJsonLayerFeature => {
+    const name = text.trim() || fallback;
+    return { geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { name }, ...(name === fallback || name === GroundLabelUtil.formatCoordinates(lon, lat) ? { unnamed: true } : {}) };
+};
 
 /**
  * lines whose positions are steps, none of them is a vertex to snap to
