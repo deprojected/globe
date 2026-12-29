@@ -41,6 +41,10 @@ export interface IPanelProps {
     picking?: string;
     onCancelPicking?: () => void;
     /**
+     * the text of that button, "done" where nothing is lost by it
+     */
+    cancelText?: string;
+    /**
      * on a phone, buttons in the banner while picking, in place of its cancel button (there is one in the sheet too)
      */
     pickingActions?: ReactNode;
@@ -79,7 +83,7 @@ const PICK_TEXT = '#f3dc80';
  */
 function PanelComponent(props: IPanelProps) {
 
-    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onZoomFull, onScreenshot, peek, picking, onCancelPicking, pickingActions } = props;
+    const { tab, open, onTabChange, onOpenChange, panes, footers = {}, renderActive, onCenter, onZoomFull, onScreenshot, peek, picking, onCancelPicking, cancelText = 'cancel', pickingActions } = props;
 
     const phone = useMediaQuery(PHONE_QUERY);
     /**
@@ -150,7 +154,7 @@ function PanelComponent(props: IPanelProps) {
                 {picking ? (
                     <Box role="status" sx={{ position: 'absolute', left: 14, right: 14, top: 14, display: 'flex', alignItems: 'center', gap: 1.25, p: '6px 6px 6px 16px', borderRadius: '16px', backgroundColor: 'rgba(26, 26, 24, 0.95)', border: `1px solid ${PICK_COLOR}`, zIndex: 11, fontFamily: UI_FONT_FAMILY }}>
                         <Box component="span" sx={{ flex: 1, fontSize: '15px', color: PICK_TEXT }}>{picking}</Box>
-                        {pickingActions ?? <Button onClick={onCancelPicking}>cancel</Button>}
+                        {pickingActions ?? <Button onClick={onCancelPicking}>{cancelText}</Button>}
                     </Box>
                 ) : peeking ? (
                     <>
@@ -189,7 +193,7 @@ function PanelComponent(props: IPanelProps) {
                     {peeking ? (
                         <Box sx={{ px: 1.75, pb: 1, fontFamily: UI_FONT_FAMILY, fontSize: '15px', color: PANEL_TEXT }}>
                             {picking ? (
-                                <Button fullWidth onClick={onCancelPicking} sx={{ borderColor: PICK_COLOR, backgroundColor: 'rgba(230, 200, 74, 0.16)', color: PICK_TEXT }}>{picking} · cancel</Button>
+                                <Button fullWidth onClick={onCancelPicking} sx={{ borderColor: PICK_COLOR, backgroundColor: 'rgba(230, 200, 74, 0.16)', color: PICK_TEXT }}>{picking} · {cancelText}</Button>
                             ) : peek}
                         </Box>
                     ) : null}

@@ -1,5 +1,5 @@
 import { Position } from "geojson";
-import { TDrawingEdges } from "../components/types/IDrawing";
+import { IDrawing, TDrawingEdges } from "../components/types/IDrawing";
 import { TPickMode } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
 import { TGeoJsonLayerGeometry, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
@@ -89,6 +89,14 @@ export class RubberbandUtil {
         const closed = kind === 'polygon' && vertices.length > 2 ? [...vertices, vertices[0]] : vertices;
         const path = DrawingUtil.toPath(closed, edges) as TLonLat[];
         return { kind: 'drawing', lines: [], rings: path.length > 1 ? [path] : [], dots: positions as TLonLat[] };
+    }
+
+    /**
+     * the vertices of an element whose places can be moved, with its lines while one of them is
+     */
+    static toMovingRubberband({ kind, positions, edges }: IDrawing, moving: boolean): IRubberband {
+        const closed = kind === 'polygon' ? [...positions, positions[0]] : positions;
+        return { kind: 'drawing', lines: [], rings: moving && kind !== 'point' ? [DrawingUtil.toPath(closed, edges) as TLonLat[]] : [], dots: positions as TLonLat[] };
     }
 
 }

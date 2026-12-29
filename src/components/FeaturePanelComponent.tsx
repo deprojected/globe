@@ -673,7 +673,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             ))}
             {warning(!buffersStored, 'buffers')}
 
-            <DrawingsComponent drawings={drawings} onChange={onDrawingsChange} control={drawingControl} geoJsonLayers={geoJsonLayers} onStyleLayer={onStyleLayer} disabled={renderActive} />
+            <DrawingsComponent drawings={drawings} onChange={onDrawingsChange} control={drawingControl} geoJsonLayers={geoJsonLayers} onStyleLayer={onStyleLayer} selectRequest={selectRequest} disabled={renderActive} />
             {warning(!drawingsStored, 'drawings')}
 
             <Box sx={{ mt: '18px' }}>

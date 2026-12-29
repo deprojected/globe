@@ -108,16 +108,16 @@ function HelpComponent(props: IHelpProps) {
                 ]} />
                 <P>
                     On a phone the panel is a sheet at the bottom with its tabs below it: folded it shows the time with an hour back and on, a tab opens it halfway, a tap on its handle makes it larger or smaller again, a tap on the shown tab folds it.
-                    While a label, great circle, triangle or buffer is placed the sheet folds so the globe is free to tap, a banner at the top cancels; while a line or polygon is drawn it has the buttons to undo and finish.
+                    While a label, great circle, triangle or buffer is placed the sheet folds so the globe is free to tap, a banner at the top cancels; while a line or polygon is drawn it has the buttons to undo and finish, while places are moved one that ends it.
                 </P>
             </Section>
 
             <Section title="keyboard">
                 <Terms rows={[
                     [<Key>h</Key>, 'show / hide this help'],
-                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing'],
+                    [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing, or moving the places of a drawn element, a place being dragged goes back first'],
                     [<><Key>enter</Key> <Key>backspace</Key></>, 'while a line or polygon is drawn: finish it / take its last place back'],
-                    [<Key>shift</Key>, 'held while drawing: places do not snap'],
+                    [<Key>shift</Key>, 'held while drawing or moving places: they do not snap'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
                     [<Key>p</Key>, 'save the current view as a single PNG (camera button in the header of the panel)'],
                 ]} />
@@ -228,8 +228,11 @@ function HelpComponent(props: IHelpProps) {
                     The places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely.
                 </P>
                 <P>
+                    A click on a drawn point, line or outline on the globe opens it in this list, the inside of a polygon does not count. "move places" (unfolded) puts a dot on each of its places: drag one to another place, it snaps like while drawing; a drag elsewhere still turns the globe. Esc while dragging takes the place back, else it ends the moving, as does the button. Places that lie on each other, i.e. the ends of a closed line, move together.
+                </P>
+                <P>
                     Every element is in a group, "points", "lines" or "polygons" at first. "draw into" names the group new elements go to, the field "group" (unfolded) moves an element to another one: a new name makes a new group, with the look of the group the element comes from, a group without elements is gone. Points, lines and polygons are in groups of their own, also under the same name.
-                    Each group is a layer under geodata in the style tab ("style ›"), with its own colors, names on the ground and eye. "rename" gives the whole group another name; the name of another group joins the two, with the look of that one. A saved style knows a group by its name. Labels and buffers can be placed on drawn elements like on those of other layers. Drawings are remembered in this browser.
+                    Each group is a layer under geodata in the style tab ("style ›"), with its own colors, names on the ground and eye. "rename" gives the whole group another name; the name of another group joins the two, with the look of that one. A saved style knows a group by its name. The arrow next to "rename" downloads the group as a GeoJSON file for other programs, with the great circles in short steps and cut at the antimeridian; here it can be added again as a file, not as drawn elements. Labels and buffers can be placed on drawn elements like on those of other layers. Drawings are remembered in this browser.
                 </P>
                 <P>
                     Eclipses: the list under "eclipses" (it unfolds) holds the total and annular solar eclipses and the lunar eclipses from 3 years ago to 7 years ahead, and any shown before; the eye shows one (its path is built then), "go" sets the instant to its greatest eclipse, "follow ›" shows it and chooses it to follow in capture, ✕ forgets it and removes its keyframes. How they look is set in the style's items.

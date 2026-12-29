@@ -30,6 +30,10 @@ export interface ISnap {
      * what it is, by the names of the features
      */
     text: string;
+    /**
+     * the feature it belongs to, the first of the two of a crossing
+     */
+    feature: IGeoJsonLayerFeature;
 }
 
 const STORAGE_KEY = 'globe.snap.v1';
@@ -185,6 +189,13 @@ export class SnapUtil {
     static readonly KINDS: TSnapKind[] = ['point', 'vertex', 'crossing', 'edge'];
 
     /**
+     * how close (in pixels) a pointer has to be, more for a finger
+     */
+    static toTolerance(pointerType: string): number {
+        return pointerType === 'touch' ? 18 : 10;
+    }
+
+    /**
      * the place to snap to, undefined if there is none within the tolerance
      * the closest point, vertex or crossing, and only without one of them the closest place along a line, which would always be closer
      * @param layers only what is visible of visible layers counts
@@ -207,12 +218,12 @@ export class SnapUtil {
         const east = ground.lon + lonRadius;
 
         let best: (ISnap & { distance: number }) | undefined;
-        const offer = (kind: TSnapKind, lon: number, lat: number, toText: () => string) => {
+        const offer = (kind: TSnapKind, lon: number, lat: number, feature: IGeoJsonLayerFeature, toText: () => string) => {
             const at = project(lon, lat);
             const distance = at ? Math.hypot(at.x - x, at.y - y) : Infinity;
             // of two at the same place the first one stays: points, vertices, crossings, by the order of the layers
             if (at && distance <= tolerance && (!best || distance < best.distance - 1e-3)) {
-                best = { kind, lon: normalizeLon(lon), lat, x: at.x, y: at.y, text: toText(), distance };
+                best = { kind, lon: normalizeLon(lon), lat, x: at.x, y: at.y, text: toText(), feature, distance };
             }
         };
         const offerPlaces = (kind: 'point' | 'vertex') => layers.filter(l => l.visible).forEach(layer => {
@@ -221,7 +232,7 @@ export class SnapUtil {
                 const lat = places[i + 1];
                 if (lat >= south && lat <= north && Math.abs(normalizeLon(places[i] - ground.lon)) <= lonRadius && isFeatureShown(layer, places[i + 2])) {
                     // as it is given, not turned back from a difference, so the same place gets the same numbers
-                    offer(kind, places[i], lat, () => kind === 'point' ? nameOf(layer, places[i + 2]) : `vertex · ${nameOf(layer, places[i + 2])}`);
+                    offer(kind, places[i], lat, layer.features[places[i + 2]], () => kind === 'point' ? nameOf(layer, places[i + 2]) : `vertex · ${nameOf(layer, places[i + 2])}`);
                 }
             }
         });
@@ -257,7 +268,7 @@ export class SnapUtil {
                     if (closest && closest.distance <= tolerance) {
                         near.push(segment);
                         if (!edge || closest.distance < edge.distance) {
-                            edge = { ...closest, kind: 'edge', lon: normalizeLon(closest.lon), text: `on ${nameOf(layer, segment.feature)}` };
+                            edge = { ...closest, kind: 'edge', lon: normalizeLon(closest.lon), text: `on ${nameOf(layer, segment.feature)}`, feature: layer.features[segment.feature] };
                         }
                     }
                 }
@@ -271,7 +282,7 @@ export class SnapUtil {
                     // two lines made of steps can well cross where both have one
                     const isSameSteps = near[i].layer === near[j].layer && near[i].feature === near[j].feature && !!near[i].layer.features[near[i].feature].vertices;
                     if (crossing && !(crossing.atEnds && (isSameSteps || (near[i].hasVertices && near[j].hasVertices)))) {
-                        offer('crossing', crossing.lon, crossing.lat, () => `${nameOf(near[i].layer, near[i].feature)} × ${nameOf(near[j].layer, near[j].feature)}`);
+                        offer('crossing', crossing.lon, crossing.lat, near[i].layer.features[near[i].feature], () => `${nameOf(near[i].layer, near[i].feature)} × ${nameOf(near[j].layer, near[j].feature)}`);
                     }
                 }
             }

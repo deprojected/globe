@@ -54,6 +54,8 @@ import SnapMarkerComponent from "./SnapMarkerComponent";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { SnapContentUtil } from "../utils/SnapContentUtil";
 import { useDrawing } from "../utils/useDrawing";
+import { useDrawingEdit } from "../utils/useDrawingEdit";
+import { useDrawingSelect } from "../utils/useDrawingSelect";
 import { useDrawnLayers } from "../utils/useDrawnLayers";
 import { TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
 import { useMgrsView } from "../utils/useMgrsView";
@@ -518,25 +520,34 @@ function UserInterfaceComponent() {
    */
   const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
   /**
-   * drawing points, lines and polygons, see useDrawing, either this or picking
+   * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
   const getSnapContent = () => SnapContentUtil.toLayers({ circles: greatCircles, triangles, buffers, symbology });
   const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, drawings, setDrawings });
+  const drawingEdit = useDrawingEdit({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap: drawing.snap, drawings, setDrawings });
   const startDrawing = (kind?: TGeoJsonLayerKind) => {
     setPicking(undefined);
+    drawingEdit.setId(undefined);
     drawing.start(kind);
+  };
+  const editDrawing = (id?: string) => {
+    setPicking(undefined);
+    drawing.start(undefined);
+    drawingEdit.setId(id);
   };
   useEffect(() => {
     if (picking) {
       drawing.start(undefined);
+      drawingEdit.setId(undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picking]);
-  const placing = !!picking || !!drawing.kind;
-  const placeHover = picking ? pickHover : drawing.kind ? drawing.hover : undefined;
+  const placing = !!picking || !!drawing.kind || !!drawingEdit.drawing;
+  const placeHover = picking ? pickHover : drawing.kind ? drawing.hover : drawingEdit.hover;
   const stopPlacing = () => {
     setPicking(undefined);
     drawing.start(undefined);
+    drawingEdit.setId(undefined);
   };
   /**
    * the element last clicked on the globe, the content tab selects it, an eclipse the style tab (counted, so clicking the same element again selects it again)
@@ -546,6 +557,7 @@ function UserInterfaceComponent() {
     setSelectRequest(previous => ({ ...selection, count: (previous?.count ?? 0) + 1 }));
     setPanelTabRef.current('content');
   }, []);
+  const handleClickMissed = useDrawingSelect({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, active: !placing && !renderProgress?.active, onSelect: id => handleSelectElement({ kind: 'drawing', id }) });
   /**
    * a path chosen to follow in the content tab, the capture tab opens with it
    */
@@ -708,7 +720,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -730,8 +742,9 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : undefined}
         onCancelPicking={stopPlacing}
+        cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
           <>
             <Button disabled={drawing.count === 0} onClick={drawing.undo}>undo</Button>
@@ -796,7 +809,7 @@ function UserInterfaceComponent() {
               onExtendBuffer={handleExtendBuffer}
               drawings={drawings}
               onDrawingsChange={setDrawings}
-              drawingControl={{ ...drawing, start: startDrawing }}
+              drawingControl={{ ...drawing, start: startDrawing, editId: drawingEdit.id, edit: editDrawing }}
               drawingsStored={drawingsStored}
               eclipses={eclipses}
               onEclipsesChange={setEclipses}

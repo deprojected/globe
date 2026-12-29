@@ -172,6 +172,21 @@ export class DrawingUtil {
     }
 
     /**
+     * the element with a vertex moved to another place, undefined if an edge can not be drawn then
+     * vertices at the same place move together, i.e. the ends of a line that comes back to its start
+     */
+    static moveVertex(drawing: IDrawing, index: number, place: Position): IDrawing | undefined {
+        const { kind, edges } = drawing;
+        const from = drawing.positions[index];
+        const positions = drawing.positions.map(p => DrawingUtil.isApart(p, from) ? p : place);
+        const isDrawable = kind === 'point' || positions.every((p, i) => {
+            const next = positions[i + 1] ?? (kind === 'polygon' ? positions[0] : undefined);
+            return !next || DrawingUtil.isEdge(p, next, edges);
+        });
+        return isDrawable ? { ...drawing, positions } : undefined;
+    }
+
+    /**
      * the way through all vertices, with places in between where the edges are great circles, so straight in lon/lat from one to the next it is the line drawn
      */
     static toPath(positions: Position[], edges: TDrawingEdges): Position[] {

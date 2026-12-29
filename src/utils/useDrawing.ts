@@ -17,10 +17,6 @@ import { IPickHover } from "./usePicking";
  */
 const VERTEX_TOLERANCE_PX = 8;
 const VERTEX_TOLERANCE_TOUCH_PX = 18;
-/**
- * a place this close (in pixels) to a point, a vertex, a crossing or a line snaps to it
- */
-const SNAP_TOLERANCE_PX = 10;
 
 export interface IDrawingProps {
     viewApiRef: RefObject<IViewApi | undefined>;
@@ -156,7 +152,7 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             if (!ground) {
                 return undefined;
             }
-            const found = free ? undefined : SnapUtil.find([...getSnapContentRef.current(), ...geoJsonLayersRef.current], e.clientX, e.clientY, ground, project, stateRef.current.snap, e.pointerType === 'touch' ? VERTEX_TOLERANCE_TOUCH_PX : SNAP_TOLERANCE_PX);
+            const found = free ? undefined : SnapUtil.find([...getSnapContentRef.current(), ...geoJsonLayersRef.current], e.clientX, e.clientY, ground, project, stateRef.current.snap, SnapUtil.toTolerance(e.pointerType));
             const place = found ?? ground;
             return { place: [place.lon, place.lat], text: found?.text ?? GroundLabelUtil.formatCoordinates(place.lon, place.lat), named: !!found, marker: found && { kind: found.kind, x: found.x, y: found.y } };
         };

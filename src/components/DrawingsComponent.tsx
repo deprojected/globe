@@ -1,10 +1,13 @@
 import { Box, Button, IconButton } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import { DrawingExportUtil } from "../utils/DrawingExportUtil";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
+import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { SnapUtil, TSnapKind, TSnapSettings } from "../utils/SnapUtil";
 import { PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { PANE_LABEL_COLOR, PaneField, PaneFoldingItem, PaneLabel, PaneNote, PanePickButton, PaneRow, PaneSection, PaneSelect, PaneToggleChip } from "./PaneUi";
+import { DownloadIcon } from "./PanelIcons";
 import { blurOnEnter } from "./panelStyles";
 import { IDrawing, TDrawingEdges } from "./types/IDrawing";
 import { IGeoJsonLayer, TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
@@ -36,6 +39,11 @@ export interface IDrawingControl {
      */
     snap: TSnapSettings;
     setSnap: (snap: TSnapSettings) => void;
+    /**
+     * the element whose places can be moved on the globe, see useDrawingEdit, undefined to stop
+     */
+    editId?: string;
+    edit: (id?: string) => void;
 }
 
 export interface IDrawingsProps {
@@ -47,6 +55,10 @@ export interface IDrawingsProps {
      */
     geoJsonLayers: IGeoJsonLayer[];
     onStyleLayer: (id: string) => void;
+    /**
+     * the element last clicked on the globe, a drawn one unfolds
+     */
+    selectRequest?: ISceneSelection & { count: number };
     disabled: boolean;
 }
 
@@ -107,8 +119,8 @@ function EdgesSelect(props: { value: TDrawingEdges, onChange: (edges: TDrawingEd
  */
 function DrawingsComponent(props: IDrawingsProps) {
 
-    const { drawings, onChange, control, geoJsonLayers, onStyleLayer, disabled } = props;
-    const { kind: drawing, count, start, undo, finish, group: drawGroup, setGroup, edges, setEdges, snap, setSnap } = control;
+    const { drawings, onChange, control, geoJsonLayers, onStyleLayer, selectRequest, disabled } = props;
+    const { kind: drawing, count, start, undo, finish, group: drawGroup, setGroup, edges, setEdges, snap, setSnap, editId, edit } = control;
 
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
     const toggleUnfolded = (id: string) => setUnfolded(previous => {
@@ -130,6 +142,12 @@ function DrawingsComponent(props: IDrawingsProps) {
             setUnfolded(previous => new Set([...previous, ...added.map(d => d.id)]));
         }
     }, [drawings]);
+
+    useEffect(() => {
+        if (selectRequest?.kind === 'drawing') {
+            setUnfolded(previous => new Set(previous).add(selectRequest.id));
+        }
+    }, [selectRequest]);
 
     const change = (id: string, changed: Partial<IDrawing>) => onChange(drawings.map(d => d.id === id ? { ...d, ...changed } : d));
     const groups = DrawingUtil.toGroups(drawings);
@@ -217,6 +235,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                                         <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM }}>{members.length} {kind}{members.length === 1 ? '' : 's'}</Box>
                                     </Box>
                                     <Button sx={{ px: '12px' }} title="give all elements of this group another group name" onClick={() => setRenaming(key)}>rename</Button>
+                                    <IconButton aria-label={`download ${group}, ${kind}s`} title="download this group as a GeoJSON file" onClick={() => DrawingExportUtil.download(group, members)}><DownloadIcon /></IconButton>
                                     <Button sx={{ px: '12px' }} disabled={!layer} title="the look of this group, in the style tab" onClick={() => layer && onStyleLayer(layer.id)}>style ›</Button>
                                 </>
                             )}
@@ -258,6 +277,16 @@ function DrawingsComponent(props: IDrawingsProps) {
                                         <EdgesSelect value={member.edges} onChange={value => change(member.id, { edges: value })} />
                                     </PaneRow>
                                 ) : null}
+                                <Box sx={{ mt: '6px' }}>
+                                    <PanePickButton
+                                        active={editId === member.id}
+                                        disabled={disabled}
+                                        idle={kind === 'point' ? 'move the point' : 'move places'}
+                                        picking={kind === 'point' ? 'drag the point' : 'drag a place'}
+                                        title={kind === 'point' ? 'drag the point to another place on the globe' : `drag the places of this ${kind} on the globe, each has a dot`}
+                                        onClick={() => edit(editId === member.id ? undefined : member.id)}
+                                    />
+                                </Box>
                             </PaneFoldingItem>
                         ))}
                     </Box>

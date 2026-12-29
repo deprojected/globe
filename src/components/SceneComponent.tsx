@@ -68,7 +68,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, onSelectElement } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -124,6 +124,7 @@ function SceneComponent(props: ISceneProps) {
             <Canvas
                 style={style}
                 onCreated={onCreated}
+                onPointerMissed={onClickMissed}
                 gl={{ antialias: true, preserveDrawingBuffer: true, stencil: true }}
                 frameloop='demand'
                 shadows={{ type: PCFShadowMap, enabled: true, autoUpdate: true }}

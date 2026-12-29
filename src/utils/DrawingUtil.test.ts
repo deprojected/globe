@@ -210,6 +210,26 @@ describe('DrawingUtil storage', () => {
 
 });
 
+describe('DrawingUtil moving', () => {
+
+    const move = (kind: IDrawing['kind'], positions: Position[], index: number, place: Position) => DrawingUtil.moveVertex(DrawingUtil.create(kind, positions, '', 'shortest', []), index, place)?.positions;
+
+    it('moves a vertex, and those at the same place with it', () => {
+        expect(move('point', [[0, 0]], 0, [5, 5])).toEqual([[5, 5]]);
+        expect(move('line', [[0, 0], [10, 0], [10, 10]], 1, [20, 0])).toEqual([[0, 0], [20, 0], [10, 10]]);
+        expect(move('line', [[0, 0], [10, 0], [10, 10], [0, 0]], 3, [1, 1])).toEqual([[1, 1], [10, 0], [10, 10], [1, 1]]);
+    });
+
+    it('refuses a place where an edge can not be drawn', () => {
+        expect(move('line', [[0, 0], [10, 0], [10, 10]], 0, [10, 0])).toBeUndefined();
+        expect(move('line', [[0, 0], [10, 0]], 0, [-170, 0])).toBeUndefined();
+        // the closing edge, which a line has not
+        expect(move('polygon', [[0, 0], [10, 0], [10, 10]], 2, [0, 0])).toBeUndefined();
+        expect(move('line', [[0, 0], [10, 0], [10, 10]], 2, [0, 0])).toEqual([[0, 0], [10, 0], [0, 0]]);
+    });
+
+});
+
 describe('DrawingUtil clicks', () => {
 
     const A = [0, 0], B = [10, 0], C = [10, 10];

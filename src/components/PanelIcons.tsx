@@ -79,6 +79,10 @@ export const ResetIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></LineIcon>
 );
 
+export const DownloadIcon = (props: SvgIconProps) => (
+    <LineIcon {...props}><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M5 20h14" /></LineIcon>
+);
+
 export const MoreIcon = (props: SvgIconProps) => (
     <LineIcon {...props}><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} /></LineIcon>
 );

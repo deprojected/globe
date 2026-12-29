@@ -77,6 +77,10 @@ export interface ISceneProps {
      * called when a flight, label, great circle, triangle, buffer or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;
+    /**
+     * called on a click on the canvas that hits none of the objects that can be clicked, drawn elements are looked for then (see useDrawingSelect)
+     */
+    onClickMissed?: (e: MouseEvent) => void;
 
     style?: React.CSSProperties;
 
