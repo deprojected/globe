@@ -154,7 +154,7 @@ function DrawingsComponent(props: IDrawingsProps) {
                 <EdgesSelect value={edges} onChange={setEdges} />
             </PaneRow>
             <Box role="group" aria-label="snap to" sx={{ mt: '6px' }}>
-                <Box component="span" title="what the places clicked snap to, of the layers shown; hold shift to place freely" sx={{ color: PANE_LABEL_COLOR }}>snap to</Box>
+                <Box component="span" title="what the places clicked snap to, of the layers, great circles, triangles and buffers shown; hold shift to place freely" sx={{ color: PANE_LABEL_COLOR }}>snap to</Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px', mt: '6px' }}>
                     {SnapUtil.KINDS.map(kind => (
                         <PaneToggleChip key={kind} on={snap[kind]} label={SNAPS[kind].label} title={`${SNAPS[kind].title}; hold shift to place freely`} onToggle={() => setSnap({ ...snap, [kind]: !snap[kind] })} />

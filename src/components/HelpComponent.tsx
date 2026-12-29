@@ -225,7 +225,7 @@ function HelpComponent(props: IHelpProps) {
                     "edges" sets how the sides run, for new elements and (unfolded) for each one: "shortest path" along great circles, "along the grid" straight in longitude and latitude, i.e. along a parallel between two places on it.
                 </P>
                 <P>
-                    The places snap to what the visible layers show close to the pointer: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely.
+                    The places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely.
                 </P>
                 <P>
                     Every element is in a group, "points", "lines" or "polygons" at first. "draw into" names the group new elements go to, the field "group" (unfolded) moves an element to another one: a new name makes a new group, with the look of the group the element comes from, a group without elements is gone. Points, lines and polygons are in groups of their own, also under the same name.

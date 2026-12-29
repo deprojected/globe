@@ -76,10 +76,6 @@ const toRing = (positions: Position[], edges: TDrawingEdges): Position[] => {
  * the feature of each element, so one that did not change keeps its feature, and a group without a change its layer
  */
 const features = new WeakMap<IDrawing, IGeoJsonLayerFeature>();
-/**
- * the other way around, the vertices as placed, which the feature's geometry has more of
- */
-const vertices = new WeakMap<IGeoJsonLayerFeature, Position[]>();
 
 const sanitizeDrawing = (value: any): IDrawing | undefined => {
     if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !DrawingUtil.KINDS.includes(value.kind) || !Array.isArray(value.positions)) {
@@ -193,19 +189,11 @@ export class DrawingUtil {
                 : kind === 'line' ? { type: 'LineString', coordinates: DrawingUtil.toPath(positions, edges) }
                     : { type: 'Polygon', coordinates: [toRing(positions, edges)] },
             properties: { name },
+            // the geometry has the steps along great circles too
+            ...(kind === 'point' ? {} : { vertices: positions }),
         };
         features.set(drawing, feature);
-        if (kind !== 'point') {
-            vertices.set(feature, positions);
-        }
         return feature;
-    }
-
-    /**
-     * the vertices of a drawn line or polygon by its feature, undefined for other features
-     */
-    static toVertices(feature: IGeoJsonLayerFeature): Position[] | undefined {
-        return vertices.get(feature);
     }
 
     /**

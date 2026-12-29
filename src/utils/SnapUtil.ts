@@ -1,7 +1,6 @@
 import { Position } from "geojson";
 import { Vector3 } from "three";
 import { IGeoJsonLayer, IGeoJsonLayerFeature, TSymbol } from "../components/types/IGeoJsonLayer";
-import { DrawingUtil } from "./DrawingUtil";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
 import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { GeoUtil } from "./GeoUtil";
@@ -87,10 +86,8 @@ const toGeometry = (layer: IGeoJsonLayer): ISnapGeometry => {
     const hasVertices = layer.builtIn !== 'graticule' && layer.builtIn !== 'circles';
     layer.features.forEach((feature, index) => {
         const { geometry } = feature;
-        // of an element drawn only the places clicked, not the steps along its great circles
-        const drawn = DrawingUtil.toVertices(feature);
         const addVertices = (positions: Position[]) => {
-            if (hasVertices && !drawn) {
+            if (hasVertices && !feature.vertices) {
                 positions.forEach(([lon, lat]) => vertices.push(lon, lat, index));
             }
         };
@@ -118,7 +115,7 @@ const toGeometry = (layer: IGeoJsonLayer): ISnapGeometry => {
             }));
             addSegments(outline, true);
         });
-        drawn?.forEach(([lon, lat]) => vertices.push(lon, lat, index));
+        feature.vertices?.forEach(([lon, lat]) => vertices.push(lon, lat, index));
         switch (geometry.type) {
             case 'Point':
                 points.push(geometry.coordinates[0], geometry.coordinates[1], index);
@@ -255,7 +252,7 @@ export class SnapUtil {
                     if ((lonA < west && lonB < west) || (lonA > east && lonB > east) || !isFeatureShown(layer, segments[i + 4])) {
                         continue;
                     }
-                    const segment: INearSegment = { layer, feature: segments[i + 4], hasVertices, a: [lonA, latA], b: [lonB, latB] };
+                    const segment: INearSegment = { layer, feature: segments[i + 4], hasVertices: hasVertices && !layer.features[segments[i + 4]].vertices, a: [lonA, latA], b: [lonB, latB] };
                     const closest = SnapUtil.toClosest(segment.a, segment.b, [west, south, east, north], radius, x, y, project);
                     if (closest && closest.distance <= tolerance) {
                         near.push(segment);
@@ -270,8 +267,10 @@ export class SnapUtil {
             for (let i = 0; i < near.length; i++) {
                 for (let j = i + 1; j < near.length; j++) {
                     const crossing = SnapUtil.toCrossing(near[i].a, near[i].b, near[j].a, near[j].b);
-                    // where both end there is a vertex, i.e. between two edges of an outline or where countries meet
-                    if (crossing && !(crossing.atEnds && near[i].hasVertices && near[j].hasVertices)) {
+                    // where both end there is a vertex, i.e. between two edges of an outline or where countries meet, or the next step of the same line
+                    // two lines made of steps can well cross where both have one
+                    const isSameSteps = near[i].layer === near[j].layer && near[i].feature === near[j].feature && !!near[i].layer.features[near[i].feature].vertices;
+                    if (crossing && !(crossing.atEnds && (isSameSteps || (near[i].hasVertices && near[j].hasVertices)))) {
                         offer('crossing', crossing.lon, crossing.lat, () => `${nameOf(near[i].layer, near[i].feature)} × ${nameOf(near[j].layer, near[j].feature)}`);
                     }
                 }

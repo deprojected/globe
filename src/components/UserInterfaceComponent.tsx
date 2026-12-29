@@ -52,6 +52,7 @@ import { useStoredList } from "../utils/useStoredList";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
 import SnapMarkerComponent from "./SnapMarkerComponent";
 import { DrawingUtil } from "../utils/DrawingUtil";
+import { SnapContentUtil } from "../utils/SnapContentUtil";
 import { useDrawing } from "../utils/useDrawing";
 import { useDrawnLayers } from "../utils/useDrawnLayers";
 import { TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
@@ -519,7 +520,8 @@ function UserInterfaceComponent() {
   /**
    * drawing points, lines and polygons, see useDrawing, either this or picking
    */
-  const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, setDrawings });
+  const getSnapContent = () => SnapContentUtil.toLayers({ circles: greatCircles, triangles, buffers, symbology });
+  const drawing = useDrawing({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, drawings, setDrawings });
   const startDrawing = (kind?: TGeoJsonLayerKind) => {
     setPicking(undefined);
     drawing.start(kind);

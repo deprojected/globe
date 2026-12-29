@@ -27,6 +27,10 @@ export interface IDrawingProps {
     degSRef: RefObject<number>;
     reliefHeightRef: RefObject<number>;
     geoJsonLayers: IGeoJsonLayer[];
+    /**
+     * the other content the places snap to, asked for only while drawing
+     */
+    getSnapContent: () => IGeoJsonLayer[];
     drawings: IDrawing[];
     setDrawings: Dispatch<SetStateAction<IDrawing[]>>;
 }
@@ -39,7 +43,7 @@ export interface IDrawingProps {
  * @author deprojected
  * @since 28.12.2026
  */
-export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, setDrawings }: IDrawingProps) => {
+export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, drawings, setDrawings }: IDrawingProps) => {
 
     /**
      * what is being drawn, undefined while nothing is
@@ -68,6 +72,8 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
     // read by the handlers, which are set up once per element
     const geoJsonLayersRef = useRef(geoJsonLayers);
     geoJsonLayersRef.current = geoJsonLayers;
+    const getSnapContentRef = useRef(getSnapContent);
+    getSnapContentRef.current = getSnapContent;
     const stateRef = useRef({ kind, positions, group, edges, drawings, snap });
     stateRef.current = { kind, positions, group, edges, drawings, snap };
 
@@ -150,7 +156,7 @@ export const useDrawing = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             if (!ground) {
                 return undefined;
             }
-            const found = free ? undefined : SnapUtil.find(geoJsonLayersRef.current, e.clientX, e.clientY, ground, project, stateRef.current.snap, e.pointerType === 'touch' ? VERTEX_TOLERANCE_TOUCH_PX : SNAP_TOLERANCE_PX);
+            const found = free ? undefined : SnapUtil.find([...getSnapContentRef.current(), ...geoJsonLayersRef.current], e.clientX, e.clientY, ground, project, stateRef.current.snap, e.pointerType === 'touch' ? VERTEX_TOLERANCE_TOUCH_PX : SNAP_TOLERANCE_PX);
             const place = found ?? ground;
             return { place: [place.lon, place.lat], text: found?.text ?? GroundLabelUtil.formatCoordinates(place.lon, place.lat), named: !!found, marker: found && { kind: found.kind, x: found.x, y: found.y } };
         };

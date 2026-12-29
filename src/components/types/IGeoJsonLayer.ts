@@ -19,6 +19,11 @@ export interface IGeoJsonLayerFeature {
      * only set by generated layers (i.e. the graticule), not by uploads, not stored
      */
     labelAt?: Position[];
+    /**
+     * the vertices to snap to while drawing (see SnapUtil), where the geometry has more positions, steps along a great circle or a ring
+     * only set by drawn elements and other content of the globe, not by uploads, not stored
+     */
+    vertices?: Position[];
 }
 
 /**
