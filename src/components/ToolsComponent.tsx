@@ -89,17 +89,19 @@ function ToolsComponent(props: IToolsProps) {
             {toSlot('b')}
             {tool === 'difference' ? <Button fullWidth sx={{ mt: '6px' }} disabled={disabled || (!picks.a && !picks.b)} title="B without A instead of A without B" onClick={swap}>swap A and B</Button> : null}
 
-            <PaneRow>
-                <PaneLabel title="the group of drawings the result goes to, each group is styled on its own">result into</PaneLabel>
-                <DraftField
-                    value={group}
-                    label="group of results"
-                    title="the group of drawn polygons the result goes to: choose one or type a new name; empty: polygons"
-                    placeholder={DrawingUtil.DEFAULT_GROUPS.polygon}
-                    options={DrawingUtil.toGroups(drawings).filter(g => g.kind === 'polygon').map(g => g.group)}
-                    onCommit={setGroup}
-                />
-            </PaneRow>
+            <Box sx={{ mt: '10px' }}>
+                <PaneRow>
+                    <PaneLabel title="the group of drawings the result goes to, each group is styled on its own">result into</PaneLabel>
+                    <DraftField
+                        value={group}
+                        label="group of results"
+                        title="the group of drawn polygons the result goes to: choose one or type a new name; empty: polygons"
+                        placeholder={DrawingUtil.DEFAULT_GROUPS.polygon}
+                        options={DrawingUtil.toGroups(drawings).filter(g => g.kind === 'polygon').map(g => g.group)}
+                        onCommit={setGroup}
+                    />
+                </PaneRow>
+            </Box>
             <Button fullWidth variant="contained" sx={{ mt: '12px' }} disabled={disabled || !canRun || !!slot} title="make a new polygon, the two stay as they are" onClick={run}>{tool}</Button>
             {picks.a && picks.b && !canRun ? <PaneNote>A and B are the same polygon, pick another one.</PaneNote> : null}
 
