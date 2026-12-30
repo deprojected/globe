@@ -48,6 +48,10 @@ export interface IGlobeProps {
      * 0..1, the waterlines of engraved maps, fine lines along the coasts (see WaterlineUtil), 0 for none
      */
     waterlines: number;
+    /**
+     * 0..1, the strength of the paper grain, 0 for none (see PaperUtil)
+     */
+    grain: number;
     waterlineColor: number;
     /**
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)

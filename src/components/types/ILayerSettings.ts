@@ -53,6 +53,10 @@ export interface ILayerSettings {
      */
     washColor: number;
     /**
+     * 0..1, the ground uneven like old paper (see PaperUtil), 0 for none
+     */
+    grain: number;
+    /**
      * the ground colored by its elevation as in a physical atlas (see HypsometricUtil), switched among the items of the style, with the key of the tints (ISymbology.tintKey), off until turned on
      */
     tintsShown: boolean;
@@ -106,6 +110,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     reliefShading: 1,
     wash: 0,
     washColor: 0xffffff,
+    grain: 0,
     tintsShown: false,
     tints: 1,
     waterlinesShown: false,

@@ -23,6 +23,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
 const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight' | 'tints' | 'waterlines'>, label: string, title: string }[] = [
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
     { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
+    { key: 'grain', label: 'grain', title: 'the ground uneven like old paper, with blotches and a fine grain' },
 ];
 
 export interface IStylePanelProps {

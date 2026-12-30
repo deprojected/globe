@@ -25,7 +25,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Mountains drawn as small peaks, ships and sea creatures out of prints of the 16th century, movable and resizable, with waves around them, and a style "vintage" in brown ink on parchment with the seas named in Latin, set in IM Fell English, a typeface of the 17th century (Igino Marini, SIL Open Font License)
 - Hour dial around the north pole: every meridian points to its solar time
 - Hypsometric tints: the ground colored by its elevation as in a physical atlas, the ice sheets white, with a key lying on the globe, placed anywhere
-- Waterlines along the coasts, as on engraved maps
+- Waterlines along the coasts, as on engraved maps, and a paper grain
 - Readout next to the pointer (switched in the view tab): coordinates, elevation (detailed from terrain tiles where they can be fetched), local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences

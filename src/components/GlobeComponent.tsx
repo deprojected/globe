@@ -18,6 +18,7 @@ import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
 import { GlossUtil } from "../utils/GlossUtil";
 import { HypsometricUtil } from "../utils/HypsometricUtil";
 import { WaterlineUtil } from "../utils/WaterlineUtil";
+import { PaperUtil } from "../utils/PaperUtil";
 import { DeviceUtil } from "../utils/DeviceUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 
@@ -101,7 +102,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, tints, waterlines, waterlineColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, grain, tints, waterlines, waterlineColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -227,6 +228,25 @@ function GlobeComponent(props: IGlobeProps) {
         return () => waterlineMap?.dispose();
     }, [waterlineMap]);
     /**
+     * the paper grain (see PaperUtil), its noise is made when it is first shown
+     */
+    const [paperUniforms] = useState(() => PaperUtil.createUniforms());
+    const hasNoise = useRef(false);
+    useEffect(() => {
+        if (grain > 0 && !hasNoise.current) {
+            hasNoise.current = true;
+            const start = performance.now();
+            paperUniforms.uGrainMap.value.dispose();
+            paperUniforms.uGrainMap.value = PaperUtil.toTexture();
+            console.debug(`⚙ paper grain in ${(performance.now() - start).toFixed(0)} ms`);
+        }
+        paperUniforms.uGrain.value = grain;
+        invalidate();
+    }, [grain, paperUniforms, invalidate]);
+    useEffect(() => {
+        return () => paperUniforms.uGrainMap.value.dispose();
+    }, [paperUniforms]);
+    /**
      * the fill of the triangles (see TriangleFillUtil), uniforms only too
      */
     const [triangleFillUniforms] = useState(() => TriangleFillUtil.createUniforms());
@@ -280,6 +300,8 @@ function GlobeComponent(props: IGlobeProps) {
         ...atmosphereLand,
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
             atmosphereLand.onBeforeCompile(shader);
+            // first, so its code runs last, the grain lies over all that is drawn into the ground
+            PaperUtil.patchTerrainShader(shader, paperUniforms);
             // before the ground fill, so its code runs after it, the lines lie over the fills
             WaterlineUtil.patchTerrainShader(shader, waterlineUniforms);
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
@@ -289,8 +311,8 @@ function GlobeComponent(props: IGlobeProps) {
             TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms, TERRAIN_OFF_H);
             BufferFillUtil.patchTerrainShader(shader, bufferFillUniforms);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-waterlines-groundfill-tints-basestyle-trianglefill-bufferfill`,
-    }), [atmosphereLand, waterlineUniforms, groundFillUniform, tintUniforms, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-paper-waterlines-groundfill-tints-basestyle-trianglefill-bufferfill`,
+    }), [atmosphereLand, paperUniforms, waterlineUniforms, groundFillUniform, tintUniforms, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
 
     /**
      * the environment the gloss reflects, created when the gloss is first switched on
