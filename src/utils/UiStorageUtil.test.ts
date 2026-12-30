@@ -50,12 +50,12 @@ describe('UiStorageUtil', () => {
         expect(StyleUtil.isApplied(style, start())).toBe(true);
     });
 
-    it('shows the tints stored before they had a switch where they had a strength', () => {
+    it('shows the tints and the waterlines stored before they had a switch where they had an amount', () => {
         const storage = useMemoryStorage();
-        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0.7 }));
-        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: true, tints: 0.7 });
-        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0 }));
-        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: false, tints: 1 });
+        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0.7, waterlines: 0 }));
+        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: true, tints: 0.7, waterlinesShown: false, waterlines: 0.5 });
+        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0, waterlines: 0.2 }));
+        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.2 });
     });
 
     it('keeps what is stored, missing settings by their defaults, not by the style', () => {

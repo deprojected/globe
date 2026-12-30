@@ -7,7 +7,7 @@ import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 
 /**
- * the display switches, the rotation is not among them: it changes how the globe moves rather than what is drawn, it is switched in the view tab, nor the storms: they are data laid over it, switched among the items, as are the tints, which have a key
+ * the display switches, the rotation is not among them: it changes how the globe moves rather than what is drawn, it is switched in the view tab, nor the storms: they are data laid over it, switched among the items, as are the tints and the waterlines
  */
 const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
     { key: 'dayNight', label: 'day / night', title: 'off: daylight everywhere, lit evenly from the viewer\'s side' },
@@ -17,12 +17,11 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
 ];
 
 /**
- * the display sliders in percent, the relief is not among them: it is shown as its exaggeration, nor the tints: they are an item
+ * the display sliders in percent, the relief is not among them: it is shown as its exaggeration, nor the tints and the waterlines: they are items
  */
-const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight' | 'tints'>, label: string, title: string }[] = [
+const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight' | 'tints' | 'waterlines'>, label: string, title: string }[] = [
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
     { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
-    { key: 'waterlines', label: 'waterlines', title: 'fine lines along the coasts, one after the other out to sea, as on engraved maps, 0 % for none' },
 ];
 
 export interface IStylePanelProps {
@@ -96,12 +95,6 @@ function StylePanelComponent(props: IStylePanelProps) {
                                                 title="the color the image is washed out towards: white for a bright base, i.e. parchment or a dark slate for others"
                                                 value={layers.washColor}
                                                 onChange={washColor => onLayersChange({ ...layers, washColor })}
-                                            />
-                                        ) : key === 'waterlines' ? (
-                                            <PaneColor
-                                                label="color of the waterlines"
-                                                value={layers.waterlineColor}
-                                                onChange={waterlineColor => onLayersChange({ ...layers, waterlineColor })}
                                             />
                                         ) : undefined}
                                     />

@@ -24,7 +24,7 @@ import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, 
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { IAreaLabelSymbol } from "./types/IGeoJsonLayer";
-import { toTintStrength } from "./types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, toTintStrength, toWaterlineOpacity } from "./types/ILayerSettings";
 import { IBufferLook, ICloudLayerLook, IGroundPrintLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
@@ -96,7 +96,7 @@ type TPage =
     | { kind: 'label' }
     | { kind: 'buffer' }
     | { kind: 'scaleBar' | 'compassRose' | 'hourDial' }
-    | { kind: 'tints' }
+    | { kind: 'tints' | 'waterlines' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -313,9 +313,11 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
     const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, buffers, eclipses } = state;
 
-    // at a strength of 0 they count as hidden, shown again they are at full strength
+    // at an amount of 0 they count as hidden, shown again they have the default one
     const tinted = toTintStrength(layers) > 0;
-    const toggleTints = () => onChange({ layers: { ...layers, tintsShown: !tinted, tints: layers.tints || 1 } });
+    const toggleTints = () => onChange({ layers: { ...layers, tintsShown: !tinted, tints: layers.tints || DEFAULT_LAYER_SETTINGS.tints } });
+    const waterlined = toWaterlineOpacity(layers) > 0;
+    const toggleWaterlines = () => onChange({ layers: { ...layers, waterlinesShown: !waterlined, waterlines: layers.waterlines || DEFAULT_LAYER_SETTINGS.waterlines } });
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
     const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
@@ -573,6 +575,21 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
+    if (page?.kind === 'waterlines') {
+        return (
+            <Box>
+                <PageHead crumb="style › items" name="waterlines" onBack={back} eye={{ shown: waterlined, onToggle: toggleWaterlines }} />
+                <PaneSection title="look" />
+                <PanePercentRow label="opacity" title="opacity of the line next to the coast, those farther out are fainter" value={layers.waterlines} onChange={waterlines => onChange({ layers: { ...layers, waterlines } })} />
+                <PaneRow>
+                    <PaneLabel>color</PaneLabel>
+                    <PaneColor label="waterlines color" title="color of the waterlines" value={layers.waterlineColor} onChange={waterlineColor => onChange({ layers: { ...layers, waterlineColor } })} />
+                </PaneRow>
+                <PaneNote>Fine lines along the coasts, one after the other out to sea, as on engraved maps.</PaneNote>
+            </Box>
+        );
+    }
+
     if (page?.kind === 'scaleBar' || page?.kind === 'compassRose' || page?.kind === 'hourDial') {
         const { kind } = page;
         const name = kind === 'scaleBar' ? 'scale bar' : kind === 'compassRose' ? 'compass rose' : 'hour dial';
@@ -670,6 +687,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
             <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
             <PaneItemRow label="tints" shown={tinted} onToggle={toggleTints} onOpen={() => setPage({ kind: 'tints' })} />
+            <PaneItemRow label="waterlines" shown={waterlined} onToggle={toggleWaterlines} onOpen={() => setPage({ kind: 'waterlines' })} />
             <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
             <PaneItemRow label="hour dial" shown={symbology.hourDial.shown} onToggle={() => onChange({ symbology: { ...symbology, hourDial: { ...symbology.hourDial, shown: !symbology.hourDial.shown } } })} onOpen={() => setPage({ kind: 'hourDial' })} />
 

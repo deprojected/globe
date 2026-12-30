@@ -55,7 +55,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlines: 0, waterlineColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
         expect(style.layers[10].look).not.toHaveProperty('features');
         expect(style.layers[10].look).not.toHaveProperty('visible');
@@ -231,9 +231,12 @@ describe('StyleUtil', () => {
     });
 
     it('has waterlines in atlas alone, none in a style saved before there were any', () => {
-        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.waterlines > 0).map(({ id }) => id)).toEqual(['atlas']);
-        const { waterlines, waterlineColor, ...earlier } = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!.display;
-        expect(StyleUtil.sanitize({ name: 'mine', display: earlier })!.display).toMatchObject({ waterlines: 0, waterlineColor: 0xffffff, wash: 0.9 });
+        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.waterlinesShown).map(({ id }) => id)).toEqual(['atlas']);
+        const { waterlinesShown, waterlines, waterlineColor, ...earlier } = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!.display;
+        expect(StyleUtil.sanitize({ name: 'mine', display: earlier })!.display).toMatchObject({ waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff, wash: 0.9 });
+        // saved before they had a switch: shown where they had an opacity
+        expect(StyleUtil.sanitize({ name: 'mine', display: { ...earlier, waterlines: 0.3 } })!.display).toMatchObject({ waterlinesShown: true, waterlines: 0.3 });
+        expect(StyleUtil.sanitize({ name: 'mine', display: { ...earlier, waterlines: 0 } })!.display).toMatchObject({ waterlinesShown: false, waterlines: 0.5 });
     });
 
     it('has the wind of satellite in slate, hidden', () => {

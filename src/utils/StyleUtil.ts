@@ -1,5 +1,5 @@
 import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
-import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting, withTintsShown } from "../components/types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting, withSwitches } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { CompassRoseUtil } from "./CompassRoseUtil";
 import { ElevationUtil } from "./ElevationUtil";
@@ -19,7 +19,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tintsShown', 'tints', 'waterlines', 'waterlineColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tintsShown', 'tints', 'waterlinesShown', 'waterlines', 'waterlineColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -333,7 +333,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tintsShown: false, tints: 1, waterlines: 0.5, waterlineColor: 0x1b2246 },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.5, waterlineColor: 0x1b2246 },
             layers: builtInLayers(ATLAS_LAYERS),
             symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
@@ -343,7 +343,7 @@ export class StyleUtil {
             name: 'physical',
             builtIn: true,
             // colored by elevation, with more relief than atlas
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tintsShown: true, tints: 1, waterlines: 0, waterlineColor: 0x1b2246 },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246 },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
                 // along the steps of the tints
@@ -518,7 +518,7 @@ export class StyleUtil {
         }
         const display: TStyleDisplay = { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) };
         delete display.storms;
-        const storedDisplay = withTintsShown(value.display);
+        const storedDisplay = withSwitches(value.display);
         STYLE_DISPLAY_KEYS.forEach(key => {
             // a style saved before a setting existed takes its default (but the storms, see TStyleDisplay)
             const stored = sanitizeLayerSetting(key, storedDisplay?.[key]);

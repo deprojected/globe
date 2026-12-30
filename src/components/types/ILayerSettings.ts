@@ -57,7 +57,11 @@ export interface ILayerSettings {
      */
     tints: number;
     /**
-     * 0..1, the waterlines of engraved maps, fine lines along the coasts (see WaterlineUtil), 0 for none
+     * the waterlines of engraved maps, fine lines along the coasts (see WaterlineUtil), switched among the items of the style like the tints, off until turned on
+     */
+    waterlinesShown: boolean;
+    /**
+     * 0..1, their opacity, kept while they are hidden (see toWaterlineOpacity)
      */
     waterlines: number;
     waterlineColor: number;
@@ -99,7 +103,8 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     washColor: 0xffffff,
     tintsShown: false,
     tints: 1,
-    waterlines: 0,
+    waterlinesShown: false,
+    waterlines: 0.5,
     waterlineColor: 0xffffff,
 };
 
@@ -109,14 +114,25 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
 export const toTintStrength = ({ tintsShown, tints }: Pick<ILayerSettings, 'tintsShown' | 'tints'>): number => tintsShown ? tints : 0;
 
 /**
- * stored settings from before the tints had a switch of their own: a strength of 0 stood for none, they are at full strength once switched on
+ * the opacity the waterlines are drawn with, 0 while they are hidden
  */
-export const withTintsShown = (stored: any): any => {
-    if (!stored || typeof stored !== 'object' || typeof stored.tintsShown === 'boolean') {
+export const toWaterlineOpacity = ({ waterlinesShown, waterlines }: Pick<ILayerSettings, 'waterlinesShown' | 'waterlines'>): number => waterlinesShown ? waterlines : 0;
+
+/**
+ * stored settings from before the tints and the waterlines had switches of their own: an amount of 0 stood for none, once switched on they have the default one
+ */
+export const withSwitches = (stored: any): any => {
+    if (!stored || typeof stored !== 'object') {
         return stored;
     }
-    const tintsShown = stored.tints > 0;
-    return { ...stored, tintsShown, tints: tintsShown ? stored.tints : 1 };
+    const switched = { ...stored };
+    ([['tintsShown', 'tints'], ['waterlinesShown', 'waterlines']] as const).forEach(([shownKey, amountKey]) => {
+        if (typeof stored[shownKey] !== 'boolean') {
+            switched[shownKey] = stored[amountKey] > 0;
+            switched[amountKey] = switched[shownKey] ? stored[amountKey] : DEFAULT_LAYER_SETTINGS[amountKey];
+        }
+    });
+    return switched;
 };
 
 /**
