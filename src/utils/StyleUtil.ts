@@ -162,7 +162,7 @@ const ATLAS_LAYERS: TLayerOverrides = {
     dateline: {
         visible: true,
         look: {
-            symbol: { type: 'line', color: 0x1b2246, opacity: 0.6, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
+            symbol: { type: 'line', color: 0x1b2246, opacity: 0.3, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
             areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.6, size: 120, offset: 0.75 },
         },
     },
@@ -247,8 +247,8 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     // printed in the dark blue of the oceans' names
     scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5, km: 2000 },
     tintKey: { shown: true, color: 0x1b2246, opacity: 0.9, km: 1500 },
-    compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
-    hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 2000 },
+    compassRose: { shown: true, color: 0x1b2246, opacity: 0.35, lineOpacity: 0.15, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
+    hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 1300 },
     mountains: { shown: false, color: 0x1b2246, opacity: 0.6, km: 250 },
     creatures: { shown: false, color: 0x1b2246, opacity: 0.6, km: 1000, motion: 0.5 },
 };
@@ -411,6 +411,8 @@ export class StyleUtil {
             display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, grain: 0, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246, waterlinesHatched: false },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
+                // stronger than in atlas, over the colors
+                dateline: { ...ATLAS_LAYERS.dateline, look: { ...ATLAS_LAYERS.dateline!.look, symbol: { type: 'line', color: 0x1b2246, opacity: 0.6, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 } } },
                 // along the steps of the tints
                 contours: { ...ATLAS_LAYERS.contours, visible: true },
                 depths: { ...ATLAS_LAYERS.depths, visible: true },
@@ -426,11 +428,11 @@ export class StyleUtil {
                     },
                 },
             }),
-            // the tints are busy enough without the compass rose with its rhumb lines and the hour dial
+            // the tints are busy enough without the compass rose with its rhumb lines and the hour dial, once shown they are stronger than in atlas
             symbology: {
                 ...ATLAS_SYMBOLOGY,
-                compassRose: { ...ATLAS_SYMBOLOGY.compassRose, shown: false },
-                hourDial: { ...ATLAS_SYMBOLOGY.hourDial, shown: false },
+                compassRose: { ...ATLAS_SYMBOLOGY.compassRose, shown: false, opacity: 0.6, lineOpacity: 0.4 },
+                hourDial: { ...ATLAS_SYMBOLOGY.hourDial, shown: false, km: 2000 },
             },
             visibility: emptyVisibility(),
         },
