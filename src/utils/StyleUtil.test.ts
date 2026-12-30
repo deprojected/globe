@@ -215,6 +215,11 @@ describe('StyleUtil', () => {
         expect(StyleUtil.sanitize({ ...style, display: { ...style.display, tintsShown: false, tints: 0.4 } })!.display).toMatchObject({ tintsShown: false, tints: 0.4 });
     });
 
+    it('prints the compass rose and the hour dial in atlas and vintage alone', () => {
+        const shownIn = (kind: 'compassRose' | 'hourDial') => StyleUtil.BUILT_IN.filter(({ symbology }) => symbology[kind].shown).map(({ id }) => id);
+        expect([shownIn('compassRose'), shownIn('hourDial')]).toEqual([['atlas', 'vintage'], ['atlas', 'vintage']]);
+    });
+
     it('colors physical alone by elevation, without fills over it', () => {
         expect(StyleUtil.BUILT_IN.filter(({ display }) => display.tintsShown).map(({ id }) => id)).toEqual(['physical']);
         const { layers } = StyleUtil.BUILT_IN.find(s => s.id === 'physical')!;

@@ -426,7 +426,12 @@ export class StyleUtil {
                     },
                 },
             }),
-            symbology: ATLAS_SYMBOLOGY,
+            // the tints are busy enough without the compass rose with its rhumb lines and the hour dial
+            symbology: {
+                ...ATLAS_SYMBOLOGY,
+                compassRose: { ...ATLAS_SYMBOLOGY.compassRose, shown: false },
+                hourDial: { ...ATLAS_SYMBOLOGY.hourDial, shown: false },
+            },
             visibility: emptyVisibility(),
         },
         {
