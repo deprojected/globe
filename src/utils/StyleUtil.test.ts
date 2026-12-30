@@ -216,8 +216,10 @@ describe('StyleUtil', () => {
     });
 
     it('prints the compass rose and the hour dial in atlas and vintage alone', () => {
-        const shownIn = (kind: 'compassRose' | 'hourDial') => StyleUtil.BUILT_IN.filter(({ symbology }) => symbology[kind].shown).map(({ id }) => id);
+        const shownIn = (kind: 'scaleBar' | 'compassRose' | 'hourDial') => StyleUtil.BUILT_IN.filter(({ symbology }) => symbology[kind].shown).map(({ id }) => id);
         expect([shownIn('compassRose'), shownIn('hourDial')]).toEqual([['atlas', 'vintage'], ['atlas', 'vintage']]);
+        // the globe of a first visit is a photograph, nothing printed on it
+        expect(shownIn('scaleBar')).toEqual(['atlas', 'physical', 'vintage']);
     });
 
     it('colors physical alone by elevation, without fills over it', () => {

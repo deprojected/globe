@@ -232,7 +232,7 @@ function HelpComponent(props: IHelpProps) {
                     A buffer can have several rings, one inside of the other: "+ add a radius" (unfolded), then every click on the globe adds a ring at its distance, until esc or the button stops it; or type a radius in km into the empty field, a negative one for a ring inside of an area. The other fields change the radius of a ring, their ✕ removes it, one always stays. Each ring has its radius written along its line, next to where the first one was clicked, or where there is room for it. Buffers are remembered in this browser.
                 </P>
                 <P>
-                    Scale bar: it lies on the ground, like printed on a globe, at first in the south pacific, and turns and bends with it. "move the scale bar", then click on the globe where its middle goes.
+                    Scale bar: it lies on the ground, like printed on a globe, at first in the south pacific, and turns and bends with it. It is shown in the styles atlas, physical and vintage, in the others once switched on. "move the scale bar", then click on the globe where its middle goes.
                     It runs along the parallel through its middle, like the lines of the graticule, and its length is measured along it, so it is true at any latitude (a long one stays some way off the poles, where the parallels get too short for it), on the flat map too, where it is stretched as the ground around it: compare it with what is close to it, towards the edge of the globe everything looks shorter.
                     Whether it is shown, its length (1000 to 3000 km), its color, its opacity and the font of its numbers are set in the style tab, under cartography; its place is remembered in this browser.
                 </P>

@@ -9,6 +9,7 @@ import { ObjectUtil } from "./ObjectUtil";
 import { ICloudLayerLook, ISymbology } from "../components/types/ISymbology";
 import { CloudUtil } from "./CloudUtil";
 import { WindUtil } from "./WindUtil";
+import { ScaleBarUtil } from "./ScaleBarUtil";
 import { SymbologyUtil } from "./SymbologyUtil";
 import { IFlightTrack } from "../components/types/IFlightTrack";
 import { IGroundLabel } from "../components/types/IGroundLabel";
@@ -391,6 +392,8 @@ export class StyleUtil {
             symbology: {
                 ...SymbologyUtil.defaults(),
                 wind: LIGHT_WIND,
+                // a photograph, nothing printed on it
+                scaleBar: { ...ScaleBarUtil.DEFAULT_LOOK, shown: false },
             },
             visibility: emptyVisibility(),
         },
