@@ -19,6 +19,7 @@ import BufferComponent from './BufferComponent';
 import { BufferLabelUtil } from '../utils/BufferLabelUtil';
 import { GeoJsonLayerUtil } from '../utils/GeoJsonLayerUtil';
 import { GreatCircleUtil } from '../utils/GreatCircleUtil';
+import ScaleBarComponent from './ScaleBarComponent';
 import TriangleComponent from './TriangleComponent';
 import { TriangleUtil } from '../utils/TriangleUtil';
 import GroundLabelComponent from './GroundLabelComponent';
@@ -68,7 +69,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, onSelectElement, onClickMissed } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -185,6 +186,11 @@ function SceneComponent(props: ISceneProps) {
                                 <GroundNameComponent layer={layer} kind={GeoJsonLayerUtil.kindOf(layer)} names={groundNames.get(layer.id)} instant={instant} degS={degS} orderOffset={(geoJsonLayers.length - 1 - index) % 240 * 0.0001} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
                             </group>
                         ))
+                    }
+
+                    {/* the scale bar, placed through the content panel, printed on the ground */}
+                    {
+                        globeComplete && scaleBar && symbology.scaleBar.shown ? <ScaleBarComponent scaleBar={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

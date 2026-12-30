@@ -15,7 +15,7 @@ import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TSnapSettings } from "../utils/SnapUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import DrawingsComponent, { IDrawingControl } from "./DrawingsComponent";
-import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PanePickButton, PaneRow, PaneSection } from "./PaneUi";
+import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PaneLabel, PanePickButton, PaneRow, PaneSection, PaneSelect } from "./PaneUi";
 import { blurOnEnter, WARNING_COLOR } from "./panelStyles";
 import SnapSettingsComponent from "./SnapSettingsComponent";
 import { IBuffer } from "./types/IBuffer";
@@ -24,6 +24,8 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
+import { IScaleBar } from "./types/IScaleBar";
+import { ScaleBarUtil } from "../utils/ScaleBarUtil";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { ITriangle } from "./types/ITriangle";
 
@@ -61,6 +63,13 @@ export interface IFeaturePanelProps {
      */
     picking?: TPickMode;
     onPickingChange: (picking?: TPickMode) => void;
+    /**
+     * the scale bar on the ground, shown or hidden by the style, moving it shows it
+     */
+    scaleBar: IScaleBar;
+    onScaleBarChange: (scaleBar: IScaleBar) => void;
+    scaleBarShown: boolean;
+    onScaleBarShow: () => void;
     /**
      * the triangle whose next corners are picked, so it grows into a strip, undefined stops
      */
@@ -306,7 +315,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, onScaleBarChange, scaleBarShown, onScaleBarShow, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -712,6 +721,26 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 );
             }) : null}
             {warning(!eclipsesStored, 'eclipses')}
+
+            <PaneSection title="scale bar" />
+            <PanePickButton
+                active={picking === 'scaleBar'}
+                disabled={renderActive}
+                idle={scaleBarShown ? 'move the scale bar' : 'show and move the scale bar'}
+                picking="click its new place"
+                title="move the scale bar: click this, then click on the globe where its middle goes"
+                onClick={() => {
+                    onScaleBarShow();
+                    onPickingChange(picking === 'scaleBar' ? undefined : 'scaleBar');
+                }}
+            />
+            <PaneRow>
+                <PaneLabel title="the length of the scale bar on the ground">length</PaneLabel>
+                <PaneSelect aria-label="length of the scale bar" value={scaleBar.km} onChange={e => onScaleBarChange({ ...scaleBar, km: Number(e.target.value) })}>
+                    {ScaleBarUtil.LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
+                </PaneSelect>
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(scaleBar.lon, ScaleBarUtil.toLat(scaleBar))}</Box>
+            </PaneRow>
 
             <PaneSection title={`geodata files · ${uploadedLayers.length}`} />
             {uploadedLayers.map(layer => (

@@ -224,6 +224,11 @@ function HelpComponent(props: IHelpProps) {
                     A buffer can have several rings, one inside of the other: "+ add a radius" (unfolded), then every click on the globe adds a ring at its distance, until esc or the button stops it; or type a radius in km into the empty field, a negative one for a ring inside of an area. The other fields change the radius of a ring, their ✕ removes it, one always stays. Each ring has its radius written along its line, next to where the first one was clicked, or where there is room for it. Buffers are remembered in this browser.
                 </P>
                 <P>
+                    Scale bar: it lies on the ground, like printed on a globe, at first in the south pacific, and turns and bends with it. "move the scale bar", then click on the globe where its middle goes (it does not snap); "length" sets how long it is, 200 to 5000 km.
+                    It runs along the parallel through its middle, like the lines of the graticule, and its length is measured along it, so it is true at any latitude (a long one stays some way off the poles, where the parallels get too short for it), on the flat map too, where it is stretched as the ground around it: compare it with what is close to it, towards the edge of the globe everything looks shorter.
+                    Whether it is shown, its color and its opacity are set in the style's items; its place and length are remembered in this browser.
+                </P>
+                <P>
                     Drawings: "+ point", "+ line" or "+ polygon", then click the places on the globe. Points are placed one after the other until esc. A line or polygon is finished with enter, "finish" or a click on its last place, a polygon also with a click on its first one; backspace or "undo" takes the last place back, esc cancels. A drag still turns the globe.
                     "edges" sets how the sides run, for new elements and (unfolded) for each one: "shortest path" along great circles, "along the grid" straight in longitude and latitude, i.e. along a parallel between two places on it.
                 </P>

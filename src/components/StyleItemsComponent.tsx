@@ -61,6 +61,7 @@ type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
     | { kind: 'buffer' }
+    | { kind: 'scaleBar' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -510,6 +511,23 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
+    if (page?.kind === 'scaleBar') {
+        const look = symbology.scaleBar;
+        const change = (part: Partial<typeof look>) => onChange({ symbology: { ...symbology, scaleBar: { ...look, ...part } } });
+        return (
+            <Box>
+                <PageHead crumb="style › items" name="scale bar" onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
+                <PaneSection title="look" />
+                <PanePercentRow label="opacity" title="opacity of the scale bar" value={look.opacity} onChange={opacity => change({ opacity })} />
+                <PaneRow>
+                    <PaneLabel>color</PaneLabel>
+                    <PaneColor label="scale bar color" title="color of the scale bar and its numbers" value={look.color} onChange={color => change({ color })} />
+                </PaneRow>
+                <PaneNote>Its place and its length are set in content.</PaneNote>
+            </Box>
+        );
+    }
+
     if (windLevel) {
         const key = String(windLevel.level);
         const look = WindUtil.toLevelLook(symbology.wind, windLevel);
@@ -577,6 +595,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
             <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
+            <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
 
             {windLevels.length > 0 ? (
                 <>

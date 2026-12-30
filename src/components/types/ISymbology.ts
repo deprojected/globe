@@ -108,6 +108,18 @@ export interface ICloudLayerLook {
 }
 
 /**
+ * how the scale bar on the ground looks (see ScaleBarUtil), and whether it is shown
+ */
+export interface IScaleBarLook {
+    shown: boolean;
+    color: number;
+    /**
+     * 0..1
+     */
+    opacity: number;
+}
+
+/**
  * how the items of the layers panel look, all items of a kind alike, part of a style (see StyleUtil)
  * the layers panel only decides which items are shown, the geojson layers keep their look with them (see IGeoJsonLayer), also part of a style
  *
@@ -132,4 +144,5 @@ export interface ISymbology {
      * the clouds, where they were fetched (see CloudUtil), shown whenever there is data for the instant
      */
     cloud: Record<TCloudLayer, ICloudLayerLook>;
+    scaleBar: IScaleBarLook;
 }

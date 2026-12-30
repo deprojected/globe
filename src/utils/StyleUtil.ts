@@ -295,6 +295,8 @@ export class StyleUtil {
                 },
                 // hidden as well, once shown black instead of the default colors, shadows on the bright globe rather than white over it
                 cloud: hiddenClouds(0x000000),
+                // printed in the dark blue of the oceans' names
+                scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
             },
             visibility: emptyVisibility(),
         },
@@ -326,6 +328,8 @@ export class StyleUtil {
                 // hidden, once shown as in satellite
                 wind: WindUtil.toHidden(LIGHT_WIND),
                 cloud: hiddenClouds(),
+                // hidden like the names, once shown in the color of the borders
+                scaleBar: { shown: false, color: 0xb5bbd9, opacity: 0.6 },
             },
             visibility: emptyVisibility(),
         },

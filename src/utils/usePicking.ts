@@ -4,6 +4,7 @@ import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
+import { IScaleBar } from "../components/types/IScaleBar";
 import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
@@ -38,6 +39,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     bufferSource: 'the feature for the buffer',
     bufferRadius: 'the radius of the buffer',
     bufferNext: 'another radius of the buffer',
+    scaleBar: 'the scale bar',
 };
 
 export interface IPickHover {
@@ -67,17 +69,18 @@ export interface IPickingProps {
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
+    setScaleBar: Dispatch<SetStateAction<IScaleBar>>;
 }
 
 /**
  * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
- * labels, ends and corners snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
+ * labels, ends and corners snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer and the scale bar do not
  * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -237,6 +240,11 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
                         return;
                     }
+                    if (picking === 'scaleBar') {
+                        const { ground } = pick(hoverEvent.clientX, hoverEvent.clientY);
+                        setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: ground && GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) });
+                        return;
+                    }
                     const place = pickPlace(hoverEvent, free);
                     if (hoverEvent.pointerType === 'touch') {
                         setMousePlace(undefined);
@@ -294,6 +302,15 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             const { ground, named } = pick(e.clientX, e.clientY);
             if (!named && !ground) {
                 NotificationUtil.info(`click on the globe to place ${subject}`);
+                return;
+            }
+            if (picking === 'scaleBar') {
+                if (!ground) {
+                    NotificationUtil.info(`click on the globe to place ${subject}`);
+                    return;
+                }
+                setScaleBar(prev => ({ ...prev, lon: ground.lon, lat: ground.lat }));
+                setPicking(undefined);
                 return;
             }
             if (picking === 'bufferSource') {

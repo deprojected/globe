@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
+import { IScaleBar } from "./types/IScaleBar";
 import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { CaptureSizeContext } from "../utils/useCaptureSize";
@@ -49,6 +50,7 @@ import { ISceneProps } from "./types/ISceneProps";
 import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
+import { ScaleBarUtil } from "../utils/ScaleBarUtil";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
 import ToolsComponent from "./ToolsComponent";
 import SnapMarkerComponent from "./SnapMarkerComponent";
@@ -475,6 +477,14 @@ function UserInterfaceComponent() {
   const [eclipses, setEclipses, eclipsesStored] = useStoredList(EclipseUtil.load, EclipseUtil.save);
 
   /**
+   * where the scale bar lies on the ground and its length, its look and whether it is shown are part of the symbology
+   */
+  const [scaleBar, setScaleBar] = useState<IScaleBar>(ScaleBarUtil.load);
+  useEffect(() => {
+    ScaleBarUtil.save(scaleBar);
+  }, [scaleBar]);
+
+  /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
    */
   const [symbology, setSymbology] = useState<ISymbology>(UiStorageUtil.loadSymbology);
@@ -520,7 +530,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
@@ -735,7 +745,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -757,7 +767,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
         onCancelPicking={stopPlacing}
         cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
@@ -825,6 +835,10 @@ function UserInterfaceComponent() {
               drawings={drawings}
               onDrawingsChange={setDrawings}
               drawingControl={{ ...drawing, start: startDrawing, editId: drawingEdit.id, edit: editDrawing }}
+              scaleBar={scaleBar}
+              onScaleBarChange={setScaleBar}
+              scaleBarShown={symbology.scaleBar.shown}
+              onScaleBarShow={() => setSymbology(prev => ({ ...prev, scaleBar: { ...prev.scaleBar, shown: true } }))}
               snap={snap}
               onSnapChange={setSnap}
               drawingsStored={drawingsStored}

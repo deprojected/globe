@@ -8,6 +8,7 @@ import { LabelSymbolUtil } from "./LabelSymbolUtil";
 import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { WindUtil } from "./WindUtil";
 import { CloudUtil } from "./CloudUtil";
+import { ScaleBarUtil } from "./ScaleBarUtil";
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -74,6 +75,7 @@ export class SymbologyUtil {
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
+            scaleBar: { ...ScaleBarUtil.DEFAULT_LOOK },
         };
     }
 
@@ -111,6 +113,7 @@ export class SymbologyUtil {
             },
             wind: WindUtil.toSanitizedWind(value?.wind),
             cloud: CloudUtil.sanitize(value?.cloud),
+            scaleBar: ScaleBarUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar),
         };
     }
 
