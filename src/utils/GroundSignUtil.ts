@@ -50,7 +50,7 @@ export class GroundSignUtil {
         [toNormalLon(lon + toDeg(x) / Math.cos(lat * GeoUtil.GRAD_TO_RAD)), Math.max(-90, Math.min(90, lat + toDeg(y)))];
 
     /**
-     * at its distance and direction from the middle, for large signs, which would get narrower towards the pole on the grid
+     * at its distance and direction from the middle, for signs at a pole
      */
     static readonly toTruePlace: TToSignPlace = ({ lon, lat }, x, y) => {
         const distance = Math.hypot(x, y) / GreatCircleUtil.EARTH_RADIUS_KM;
@@ -59,6 +59,14 @@ export class GroundSignUtil {
         const sin = Math.sin(phi) * Math.cos(distance) + Math.cos(phi) * Math.sin(distance) * Math.cos(bearing);
         const dLon = Math.atan2(Math.sin(bearing) * Math.sin(distance) * Math.cos(phi), Math.cos(distance) - Math.sin(phi) * sin);
         return [toNormalLon(lon + dLon * GeoUtil.RAD_TO_GRAD), Math.asin(Math.max(-1, Math.min(1, sin))) * GeoUtil.RAD_TO_GRAD];
+    };
+
+    /**
+     * along the parallel at each height, true in width there, for large signs: their lines from west to east follow the parallels
+     */
+    static readonly toParallelPlace: TToSignPlace = ({ lon, lat }, x, y) => {
+        const rowLat = lat + toDeg(y);
+        return [toNormalLon(lon + toDeg(x) / Math.cos(rowLat * GeoUtil.GRAD_TO_RAD)), rowLat];
     };
 
     /**

@@ -1,5 +1,6 @@
 import { CompassRoseUtil } from './CompassRoseUtil';
 import { CreatureUtil } from './CreatureUtil';
+import { GeoUtil } from './GeoUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
 import { LandUtil } from './LandUtil';
 import { SymbologyUtil } from './SymbologyUtil';
@@ -22,9 +23,17 @@ describe('CreatureUtil', () => {
         });
     });
 
-    it('gives each its own cell of the image, true in size at any latitude', () => {
-        const [first, , , , fifth] = CreatureUtil.CREATURES;
-        [first, fifth, CreatureUtil.CREATURES[11]].forEach(creature => {
+    it('gives each its own cell of the image, true in width at any latitude, its rows along the parallels', () => {
+        const [, , , , fifth] = CreatureUtil.CREATURES;
+        CreatureUtil.CREATURES.filter(({ lat }) => lat < 80).forEach(creature => {
+            const { places } = CreatureUtil.toMesh([creature], 1000);
+            const row = places.filter(([, lat]) => Math.abs(lat - places[0][1]) < 1e-9);
+            // along the parallel, which is a little longer than the great circle
+            const [west, east] = [row[0], row.at(-1)!];
+            const width = Math.abs(GeoUtil.GRAD_TO_RAD * (((east[0] - west[0]) % 360 + 360) % 360)) * Math.cos(west[1] * GeoUtil.GRAD_TO_RAD) * GreatCircleUtil.EARTH_RADIUS_KM;
+            expect(width).toBeCloseTo((creature.scale ?? 1) * 1000 * 800 / 430, 3);
+        });
+        [CreatureUtil.CREATURES.find(({ lat }) => lat > 80)!].forEach(creature => {
             const { places } = CreatureUtil.toMesh([creature], 1000);
             const corners = [places[0], places.at(-1)!].map(([lon, lat]) => ({ lon, lat }));
             expect(GreatCircleUtil.toDistanceKm(corners[0], corners[1])).toBeCloseTo((creature.scale ?? 1) * 1000 * Math.hypot(800, 620) / 430, -1);

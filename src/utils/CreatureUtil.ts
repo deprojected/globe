@@ -42,6 +42,11 @@ const FREE_SHARE = 0.6;
 const SHIP_SCALE = 1.2;
 
 /**
+ * beyond this latitude the waves are drawn as circles, elsewhere their rows follow the parallels
+ */
+const POLAR_LAT = 80;
+
+/**
  * ships and sea creatures as on old maps, cut out of prints of the 16th century, with waves around them (see scripts/cut-creatures.mjs), each once and at a fixed place in the open sea
  *
  * @author deprojected
@@ -100,7 +105,7 @@ export class CreatureUtil {
             const column = index % COLUMNS;
             const row = Math.floor(index / COLUMNS);
             return { lon: creature.lon, lat: creature.lat, width: size * CELL_WIDTH, height: size * CELL_HEIGHT, uv: [column / COLUMNS, 1 - (row + 1) / ROWS, (column + 1) / COLUMNS, 1 - row / ROWS] };
-        }), GroundSignUtil.toTruePlace);
+        }), (sign, x, y) => (Math.abs(sign.lat) > POLAR_LAT ? GroundSignUtil.toTruePlace : GroundSignUtil.toParallelPlace)(sign, x, y));
     }
 
 }
