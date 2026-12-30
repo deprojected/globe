@@ -3,7 +3,8 @@ import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "..
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { ElevationUtil } from "./ElevationUtil";
 import { ObjectUtil } from "./ObjectUtil";
-import { ISymbology } from "../components/types/ISymbology";
+import { ICloudLayerLook, ISymbology } from "../components/types/ISymbology";
+import { CloudUtil } from "./CloudUtil";
 import { WindUtil } from "./WindUtil";
 import { SymbologyUtil } from "./SymbologyUtil";
 import { IFlightTrack } from "../components/types/IFlightTrack";
@@ -111,6 +112,24 @@ const ACTIVE_STORAGE_KEY = 'globe.style.v1';
 const FILE_TYPE = 'globe-style';
 const FILE_VERSION = 1;
 
+/**
+ * the wind of the styles with a dark globe: faint, light grey particles moving far per step, fainter towards the ground, so the clouds stay in front
+ */
+const LIGHT_WIND: ISymbology['wind'] = {
+    '250': { opacity: 0.09, advance: 5 },
+    '500': { opacity: 0.06, advance: 5, color: 0xdcdcdc, shown: true },
+    '850': { opacity: 0.03, advance: 5, color: 0xbebebe, shown: true },
+};
+
+/**
+ * the default look of the clouds but hidden, so they look right as soon as they are switched on, in one color where the default ones would not show on the style's ground
+ */
+const hiddenClouds = (color?: number): ISymbology['cloud'] => {
+    const { low, middle, high } = CloudUtil.defaults();
+    const hide = (look: ICloudLayerLook): ICloudLayerLook => ({ ...look, shown: false, color: color ?? look.color });
+    return { low: hide(low), middle: hide(middle), high: hide(high) };
+};
+
 const builtInVisible = (builtIn: TBuiltInLayer): boolean => GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? true;
 
 const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: boolean, look?: Partial<TLayerLook> }>> = {}): IStyleLayer[] =>
@@ -195,12 +214,7 @@ export class StyleUtil {
             layers: builtInLayers(),
             symbology: {
                 ...SymbologyUtil.defaults(),
-                // faint, light grey particles moving far per step, fainter towards the ground, so the clouds stay in front
-                wind: {
-                    '250': { opacity: 0.09, advance: 5 },
-                    '500': { opacity: 0.06, advance: 5, color: 0xdcdcdc, shown: true },
-                    '850': { opacity: 0.03, advance: 5, color: 0xbebebe, shown: true },
-                },
+                wind: LIGHT_WIND,
             },
             visibility: emptyVisibility(),
         },
@@ -279,12 +293,8 @@ export class StyleUtil {
                     '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: false },
                     '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: false },
                 },
-                // hidden as well, once shown dark clouds, fainter than by default, shadows on the bright globe rather than white over it
-                cloud: {
-                    low: { shown: false, opacity: 0.08, color: 0x000000 },
-                    middle: { shown: false, opacity: 0.08, color: 0x000000 },
-                    high: { shown: false, opacity: 0.08, color: 0x000000 },
-                },
+                // hidden as well, once shown black instead of the default colors, shadows on the bright globe rather than white over it
+                cloud: hiddenClouds(0x000000),
             },
             visibility: emptyVisibility(),
         },
@@ -313,17 +323,9 @@ export class StyleUtil {
             }),
             symbology: {
                 ...SymbologyUtil.defaults(),
-                // hidden, once shown faint, light grey particles
-                wind: {
-                    '250': { opacity: 0.06, advance: 5, shown: false },
-                    '500': { advance: 5, color: 0xdcdcdc, shown: false },
-                    '850': { opacity: 0.02, advance: 5, color: 0xbebebe, shown: false },
-                },
-                cloud: {
-                    low: { shown: false, opacity: 0.2, color: 0xffffff },
-                    middle: { shown: false, opacity: 0.2, color: 0xffffff },
-                    high: { shown: false, opacity: 0.2, color: 0xffffff },
-                },
+                // hidden, once shown as in satellite
+                wind: WindUtil.toHidden(LIGHT_WIND),
+                cloud: hiddenClouds(),
             },
             visibility: emptyVisibility(),
         },

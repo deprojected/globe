@@ -1,3 +1,5 @@
+import { ISymbology } from '../components/types/ISymbology';
+import { CloudUtil } from './CloudUtil';
 import { IFlightTrack } from '../components/types/IFlightTrack';
 import { IGeoJsonLayer, TBuiltInLayer } from '../components/types/IGeoJsonLayer';
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings } from '../components/types/ILayerSettings';
@@ -197,6 +199,18 @@ describe('StyleUtil', () => {
         });
         expect(Object.values(satellite.cloud).map(({ shown }) => shown)).toEqual([true, true, true]);
         others.forEach(({ cloud }) => expect(Object.values(cloud).map(({ shown }) => shown)).toEqual([false, false, false]));
+    });
+
+    it('has the wind of satellite in slate, hidden', () => {
+        const [satellite, slate] = ['satellite', 'slate'].map(id => StyleUtil.BUILT_IN.find(s => s.id === id)!.symbology.wind);
+        ['250', '500', '850'].forEach(level => expect(slate[level]).toEqual({ ...satellite[level], shown: false }));
+    });
+
+    it('has the default opacities of the clouds in every built-in style, so they look right once switched on', () => {
+        const toOpacities = (cloud: ISymbology['cloud']) => Object.values(cloud).map(({ opacity }) => opacity);
+        StyleUtil.BUILT_IN.forEach(({ symbology }) => expect(toOpacities(symbology.cloud)).toEqual(toOpacities(CloudUtil.defaults())));
+        // white would not show on the bright globe of atlas
+        expect(Object.values(StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!.symbology.cloud).map(({ color }) => color)).toEqual([0, 0, 0]);
     });
 
     it('ignores the own color of an outline that takes its fill\'s color when comparing', () => {

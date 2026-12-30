@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ICloudLayerLook, TCloudLayer } from "../components/types/ISymbology";
 import { AssetUtil } from "./AssetUtil";
+import { DeviceUtil } from "./DeviceUtil";
 import { IStepIndex, IWindStep, WindUtil } from "./WindUtil";
 
 /**
@@ -31,10 +32,15 @@ export interface ICloudLayer {
      */
     altitude: number;
     /**
+     * the altitudes (meters) of the shells the layer is stacked from, evenly spaced from the lowest: the denser the cover the higher it reaches; a single one for the high clouds, mostly thin cirrus
+     */
+    sublayers: number[];
+    /**
      * the level of the wind (hPa) that moves the layer between the steps (see CloudComponent), within the layer's heights
      */
     windLevel: number;
     /**
+     * of the lowest shell, the ones above follow in steps of SUBLAYER_ORDER_STEP
      * low and middle before the wind below the storms (see WindComponent), high after the storms, before the wind at cruising levels
      */
     renderOrder: number;
@@ -45,7 +51,7 @@ const DIR = 'clouds';
 let indexPromise: Promise<ICloudIndex | undefined> | undefined;
 
 /**
- * the default opacities of earlier versions, replaced by CloudUtil.DEFAULT_OPACITY
+ * the default opacities of earlier versions, replaced by those of CloudUtil.defaults
  */
 const FORMER_DEFAULT_OPACITIES: Record<TCloudLayer, number[]> = { low: [0.8, 0.12], middle: [0.7, 0.12], high: [0.5, 0.12] };
 
@@ -60,29 +66,29 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
 export class CloudUtil {
 
     static readonly LAYERS: ICloudLayer[] = [
-        { key: 'low', channel: 0, altitude: 1500, windLevel: 850, renderOrder: 5.2 },
-        { key: 'middle', channel: 1, altitude: 4500, windLevel: 500, renderOrder: 5.25 },
-        { key: 'high', channel: 2, altitude: 9500, windLevel: 250, renderOrder: 5.45 },
+        { key: 'low', channel: 0, altitude: 1500, sublayers: [1000, 1500, 2000, 2500], windLevel: 850, renderOrder: 5.2 },
+        { key: 'middle', channel: 1, altitude: 4500, sublayers: [4000, 4600, 5200], windLevel: 500, renderOrder: 5.25 },
+        { key: 'high', channel: 2, altitude: 9500, sublayers: [9500], windLevel: 250, renderOrder: 5.45 },
     ];
 
-    /**
-     * the opacity of every layer by default, faint, so the three layers together still let the ground show through
-     */
-    static readonly DEFAULT_OPACITY = 0.2;
+    static readonly SUBLAYER_ORDER_STEP = 0.004;
 
     /**
-     * the color of every layer by default, white
+     * the altitudes of the shells a layer is drawn with: its sublayers, on phones and tablets a single one at the layer's altitude
      */
-    static readonly DEFAULT_COLOR = 0xffffff;
+    static toSublayers(layer: ICloudLayer, touch = DeviceUtil.isTouch()): number[] {
+        return touch ? [layer.altitude] : layer.sublayers;
+    }
 
     /**
-     * all shown, all at DEFAULT_OPACITY, all DEFAULT_COLOR
+     * all shown, the low clouds white and the most opaque, so their stack shows (see ICloudLayer.sublayers), the higher the fainter and the bluer, the high ones a thin veil
+     * a look stored with the default before (all white at 20 %) is kept, it can not be told from one set by hand
      */
     static defaults(): Record<TCloudLayer, ICloudLayerLook> {
         return {
-            low: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
-            middle: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
-            high: { shown: true, opacity: CloudUtil.DEFAULT_OPACITY, color: CloudUtil.DEFAULT_COLOR },
+            low: { shown: true, opacity: 0.33, color: 0xffffff },
+            middle: { shown: true, opacity: 0.21, color: 0xe6eef8 },
+            high: { shown: true, opacity: 0.12, color: 0xc8dcf5 },
         };
     }
 

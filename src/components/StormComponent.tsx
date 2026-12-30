@@ -1,8 +1,8 @@
 import { useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
-import { ClampToEdgeWrapping, CustomBlending, DataTexture, LinearFilter, OneFactor, OneMinusSrcAlphaFactor, RedFormat, RepeatWrapping, ShaderMaterial, Texture } from "three";
+import { useEffect, useMemo } from "react";
+import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Texture } from "three";
 import { DeviceUtil } from "../utils/DeviceUtil";
-import { ElevationUtil } from "../utils/ElevationUtil";
+import { GROUND_PARS, useGroundTexture } from "../utils/useGroundTexture";
 import { applyMoveUniforms, createMoveUniforms, IMoveWind, MOVE_PARS, useMoveWind } from "../utils/useMoveWind";
 import { createWindUniforms, useWindPair, WIND_PARS } from "../utils/useWindPair";
 import { IWindIndex, WindUtil } from "../utils/WindUtil";
@@ -38,10 +38,8 @@ const ALTITUDES = Array.from({ length: SHELL_COUNT }, (_, i) => ALTITUDE_LOW + i
  */
 const SHADE_LOW = 0.6;
 /**
- * the grid of the highest ground (one cell per degree), the stack starts above it: shells below the ground are hidden by it, light storms over high mountains would be missing
+ * the stack starts this far (meters) above the highest ground around: shells below the ground are hidden by it, light storms over high mountains would be missing
  */
-const GROUND_W = 360;
-const GROUND_H = 180;
 const GROUND_MARGIN = 200;
 /**
  * the level of the wind (hPa) the storms move with between the steps: thunderstorm cells move with the mid troposphere (the steering flow, about 500 to 700 hPa), not with the jet
@@ -95,7 +93,7 @@ void main() {
 const FRAGMENT = /* glsl */`
 varying vec2 vUv;
 uniform float uShell;
-uniform sampler2D uGround;
+${GROUND_PARS}
 ${WIND_PARS}
 ${MOVE_PARS}
 vec3 radarColor( float dbz ) {
@@ -120,7 +118,7 @@ void main() {
         discard;
     }
     // the ground in shells above the lowest, -1 is a full step below it
-    float ground = max( ( texture2D( uGround, vUv ).r * 255.0 * ${ElevationUtil.HIGHEST_STEP_M.toFixed(1)} + ${GROUND_MARGIN.toFixed(1)} - ${ALTITUDE_LOW.toFixed(1)} ) / ${ALTITUDE_STEP.toFixed(1)}, -1.0 );
+    float ground = max( ( groundMeters( vUv ) + ${GROUND_MARGIN.toFixed(1)} - ${ALTITUDE_LOW.toFixed(1)} ) / ${ALTITUDE_STEP.toFixed(1)}, -1.0 );
     float weight = shellWeight( uShell, ground, dbz );
     if ( weight <= 0.0 ) {
         discard;
@@ -158,27 +156,7 @@ function StormComponent(props: IStormProps) {
     const moveWind = useMemo<IMoveWind>(() => moveLevel.pair ? moveLevel : { index, pair: span ? pair : undefined }, [moveLevel, index, span, pair]);
 
     // undefined until the elevation is loaded, the stack starts at the lowest shell everywhere until then
-    const [ground, setGround] = useState<Texture>();
-    useEffect(() => {
-        let cancelled = false;
-        let texture: Texture | undefined;
-        ElevationUtil.loadSource().then(({ image }) => {
-            if (cancelled) {
-                return;
-            }
-            texture = new DataTexture(ElevationUtil.toHighest(image, GROUND_W, GROUND_H), GROUND_W, GROUND_H, RedFormat);
-            texture.minFilter = LinearFilter;
-            texture.magFilter = LinearFilter;
-            texture.wrapS = RepeatWrapping;
-            texture.wrapT = ClampToEdgeWrapping;
-            texture.needsUpdate = true;
-            setGround(texture);
-        }).catch(e => console.warn('storms: elevation not loaded', e));
-        return () => {
-            cancelled = true;
-            texture?.dispose();
-        };
-    }, []);
+    const ground = useGroundTexture();
 
     // the shells share the uniform objects, only uShell is their own
     const uniforms = useMemo(() => ({ ...createWindUniforms(index), ...createMoveUniforms(), uGround: { value: null as Texture | null } }), [index]);

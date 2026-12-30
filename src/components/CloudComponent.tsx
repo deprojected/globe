@@ -3,7 +3,8 @@ import { useEffect, useMemo } from "react";
 import { Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Texture, Vector3 } from "three";
 import { CloudUtil, ICloudIndex, ICloudLayer } from "../utils/CloudUtil";
 import { GeoUtil } from "../utils/GeoUtil";
-import { applyMoveUniforms, createMoveUniforms, MOVE_PARS, TMoveUniforms, useMoveWind } from "../utils/useMoveWind";
+import { applyMoveUniforms, createMoveUniforms, MOVE_PARS, useMoveWind } from "../utils/useMoveWind";
+import { GROUND_PARS, useGroundTexture } from "../utils/useGroundTexture";
 import { useWindPair } from "../utils/useWindPair";
 import { IWindIndex, WindUtil } from "../utils/WindUtil";
 import SphereCapComponent from "./SphereCapComponent";
@@ -37,6 +38,14 @@ const COVER_FROM = 0.1;
  */
 const NIGHT_COLOR = [0.06, 0.07, 0.09];
 const NIGHT_OPACITY = 0.35;
+/**
+ * how much darker the foot of a dense layer is than its top, white on white would show no volume
+ */
+const SHADE_LOW = 0.55;
+/**
+ * the most shells a layer is stacked from (see ICloudLayer.sublayers)
+ */
+const SUBLAYERS_MAX = Math.max(...CloudUtil.LAYERS.map(layer => layer.sublayers.length));
 
 const VERTEX = /* glsl */`
 varying vec2 vUv;
@@ -58,7 +67,20 @@ uniform float uOpacity;
 uniform vec3 uColor;
 uniform vec3 uSun;
 uniform float uDayNight;
+// the shell within its layer, 0 is the lowest, how many there are, the altitude of the lowest and the distance between them in meters
+uniform float uShell;
+uniform float uShellCount;
+uniform float uAltitudeLow;
+uniform float uAltitudeStep;
+${GROUND_PARS}
 ${MOVE_PARS}
+// how much of the layer a shell holds: the lowest all, the ones above the more the denser the cover, the highest where the sky is fully covered
+// over high ground (in shells above the lowest) the shells above it hold as much as the lowest, those below are kept, the ground of the grid is the highest around and valleys lie lower
+float shellWeight( float shell, float ground, float cover ) {
+    float rise = max( shell - ground, 0.0 ) / max( uShellCount - 1.0, 1.0 );
+    float from = mix( ${COVER_FROM.toFixed(2)}, 1.0, rise );
+    return rise <= 0.0 ? 1.0 : smoothstep( from - 0.3, from, cover );
+}
 void main() {
     // the shell's uvs are equirectangular, lon -180 at the left, lat -90 at the bottom (see SphereCapUtil.createUvs)
     vec2 lonLat = vec2( vUv.x * 360.0 - 180.0, vUv.y * 180.0 - 90.0 );
@@ -74,15 +96,29 @@ void main() {
     float day = mix( 1.0, smoothstep( -0.12, 0.12, dot( position, uSun ) ), uDayNight );
     vec3 color = mix( vec3( ${NIGHT_COLOR.map(c => c.toFixed(2)).join(', ')} ), uColor, day );
     alpha *= mix( ${NIGHT_OPACITY.toFixed(2)}, 1.0, day );
-    if ( alpha <= 0.002 ) {
+    float ground = max( ( groundMeters( vUv ) - uAltitudeLow ) / uAltitudeStep, 0.0 );
+    float weight = shellWeight( uShell, ground, cover );
+    float below = 0.0;
+    float total = 0.0;
+    for ( int i = 0; i < ${SUBLAYERS_MAX}; i ++ ) {
+        float w = float( i ) < uShellCount ? shellWeight( float( i ), ground, cover ) : 0.0;
+        total += w;
+        below += float( i ) <= uShell ? w : 0.0;
+    }
+    // shared out so that the shells of a layer, drawn over each other, are as opaque as alpha
+    alpha = 1.0 - pow( 1.0 - min( alpha, 0.999 ), weight / total );
+    // darker towards the foot, the top has the full color
+    color *= mix( ${SHADE_LOW.toFixed(2)}, 1.0, below / total );
+    if ( alpha <= 0.0005 ) {
         discard;
     }
     gl_FragColor = vec4( color * alpha, alpha );
 }
 `;
 
-const createMaterial = (index: ICloudIndex, layer: ICloudLayer) => new ShaderMaterial({
-    uniforms: {
+const createUniforms = (index: ICloudIndex, layer: ICloudLayer) => {
+    const altitudes = CloudUtil.toSublayers(layer);
+    return {
         uCloudA: { value: null as Texture | null },
         uCloudB: { value: null as Texture | null },
         uMix: { value: 0 },
@@ -93,8 +129,19 @@ const createMaterial = (index: ICloudIndex, layer: ICloudLayer) => new ShaderMat
         uColor: { value: new Color(1, 1, 1) },
         uSun: { value: new Vector3(1, 0, 0) },
         uDayNight: { value: 1 },
+        uShellCount: { value: altitudes.length },
+        uAltitudeLow: { value: altitudes[0] },
+        uAltitudeStep: { value: altitudes.length > 1 ? altitudes[1] - altitudes[0] : 1000 },
+        uGround: { value: null as Texture | null },
         ...createMoveUniforms(),
-    },
+    };
+};
+
+/**
+ * the shells of a layer share its uniform objects, only uShell is their own
+ */
+const createMaterial = (uniforms: ReturnType<typeof createUniforms>, shell: number) => new ShaderMaterial({
+    uniforms: { ...uniforms, uShell: { value: shell } },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     transparent: true,
@@ -108,10 +155,11 @@ const createMaterial = (index: ICloudIndex, layer: ICloudLayer) => new ShaderMat
 });
 
 /**
- * the cloud cover GFS gives for the instant (see scripts/fetch-wind.js, CloudUtil), in three shells, low, middle and high, each as opaque as the style says where its cover is full
+ * the cloud cover GFS gives for the instant (see scripts/fetch-wind.js, CloudUtil), in three layers, low, middle and high, each as opaque as the style says where its cover is full
  * between the 3 hourly images each layer moves with its level of the wind (see ICloudLayer.windLevel) and blends, so clouds drift rather than fade, clouds forming or dissolving still fade
  * in the style's color of the layer by day (white by default) and faint dark grey by night
- * a proof of concept: flat shells, no shadows, no lighting beyond day and night
+ * the low and the middle layer are stacks of shells (see ICloudLayer.sublayers), the denser the cover the higher it reaches: an assumption for the look, the data has the cover only, not the thickness
+ * a proof of concept: no shadows, no lighting beyond day and night and the darker foot of the stacks
  */
 function CloudComponent(props: ICloudProps) {
 
@@ -127,14 +175,18 @@ function CloudComponent(props: ICloudProps) {
     const windMiddle = useMoveWind(windLevels, CloudUtil.LAYERS[1].windLevel, instant);
     const windHigh = useMoveWind(windLevels, CloudUtil.LAYERS[2].windLevel, instant);
 
-    const materials = useMemo(() => CloudUtil.LAYERS.map(layer => createMaterial(index, layer)), [index]);
-    useEffect(() => () => materials.forEach(material => material.dispose()), [materials]);
+    const ground = useGroundTexture();
+
+    const layerUniforms = useMemo(() => CloudUtil.LAYERS.map(layer => createUniforms(index, layer)), [index]);
+    const materials = useMemo(() => CloudUtil.LAYERS.map((layer, i) => CloudUtil.toSublayers(layer).map((_, shell) => createMaterial(layerUniforms[i], shell))), [layerUniforms]);
+    useEffect(() => () => materials.flat().forEach(material => material.dispose()), [materials]);
 
     useEffect(() => {
         const [lon, lat] = GeoUtil.getSubsolarPoint(instant);
         const sun = GeoUtil.toUnitVector(lon, lat);
         [windLow, windMiddle, windHigh].forEach((wind, i) => {
-            const { uniforms } = materials[i];
+            const uniforms = layerUniforms[i];
+            uniforms.uGround.value = ground ?? null;
             uniforms.uCloudA.value = pair?.a ?? null;
             uniforms.uCloudB.value = pair?.b ?? null;
             // relative to the pair loaded, which may still be the previous one
@@ -143,19 +195,19 @@ function CloudComponent(props: ICloudProps) {
             uniforms.uDayNight.value = dayNight ? 1 : 0;
             uniforms.uOpacity.value = look[CloudUtil.LAYERS[i].key].opacity;
             uniforms.uColor.value.setHex(look[CloudUtil.LAYERS[i].key].color);
-            applyMoveUniforms(uniforms as TMoveUniforms, wind, pair, instant);
+            applyMoveUniforms(uniforms, wind, pair, instant);
         });
         invalidate();
-    }, [materials, pair, windLow, windMiddle, windHigh, instant, dayNight, look, invalidate]);
+    }, [layerUniforms, ground, pair, windLow, windMiddle, windHigh, instant, dayNight, look, invalidate]);
 
     return (
         <>
             {
-                CloudUtil.LAYERS.map((layer, i) => (
-                    <mesh key={layer.key} visible={!!span && !!pair && look[layer.key].shown && look[layer.key].opacity > 0} material={materials[i]} renderOrder={layer.renderOrder} castShadow={false} receiveShadow={false} frustumCulled={false}>
-                        <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffHAt(layer.altitude, reliefHeight)} latA={90} latB={-90} />
+                CloudUtil.LAYERS.flatMap((layer, i) => CloudUtil.toSublayers(layer).map((altitude, shell) => (
+                    <mesh key={`${layer.key}-${shell}`} visible={!!span && !!pair && look[layer.key].shown && look[layer.key].opacity > 0} material={materials[i][shell]} renderOrder={layer.renderOrder + shell * CloudUtil.SUBLAYER_ORDER_STEP} castShadow={false} receiveShadow={false} frustumCulled={false}>
+                        <SphereCapComponent degS={degS} segW={360} segH={180} offH={WindUtil.toOffHAt(altitude, reliefHeight)} latA={90} latB={-90} />
                     </mesh>
-                ))
+                )))
             }
         </>
     );

@@ -12,7 +12,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `SunCompoment` (sic) / `MoonComponent` | sun light + sprite, moon + its track |
 | `TerminatorComponent` | day/night line with the twilight ends |
 | `WindComponent` | GPU particle trails per wind level (one instance per level, keyed by level) |
-| `StormComponent` / `CloudComponent` | radar reflectivity as a stack of shells (12, 3 on touch devices; height derived from the dBZ, starting above the ground) / three cloud shells, moved by the wind between steps |
+| `StormComponent` / `CloudComponent` | radar reflectivity as a stack of shells (12, 3 on touch devices; height derived from the dBZ, starting above the ground) / three cloud layers, low and middle as stacks (4 / 3 / 1 shells, single ones on touch devices; `CloudUtil.toSublayers`), both read the terrain through `useGroundTexture`, moved by the wind between steps |
 | `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
 | `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (the feature itself, outlines, with gaps for the radii, which a `GroundNameComponent` of its own draws; on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
