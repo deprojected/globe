@@ -13,6 +13,10 @@ export interface ILayerSettings {
     dayNight: boolean;
     atmosphere: boolean;
     /**
+     * the varnish of a globe on a desk with a lamp above it (see GlossUtil), only while day and night are off, off for a dull surface like paper
+     */
+    gloss: boolean;
+    /**
      * the earth's axis on the globe, the sun's daily path on the flat disc (see AxisComponent), off until turned on
      */
     axis: boolean;
@@ -92,6 +96,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     terminator: true,
     dayNight: true,
     atmosphere: true,
+    gloss: true,
     axis: false,
     storms: false,
     rotation: true,

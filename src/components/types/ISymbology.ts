@@ -169,4 +169,8 @@ export interface ISymbology {
      * the ring of 24 hours around the north pole
      */
     hourDial: IGroundPrintLook;
+    /**
+     * the mountains as small drawings, its km is about the width of one (see MountainUtil)
+     */
+    mountains: IGroundPrintLook;
 }

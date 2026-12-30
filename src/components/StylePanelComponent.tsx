@@ -13,6 +13,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
     { key: 'dayNight', label: 'day / night', title: 'off: daylight everywhere, lit evenly from the viewer\'s side' },
     { key: 'terminator', label: 'terminator' },
     { key: 'atmosphere', label: 'atmosphere' },
+    { key: 'gloss', label: 'gloss', title: 'the globe varnished, with the reflections of lamps, only while day / night is off; off: dull like paper' },
     { key: 'axis', label: 'axis', title: 'the earth\'s axis on the globe, the sun\'s daily path on the flat disc' },
 ];
 

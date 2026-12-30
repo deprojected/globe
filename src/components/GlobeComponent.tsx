@@ -570,7 +570,8 @@ function GlobeComponent(props: IGlobeProps) {
                         color={new Color(0x000000)}
                         // the alpha of the specular image is a water mask (1 on water, about 0.27 on antarctic ice, 0 on land)
                         specularIntensityMap={sourceMaps.specular}
-                        specularIntensity={1.00}
+                        // none in even light without the gloss, the lamp would shine on paper
+                        specularIntensity={dayNight || gloss ? 1.00 : 0.00}
                         roughness={0.40}
                         reflectivity={0.50}
                         wireframe={false}

@@ -6,7 +6,7 @@ import { NotEqualStencilFunc, ReplaceStencilOp } from "three";
  * with these material settings every pixel of a line is blended once: the first fragment writes the line's stencil value, later fragments of the same value are discarded
  * lines with different values do not hide each other, the stencil is cleared every frame (autoClear, requires stencil: true on the canvas)
  *
- * stencil values: flights 1-7, great circles 8-11, eclipses 12-15, triangles 16-19, buffers 20-23, geojson layers 24-253, the rhumb lines of the compass rose 254, the rubberband 255
+ * stencil values: flights 1-7, great circles 8-11, eclipses 12-15, triangles 16-19, buffers 20-23, geojson layers 24-252, the mountains 253, the rhumb lines of the compass rose 254, the rubberband 255
  *
  * @author deprojected
  * @since 13.12.2026
@@ -19,6 +19,11 @@ export class LineStencilUtil {
     static readonly RUBBERBAND_REF = 255;
 
     static readonly RHUMB_REF = 254;
+
+    /**
+     * where the signs of the mountains overlap, the one drawn first stays (see MountainComponent)
+     */
+    static readonly MOUNTAIN_REF = 253;
 
     static flightRef(index: number): number {
         return 1 + index % 7;
@@ -41,7 +46,7 @@ export class LineStencilUtil {
     }
 
     static geoJsonRef(index: number): number {
-        return 24 + index % 230;
+        return 24 + index % 229;
     }
 
     /**

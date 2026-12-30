@@ -55,7 +55,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
         expect(style.layers[10].look).not.toHaveProperty('features');
         expect(style.layers[10].look).not.toHaveProperty('visible');
@@ -86,7 +86,7 @@ describe('StyleUtil', () => {
             expect(StyleUtil.isApplied(earlier, state)).toBe(true);
         });
         // of the built-in ones satellite shows them, the others do not, whatever was shown before
-        [stormy, calm].forEach(state => expect(StyleUtil.BUILT_IN.map(builtIn => [builtIn.id, StyleUtil.apply(builtIn, state).layers.storms])).toEqual([['satellite', true], ['atlas', false], ['physical', false], ['slate', false]]));
+        [stormy, calm].forEach(state => expect(StyleUtil.BUILT_IN.map(builtIn => [builtIn.id, StyleUtil.apply(builtIn, state).layers.storms])).toEqual([['satellite', true], ['atlas', false], ['physical', false], ['vintage', false], ['slate', false]]));
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data and rotation', () => {
@@ -230,8 +230,8 @@ describe('StyleUtil', () => {
         expect(['contours', 'depths', 'rivers'].map(id => applied.find(l => l.id === id)!.visible)).toEqual([false, false, true]);
     });
 
-    it('has waterlines in atlas alone, none in a style saved before there were any', () => {
-        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.waterlinesShown).map(({ id }) => id)).toEqual(['atlas']);
+    it('has waterlines in atlas and vintage, none in a style saved before there were any', () => {
+        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.waterlinesShown).map(({ id }) => id)).toEqual(['atlas', 'vintage']);
         const { waterlinesShown, waterlines, waterlineColor, ...earlier } = StyleUtil.BUILT_IN.find(s => s.id === 'atlas')!.display;
         expect(StyleUtil.sanitize({ name: 'mine', display: earlier })!.display).toMatchObject({ waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff, wash: 0.9 });
         // saved before they had a switch: shown where they had an opacity

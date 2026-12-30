@@ -19,6 +19,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `GroundPrintComponent` | what is printed on the ground, the scale bar and the key of the tints (`kind`): one texture on a grid with rows along parallels (the place is content, `scaleBar` / `tintKey`; size, look and visibility `symbology.scaleBar` / `.tintKey`; the key only while the tints are shown, `toTintStrength(layers)` > 0; the tints and their key are set on the page "tints") |
 | `CompassRoseComponent` | the compass rose, a `GroundPrintComponent` too, with its rhumb lines over the sea (`compassRose`, `symbology.compassRose`; stencil `RHUMB_REF`) |
 | `HourDialComponent` | the ring of 24 hours around the north pole, a `GroundPrintComponent` whose texture is turned with the sun (`rotation`), the mesh stays (`symbology.hourDial`, nothing in content) |
+| `MountainComponent` | the mountains as small drawings, one mesh without the depth test, the southern signs first, which keep their pixels in the stencil (`symbology.mountains`, `MOUNTAIN_REF`) |
 | `RubberbandComponent` | the dashed lines to the mouse while a great circle, a triangle or a buffer is placed, and a line or polygon while it is drawn |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
 | `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |

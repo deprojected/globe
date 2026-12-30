@@ -9,6 +9,7 @@ import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroupEyeUtil } from "../utils/GroupEyeUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { HourDialUtil } from "../utils/HourDialUtil";
+import { MountainUtil } from "../utils/MountainUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
 import { IStyleState } from "../utils/StyleUtil";
 import { SymbolUtil } from "../utils/SymbolUtil";
@@ -62,14 +63,14 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string
 /**
  * what is printed on the ground, for the sizes each of them comes in
  */
-const GROUND_PRINTS = { scaleBar: ScaleBarUtil, tintKey: TintKeyUtil, compassRose: CompassRoseUtil, hourDial: HourDialUtil };
+const GROUND_PRINTS = { scaleBar: ScaleBarUtil, tintKey: TintKeyUtil, compassRose: CompassRoseUtil, hourDial: HourDialUtil, mountains: MountainUtil };
 
 /**
  * the rows all of them have: size, opacity and color, the children go before the color
  */
 const GroundPrintRows = (props: { kind: keyof typeof GROUND_PRINTS, name: string, colorTitle: string, look: IGroundPrintLook, onChange: (change: Partial<IGroundPrintLook>) => void, children?: ReactNode }) => {
     const { kind, name, colorTitle, look, onChange, children } = props;
-    const sizeName = kind === 'compassRose' || kind === 'hourDial' ? 'diameter' : 'length';
+    const sizeName = kind === 'compassRose' || kind === 'hourDial' ? 'diameter' : kind === 'mountains' ? 'size' : 'length';
     return (
         <>
             <PaneRow>
@@ -95,7 +96,7 @@ type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
     | { kind: 'buffer' }
-    | { kind: 'scaleBar' | 'compassRose' | 'hourDial' }
+    | { kind: 'scaleBar' | 'compassRose' | 'hourDial' | 'mountains' }
     | { kind: 'tints' | 'waterlines' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
@@ -594,10 +595,10 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
-    if (page?.kind === 'scaleBar' || page?.kind === 'compassRose' || page?.kind === 'hourDial') {
+    if (page?.kind === 'scaleBar' || page?.kind === 'compassRose' || page?.kind === 'hourDial' || page?.kind === 'mountains') {
         const { kind } = page;
-        const name = kind === 'scaleBar' ? 'scale bar' : kind === 'compassRose' ? 'compass rose' : 'hour dial';
-        const colorTitle = kind === 'scaleBar' ? 'color of the scale bar and its numbers' : kind === 'compassRose' ? 'color of the compass rose and the rhumb lines' : 'color of the hour dial';
+        const name = kind === 'scaleBar' ? 'scale bar' : kind === 'compassRose' ? 'compass rose' : kind === 'mountains' ? 'mountains' : 'hour dial';
+        const colorTitle = kind === 'scaleBar' ? 'color of the scale bar and its numbers' : kind === 'compassRose' ? 'color of the compass rose and the rhumb lines' : `color of the ${name}`;
         const look: IGroundPrintLook = symbology[kind];
         const change = (part: Partial<IGroundPrintLook>) => onChange({ symbology: { ...symbology, [kind]: { ...look, ...part } } });
         return (
@@ -617,7 +618,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         </>
                     ) : null}
                 </GroundPrintRows>
-                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : 'Its place is set in content.'}</PaneNote>
+                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : kind === 'mountains' ? 'Drawn where the ground rises steeply, the smaller, the more of them.' : 'Its place is set in content.'}</PaneNote>
             </Box>
         );
     }
@@ -696,7 +697,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
     const contentKinds = Object.values(kinds);
     const contentCount = count(contentKinds.reduce((sum, { shown }) => sum + shown, 0), contentKinds.reduce((sum, { all }) => sum + all, 0));
-    const cartography = [symbology.scaleBar.shown, tinted, waterlined, symbology.compassRose.shown, symbology.hourDial.shown];
+    const cartography = [symbology.scaleBar.shown, tinted, waterlined, symbology.mountains.shown, symbology.compassRose.shown, symbology.hourDial.shown];
 
     return (
         <Box>
@@ -719,6 +720,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                     <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
                     <PaneItemRow label="tints" shown={tinted} onToggle={toggleTints} onOpen={() => setPage({ kind: 'tints' })} />
                     <PaneItemRow label="waterlines" shown={waterlined} onToggle={toggleWaterlines} onOpen={() => setPage({ kind: 'waterlines' })} />
+                    <PaneItemRow label="mountains" shown={symbology.mountains.shown} onToggle={() => onChange({ symbology: { ...symbology, mountains: { ...symbology.mountains, shown: !symbology.mountains.shown } } })} onOpen={() => setPage({ kind: 'mountains' })} />
                     <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
                     <PaneItemRow label="hour dial" shown={symbology.hourDial.shown} onToggle={() => onChange({ symbology: { ...symbology, hourDial: { ...symbology.hourDial, shown: !symbology.hourDial.shown } } })} onOpen={() => setPage({ kind: 'hourDial' })} />
                 </>

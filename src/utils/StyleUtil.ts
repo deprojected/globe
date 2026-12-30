@@ -19,7 +19,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tintsShown', 'tints', 'waterlinesShown', 'waterlines', 'waterlineColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'gloss', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tintsShown', 'tints', 'waterlinesShown', 'waterlines', 'waterlineColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -247,6 +247,63 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     tintKey: { shown: true, color: 0x1b2246, opacity: 0.9, km: 1500 },
     compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
     hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 2000 },
+    mountains: { shown: false, color: 0x1b2246, opacity: 0.6, km: 250 },
+};
+
+/**
+ * vintage: brown ink on parchment, a dull red for the compass rose
+ */
+const INK = 0x3d2614;
+const FADED_INK = 0x6b4a2a;
+const PARCHMENT = 0xffeabc;
+const PARCHMENT_LAND = 0xffdb9e;
+const RED_INK = 0x8a2a1c;
+
+const inkNames = (size: number, opacity: number, fontStyle: 'plain' | 'italic', offset: number): TLayerLook['areaLabels'] =>
+    ({ type: 'areaText', shown: true, font: 'serif', fontStyle, color: INK, opacity, size, offset });
+
+const inkLines = (opacity: number): TLayerLook['symbol'] =>
+    ({ type: 'line', color: FADED_INK, opacity, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 });
+
+/**
+ * the layers of vintage, all in ink, land and sea filled like paper, as the satellite image would show through the wash
+ */
+const VINTAGE_LAYERS: TLayerOverrides = {
+    countries: {
+        look: {
+            symbol: {
+                type: 'fill', color: PARCHMENT_LAND, opacity: 0.85, bandOpacity: 0.55, bandWidth: 120,
+                outline: { color: INK, opacity: 0.55, width: 1.5, dashed: false },
+                outlineFromFill: false,
+            },
+            areaLabels: inkNames(250, 0.85, 'plain', 0.75),
+        },
+    },
+    oceans: {
+        look: {
+            symbol: {
+                type: 'fill', color: PARCHMENT, opacity: 0.9, bandOpacity: 0.8, bandWidth: 0,
+                outline: { color: PARCHMENT, opacity: 0, width: 1, dashed: false },
+                outlineFromFill: false,
+            },
+            areaLabels: inkNames(200, 0.75, 'italic', 0.75),
+        },
+    },
+    // hidden: too many names between the mountains
+    cities: {
+        visible: false,
+        look: {
+            symbol: { type: 'point', color: INK, opacity: 0.6, size: 4, bandOpacity: 0.75, bandWidth: 20 },
+            areaLabels: inkNames(75, 0.7, 'plain', 0.75),
+        },
+    },
+    rivers: { look: { symbol: inkLines(0.4), areaLabels: { ...inkNames(60, 0.6, 'italic', 0), shown: false } } },
+    circles: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.45, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, overrides: { 'tropic': { color: RED_INK }, 'polar circle': { color: RED_INK } }, areaLabels: inkNames(120, 0.6, 'italic', 0) } },
+    graticule: { look: { symbol: inkLines(0.3), overrides: { '15°': { color: FADED_INK, opacity: 0.35 }, '5°': { color: FADED_INK, opacity: 0.12 } }, areaLabels: { ...inkNames(120, 0.5, 'italic', 0), shown: false } } },
+    // hidden, there was none in the days of such maps, nor the lines of equal elevation
+    dateline: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.5, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, areaLabels: inkNames(120, 0.6, 'italic', 0.75) } },
+    contours: { look: { symbol: inkLines(0.4), areaLabels: inkNames(60, 0.6, 'italic', 0) } },
+    depths: { look: { symbol: inkLines(0.35), areaLabels: inkNames(60, 0.6, 'italic', 0) } },
 };
 
 /**
@@ -296,7 +353,7 @@ const toStored = (style: IStyle) => ({
 });
 
 /**
- * named looks of the globe, saved in the browser, exported and imported as json files, four of them come with the app
+ * named looks of the globe, saved in the browser, exported and imported as json files, five of them come with the app
  *
  * @author deprojected
  * @since 12.12.2026
@@ -308,6 +365,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
+     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), waterlines, a red compass rose, land and sea in plain fills instead of the image, no cities
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -333,7 +391,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.5, waterlineColor: 0x1b2246 },
+            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.5, waterlineColor: 0x1b2246 },
             layers: builtInLayers(ATLAS_LAYERS),
             symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
@@ -343,7 +401,7 @@ export class StyleUtil {
             name: 'physical',
             builtIn: true,
             // colored by elevation, with more relief than atlas
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246 },
+            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246 },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
                 // along the steps of the tints
@@ -362,6 +420,23 @@ export class StyleUtil {
                 },
             }),
             symbology: ATLAS_SYMBOLOGY,
+            visibility: emptyVisibility(),
+        },
+        {
+            id: 'vintage',
+            name: 'vintage',
+            builtIn: true,
+            // paper instead of varnish, nearly flat, the mountains are drawn
+            display: { dayNight: false, terminator: false, atmosphere: false, gloss: false, axis: false, storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), reliefShading: 0.1, wash: 1, washColor: PARCHMENT, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.55, waterlineColor: FADED_INK },
+            layers: builtInLayers(VINTAGE_LAYERS),
+            symbology: {
+                ...ATLAS_SYMBOLOGY,
+                scaleBar: { shown: true, color: INK, opacity: 0.8, km: 2000 },
+                tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500 },
+                compassRose: { shown: true, color: RED_INK, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
+                hourDial: { shown: true, color: INK, opacity: 0.7, km: 2000 },
+                mountains: { shown: true, color: INK, opacity: 0.65, km: 300 },
+            },
             visibility: emptyVisibility(),
         },
         {
@@ -396,6 +471,7 @@ export class StyleUtil {
                 scaleBar: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
                 compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
                 hourDial: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
+                mountains: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 250 },
             },
             visibility: emptyVisibility(),
         },
