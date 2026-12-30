@@ -1,6 +1,7 @@
 import { IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer } from '../components/types/IGeoJsonLayer';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { LandUtil } from './LandUtil';
+import { StyleUtil } from './StyleUtil';
 import { HypsometricUtil } from './HypsometricUtil';
 
 const collection = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
@@ -139,6 +140,17 @@ describe('GeoJsonLayerUtil', () => {
         [[51, 38], [50.5, 42], [51, 45.5], [-87, 47.7], [-87, 43.5], [33, -1], [108, 53.3]].forEach(([lon, lat]) => expect(isCountry(lon, lat)).toBe(false));
         // aktau's hinterland, baku, rasht, manitoulin island, chicago
         [[-82.2, 45.75], [-87.9, 41.8], [53, 43.7], [49.5, 40.4], [49.4, 36.9]].forEach(([lon, lat]) => expect(isCountry(lon, lat)).toBe(true));
+    });
+
+    it('has latin names for all oceans, seas and lakes, those of the style vintage', async () => {
+        const fs = 'node:fs';
+        const { readFileSync } = await import(/* @vite-ignore */ fs);
+        const all: { name: string, latin?: string }[] = JSON.parse(readFileSync('public/images/oceans.json', 'utf8')).features.map(({ properties }: any) => properties);
+        expect(all.filter(({ latin }) => !latin)).toEqual([]);
+        expect(all.find(({ name }) => name === 'Black Sea')!.latin).toBe('Pontus Euxinus');
+        const latin = all.flatMap(({ latin }) => latin ?? []);
+        expect(new Set(latin).size).toBe(latin.length);
+        expect(StyleUtil.BUILT_IN.filter(({ layers }) => layers.find(l => l.builtIn === 'oceans')!.look.labelField === 'latin').map(({ id }) => id)).toEqual(['vintage']);
     });
 
     it('takes the lakes for land where only the sea counts', async () => {

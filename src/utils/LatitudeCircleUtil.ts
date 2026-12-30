@@ -23,6 +23,10 @@ export class LatitudeCircleUtil {
      */
     static readonly TYPE_FIELD = 'type';
     static readonly NAME_FIELD = 'name';
+    /**
+     * the names of old maps, for the style vintage, as for the oceans (see scripts/name-seas-latin.mjs)
+     */
+    static readonly LATIN_FIELD = 'latin';
     static readonly TROPIC = 'tropic';
     static readonly POLAR = 'polar circle';
 
@@ -43,22 +47,22 @@ export class LatitudeCircleUtil {
         const tropic = LatitudeCircleUtil.obliquity(instant);
         const polar = 90 - tropic;
 
-        const toCircle = (name: string, type: string, lat: number): IGeoJsonLayerFeature => {
+        const toCircle = (name: string, latin: string, type: string, lat: number): IGeoJsonLayerFeature => {
             const coordinates: Position[] = [];
             for (let lon = -180; lon <= 180; lon += 90) {
                 coordinates.push([lon, lat]);
             }
             return {
                 geometry: { type: 'LineString', coordinates },
-                properties: { [LatitudeCircleUtil.NAME_FIELD]: name, [LatitudeCircleUtil.TYPE_FIELD]: type },
+                properties: { [LatitudeCircleUtil.NAME_FIELD]: name, [LatitudeCircleUtil.LATIN_FIELD]: latin, [LatitudeCircleUtil.TYPE_FIELD]: type },
             };
         };
 
         return [
-            toCircle('Arctic Circle', LatitudeCircleUtil.POLAR, polar),
-            toCircle('Tropic of Cancer', LatitudeCircleUtil.TROPIC, tropic),
-            toCircle('Tropic of Capricorn', LatitudeCircleUtil.TROPIC, -tropic),
-            toCircle('Antarctic Circle', LatitudeCircleUtil.POLAR, -polar),
+            toCircle('Arctic Circle', 'Circulus Arcticus', LatitudeCircleUtil.POLAR, polar),
+            toCircle('Tropic of Cancer', 'Tropicus Cancri', LatitudeCircleUtil.TROPIC, tropic),
+            toCircle('Tropic of Capricorn', 'Tropicus Capricorni', LatitudeCircleUtil.TROPIC, -tropic),
+            toCircle('Antarctic Circle', 'Circulus Antarcticus', LatitudeCircleUtil.POLAR, -polar),
         ];
 
     }

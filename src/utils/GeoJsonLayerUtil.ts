@@ -532,7 +532,7 @@ export class GeoJsonLayerUtil {
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
-        // about 250 oceans, seas, gulfs and straits from natural earth (properties name, scalerank: 0 the oceans .. 7 small bays and straits), edited to share their coasts with the countries without gaps and overlaps (the caspian sea and 25 large lakes are cut out of the countries by scripts/cut-lakes.mjs, the lakes have the property lake), the fill and the outline start transparent: there for their names, above the countries
+        // about 250 oceans, seas, gulfs and straits from natural earth (properties name, latin: names as on old maps, see scripts/name-seas-latin.mjs, scalerank: 0 the oceans .. 7 small bays and straits), edited to share their coasts with the countries without gaps and overlaps (the caspian sea and 25 large lakes are cut out of the countries by scripts/cut-lakes.mjs, the lakes have the property lake), the fill and the outline start transparent: there for their names, above the countries
         oceans: {
             label: 'oceans',
             kind: 'polygon',

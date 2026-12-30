@@ -2,6 +2,8 @@ import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/t
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting, withSwitches } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
 import { CompassRoseUtil } from "./CompassRoseUtil";
+import { DateLineUtil } from "./DateLineUtil";
+import { LatitudeCircleUtil } from "./LatitudeCircleUtil";
 import { ElevationUtil } from "./ElevationUtil";
 import { ObjectUtil } from "./ObjectUtil";
 import { ICloudLayerLook, ISymbology } from "../components/types/ISymbology";
@@ -281,8 +283,10 @@ const VINTAGE_LAYERS: TLayerOverrides = {
             areaLabels: { ...inkNames(250, 0.85, 'plain', 0.75), shown: false },
         },
     },
+    // named in latin, as on maps of those days
     oceans: {
         look: {
+            labelField: 'latin',
             symbol: {
                 type: 'fill', color: PARCHMENT, opacity: 1, bandOpacity: 0, bandWidth: 0,
                 outline: { color: PARCHMENT, opacity: 0, width: 1, dashed: false },
@@ -300,10 +304,10 @@ const VINTAGE_LAYERS: TLayerOverrides = {
         },
     },
     rivers: { look: { symbol: inkLines(0.4), areaLabels: { ...inkNames(60, 0.6, 'italic', 0), shown: false } } },
-    circles: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.45, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, overrides: { 'tropic': { color: 0x978059, opacity: 0.4 }, 'polar circle': { color: 0xa0a0a0 } }, areaLabels: inkNames(120, 0.6, 'italic', 0) } },
+    circles: { look: { labelField: LatitudeCircleUtil.LATIN_FIELD, symbol: { type: 'line', color: RED_INK, opacity: 0.45, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, overrides: { 'tropic': { color: 0x978059, opacity: 0.4 }, 'polar circle': { color: 0xa0a0a0 } }, areaLabels: inkNames(120, 0.6, 'italic', 0) } },
     graticule: { look: { symbol: inkLines(0.18), overrides: { '15°': { color: 0xffffff }, '5°': { color: 0x6c6c6c } }, areaLabels: { ...inkNames(120, 0.5, 'italic', 0), shown: false } } },
     // hidden, there was none in the days of such maps, nor the lines of equal elevation
-    dateline: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.5, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, areaLabels: inkNames(120, 0.6, 'italic', 0.75) } },
+    dateline: { look: { labelField: DateLineUtil.LATIN_FIELD, symbol: { type: 'line', color: RED_INK, opacity: 0.5, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, areaLabels: inkNames(120, 0.6, 'italic', 0.75) } },
     contours: { look: { symbol: inkLines(0.4), areaLabels: inkNames(60, 0.6, 'italic', 0) } },
     depths: { look: { symbol: inkLines(0.35), areaLabels: inkNames(60, 0.6, 'italic', 0) } },
 };
@@ -367,7 +371,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
+     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -436,7 +440,8 @@ export class StyleUtil {
                 scaleBar: { shown: true, color: 0x624627, opacity: 0.8, km: 2000 },
                 tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500 },
                 compassRose: { shown: true, color: 0x5c452b, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
-                hourDial: { shown: true, color: INK, opacity: 0.7, km: 2000 },
+                // small enough for the name of the arctic ocean around it
+                hourDial: { shown: true, color: INK, opacity: 0.7, km: 1200 },
                 mountains: { shown: true, color: INK, opacity: 0.75, km: 300 },
                 creatures: { shown: true, color: INK, opacity: 0.6, km: 1500 },
             },

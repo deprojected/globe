@@ -29,6 +29,11 @@ export class DateLineUtil {
 
     static readonly NAME_FIELD = 'name';
     static readonly NAME = 'International Date Line';
+    /**
+     * for the style vintage, a name formed anew, there was no such line on old maps
+     */
+    static readonly LATIN_FIELD = 'latin';
+    static readonly LATIN = 'Linea Mutationis Diei';
 
     /**
      * its name is on the two long straight stretches, in the north and the south pacific, clear of its zigzags
@@ -38,7 +43,7 @@ export class DateLineUtil {
     static toFeatures(): IGeoJsonLayerFeature[] {
         return [{
             geometry: { type: 'LineString', coordinates: CORNERS.map(p => [...p]) },
-            properties: { [DateLineUtil.NAME_FIELD]: DateLineUtil.NAME },
+            properties: { [DateLineUtil.NAME_FIELD]: DateLineUtil.NAME, [DateLineUtil.LATIN_FIELD]: DateLineUtil.LATIN },
             labelAt: DateLineUtil.LABEL_AT,
         }];
     }

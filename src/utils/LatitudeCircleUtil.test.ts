@@ -18,6 +18,7 @@ describe('LatitudeCircleUtil', () => {
             ['Tropic of Capricorn', 'tropic'],
             ['Antarctic Circle', 'polar circle'],
         ]);
+        expect(LatitudeCircleUtil.toFeatures(instant).map(f => f.properties.latin)).toEqual(['Circulus Arcticus', 'Tropicus Cancri', 'Tropicus Capricorni', 'Circulus Antarcticus']);
         expect(circles.map(c => c.coordinates[0][1])).toEqual([90 - tilt, tilt, -tilt, tilt - 90]);
         circles.forEach(c => {
             expect(new Set(c.coordinates.map(p => p[1])).size).toBe(1);
