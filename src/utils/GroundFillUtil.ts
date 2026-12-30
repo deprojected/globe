@@ -11,7 +11,7 @@ import { DISPLACEMENT_FRAGMENT_PARS } from "./BaseStyleShaderUtil";
 /**
  * a 2d canvas context, or the subset of it used here (so the drawing can be tested without a browser)
  */
-export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'clearRect' | 'drawImage'> & {
+export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'clearRect'> & {
     fillStyle: string | CanvasGradient | CanvasPattern;
     globalAlpha: number;
     globalCompositeOperation: GlobalCompositeOperation;
@@ -46,6 +46,47 @@ const FAR = 1e20;
  * the coverage (0..255) from which a pixel counts as fully covered: the browser rounds the part of every polygon, so parts that fill a pixel can add up to a little less
  */
 const FULL_COVERAGE = 244;
+
+/**
+ * the coverage (0..255) from which a pixel with covered pixels all around counts as fully covered too: the browser leaves out the thinnest parts of polygons, i.e. along borders that run nearly east to west (see closePixels)
+ */
+const GAP_COVERAGE = 200;
+
+/**
+ * put a color over (or next to) a pixel, in place, unpremultiplied
+ * @param keep the share of the pixel's opacity that stays visible
+ * @param alpha the opacity added (0..1)
+ */
+const mixPixel = (target: Uint8ClampedArray | number[], offset: number, keep: number, red: number, green: number, blue: number, alpha: number): void => {
+    const below = target[offset + 3] / 255 * keep;
+    const sum = below + alpha;
+    if (sum <= 0) {
+        target[offset + 3] = 0;
+        return;
+    }
+    target[offset] = (target[offset] * below + red * alpha) / sum;
+    target[offset + 1] = (target[offset + 1] * below + green * alpha) / sum;
+    target[offset + 2] = (target[offset + 2] * below + blue * alpha) / sum;
+    target[offset + 3] = sum * 255;
+};
+
+/**
+ * the pixels that the layers stacked so far cover in part only, not yet put onto the layers below (see GroundFillUtil.stackLayer)
+ */
+export interface IOpenPixels {
+    /**
+     * how much of each pixel is covered (0..255), 0 if it is not open
+     */
+    coverage: Uint8Array;
+    /**
+     * 1 for the pixels that were covered fully, by one layer or by several joined
+     */
+    closed: Uint8Array;
+    /**
+     * the color (unpremultiplied rgba, 0..255) of the open pixels by their index
+     */
+    colors: Map<number, number[]>;
+}
 
 const isPolygon = (layer: IGeoJsonLayer, feature: number): boolean => {
     const type = layer.features[feature].geometry.type;
@@ -93,7 +134,7 @@ const distinctOf = (symbols: IFillSymbol[], features: number[], value: (symbol: 
  * the features of a layer that share a fill opacity are drawn opaque into a scratch canvas first, then joined with that opacity, so overlapping polygons of one layer do not add up
  * along a border two polygons share each covers a part of the pixels, drawn over each other these parts leave the ground shining through (a half over a half covers three quarters), so the parts are added up instead (see toCoverage, joinFills)
  * the bands along the borders are computed per pixel from the distance to the border (see drawBands), so they fade out smoothly
- * layers higher in the list are drawn over those below them (see GeoJsonLayerUtil.sortByKind)
+ * layers higher in the list are drawn over those below them (see GeoJsonLayerUtil.sortByKind), polygons of two layers that share a border (countries and oceans) join without a seam too (see stackLayer)
  *
  * @author deprojected
  * @since 08.12.2026
@@ -232,15 +273,83 @@ export class GroundFillUtil {
             }
             const present = targetCoverage[i];
             const overlap = Math.max(0, present + added - 255);
-            const below = present > 0 ? target[i * 4 + 3] / 255 * (1 - overlap / present * opacity) : 0;
-            const above = added / 255 * opacity;
-            const alpha = below + above;
-            for (let c = i * 4; c < i * 4 + 3; c++) {
-                target[c] = (target[c] * below + colors[c] * above) / alpha;
-            }
-            target[i * 4 + 3] = alpha * 255;
+            mixPixel(target, i * 4, present > 0 ? 1 - overlap / present * opacity : 0, colors[i * 4], colors[i * 4 + 1], colors[i * 4 + 2], added / 255 * opacity);
             targetCoverage[i] = Math.min(255, present + added);
         }
+    }
+
+    /**
+     * put a layer onto those below it, over them where it covers a pixel fully
+     * a pixel it covers in part stays open: a further layer that covers the rest (the oceans along the coasts of the countries) is joined to it side by side, and both go onto the layers below as one, so these do not shine through in between
+     * call closePixels after the last layer
+     * @param target the layers so far (unpremultiplied rgba), changed in place
+     * @param open the open pixels, changed in place
+     * @param image the layer (unpremultiplied rgba, the coverage is in its alpha)
+     * @param coverage how much of each pixel the layer covers (0..255)
+     */
+    static stackLayer(target: Uint8ClampedArray, open: IOpenPixels, image: Uint8ClampedArray, coverage: Uint8Array): void {
+        for (let i = 0; i < coverage.length; i++) {
+            const added = coverage[i];
+            if (added === 0) {
+                continue;
+            }
+            const c = i * 4;
+            const alpha = image[c + 3] / 255;
+            if (added === 255) {
+                open.closed[i] = 1;
+                if (open.coverage[i] > 0) {
+                    GroundFillUtil.closePixel(target, open, i);
+                }
+                if (alpha > 0) {
+                    mixPixel(target, c, 1 - alpha, image[c], image[c + 1], image[c + 2], alpha);
+                }
+                continue;
+            }
+            const present = open.coverage[i];
+            if (present === 0) {
+                open.coverage[i] = added;
+                open.colors.set(i, [image[c], image[c + 1], image[c + 2], image[c + 3]]);
+                continue;
+            }
+            const overlap = Math.max(0, present + added - 255);
+            mixPixel(open.colors.get(i)!, 0, 1 - overlap / present * alpha * 255 / added, image[c], image[c + 1], image[c + 2], alpha);
+            open.coverage[i] = Math.min(255, present + added);
+            if (open.coverage[i] >= FULL_COVERAGE) {
+                open.closed[i] = 1;
+                GroundFillUtil.closePixel(target, open, i);
+            }
+        }
+    }
+
+    /**
+     * put an open pixel onto the layers below, one that is covered but for rounding as fully covered
+     * @param fullCoverage the coverage from which it counts as that
+     */
+    private static closePixel(target: Uint8ClampedArray, open: IOpenPixels, i: number, fullCoverage = FULL_COVERAGE): void {
+        const [red, green, blue, opacity] = open.colors.get(i)!;
+        const covered = open.coverage[i];
+        const alpha = Math.min(1, opacity / (covered >= fullCoverage ? covered : 255));
+        mixPixel(target, i * 4, 1 - alpha, red, green, blue, alpha);
+        open.coverage[i] = 0;
+        open.colors.delete(i);
+    }
+
+    /**
+     * put all pixels still open onto the layers below (see stackLayer)
+     * those nearly covered, with neighbours that are too on all sides, are gaps the browser left between polygons and are filled, those along an outer border (a coast without an ocean) stay antialiased
+     */
+    static closePixels(target: Uint8ClampedArray, open: IOpenPixels, width: number, height: number): void {
+        const isCovered = (x: number, y: number): boolean => {
+            const i = y * width + (x + width) % width;
+            return y < 0 || y >= height || open.closed[i] === 1 || open.coverage[i] >= GAP_COVERAGE;
+        };
+        const pixels = Array.from(open.colors.keys());
+        // all found before the first is closed, which resets its coverage
+        const gaps = pixels.map(i => {
+            const [x, y] = [i % width, Math.floor(i / width)];
+            return [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => isCovered(x + dx, y + dy)));
+        });
+        pixels.forEach((i, k) => GroundFillUtil.closePixel(target, open, i, gaps[k] ? GAP_COVERAGE : FULL_COVERAGE));
     }
 
     /**
@@ -459,7 +568,7 @@ export class GroundFillUtil {
      * the bands along the inside of the polygons' borders, fading from the border into the polygon (see toBandProfile), in the colors and with the widths and opacities of the features' symbols
      * computed per pixel from the distance to the border, so they fade smoothly, and are as wide on the ground at any latitude
      * @param pixelCoverage how much of each pixel the layer's polygons cover (see toCoverage)
-     * @param rgba cleared on entry, on return the bands (unpremultiplied)
+     * @param rgba the fills of the layer (unpremultiplied), the bands are drawn over them
      */
     static drawBands(layer: IGeoJsonLayer, width: number, height: number, pixelCoverage: Uint8Array, rgba: Uint8ClampedArray): void {
 
@@ -486,10 +595,8 @@ export class GroundFillUtil {
                 if (!symbol || t >= 1 || coverage === 0) {
                     continue;
                 }
-                rgba[i * 4] = (symbol.color >> 16) & 0xff;
-                rgba[i * 4 + 1] = (symbol.color >> 8) & 0xff;
-                rgba[i * 4 + 2] = symbol.color & 0xff;
-                rgba[i * 4 + 3] = Math.round(toBandProfile(t) * symbol.bandOpacity * coverage * 255);
+                const opacity = toBandProfile(t) * symbol.bandOpacity;
+                mixPixel(rgba, i * 4, 1 - opacity, (symbol.color >> 16) & 0xff, (symbol.color >> 8) & 0xff, symbol.color & 0xff, opacity * coverage);
             }
         }
 
@@ -582,52 +689,58 @@ export class GroundFillUtil {
 
     /**
      * draw the fills of all given layers, from the bottom of the list up, each layer's fills by their opacity, then its bands, the bands of point and line layers
-     * @param scratch a canvas of the same size for one layer at a time
+     * @param scratch the context of a canvas of the same size, for the polygons of one layer at a time
      * @returns true if anything was drawn
      */
-    static draw(context: TGroundFillContext, scratch: { context: TGroundFillContext, canvas: CanvasImageSource }, layers: IGeoJsonLayer[], width: number, height: number): boolean {
+    static draw(context: TGroundFillContext, scratch: TGroundFillContext, layers: IGeoJsonLayer[], width: number, height: number): boolean {
         context.clearRect(0, 0, width, height);
         const filled = layers.filter(GroundFillUtil.isFilled).reverse();
+        if (filled.length === 0) {
+            return false;
+        }
+        const target = context.getImageData(0, 0, width, height);
+        const open: IOpenPixels = { coverage: new Uint8Array(width * height), closed: new Uint8Array(width * height), colors: new Map() };
         for (const layer of filled) {
-            if (layer.symbol.type !== 'fill') {
-                scratch.context.clearRect(0, 0, width, height);
-                const image = scratch.context.getImageData(0, 0, width, height);
-                GroundFillUtil.drawStrokeBands(layer, width, height, image.data);
-                scratch.context.putImageData(image as ImageData, 0, 0);
-                context.globalAlpha = 1;
-                context.drawImage(scratch.canvas, 0, 0);
-                continue;
-            }
-            const symbols = fillSymbolsOf(layer)!;
-            const polygons = layer.features.map((_, feature) => feature).filter(feature => isPolygon(layer, feature));
-            const filledFeatures = polygons.filter(feature => symbols[feature].opacity > 0);
-            // the opacities are in the pixels, the layer is composited as a whole
-            const compose = (image: { data: Uint8ClampedArray }) => {
-                scratch.context.putImageData(image as ImageData, 0, 0);
-                context.globalAlpha = 1;
-                context.drawImage(scratch.canvas, 0, 0);
-            };
-            if (filledFeatures.length > 0) {
-                scratch.context.clearRect(0, 0, width, height);
-                const fills = scratch.context.getImageData(0, 0, width, height);
-                const fillCoverage = new Uint8Array(width * height);
-                for (const opacity of distinctOf(symbols, filledFeatures, s => s.opacity)) {
-                    const features = filledFeatures.filter(feature => symbols[feature].opacity === opacity);
-                    const coverage = GroundFillUtil.toCoverage(scratch.context, layer, width, height, features);
-                    GroundFillUtil.drawLayer(scratch.context, layer, width, height, features);
-                    GroundFillUtil.joinFills(fills.data, fillCoverage, scratch.context.getImageData(0, 0, width, height).data, coverage, opacity);
+            scratch.clearRect(0, 0, width, height);
+            const { data } = scratch.getImageData(0, 0, width, height);
+            const coverage = new Uint8Array(width * height);
+            if (layer.symbol.type === 'fill') {
+                GroundFillUtil.drawPolygons(scratch, layer, width, height, data, coverage);
+            } else {
+                GroundFillUtil.drawStrokeBands(layer, width, height, data);
+                for (let i = 0; i < coverage.length; i++) {
+                    coverage[i] = data[i * 4 + 3] > 0 ? 255 : 0;
                 }
-                compose(fills);
             }
-            if (polygons.some(feature => isBandedSymbol(symbols[feature]))) {
-                const coverage = GroundFillUtil.toCoverage(scratch.context, layer, width, height);
-                const bands = scratch.context.getImageData(0, 0, width, height);
-                GroundFillUtil.drawBands(layer, width, height, coverage, bands.data);
-                compose(bands);
+            GroundFillUtil.stackLayer(target.data, open, data, coverage);
+        }
+        GroundFillUtil.closePixels(target.data, open, width, height);
+        context.putImageData(target as ImageData, 0, 0);
+        return true;
+    }
+
+    /**
+     * the fills of a polygon layer by their opacity, then its bands over them
+     * @param rgba cleared on entry, on return the layer (unpremultiplied)
+     * @param coverage zero on entry, on return how much of each pixel the layer covers (0..255)
+     */
+    private static drawPolygons(scratch: TGroundFillContext, layer: IGeoJsonLayer, width: number, height: number, rgba: Uint8ClampedArray, coverage: Uint8Array): void {
+        const symbols = fillSymbolsOf(layer)!;
+        const polygons = layer.features.map((_, feature) => feature).filter(feature => isPolygon(layer, feature));
+        const filledFeatures = polygons.filter(feature => symbols[feature].opacity > 0);
+        for (const opacity of distinctOf(symbols, filledFeatures, s => s.opacity)) {
+            const features = filledFeatures.filter(feature => symbols[feature].opacity === opacity);
+            const added = GroundFillUtil.toCoverage(scratch, layer, width, height, features);
+            GroundFillUtil.drawLayer(scratch, layer, width, height, features);
+            GroundFillUtil.joinFills(rgba, coverage, scratch.getImageData(0, 0, width, height).data, added, opacity);
+        }
+        if (polygons.some(feature => isBandedSymbol(symbols[feature]))) {
+            const all = GroundFillUtil.toCoverage(scratch, layer, width, height);
+            GroundFillUtil.drawBands(layer, width, height, all, rgba);
+            for (let i = 0; i < coverage.length; i++) {
+                coverage[i] = Math.max(coverage[i], all[i]);
             }
         }
-        context.globalAlpha = 1;
-        return filled.length > 0;
     }
 
     /**

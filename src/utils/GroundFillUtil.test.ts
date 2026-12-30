@@ -12,7 +12,6 @@ const recordingContext = () => {
     const calls: string[] = [];
     const fills: { style: string, alpha: number, operation: string, subpaths: [number, number][][] }[] = [];
     const puts: number[] = [];
-    const images: number[] = [];
     let subpaths: [number, number][][] = [];
     // rounded, the pixel positions carry float noise (369.99999999999994)
     const round = (value: number) => Math.round(value * 1e6) / 1e6;
@@ -29,9 +28,8 @@ const recordingContext = () => {
         closePath: () => { },
         fill: ((rule?: CanvasFillRule) => { calls.push(`fill ${rule}`); fills.push({ style: context.fillStyle as string, alpha: context.globalAlpha, operation: context.globalCompositeOperation, subpaths }); }) as TGroundFillContext['fill'],
         clearRect: () => { calls.push('clear'); },
-        drawImage: (() => { images.push(context.globalAlpha); }) as TGroundFillContext['drawImage'],
     };
-    return { context, calls, fills, puts, images };
+    return { context, calls, fills, puts };
 };
 
 const polygon = (rings: number[][][], properties = {}): IGeoJsonLayerFeature => ({ geometry: { type: 'Polygon', coordinates: rings }, properties });
@@ -112,15 +110,14 @@ describe('GroundFillUtil', () => {
         const main = recordingContext();
         const scratch = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
-        const drawn = GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [
+        const drawn = GroundFillUtil.draw(main.context, scratch.context, [
             layerOf([square], { opacity: 0.25 }),
             layerOf([square], { opacity: 0 }),
             layerOf([square], { opacity: 1 }),
         ], W, H);
         expect(drawn).toBe(true);
-        // the opacities are in the pixels
-        expect(main.images).toEqual([1, 1]);
-        expect(scratch.puts).toHaveLength(2);
+        // the layers are put together in pixels, onto the canvas once
+        expect(main.puts).toHaveLength(1);
         expect(main.context.globalAlpha).toBe(1);
         // the scratch canvas is drawn opaque, the opacity is applied once per layer, each layer once for its coverage (added up) and once for its colors, three copies each
         expect(scratch.fills.every(f => f.alpha === 1)).toBe(true);
@@ -207,10 +204,8 @@ describe('GroundFillUtil', () => {
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const layer = layerOf([square], { opacity: 0, bandOpacity: 0.6, bandWidth: 200 });
         expect(GroundFillUtil.isFilled(layer)).toBe(true);
-        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
-        // the opacity is in the pixels
-        expect(scratch.puts).toHaveLength(1);
-        expect(main.images).toEqual([1]);
+        GroundFillUtil.draw(main.context, scratch.context, [layer], W, H);
+        expect(main.puts).toHaveLength(1);
     });
 
     /**
@@ -269,9 +264,8 @@ describe('GroundFillUtil', () => {
         const main = recordingContext();
         const scratch = recordingContext();
         const layer = strokeLayerOf('line', [lineFeature([[0, 0.5], [20, 0.5]], 'a')], { bandOpacity: 1, bandWidth: 200 });
-        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
-        expect(scratch.puts).toHaveLength(1);
-        expect(main.images).toEqual([1]);
+        GroundFillUtil.draw(main.context, scratch.context, [layer], W, H);
+        expect(main.puts).toHaveLength(1);
         const key = GroundFillUtil.toDrawKey([layer]);
         expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, width: 4 } as IGeoJsonLayer['symbol'] }])).toBe(key);
         expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, bandWidth: 300 } }])).not.toBe(key);
@@ -282,8 +276,8 @@ describe('GroundFillUtil', () => {
         const scratch = recordingContext();
         const square = (x: number, k: string) => polygon([[[x, 0], [x + 10, 0], [x + 10, 10], [x, 10], [x, 0]]], { k });
         const layer = layerOf([square(0, 'a'), square(20, 'b'), square(40, 'c')], { opacity: 0.5 }, { field: 'k', overrides: { b: { opacity: 1 }, c: { opacity: 0 } }, opacity: 0.5 });
-        GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
-        expect(main.images).toEqual([1]);
+        GroundFillUtil.draw(main.context, scratch.context, [layer], W, H);
+        expect(main.puts).toHaveLength(1);
         // a and b, coverage and colors, three copies, c not at all
         expect(scratch.fills).toHaveLength(12);
     });
@@ -323,6 +317,63 @@ describe('GroundFillUtil', () => {
         expect(Math.abs(alpha - 0.7 * 255)).toBeLessThanOrEqual(1);
     });
 
+    /**
+     * one pixel with the given layers stacked from the bottom up
+     */
+    const stacked = (...layers: { color: number[], coverage: number, opacity: number }[]) => {
+        // the pixel in the middle of three by three, nothing around it
+        const target = new Uint8ClampedArray(9 * 4);
+        const open = { coverage: new Uint8Array(9), closed: new Uint8Array(9), colors: new Map<number, number[]>() };
+        layers.forEach(({ color, coverage, opacity }) => GroundFillUtil.stackLayer(target, open, Uint8ClampedArray.from([...Array(16).fill(0), ...color, coverage * opacity, ...Array(16).fill(0)]), Uint8Array.from([0, 0, 0, 0, coverage, 0, 0, 0, 0])));
+        GroundFillUtil.closePixels(target, open, 3, 3);
+        expect(open.colors.size).toBe(0);
+        return Array.from(target.slice(16, 20));
+    };
+
+    it('joins the polygons of two layers along the border they share, also over and under a third layer', () => {
+        const [red, green, blue] = [[200, 0, 0], [0, 200, 0], [0, 0, 200]];
+        const ocean = { color: blue, coverage: 102, opacity: 1 };
+        const country = { color: red, coverage: 153, opacity: 1 };
+        expect(stacked(ocean, country)).toEqual([120, 0, 80, 255]);
+        // nothing of the layer below shines through
+        expect(stacked({ color: green, coverage: 255, opacity: 1 }, ocean, country)).toEqual([120, 0, 80, 255]);
+        // joined under a layer above
+        const over = stacked(ocean, country, { color: green, coverage: 255, opacity: 0.4 });
+        expect(over[3]).toBe(255);
+        // rounded parts fill the pixel too
+        expect(stacked({ ...ocean, coverage: 100 }, { ...country, coverage: 150 })[3]).toBe(255);
+        // a coast without an ocean stays antialiased
+        expect(stacked(country)).toEqual([200, 0, 0, 153]);
+        // overlapping layers lie over each other
+        expect(stacked({ ...ocean, coverage: 255 }, { ...country, coverage: 255 })).toEqual([200, 0, 0, 255]);
+    });
+
+    it('fills a nearly covered pixel between covered ones, not along an outer border', () => {
+        const middleOf = (coverage: number[]) => {
+            const target = new Uint8ClampedArray(5 * 5 * 4);
+            const open = { coverage: new Uint8Array(25), closed: new Uint8Array(25), colors: new Map<number, number[]>() };
+            GroundFillUtil.stackLayer(target, open, Uint8ClampedArray.from(coverage.flatMap(c => [200, 0, 0, c])), Uint8Array.from(coverage));
+            GroundFillUtil.closePixels(target, open, 5, 5);
+            return target[12 * 4 + 3];
+        };
+        const rows = (...values: number[]) => values.flatMap(value => Array(5).fill(value));
+        expect(middleOf(rows(255, 255, 215, 255, 255))).toBe(255);
+        // a gap that is really there
+        expect(middleOf(rows(255, 255, 150, 255, 255))).toBe(150);
+        // the edge of the polygon
+        expect(middleOf(rows(255, 255, 215, 0, 0))).toBe(215);
+    });
+
+    it('draws a band over the fill of its own polygon, not next to it, along an edge', () => {
+        const layer = layerOf([polygon([[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]])], { color: 0x112233, bandOpacity: 1, bandWidth: 1000 });
+        const rgba = new Uint8ClampedArray(W * H * 4);
+        const i = Math.floor(GroundFillUtil.toY(10.5, H)) * W + Math.floor(GroundFillUtil.toX(0.5, W));
+        // half covered, its fill half transparent
+        rgba.set([200, 0, 0, 64], i * 4);
+        GroundFillUtil.drawBands(layer, W, H, new Uint8Array(W * H).fill(128), rgba);
+        expect(Array.from(rgba.slice(i * 4, i * 4 + 4))).toEqual([0x11, 0x22, 0x33, 128]);
+    });
+
     it('changes its draw key only with what the fills depend on', () => {
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
         const layer = layerOf([square]);
@@ -337,7 +388,7 @@ describe('GroundFillUtil', () => {
 
     it('clears the texture when nothing is filled', () => {
         const main = recordingContext();
-        const drawn = GroundFillUtil.draw(main.context, { context: recordingContext().context, canvas: {} as CanvasImageSource }, [], W, H);
+        const drawn = GroundFillUtil.draw(main.context, recordingContext().context, [], W, H);
         expect(drawn).toBe(false);
         expect(main.calls).toEqual(['clear']);
     });

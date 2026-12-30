@@ -286,7 +286,7 @@ function GlobeComponent(props: IGlobeProps) {
         }
         const start = performance.now();
         try {
-            GroundFillUtil.draw(context, scratch, layers, width, height);
+            GroundFillUtil.draw(context, scratch.context, layers, width, height);
         } finally {
             scratch.canvas.width = 0;
             scratch.canvas.height = 0;
