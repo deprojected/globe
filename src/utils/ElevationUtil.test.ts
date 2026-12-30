@@ -85,3 +85,20 @@ describe('ElevationUtil with the elevation image of the app', () => {
     });
 
 });
+
+describe('ElevationUtil.toHighest', () => {
+
+    it('keeps the highest ground of a cell, rows from the south, the sea at 0', () => {
+        // 4 x 2 pixels into 2 x 2 cells: sea and a peak in the north west, sea in the north east, plains in the south
+        const image = { width: 4, height: 2, data: new Uint16Array([0, 65535, 0, 36340, 41000, 40000, 36340, 40000]) };
+        const highest = ElevationUtil.toHighest(image, 2, 2);
+        const toMeters = (index: number) => highest[index] * ElevationUtil.HIGHEST_STEP_M;
+        // rounded up, by less than a step
+        [[0, 41000], [1, 40000], [2, 65535]].forEach(([index, sample]) => {
+            expect(toMeters(index)).toBeGreaterThanOrEqual(ElevationUtil.toMeters(sample));
+            expect(toMeters(index)).toBeLessThan(ElevationUtil.toMeters(sample) + ElevationUtil.HIGHEST_STEP_M);
+        });
+        expect(highest[3]).toBe(0);
+    });
+
+});

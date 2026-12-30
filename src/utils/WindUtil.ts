@@ -207,7 +207,7 @@ export class WindUtil {
     }
 
     /**
-     * the altitude of the storms (see StormComponent), just above the highest peak and below the wind at cruising levels, levels below it are drawn before the storms
+     * the altitude of the top of the storms (see StormComponent), just above the highest peak and below the wind at cruising levels, levels below it are drawn before the storms
      */
     static readonly STORM_ALTITUDE = 9000;
 

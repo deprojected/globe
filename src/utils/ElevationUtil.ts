@@ -64,6 +64,27 @@ export class ElevationUtil {
     }
 
     /**
+     * meters per step of toHighest, 255 steps reach above the highest sample
+     */
+    static readonly HIGHEST_STEP_M = 26;
+
+    /**
+     * the highest ground in each cell of a coarse grid, in steps of HIGHEST_STEP_M rounded up, 0 at and below sea level
+     * rows from the south, as the texture coordinates of a data texture run
+     */
+    static toHighest(image: IGrayImage, width: number, height: number): Uint8Array<ArrayBuffer> {
+        const samples = new Uint16Array(width * height);
+        for (let y = 0; y < image.height; y++) {
+            const row = (height - 1 - Math.floor(y * height / image.height)) * width;
+            for (let x = 0; x < image.width; x++) {
+                const cell = row + Math.floor(x * width / image.width);
+                samples[cell] = Math.max(samples[cell], image.data[y * image.width + x]);
+            }
+        }
+        return Uint8Array.from(samples, sample => Math.min(255, Math.max(0, Math.ceil(ElevationUtil.toMeters(sample) / ElevationUtil.HIGHEST_STEP_M))));
+    }
+
+    /**
      * downloaded and decoded once, whoever asks while it loads shares that load (decoding takes a while)
      */
     private static source?: Promise<IElevationSource>;
