@@ -1,7 +1,7 @@
 import { AssetUtil } from "./AssetUtil";
 import { JsonLoader } from "./JsonLoader";
 
-interface ILandArea {
+export interface ILandArea {
     rings: number[][][];
     west: number;
     east: number;
@@ -68,6 +68,16 @@ export class LandUtil {
             });
             return area;
         });
+    }
+
+    /**
+     * those that may reach within some degrees of latitude of a place, for many places close to it
+     */
+    static toNear(areas: ILandArea[], { lon, lat }: { lon: number, lat: number }, deg: number): ILandArea[] {
+        // the degrees of longitude at the latitude closest to the pole, all of them around it
+        const edge = Math.abs(lat) + deg;
+        const lonDeg = edge < 89 ? deg / Math.cos(edge * Math.PI / 180) : 360;
+        return areas.filter(({ west, east, south, north }) => lat + deg >= south && lat - deg <= north && [-360, 0, 360].some(turn => lon + turn + lonDeg >= west && lon + turn - lonDeg <= east));
     }
 
     static isLand(areas: ILandArea[], lon: number, lat: number): boolean {

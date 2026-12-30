@@ -2,8 +2,10 @@ import { RefObject, useEffect, useRef } from "react";
 import { IViewApi } from "../components/types/IControlsProps";
 import { IDrawing } from "../components/types/IDrawing";
 import { IGeoJsonLayer } from "../components/types/IGeoJsonLayer";
+import { IGroundPlace } from "../components/types/IGroundPrint";
 import { DrawingUtil } from "./DrawingUtil";
 import { IPlacePicker, PlacePickUtil } from "./PlacePickUtil";
+import { ISceneSelection } from "./SceneSelectUtil";
 import { SnapUtil } from "./SnapUtil";
 
 export interface IDrawingSelectProps {
@@ -16,11 +18,15 @@ export interface IDrawingSelectProps {
      * false while clicks on the globe do something else
      */
     active: boolean;
-    onSelect: (id: string) => void;
+    onSelect: (selection: ISceneSelection) => void;
+    /**
+     * what else lies on the ground at a place, looked for where there is no drawn element, undefined without any
+     */
+    findOnGround?: (place: IGroundPlace) => ISceneSelection | undefined;
 }
 
 /**
- * clicking a drawn element on the globe, its point, line or outline, the inside of a polygon does not count, a large one would take every click
+ * clicking a ship or creature (see CreatureUtil.findAt), or a drawn element on the globe, its point, line or outline, the inside of a polygon does not count, a large one would take every click
  * found by its distance on screen, the lines of a layer are one object without handlers of its own, unlike what SceneSelectUtil is for; the pointer turns into a hand over one
  *
  * @author deprojected
@@ -36,7 +42,7 @@ export const useDrawingSelect = (props: IDrawingSelectProps): (e: MouseEvent) =>
     geoJsonLayersRef.current = geoJsonLayers;
     const pickerRef = useRef<{ viewApi: IViewApi, picker: IPlacePicker }>(undefined);
 
-    const find = (x: number, y: number, pointerType: string): string | undefined => {
+    const find = (x: number, y: number, pointerType: string): ISceneSelection | undefined => {
         const viewApi = viewApiRef.current;
         if (!viewApi) {
             return undefined;
@@ -48,14 +54,15 @@ export const useDrawingSelect = (props: IDrawingSelectProps): (e: MouseEvent) =>
         const { ground } = picker.pick(x, y, false);
         const layers = geoJsonLayersRef.current.filter(l => l.drawn);
         const found = ground && SnapUtil.find(layers, x, y, ground, picker.toProjector(), { point: true, vertex: false, crossing: false, edge: true }, SnapUtil.toTolerance(pointerType));
-        return found && propsRef.current.drawings.find(d => DrawingUtil.toFeature(d) === found.feature)?.id;
+        const id = found && propsRef.current.drawings.find(d => DrawingUtil.toFeature(d) === found.feature)?.id;
+        return id !== undefined ? { kind: 'drawing', id } : ground && propsRef.current.findOnGround?.(ground);
     };
     const findRef = useRef(find);
     findRef.current = find;
 
-    const hasDrawings = drawings.length > 0;
+    const hasAny = drawings.length > 0 || !!props.findOnGround;
     useEffect(() => {
-        if (!active || !hasDrawings) {
+        if (!active || !hasAny) {
             return;
         }
         let frame: number | undefined;
@@ -95,15 +102,15 @@ export const useDrawingSelect = (props: IDrawingSelectProps): (e: MouseEvent) =>
             }
             release();
         };
-    }, [active, hasDrawings, viewApiRef]);
+    }, [active, hasAny, viewApiRef]);
 
     return e => {
-        if (!active || !hasDrawings || e.type !== 'click') {
+        if (!active || !hasAny || e.type !== 'click') {
             return;
         }
-        const id = find(e.clientX, e.clientY, (e as PointerEvent).pointerType ?? 'mouse');
-        if (id !== undefined) {
-            props.onSelect(id);
+        const selection = find(e.clientX, e.clientY, (e as PointerEvent).pointerType ?? 'mouse');
+        if (selection) {
+            props.onSelect(selection);
         }
     };
 

@@ -14,11 +14,13 @@ import { NotificationUtil } from "../utils/NotificationUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TSnapSettings } from "../utils/SnapUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
+import CreaturesComponent from "./CreaturesComponent";
 import DrawingsComponent, { IDrawingControl } from "./DrawingsComponent";
 import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PaneLabel, PanePickButton, PaneRow, PaneSection } from "./PaneUi";
 import { blurOnEnter, WARNING_COLOR } from "./panelStyles";
 import SnapSettingsComponent from "./SnapSettingsComponent";
 import { IBuffer } from "./types/IBuffer";
+import { ICreature } from "./types/ICreature";
 import { IDrawing } from "./types/IDrawing";
 import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
@@ -83,6 +85,26 @@ export interface IFeaturePanelProps {
     compassRose: IGroundPlace;
     compassRoseLook: IGroundPrintLook;
     onCompassRoseShow: () => void;
+    /**
+     * the ships and sea creatures, one of each, all shown or hidden by the style, moving one shows it
+     */
+    creatures: ICreature[];
+    onCreaturesChange: (creatures: ICreature[]) => void;
+    /**
+     * false if they could not be stored (they are back at their first places on reload)
+     */
+    creaturesStored?: boolean;
+    creaturesLook: IGroundPrintLook;
+    onCreaturesShow: () => void;
+    /**
+     * the one whose new place is picked, undefined stops
+     */
+    moveCreatureId?: string;
+    onMoveCreature: (id?: string) => void;
+    /**
+     * bring a place into the middle of the view, with something of this size there
+     */
+    onGoTo: (place: IGroundPlace, sizeKm: number) => void;
     /**
      * the triangle whose next corners are picked, so it grows into a strip, undefined stops
      */
@@ -320,8 +342,9 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
 /**
  * the section of something printed on the ground: the button that moves it (and shows it), its length (or what it is called for it), where it is
  */
-const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place: IGroundPlace, look: IGroundPrintLook, active: boolean, disabled: boolean, onPick: () => void, children?: ReactNode }) => {
-    const { kind, name, place, look, active, disabled, onPick, children } = props;
+const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place: IGroundPlace, look: IGroundPrintLook, active: boolean, disabled: boolean, onPick: () => void, onGoTo: (place: IGroundPlace, sizeKm: number) => void, children?: ReactNode }) => {
+    const { kind, name, place, look, active, disabled, onPick, onGoTo, children } = props;
+    const lat = GroundPrintUtil.toLat(kind, { lat: place.lat, km: look.km });
     return (
         <>
             <PaneSection title={name} />
@@ -335,7 +358,8 @@ const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place
             />
             <PaneRow>
                 <PaneLabel title={`where ${kind.ANCHOR} is`}>place</PaneLabel>
-                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(place.lon, GroundPrintUtil.toLat(kind, { lat: place.lat, km: look.km }))}</Box>
+                <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(place.lon, lat)}</Box>
+                <Button disabled={disabled} title={`turn the globe to the ${name}`} onClick={() => onGoTo({ lon: place.lon, lat }, look.km)}>go to</Button>
             </PaneRow>
             {children}
         </>
@@ -353,7 +377,7 @@ const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, scaleBarLook, onScaleBarShow, tintKey, tintKeyLook, onTintKeyShow, tintsShown, compassRose, compassRoseLook, onCompassRoseShow, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, scaleBarLook, onScaleBarShow, tintKey, tintKeyLook, onTintKeyShow, tintsShown, compassRose, compassRoseLook, onCompassRoseShow, creatures, onCreaturesChange, creaturesStored = true, creaturesLook, onCreaturesShow, moveCreatureId, onMoveCreature, onGoTo, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -760,20 +784,28 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             }) : null}
             {warning(!eclipsesStored, 'eclipses')}
 
-            <GroundPrintSection kind={ScaleBarUtil} name="scale bar" place={scaleBar} look={scaleBarLook} active={picking === 'scaleBar'} disabled={renderActive} onPick={() => {
+            <GroundPrintSection kind={ScaleBarUtil} name="scale bar" place={scaleBar} look={scaleBarLook} onGoTo={onGoTo} active={picking === 'scaleBar'} disabled={renderActive} onPick={() => {
                 onScaleBarShow();
                 onPickingChange(picking === 'scaleBar' ? undefined : 'scaleBar');
             }} />
-            <GroundPrintSection kind={TintKeyUtil} name="key of the tints" place={tintKey} look={tintKeyLook} active={picking === 'tintKey'} disabled={renderActive || !tintsShown} onPick={() => {
+            <GroundPrintSection kind={TintKeyUtil} name="key of the tints" place={tintKey} look={tintKeyLook} onGoTo={onGoTo} active={picking === 'tintKey'} disabled={renderActive || !tintsShown} onPick={() => {
                 onTintKeyShow();
                 onPickingChange(picking === 'tintKey' ? undefined : 'tintKey');
             }}>
                 {tintsShown ? null : <PaneNote>It is on the globe while the tints are shown: style, tints.</PaneNote>}
             </GroundPrintSection>
-            <GroundPrintSection kind={CompassRoseUtil} name="compass rose" place={compassRose} look={compassRoseLook} active={picking === 'compassRose'} disabled={renderActive} onPick={() => {
+            <GroundPrintSection kind={CompassRoseUtil} name="compass rose" place={compassRose} look={compassRoseLook} onGoTo={onGoTo} active={picking === 'compassRose'} disabled={renderActive} onPick={() => {
                 onCompassRoseShow();
                 onPickingChange(picking === 'compassRose' ? undefined : 'compassRose');
             }} />
+
+            <CreaturesComponent creatures={creatures} onChange={onCreaturesChange} look={creaturesLook} onGoTo={onGoTo} moveId={moveCreatureId} onMove={id => {
+                if (id !== undefined) {
+                    onCreaturesShow();
+                }
+                onMoveCreature(id);
+            }} selectRequest={selectRequest} disabled={renderActive} />
+            {warning(!creaturesStored, 'the places of the ships and creatures')}
 
             <PaneSection title={`geodata files · ${uploadedLayers.length}`} />
             {uploadedLayers.map(layer => (

@@ -19,6 +19,30 @@ const toScreenY = (point: Vector3, position: TVec3, target: TVec3): number => {
 
 describe('CenterViewUtil', () => {
 
+    it('brings a place into the middle, facing the camera, from as far as before, or far enough for its size', () => {
+        for (const degS of [0, 60, 150, 180]) {
+            const cap = GeoUtil.toSphereCapGeo(degS, 0);
+            for (const [lon, lat] of [[0, 89.9], [170, 10], [-60, -50]]) {
+                const from = { position: [1, 2, 3] as TVec3, target: [0.1, 0, 0] as TVec3 };
+                const place = GeoUtil.toCapPosition(lon, lat, cap);
+                const view = CenterViewUtil.toViewAtPlace(from, degS, { lon, lat }, 1000, 40);
+                const position = new Vector3(...view.position);
+                const forward = new Vector3(...view.target).sub(position).normalize();
+                const toPlace = place.clone().sub(position);
+                expect(toPlace.angleTo(forward)).toBeLessThan(1e-5);
+                expect(toPlace.negate().angleTo(GeoUtil.toCapNormal(lon, lat, cap))).toBeLessThan(CenterViewUtil.MAX_SLANT + 1e-6);
+                expect(position.distanceTo(place)).toBeGreaterThan(1);
+                // again changes nothing
+                const again = CenterViewUtil.toViewAtPlace(view, degS, { lon, lat }, 1000, 40);
+                expect(new Vector3(...again.position).distanceTo(position)).toBeLessThan(1e-6);
+                // zoomed in close to it, a larger one is still in the view
+                const close = { position: place.clone().addScaledVector(GeoUtil.toCapNormal(lon, lat, cap), 0.01).toArray() as TVec3, target: place.toArray() as TVec3 };
+                const [small, large] = [10, 3000].map(km => new Vector3(...CenterViewUtil.toViewAtPlace(close, degS, { lon, lat }, km, 40).position).distanceTo(place));
+                expect(large).toBeGreaterThan(small * 5);
+            }
+        }
+    });
+
     it('zoomed in, centers a tilted disc or cap with all of it in front of the camera, or goes back to the center of the globe', () => {
         const direction = new Vector3(0.1, 2.4, 3.7).normalize();
         for (const degS of [0, 30, 90]) {

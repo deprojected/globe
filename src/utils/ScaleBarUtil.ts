@@ -29,9 +29,9 @@ export class ScaleBarUtil {
     static readonly LENGTHS_KM = [1000, 1500, 2000, 2500, 3000];
 
     /**
-     * in the empty south pacific, where printed globes have it, below the ocean's name
+     * in the empty south pacific, where printed globes have it, beside the ships and creatures (see CreatureUtil)
      */
-    static readonly DEFAULT: IGroundPlace = { lon: -118, lat: -48 };
+    static readonly DEFAULT: IGroundPlace = { lon: -121.6, lat: -39.8 };
 
     /**
      * white as print on the dark globe

@@ -619,7 +619,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                         </>
                     ) : null}
                 </GroundPrintRows>
-                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : kind === 'mountains' ? 'Drawn where the ground rises steeply, the smaller, the more of them.' : kind === 'creatures' ? 'Each at its place in the open sea, hidden where the scale bar, the key of the tints or the compass rose lies on it.' : 'Its place is set in content.'}</PaneNote>
+                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : kind === 'mountains' ? 'Drawn where the ground rises steeply, the smaller, the more of them.' : kind === 'creatures' ? 'Each is moved, resized or hidden in content. Hidden where the scale bar, the key of the tints or the compass rose lies on it.' : 'Its place is set in content.'}</PaneNote>
             </Box>
         );
     }

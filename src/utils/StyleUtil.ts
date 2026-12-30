@@ -252,12 +252,12 @@ const ATLAS_SYMBOLOGY: ISymbology = {
 };
 
 /**
- * vintage: brown ink on parchment, a dull red for the compass rose
+ * vintage: brown ink on parchment, a dull red for the date line
  */
 const INK = 0x3d2614;
 const FADED_INK = 0x6b4a2a;
-const PARCHMENT = 0xffeabc;
-const PARCHMENT_LAND = 0xffdb9e;
+const PARCHMENT = 0xe3c48d;
+const PARCHMENT_LAND = 0xd3ab6b;
 const RED_INK = 0x8a2a1c;
 
 const inkNames = (size: number, opacity: number, fontStyle: 'plain' | 'italic', offset: number): TLayerLook['areaLabels'] =>
@@ -270,24 +270,25 @@ const inkLines = (opacity: number): TLayerLook['symbol'] =>
  * the layers of vintage, all in ink, land and sea filled like paper, as the satellite image would show through the wash
  */
 const VINTAGE_LAYERS: TLayerOverrides = {
+    // the land in one color, its borders and names off
     countries: {
         look: {
             symbol: {
-                type: 'fill', color: PARCHMENT_LAND, opacity: 0.85, bandOpacity: 0.55, bandWidth: 120,
-                outline: { color: INK, opacity: 0.55, width: 1.5, dashed: false },
+                type: 'fill', color: PARCHMENT_LAND, opacity: 0.85, bandOpacity: 0, bandWidth: 120,
+                outline: { color: INK, opacity: 0, width: 1.5, dashed: false },
                 outlineFromFill: false,
             },
-            areaLabels: inkNames(250, 0.85, 'plain', 0.75),
+            areaLabels: { ...inkNames(250, 0.85, 'plain', 0.75), shown: false },
         },
     },
     oceans: {
         look: {
             symbol: {
-                type: 'fill', color: PARCHMENT, opacity: 0.9, bandOpacity: 0.8, bandWidth: 0,
+                type: 'fill', color: PARCHMENT, opacity: 1, bandOpacity: 0, bandWidth: 0,
                 outline: { color: PARCHMENT, opacity: 0, width: 1, dashed: false },
                 outlineFromFill: false,
             },
-            areaLabels: inkNames(200, 0.75, 'italic', 0.75),
+            areaLabels: inkNames(180, 0.75, 'italic', 0.75),
         },
     },
     // hidden: too many names between the mountains
@@ -299,8 +300,8 @@ const VINTAGE_LAYERS: TLayerOverrides = {
         },
     },
     rivers: { look: { symbol: inkLines(0.4), areaLabels: { ...inkNames(60, 0.6, 'italic', 0), shown: false } } },
-    circles: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.45, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, overrides: { 'tropic': { color: RED_INK }, 'polar circle': { color: RED_INK } }, areaLabels: inkNames(120, 0.6, 'italic', 0) } },
-    graticule: { look: { symbol: inkLines(0.3), overrides: { '15°': { color: FADED_INK, opacity: 0.35 }, '5°': { color: FADED_INK, opacity: 0.12 } }, areaLabels: { ...inkNames(120, 0.5, 'italic', 0), shown: false } } },
+    circles: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.45, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, overrides: { 'tropic': { color: 0x978059, opacity: 0.4 }, 'polar circle': { color: 0xa0a0a0 } }, areaLabels: inkNames(120, 0.6, 'italic', 0) } },
+    graticule: { look: { symbol: inkLines(0.18), overrides: { '15°': { color: 0xffffff }, '5°': { color: 0x6c6c6c } }, areaLabels: { ...inkNames(120, 0.5, 'italic', 0), shown: false } } },
     // hidden, there was none in the days of such maps, nor the lines of equal elevation
     dateline: { look: { symbol: { type: 'line', color: RED_INK, opacity: 0.5, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 }, areaLabels: inkNames(120, 0.6, 'italic', 0.75) } },
     contours: { look: { symbol: inkLines(0.4), areaLabels: inkNames(60, 0.6, 'italic', 0) } },
@@ -366,7 +367,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, a red compass rose, land and sea in plain fills instead of the image, no cities
+     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -432,12 +433,12 @@ export class StyleUtil {
             layers: builtInLayers(VINTAGE_LAYERS),
             symbology: {
                 ...ATLAS_SYMBOLOGY,
-                scaleBar: { shown: true, color: INK, opacity: 0.8, km: 2000 },
+                scaleBar: { shown: true, color: 0x624627, opacity: 0.8, km: 2000 },
                 tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500 },
-                compassRose: { shown: true, color: RED_INK, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
+                compassRose: { shown: true, color: 0x5c452b, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
                 hourDial: { shown: true, color: INK, opacity: 0.7, km: 2000 },
-                mountains: { shown: true, color: INK, opacity: 0.65, km: 300 },
-                creatures: { shown: true, color: INK, opacity: 0.85, km: 1000 },
+                mountains: { shown: true, color: INK, opacity: 0.75, km: 300 },
+                creatures: { shown: true, color: INK, opacity: 0.6, km: 1500 },
             },
             visibility: emptyVisibility(),
         },

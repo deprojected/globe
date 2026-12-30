@@ -1,58 +1,107 @@
 import { CompassRoseUtil } from './CompassRoseUtil';
+import { ScaleBarUtil } from './ScaleBarUtil';
+import { TintKeyUtil } from './TintKeyUtil';
 import { CreatureUtil } from './CreatureUtil';
-import { GeoUtil } from './GeoUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
-import { LandUtil } from './LandUtil';
+import { ILandArea, LandUtil } from './LandUtil';
 import { SymbologyUtil } from './SymbologyUtil';
 
 describe('CreatureUtil', () => {
 
-    const largest = CreatureUtil.LENGTHS_KM.at(-1)!;
+    const { km } = CreatureUtil.DEFAULT_LOOK;
+    const creatures = CreatureUtil.sanitize(undefined);
+    const nameOf = (creature: { id: string }) => CreatureUtil.toDrawing(creature).name;
 
-    it('has room for each in the sea and beside the others at the largest size', async () => {
+    let areas: ILandArea[];
+    beforeAll(async () => {
         const fs = 'node:fs';
         const { readFileSync } = await import(/* @vite-ignore */ fs);
         const [countries, oceans] = ['custom.geo6.json', 'oceans.json'].map(file => JSON.parse(readFileSync(`public/images/${file}`, 'utf8')));
-        const areas = LandUtil.toAreas(countries, oceans);
-        CreatureUtil.CREATURES.forEach((creature, i) => {
-            // the inner part of its cell without most of the waves, small islands left aside
-            const { places } = CreatureUtil.toMesh([creature], largest * 0.7);
+        areas = LandUtil.toAreas(countries, oceans);
+    });
+
+    it('has room for each in the sea and beside the others at the default size', () => {
+        creatures.forEach((creature, i) => {
+            // the inner part of its cell, small islands left aside
+            const { places } = CreatureUtil.toMesh([creature], km * 0.8);
             const onLand = places.filter(([lon, lat]) => LandUtil.isLand(areas, lon, lat));
-            expect(onLand.length / places.length, creature.name).toBeLessThan(0.02);
-            CreatureUtil.CREATURES.slice(i + 1).forEach(other => expect(GreatCircleUtil.toDistanceKm(creature, other), `${creature.name}, ${other.name}`).toBeGreaterThan(largest * 1.2));
+            expect(onLand.length / places.length, nameOf(creature)).toBeLessThan(0.02);
+            creatures.slice(i + 1).forEach(other => expect(GreatCircleUtil.toDistanceKm(creature, other), `${nameOf(creature)}, ${nameOf(other)}`).toBeGreaterThan(km * 1.2));
         });
     });
 
-    it('gives each its own cell of the image, true in width at any latitude, its rows along the parallels', () => {
-        const [, , , , fifth] = CreatureUtil.CREATURES;
-        CreatureUtil.CREATURES.filter(({ lat }) => lat < 80).forEach(creature => {
-            const { places } = CreatureUtil.toMesh([creature], 1000);
-            const row = places.filter(([, lat]) => Math.abs(lat - places[0][1]) < 1e-9);
-            // along the parallel, which is a little longer than the great circle
-            const [west, east] = [row[0], row.at(-1)!];
-            const width = Math.abs(GeoUtil.GRAD_TO_RAD * (((east[0] - west[0]) % 360 + 360) % 360)) * Math.cos(west[1] * GeoUtil.GRAD_TO_RAD) * GreatCircleUtil.EARTH_RADIUS_KM;
-            expect(width).toBeCloseTo((creature.scale ?? 1) * 1000 * 800 / 430, 3);
-        });
-        [CreatureUtil.CREATURES.find(({ lat }) => lat > 80)!].forEach(creature => {
-            const { places } = CreatureUtil.toMesh([creature], 1000);
+    it('gives each its own cell of the image, true in size at any latitude', () => {
+        creatures.forEach(creature => {
+            const { places } = CreatureUtil.toMesh([{ ...creature, scale: 1.5 }], 1000);
             const corners = [places[0], places.at(-1)!].map(([lon, lat]) => ({ lon, lat }));
-            expect(GreatCircleUtil.toDistanceKm(corners[0], corners[1])).toBeCloseTo((creature.scale ?? 1) * 1000 * Math.hypot(800, 620) / 430, -1);
+            const km = 1.5 * 1000 * Math.hypot(664, 564) / 430;
+            // opposite corners are on a great circle through its middle
+            expect(GreatCircleUtil.toDistanceKm(corners[0], corners[1]) / km, nameOf(creature)).toBeCloseTo(1, 3);
         });
-        const uvs = CreatureUtil.toMesh([fifth], 1000).places;
+        const uvs = CreatureUtil.toMesh([creatures[4]], 1000).places;
         // the first of the second row
         expect([uvs[0][2], uvs[0][3], uvs.at(-1)![2], uvs.at(-1)![3]].map(v => Math.round(v * 1000))).toEqual([0, 500, 250, 750]);
     });
 
-    it('hides those a print lies on', () => {
-        expect(CreatureUtil.toFree(1000, [])).toHaveLength(CreatureUtil.CREATURES.length);
-        const [ship] = CreatureUtil.CREATURES;
-        const free = CreatureUtil.toFree(1000, [{ kind: CompassRoseUtil, place: { lon: ship.lon + 5, lat: ship.lat }, km: 2000 }]);
-        expect(free).not.toContain(ship);
-        expect(free.length).toBeGreaterThan(CreatureUtil.CREATURES.length - 3);
+    it('has waves around each, on the sea only', () => {
+        // the coasts of norway, new zealand by the date line, and at both poles
+        const placed = [...creatures, ...[[8, 60], [179, -38], [30, 78], [0, -89]].map(([lon, lat]) => ({ ...creatures[0], lon, lat }))];
+        placed.forEach(creature => {
+            const { places, indices } = CreatureUtil.toWaves([creature], 1000, areas);
+            const what = `${nameOf(creature)} at ${creature.lon}, ${creature.lat}`;
+            expect(Math.max(-1, ...indices), what).toBe(places.length - 1);
+            expect(places.flat().every(Number.isFinite), what).toBe(true);
+            if (creature.lat === -89) {
+                // almost all of it is land, the ross sea is close
+                expect(places.length).toBeLessThan(50);
+            } else {
+                expect(places.length, what).toBeGreaterThan(50);
+            }
+            const onLand = places.filter(([lon, lat]) => LandUtil.isLand(areas, lon, lat));
+            expect(onLand.length / Math.max(1, places.length), what).toBeLessThan(0.01);
+        });
     });
 
-    it('has all of them beside the compass rose of the vintage style', () => {
-        expect(CreatureUtil.toFree(1000, [{ kind: CompassRoseUtil, place: CompassRoseUtil.DEFAULT, km: 2000 }])).toHaveLength(CreatureUtil.CREATURES.length);
+    it('finds the one at a place, not beside its drawing, larger ones farther from their middle', () => {
+        const [ship] = creatures;
+        const beside = { lon: ship.lon + 7, lat: ship.lat };
+        expect(CreatureUtil.findAt(creatures, 1000, ship)).toBe(ship);
+        expect(CreatureUtil.findAt(creatures, 1000, beside)).toBeUndefined();
+        expect(CreatureUtil.findAt([{ ...ship, scale: 2.4 }], 1000, beside)?.id).toBe(ship.id);
+        const lobster = creatures.find(({ id }) => id === 'lobster')!;
+        expect(CreatureUtil.findAt(creatures, 1000, { lon: 100, lat: 89 })).toBe(lobster);
+    });
+
+    it('hides those a print lies on', () => {
+        expect(CreatureUtil.toFree(creatures, 1000, [])).toHaveLength(creatures.length);
+        const [ship, other] = creatures;
+        const free = CreatureUtil.toFree(creatures, 1000, [{ kind: CompassRoseUtil, place: { lon: ship.lon + 5, lat: ship.lat }, km: 2000 }]);
+        expect(free).not.toContain(ship);
+        expect(free.length).toBeGreaterThan(creatures.length - 3);
+        expect(CreatureUtil.toFree([ship, { ...other, visible: false }], 1000, [])).toEqual([ship]);
+    });
+
+    it('has all of them beside the compass rose, the scale bar and the key of the vintage style at their first places', () => {
+        const free = CreatureUtil.toFree(creatures, 1500, [
+            { kind: CompassRoseUtil, place: CompassRoseUtil.DEFAULT, km: 2000 },
+            { kind: ScaleBarUtil, place: ScaleBarUtil.DEFAULT, km: 2000 },
+            { kind: TintKeyUtil, place: TintKeyUtil.DEFAULT, km: 1500 },
+        ]);
+        expect(creatures.filter(c => !free.includes(c)).map(({ id }) => id)).toEqual([]);
+    });
+
+    it('keeps one of each, where it was moved to, whatever was stored', () => {
+        const stored = [{ id: 'seacow', lon: 100, lat: -90, scale: 9, visible: false }, { id: 'seal', lon: 'east', scale: 0.7 }, { id: 'unknown', lon: 1, lat: 1 }, null];
+        const loaded = CreatureUtil.sanitize(stored);
+        expect(loaded.map(({ id }) => id)).toEqual(CreatureUtil.DRAWINGS.map(({ id }) => id));
+        expect(loaded.find(({ id }) => id === 'seacow')).toEqual({ id: 'seacow', lon: 100, lat: -89.9, scale: 0.85 * CreatureUtil.MAX_SIZE, visible: false });
+        const seal = loaded.find(({ id }) => id === 'seal')!;
+        expect(seal).toEqual({ id: 'seal', lon: 95, lat: -20, scale: 0.7, visible: true });
+        expect(loaded.filter(c => !CreatureUtil.isInPlace(c))).toHaveLength(2);
+        // a size from before it was stored as a multiple of the size of all is left out
+        expect(CreatureUtil.sanitize([{ id: 'ray', lon: -17.49, lat: -15, size: 1.5 }]).every(CreatureUtil.isInPlace)).toBe(true);
+        const [smaller] = CreatureUtil.sanitize([{ id: 'lobster', lon: 0, lat: 89.9, scale: 0.26 }]).filter(({ id }) => id === 'lobster');
+        expect(CreatureUtil.isInPlace(smaller)).toBe(false);
     });
 
     it('is hidden where a symbology was stored before there were any, in the color of its scale bar', () => {

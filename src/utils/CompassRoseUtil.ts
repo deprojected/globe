@@ -90,9 +90,9 @@ export class CompassRoseUtil {
     static readonly REACHES_KM = [CompassRoseUtil.TO_LAND, 2500, 5000, 7500, 10000, 15000];
 
     /**
-     * in the atlantic between brazil and africa, north of the ocean's name, at a crossing of the graticule, so its main points lie on the lines
+     * in the open pacific on the equator, at a crossing of the graticule, so its main points lie on the lines, beside the ships and creatures (see CreatureUtil)
      */
-    static readonly DEFAULT: IGroundPlace = { lon: -20, lat: -15 };
+    static readonly DEFAULT: IGroundPlace = { lon: -135, lat: 0 };
 
     static readonly DEFAULT_LOOK: ICompassRoseLook = { shown: false, color: 0xffffff, opacity: 0.7, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
 

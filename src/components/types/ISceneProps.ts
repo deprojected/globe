@@ -8,6 +8,7 @@ import { ITriangle } from "./ITriangle";
 import { IGroundPlace } from "./IGroundPrint";
 import { ISymbology } from "./ISymbology";
 import { IRubberband } from "../../utils/RubberbandUtil";
+import { ICreature } from "./ICreature";
 import { ISceneSelection } from "../../utils/SceneSelectUtil";
 import { IGroundLabel } from "./IGroundLabel";
 import { ILayerSettings } from "./ILayerSettings";
@@ -84,7 +85,11 @@ export interface ISceneProps {
     tintKey?: IGroundPlace;
     compassRose?: IGroundPlace;
     /**
-     * called when a flight, label, great circle, triangle, buffer or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
+     * the ships and sea creatures, where each is
+     */
+    creatures?: ICreature[];
+    /**
+     * called when a flight, label, great circle, triangle, buffer, eclipse, ship or creature is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;
     /**

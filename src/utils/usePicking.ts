@@ -1,11 +1,13 @@
 import { Dispatch, RefObject, SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 import { IViewApi } from "../components/types/IControlsProps";
+import { ICreature } from "../components/types/ICreature";
 import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
 import { IGroundPlace } from "../components/types/IGroundPrint";
 import { ITriangle } from "../components/types/ITriangle";
+import { CreatureUtil } from "./CreatureUtil";
 import { BufferUtil } from "./BufferUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundLabelUtil } from "./GroundLabelUtil";
@@ -42,6 +44,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     scaleBar: 'the scale bar',
     tintKey: 'the key of the tints',
     compassRose: 'the compass rose',
+    creature: 'the ship or creature',
 };
 
 export interface IPickHover {
@@ -71,20 +74,26 @@ export interface IPickingProps {
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
+    /**
+     * where what can be moved is now, the ships and creatures by their id
+     */
+    places: Record<'scaleBar' | 'tintKey' | 'compassRose', IGroundPlace>;
+    creatures: ICreature[];
     setScaleBar: Dispatch<SetStateAction<IGroundPlace>>;
     setTintKey: Dispatch<SetStateAction<IGroundPlace>>;
     setCompassRose: Dispatch<SetStateAction<IGroundPlace>>;
+    setCreatures: Dispatch<SetStateAction<ICreature[]>>;
 }
 
 /**
  * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
- * labels, ends, corners and what is printed on the ground (scale bar, key of the tints, compass rose) snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
- * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
+ * labels, ends, corners and what is printed on the ground (scale bar, key of the tints, compass rose, ships and creatures) snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
+ * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far, or from where something moved lies, to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey, setCompassRose }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, places, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -157,6 +166,14 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         }
     }, [extending, extendable]);
     /**
+     * the ship or creature whose new place is picked
+     */
+    const [moveCreatureId, setMoveCreatureId] = useState<string>();
+    const handleMoveCreature = (id?: string) => {
+        setMoveCreatureId(id);
+        setPicking(id !== undefined ? 'creature' : undefined);
+    };
+    /**
      * the label just placed, its text field gets the focus
      */
     const [focusLabelId, setFocusLabelId] = useState<string>();
@@ -174,9 +191,11 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             setMousePlace(undefined);
         }
     }, [picking]);
+    // from where to where something is moved
+    const moved = picking === 'creature' ? creatures.find(c => c.id === moveCreatureId) : picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose' ? places[picking] : undefined;
     const rubberband = useMemo(
-        () => picking === 'bufferRadius' || picking === 'bufferNext' ? RubberbandUtil.toBufferRubberband(radiusSource?.geometry, mouseRadiusKm) : mousePlace !== undefined ? RubberbandUtil.toRubberband(picking, picked, triangles.find(t => t.id === extendTriangleId), mousePlace ?? undefined) : undefined,
-        [picking, picked, triangles, extendTriangleId, mousePlace, radiusSource, mouseRadiusKm]
+        () => moved ? mousePlace !== undefined ? RubberbandUtil.toMoveRubberband(moved, mousePlace ?? undefined) : undefined : picking === 'bufferRadius' || picking === 'bufferNext' ? RubberbandUtil.toBufferRubberband(radiusSource?.geometry, mouseRadiusKm) : mousePlace !== undefined ? RubberbandUtil.toRubberband(picking, picked, triangles.find(t => t.id === extendTriangleId), mousePlace ?? undefined) : undefined,
+        [picking, picked, moved, triangles, extendTriangleId, mousePlace, radiusSource, mouseRadiusKm]
     );
     /**
      * the layers as rendered, for the label search while picking (the picking handlers are set up once per picking)
@@ -196,7 +215,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         }
         const subject = PICK_SUBJECTS[picking];
         const pickingRadius = picking === 'bufferRadius' || picking === 'bufferNext';
-        const pickingPrint = picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose';
+        const pickingPrint = picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose' || picking === 'creature';
         const canvas = viewApi.getCanvas();
         const previousCursor = canvas.style.cursor;
         canvas.style.cursor = 'crosshair';
@@ -315,6 +334,8 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                     setScaleBar(to);
                 } else if (picking === 'tintKey') {
                     setTintKey(to);
+                } else if (picking === 'creature') {
+                    setCreatures(prev => prev.map(c => c.id === moveCreatureId ? { ...c, ...CreatureUtil.toPlace(to), visible: true } : c));
                 } else {
                     setCompassRose(to);
                 }
@@ -445,7 +466,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         };
         // the refs and setters passed in keep their identity
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [picking, picked, extendTriangleId, extendBufferId, radiusSource]);
-    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband };
+    }, [picking, picked, extendTriangleId, extendBufferId, moveCreatureId, radiusSource]);
+    return { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, moveCreatureId: picking === 'creature' ? moveCreatureId : undefined, handleMoveCreature, focusLabelId, setFocusLabelId, pickHover, rubberband };
 
 };

@@ -53,7 +53,8 @@ describe('CompassRoseUtil', () => {
     });
 
     it('ends a line to the next land in the water shortly before it', () => {
-        const rose = { ...CompassRoseUtil.DEFAULT, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
+        // in the atlantic, with wide coasts all around, islets are too small for the check behind the shore
+        const rose = { lon: -20, lat: -15, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
         const lines = CompassRoseUtil.toRhumbLines(rose, isLand);
         const far = CompassRoseUtil.toRhumbLines({ ...rose, reachKm: 15000 }, isLand);
         lines.forEach(({ bearing, runs }, index) => {

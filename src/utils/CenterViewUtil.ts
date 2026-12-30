@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import { CameraHeightUtil } from "./CameraHeightUtil";
 import { ICaptureSize } from "./CaptureFrameUtil";
 import { GeoUtil } from "./GeoUtil";
+import { GreatCircleUtil } from "./GreatCircleUtil";
 import { TVec3 } from "./IKeyframe";
 import { EclipticTiltUtil } from "./EclipticTiltUtil";
 import { IViewApi } from "../components/types/IControlsProps";
@@ -349,6 +350,57 @@ export class CenterViewUtil {
         const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
         const local = EclipticTiltUtil.toLocalView(view, tilt);
         viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toCenteredView(local.position, local.target, degS), tilt));
+    }
+
+    /**
+     * a view with a place on the ground in the middle, from about as far as the ground in the middle was before
+     * the full globe is looked at from straight above the place, its center stays the target, so it turns around it as before; a flat or curved cap is moved instead, seen from the angles before, or closer to straight above where the ground there is seen at a slant
+     * @param view in the geographic frame (see EclipticTiltUtil)
+     * @param sizeKm what lies at the place is this large, all of it is in the view
+     * @param fov the field of view set (see CaptureFrameUtil.toCameraFov)
+     */
+    static toViewAtPlace(view: { position: TVec3, target: TVec3 }, degS: number, { lon, lat }: { lon: number, lat: number }, sizeKm: number, fov: number): { position: TVec3, target: TVec3 } {
+        const cap = GeoUtil.toSphereCapGeo(degS, 0);
+        const place = GeoUtil.toCapPosition(lon, lat, cap);
+        const normal = GeoUtil.toCapNormal(lon, lat, cap).normalize();
+        const position = new Vector3(...view.position);
+        const offset = position.clone().sub(new Vector3(...view.target));
+        const ground = GeoUtil.intersectSphereCap(position, offset.clone().negate(), degS);
+        const distance = ground ? GeoUtil.toCapPosition(ground.lon, ground.lat, cap).distanceTo(position) : offset.length();
+        // the length of the size as drawn, along the meridian there
+        const toPole = lat > 0 ? -1 : 1;
+        const kmPerUnit = GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.GRAD_TO_RAD / GeoUtil.toCapPosition(lon, lat + toPole, cap).distanceTo(place);
+        const nearest = sizeKm / kmPerUnit * CenterViewUtil.PLACE_MARGIN / 2 / Math.tan(fov * Math.PI / 360);
+        const isGlobe = Math.abs(degS) >= 180;
+        const direction = isGlobe ? normal.clone() : offset.clone().normalize();
+        const slant = direction.angleTo(normal);
+        if (slant > CenterViewUtil.MAX_SLANT) {
+            const axis = direction.clone().cross(normal);
+            direction.applyAxisAngle(axis.lengthSq() > 1e-12 ? axis.normalize() : new Vector3(1, 0, 0), slant - CenterViewUtil.MAX_SLANT);
+        }
+        const moved = place.clone().addScaledVector(direction, Math.max(distance, nearest));
+        return { position: moved.toArray(), target: isGlobe ? [0, 0, 0] : place.toArray() };
+    }
+
+    /**
+     * the view takes this many times the size of what lies at a place (see toViewAtPlace), and sees the ground there at most this far from straight above, in radians
+     */
+    static readonly PLACE_MARGIN = 1.6;
+    static readonly MAX_SLANT = 50 * Math.PI / 180;
+
+    /**
+     * bring a place into the middle of the view (see toViewAtPlace), in the geographic frame like centerView
+     * @param viewApi the camera, nothing happens while it is not available yet
+     * @param rotation whether the earth turns under a resting sun (see ILayerSettings.rotation)
+     */
+    static goTo(viewApi: IViewApi | undefined, instant: number, degS: number, rotation: boolean, fov: number, place: { lon: number, lat: number }, sizeKm: number): void {
+        const view = viewApi?.getView();
+        if (!viewApi || !view) {
+            return;
+        }
+        const tilt = EclipticTiltUtil.toQuaternion(instant, degS, rotation);
+        const local = EclipticTiltUtil.toLocalView(view, tilt);
+        viewApi.setView(EclipticTiltUtil.toSceneView(CenterViewUtil.toViewAtPlace(local, degS, place, sizeKm, fov), tilt));
     }
 
     /**

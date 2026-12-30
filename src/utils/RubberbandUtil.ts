@@ -18,7 +18,7 @@ interface ILonLat {
  */
 export interface IRubberband {
     /**
-     * whose line's color and width it takes
+     * whose line's color and width it takes, those of drawings for what is moved too
      */
     kind: 'circle' | 'triangle' | 'buffer' | 'drawing';
     /**
@@ -69,6 +69,13 @@ export class RubberbandUtil {
         }
         const defined = lines.filter(([a, b]) => GreatCircleUtil.isDefined(a, b));
         return defined.length > 0 ? { kind, lines: defined } : undefined;
+    }
+
+    /**
+     * from where something printed on the ground, a ship or a creature lies now, marked with a dot, to where a click would move it, the dot alone while the mouse is off the globe
+     */
+    static toMoveRubberband(from: ILonLat, place: ILonLat | undefined): IRubberband {
+        return { kind: 'drawing', lines: place && GreatCircleUtil.isDefined(from, place) ? [[from, place]] : [], dots: [[from.lon, from.lat]] };
     }
 
     /**

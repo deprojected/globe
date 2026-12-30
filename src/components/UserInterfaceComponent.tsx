@@ -57,6 +57,7 @@ import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
 import ToolsComponent from "./ToolsComponent";
 import SnapMarkerComponent from "./SnapMarkerComponent";
+import { CreatureUtil } from "../utils/CreatureUtil";
 import { DrawingUtil } from "../utils/DrawingUtil";
 import { TToolSlot, useTools } from "../utils/useTools";
 import { useSnapping } from "../utils/useSnapping";
@@ -505,6 +506,10 @@ function UserInterfaceComponent() {
   useEffect(() => {
     GroundPrintUtil.save(CompassRoseUtil, compassRose);
   }, [compassRose]);
+  /**
+   * the ships and sea creatures, where each is and its size, their overall size and look are part of the symbology
+   */
+  const [creatures, setCreatures, creaturesStored] = useStoredList(CreatureUtil.load, CreatureUtil.save);
 
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
@@ -552,7 +557,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey, setCompassRose });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, moveCreatureId, handleMoveCreature, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, places: { scaleBar, tintKey, compassRose }, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
@@ -604,7 +609,13 @@ function UserInterfaceComponent() {
     setSelectRequest(previous => ({ ...selection, count: (previous?.count ?? 0) + 1 }));
     setPanelTabRef.current('content');
   }, []);
-  const handleClickMissed = useDrawingSelect({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, active: !placing && !renderProgress?.active, onSelect: id => handleSelectElement({ kind: 'drawing', id }) });
+  const creaturesLook = symbology.creatures;
+  const findCreature = (place: IGroundPlace): ISceneSelection | undefined => {
+    const prints = CreatureUtil.toPrints({ scaleBar, tintKey, compassRose }, symbology, toTintStrength(layers) > 0);
+    const found = CreatureUtil.findAt(CreatureUtil.toFree(creatures, creaturesLook.km, prints), creaturesLook.km, place);
+    return found && { kind: 'creature', id: found.id };
+  };
+  const handleClickMissed = useDrawingSelect({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, drawings, active: !placing && !renderProgress?.active, onSelect: handleSelectElement, findOnGround: creaturesLook.shown ? findCreature : undefined });
   /**
    * a path chosen to follow in the content tab, the capture tab opens with it
    */
@@ -767,7 +778,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} compassRose={compassRose} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} compassRose={compassRose} creatures={creatures} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -789,7 +800,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose' || picking === 'creature' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
         onCancelPicking={stopPlacing}
         cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
@@ -867,6 +878,14 @@ function UserInterfaceComponent() {
               compassRose={compassRose}
               compassRoseLook={symbology.compassRose}
               onCompassRoseShow={() => setSymbology(prev => ({ ...prev, compassRose: { ...prev.compassRose, shown: true } }))}
+              creatures={creatures}
+              onCreaturesChange={setCreatures}
+              creaturesStored={creaturesStored}
+              creaturesLook={creaturesLook}
+              onCreaturesShow={() => setSymbology(prev => ({ ...prev, creatures: { ...prev.creatures, shown: true } }))}
+              moveCreatureId={moveCreatureId}
+              onMoveCreature={handleMoveCreature}
+              onGoTo={(place, sizeKm) => CenterViewUtil.goTo(viewApiRef.current, sceneProps.instant, sceneProps.degS, layers.rotation, layers.fov, place, sizeKm)}
               snap={snap}
               onSnapChange={setSnap}
               drawingsStored={drawingsStored}

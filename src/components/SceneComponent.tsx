@@ -24,8 +24,7 @@ import HourDialComponent from './HourDialComponent';
 import MountainComponent from './MountainComponent';
 import CreatureComponent from './CreatureComponent';
 import GroundPrintComponent from './GroundPrintComponent';
-import { CompassRoseUtil } from '../utils/CompassRoseUtil';
-import { IShownPrint } from '../utils/CreatureUtil';
+import { CreatureUtil } from '../utils/CreatureUtil';
 import { ScaleBarUtil } from '../utils/ScaleBarUtil';
 import { TintKeyUtil } from '../utils/TintKeyUtil';
 import TriangleComponent from './TriangleComponent';
@@ -78,7 +77,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, compassRose, onSelectElement, onClickMissed } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, compassRose, creatures, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -114,11 +113,7 @@ function SceneComponent(props: ISceneProps) {
 
     // what the ships and creatures make room for
     const tinted = toTintStrength(layers) > 0;
-    const prints = useMemo((): IShownPrint[] => [
-        ...(scaleBar && symbology.scaleBar.shown ? [{ kind: ScaleBarUtil, place: scaleBar, km: symbology.scaleBar.km }] : []),
-        ...(tintKey && symbology.tintKey.shown && tinted ? [{ kind: TintKeyUtil, place: tintKey, km: symbology.tintKey.km }] : []),
-        ...(compassRose && symbology.compassRose.shown ? [{ kind: CompassRoseUtil, place: compassRose, km: symbology.compassRose.km }] : []),
-    ], [scaleBar, tintKey, compassRose, tinted, symbology.scaleBar, symbology.tintKey, symbology.compassRose]);
+    const prints = useMemo(() => CreatureUtil.toPrints({ scaleBar, tintKey, compassRose }, symbology, tinted), [scaleBar, tintKey, compassRose, tinted, symbology.scaleBar, symbology.tintKey, symbology.compassRose]); // eslint-disable-line react-hooks/exhaustive-deps
 
     function onCreated(state: RootState): void {
         // state.gl.autoClearColor = false;
@@ -226,7 +221,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* ships and sea creatures on the oceans, unmounted when off */}
                     {
-                        globeComplete && symbology.creatures.shown ? <CreatureComponent look={symbology.creatures} prints={prints} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
+                        globeComplete && creatures && symbology.creatures.shown ? <CreatureComponent creatures={creatures} look={symbology.creatures} prints={prints} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

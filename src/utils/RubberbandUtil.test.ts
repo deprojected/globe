@@ -26,6 +26,11 @@ describe('RubberbandUtil', () => {
         expect(RubberbandUtil.toRubberband('triangleNext', [], strip, undefined)).toBeUndefined();
     });
 
+    it('runs from where something lies to where it is moved, a dot marks its place also off the globe', () => {
+        expect(RubberbandUtil.toMoveRubberband(A, PLACE)).toEqual({ kind: 'drawing', lines: [[A, PLACE]], dots: [[0, 0]] });
+        expect(RubberbandUtil.toMoveRubberband(A, undefined)).toEqual({ kind: 'drawing', lines: [], dots: [[0, 0]] });
+    });
+
     it('shows the outline of a buffer at the radius under the mouse', () => {
         const point = { type: 'Point' as const, coordinates: [10, 20] };
         expect(RubberbandUtil.toBufferRubberband(point, 500)?.rings).toHaveLength(1);

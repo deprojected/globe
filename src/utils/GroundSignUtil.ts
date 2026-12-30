@@ -50,7 +50,7 @@ export class GroundSignUtil {
         [toNormalLon(lon + toDeg(x) / Math.cos(lat * GeoUtil.GRAD_TO_RAD)), Math.max(-90, Math.min(90, lat + toDeg(y)))];
 
     /**
-     * at its distance and direction from the middle, for signs at a pole
+     * at its distance and direction from the middle, for large signs, which would get narrower towards the pole on the grid
      */
     static readonly toTruePlace: TToSignPlace = ({ lon, lat }, x, y) => {
         const distance = Math.hypot(x, y) / GreatCircleUtil.EARTH_RADIUS_KM;
@@ -62,12 +62,17 @@ export class GroundSignUtil {
     };
 
     /**
-     * along the parallel at each height, true in width there, for large signs: their lines from west to east follow the parallels
+     * how far a place is to the east and north of a sign's middle, in kilometers, the other way around
      */
-    static readonly toParallelPlace: TToSignPlace = ({ lon, lat }, x, y) => {
-        const rowLat = lat + toDeg(y);
-        return [toNormalLon(lon + toDeg(x) / Math.cos(rowLat * GeoUtil.GRAD_TO_RAD)), rowLat];
-    };
+    static toTrueOffset({ lon, lat }: Pick<IGroundSign, 'lon' | 'lat'>, place: { lon: number, lat: number }): [number, number] {
+        const [phi, placePhi, dLon] = [lat, place.lat, place.lon - lon].map(deg => deg * GeoUtil.GRAD_TO_RAD);
+        const east = Math.sin(dLon) * Math.cos(placePhi);
+        const north = Math.cos(phi) * Math.sin(placePhi) - Math.sin(phi) * Math.cos(placePhi) * Math.cos(dLon);
+        const up = Math.sin(phi) * Math.sin(placePhi) + Math.cos(phi) * Math.cos(placePhi) * Math.cos(dLon);
+        const length = Math.hypot(east, north);
+        const km = Math.atan2(length, up) * GreatCircleUtil.EARTH_RADIUS_KM;
+        return length > 0 ? [east / length * km, north / length * km] : [0, 0];
+    }
 
     /**
      * a grid per sign, in the order given: where two overlap, the one drawn first stays (see GroundSignsComponent)
