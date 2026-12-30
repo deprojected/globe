@@ -11,6 +11,7 @@ import { CloudUtil } from "./CloudUtil";
 import { GroundPrintUtil } from "./GroundPrintUtil";
 import { CompassRoseUtil } from "./CompassRoseUtil";
 import { HourDialUtil } from "./HourDialUtil";
+import { CreatureUtil } from "./CreatureUtil";
 import { MountainUtil } from "./MountainUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
 import { TintKeyUtil } from "./TintKeyUtil";
@@ -85,6 +86,7 @@ export class SymbologyUtil {
             compassRose: { ...CompassRoseUtil.DEFAULT_LOOK },
             hourDial: { ...HourDialUtil.DEFAULT_LOOK },
             mountains: { ...MountainUtil.DEFAULT_LOOK },
+            creatures: { ...CreatureUtil.DEFAULT_LOOK },
         };
     }
 
@@ -125,9 +127,10 @@ export class SymbologyUtil {
             scaleBar: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar),
             // stored before there was a key on the ground: in the color of the scale bar, which suits the style
             tintKey: GroundPrintUtil.sanitizeLook(TintKeyUtil, value?.tintKey, { ...defaults.tintKey, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
-            // the same for the compass rose, the hour dial and the mountains
+            // the same for the compass rose, the hour dial, the mountains and the creatures
             hourDial: GroundPrintUtil.sanitizeLook(HourDialUtil, value?.hourDial, { ...defaults.hourDial, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
             mountains: GroundPrintUtil.sanitizeLook(MountainUtil, value?.mountains, { ...defaults.mountains, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
+            creatures: GroundPrintUtil.sanitizeLook(CreatureUtil, value?.creatures, { ...defaults.creatures, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
             compassRose: CompassRoseUtil.sanitizeLook(value?.compassRose, { ...defaults.compassRose, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
         };
     }

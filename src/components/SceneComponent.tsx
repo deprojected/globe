@@ -22,7 +22,10 @@ import { GreatCircleUtil } from '../utils/GreatCircleUtil';
 import CompassRoseComponent from './CompassRoseComponent';
 import HourDialComponent from './HourDialComponent';
 import MountainComponent from './MountainComponent';
+import CreatureComponent from './CreatureComponent';
 import GroundPrintComponent from './GroundPrintComponent';
+import { CompassRoseUtil } from '../utils/CompassRoseUtil';
+import { IShownPrint } from '../utils/CreatureUtil';
 import { ScaleBarUtil } from '../utils/ScaleBarUtil';
 import { TintKeyUtil } from '../utils/TintKeyUtil';
 import TriangleComponent from './TriangleComponent';
@@ -108,6 +111,14 @@ function SceneComponent(props: ISceneProps) {
 
     // the geographic content is turned so the ecliptic is horizontal on the globe, upright on the flat disc (see EclipticTiltUtil)
     const tilt = useMemo(() => EclipticTiltUtil.toQuaternion(instant, degS, layers.rotation), [instant, degS, layers.rotation]);
+
+    // what the ships and creatures make room for
+    const tinted = toTintStrength(layers) > 0;
+    const prints = useMemo((): IShownPrint[] => [
+        ...(scaleBar && symbology.scaleBar.shown ? [{ kind: ScaleBarUtil, place: scaleBar, km: symbology.scaleBar.km }] : []),
+        ...(tintKey && symbology.tintKey.shown && tinted ? [{ kind: TintKeyUtil, place: tintKey, km: symbology.tintKey.km }] : []),
+        ...(compassRose && symbology.compassRose.shown ? [{ kind: CompassRoseUtil, place: compassRose, km: symbology.compassRose.km }] : []),
+    ], [scaleBar, tintKey, compassRose, tinted, symbology.scaleBar, symbology.tintKey, symbology.compassRose]);
 
     function onCreated(state: RootState): void {
         // state.gl.autoClearColor = false;
@@ -211,6 +222,11 @@ function SceneComponent(props: ISceneProps) {
                     {/* the mountains as small drawings, below all lines and names, unmounted when off */}
                     {
                         globeComplete && symbology.mountains.shown ? <MountainComponent look={symbology.mountains} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
+                    }
+
+                    {/* ships and sea creatures on the oceans, unmounted when off */}
+                    {
+                        globeComplete && symbology.creatures.shown ? <CreatureComponent look={symbology.creatures} prints={prints} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

@@ -3,6 +3,7 @@ import { AssetUtil } from "./AssetUtil";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 import { TGroundPrintContext } from "./GroundPrintUtil";
+import { GroundSignUtil, IGroundSignMesh } from "./GroundSignUtil";
 import { JsonLoader } from "./JsonLoader";
 
 /**
@@ -43,10 +44,6 @@ const LARGEST_FROM_M = 4500;
  */
 const SPACING_X = 0.62;
 const SPACING_Y = 0.36;
-/**
- * the vertices of a sign's mesh are at most this far apart
- */
-const GRID_STEP_KM = 75;
 
 /**
  * a repeatable sequence of numbers 0..1, so the drawings are the same each time (mulberry32)
@@ -127,33 +124,14 @@ export class MountainUtil {
     }
 
     /**
-     * the vertices of the signs, from south to north: where two overlap, the one drawn first stays (see MountainComponent)
+     * the signs from south to north: where two overlap, the one drawn first stays (see GroundSignsComponent)
      */
-    static toMesh(signs: IMountainSign[]): { places: TLonLatUv[], indices: number[] } {
-        const places: TLonLatUv[] = [];
-        const indices: number[] = [];
-        [...signs].reverse().forEach(({ lon, lat, km, drawing }) => {
-            const height = km * CELL_HEIGHT / CELL_WIDTH;
-            const nx = Math.ceil(km / GRID_STEP_KM);
-            const ny = Math.ceil(height / GRID_STEP_KM);
-            const latSpan = height / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD;
-            const lonSpan = km / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD / Math.cos(lat * GeoUtil.GRAD_TO_RAD);
+    static toMesh(signs: IMountainSign[]): IGroundSignMesh {
+        return GroundSignUtil.toMesh([...signs].reverse().map(({ lon, lat, km, drawing }) => {
             const column = drawing % COLUMNS;
             const row = Math.floor(drawing / COLUMNS);
-            const first = places.length;
-            for (let j = 0; j <= ny; j++) {
-                for (let i = 0; i <= nx; i++) {
-                    const x = lon + (i / nx - 0.5) * lonSpan;
-                    places.push([((x + 180) % 360 + 360) % 360 - 180, Math.max(-90, Math.min(90, lat + (j / ny - 0.5) * latSpan)), (column + i / nx) / COLUMNS, 1 - (row + 1 - j / ny) / ROWS]);
-                    if (i < nx && j < ny) {
-                        const index = first + j * (nx + 1) + i;
-                        const above = index + nx + 1;
-                        indices.push(index, index + 1, above + 1, index, above + 1, above);
-                    }
-                }
-            }
-        });
-        return { places, indices };
+            return { lon, lat, width: km, height: km * CELL_HEIGHT / CELL_WIDTH, uv: [column / COLUMNS, 1 - (row + 1) / ROWS, (column + 1) / COLUMNS, 1 - row / ROWS] };
+        }), GroundSignUtil.toGridPlace);
     }
 
     /**
@@ -174,8 +152,6 @@ export class MountainUtil {
     }
 
 }
-
-export type TLonLatUv = [number, number, number, number];
 
 const MASK = '#ff0000';
 const INK = '#ffff00';

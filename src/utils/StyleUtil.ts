@@ -248,6 +248,7 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
     hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 2000 },
     mountains: { shown: false, color: 0x1b2246, opacity: 0.6, km: 250 },
+    creatures: { shown: false, color: 0x1b2246, opacity: 0.6, km: 1000 },
 };
 
 /**
@@ -365,7 +366,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), waterlines, a red compass rose, land and sea in plain fills instead of the image, no cities
+     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, a red compass rose, land and sea in plain fills instead of the image, no cities
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -436,6 +437,7 @@ export class StyleUtil {
                 compassRose: { shown: true, color: RED_INK, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
                 hourDial: { shown: true, color: INK, opacity: 0.7, km: 2000 },
                 mountains: { shown: true, color: INK, opacity: 0.65, km: 300 },
+                creatures: { shown: true, color: INK, opacity: 0.85, km: 1000 },
             },
             visibility: emptyVisibility(),
         },
@@ -472,6 +474,7 @@ export class StyleUtil {
                 compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
                 hourDial: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
                 mountains: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 250 },
+                creatures: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 1000 },
             },
             visibility: emptyVisibility(),
         },

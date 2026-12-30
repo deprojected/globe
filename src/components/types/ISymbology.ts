@@ -173,4 +173,8 @@ export interface ISymbology {
      * the mountains as small drawings, its km is about the width of one (see MountainUtil)
      */
     mountains: IGroundPrintLook;
+    /**
+     * ships and sea creatures on the oceans (see CreatureUtil)
+     */
+    creatures: IGroundPrintLook;
 }
