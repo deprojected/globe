@@ -12,6 +12,11 @@ import { JsonLoader } from "./JsonLoader";
 export type TMountain = [number, number, number];
 
 /**
+ * longitude, latitude, meters above the sea, 1 if it erupted since 1900 and 1 if it is a shield (see scripts/build-volcanoes.mjs)
+ */
+export type TVolcano = [number, number, number, number, number];
+
+/**
  * a sign as it is drawn: its middle, its width and which of the drawings it takes
  */
 export interface IMountainSign {
@@ -22,12 +27,16 @@ export interface IMountainSign {
 }
 
 /**
- * the texture: columns and rows of drawings, the first row are the peaks, the second one the hills
+ * the texture: columns and rows of drawings, the first row are the peaks, the second one the hills, the third one the volcanoes: two smoking, a quiet one and a shield
  */
 const COLUMNS = 4;
-const ROWS = 2;
+const ROWS = 3;
 const CELL_WIDTH = 512;
 const CELL_HEIGHT = 384;
+/**
+ * the first drawing of a volcano
+ */
+const VOLCANO_DRAWING = 2 * COLUMNS;
 
 /**
  * ground rising by less is drawn as hills
@@ -44,6 +53,17 @@ const LARGEST_FROM_M = 4500;
  */
 const SPACING_X = 0.62;
 const SPACING_Y = 0.36;
+/**
+ * volcanoes stand apart, as single mountains: from each other, and from the mountains around, which would hide their cone or their smoke
+ */
+const VOLCANO_SPACING_X = 1.3;
+const VOLCANO_SPACING_Y = 1;
+const BESIDE_VOLCANO_SPACING_X = 0.75;
+const BESIDE_VOLCANO_SPACING_Y = 0.62;
+/**
+ * the drawing of a cone is narrower than its cell, so it takes a larger one
+ */
+const VOLCANO_SCALE = 1.15;
 
 /**
  * a repeatable sequence of numbers 0..1, so the drawings are the same each time (mulberry32)
@@ -58,7 +78,7 @@ const toRandom = (seed: number) => () => {
 type TPoint = [number, number];
 
 /**
- * the mountains as on old maps: small drawn peaks and hills where the ground rises, all seen from the south, printed on the ground (see MountainComponent)
+ * the mountains as on old maps: small drawn peaks and hills where the ground rises, and volcanoes, single cones with a crater, smoking if they erupted since 1900, all seen from the south, printed on the ground (see MountainComponent)
  *
  * @author deprojected
  * @since 30.12.2026
@@ -66,6 +86,7 @@ type TPoint = [number, number];
 export class MountainUtil {
 
     static readonly PATH = 'images/mountains.json';
+    static readonly VOLCANOES_PATH = 'images/volcanoes.json';
 
     /**
      * the sizes to choose from, about the width of a sign
@@ -78,6 +99,7 @@ export class MountainUtil {
     static readonly TEXTURE_HEIGHT = ROWS * CELL_HEIGHT;
 
     private static source?: Promise<TMountain[]>;
+    private static volcanoSource?: Promise<TVolcano[]>;
 
     /**
      * downloaded once, when they are first shown
@@ -95,31 +117,50 @@ export class MountainUtil {
     }
 
     /**
-     * the mountains there is room for at a size, the highest first, returned from north to south
+     * downloaded once, when they are first shown
      */
-    static toSigns(mountains: TMountain[], size: number): IMountainSign[] {
+    static loadVolcanoes(): Promise<TVolcano[]> {
+        MountainUtil.volcanoSource ??= new JsonLoader().load(AssetUtil.url(MountainUtil.VOLCANOES_PATH)).then(value => {
+            if (!Array.isArray(value)) {
+                throw new Error('the volcanoes are not a list');
+            }
+            return value as TVolcano[];
+        });
+        MountainUtil.volcanoSource.catch(() => MountainUtil.volcanoSource = undefined);
+        return MountainUtil.volcanoSource;
+    }
+
+    /**
+     * the mountains there is room for at a size, the highest first, returned from north to south
+     * volcanoes come before all others, in their order, the mountains keep clear of them
+     */
+    static toSigns(mountains: TMountain[], size: number, volcanoes: TVolcano[] = []): IMountainSign[] {
         const signs: IMountainSign[] = [];
         // by bands of latitude no lower than the widest signs need, so only the neighbours are compared
         const kmPerDeg = GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.GRAD_TO_RAD;
-        const bandDeg = size * LARGEST * SPACING_Y / kmPerDeg;
+        const bandDeg = size * LARGEST * (volcanoes.length > 0 ? VOLCANO_SCALE * VOLCANO_SPACING_Y : SPACING_Y) / kmPerDeg;
         const bands = new Map<number, IMountainSign[]>();
-        mountains.forEach(([lon, lat, relief]) => {
-            const km = size * (SMALLEST + (LARGEST - SMALLEST) * Math.min(1, relief / LARGEST_FROM_M));
+        const isVolcano = (drawing: number) => drawing >= VOLCANO_DRAWING;
+        const place = (lon: number, lat: number, meters: number, scale: number, toDrawing: (variant: number) => number) => {
+            const km = size * scale * (SMALLEST + (LARGEST - SMALLEST) * Math.min(1, meters / LARGEST_FROM_M));
+            // by its place, so it keeps its drawing at any size
+            const drawing = toDrawing(Math.floor(toRandom(Math.round(lon * 100) * 40009 + Math.round(lat * 100))() * COLUMNS));
             const band = Math.floor(lat / bandDeg);
             const cos = Math.cos(lat * GeoUtil.GRAD_TO_RAD);
             const isTaken = [band - 1, band, band + 1].some(b => bands.get(b)?.some(other => {
                 const width = (km + other.km) / 2;
                 const dLon = Math.abs(((lon - other.lon + 540) % 360) - 180);
-                return Math.hypot(dLon * cos * kmPerDeg / (width * SPACING_X), (lat - other.lat) * kmPerDeg / (width * SPACING_Y)) < 1;
+                const [spacingX, spacingY] = isVolcano(drawing) ? [VOLCANO_SPACING_X, VOLCANO_SPACING_Y] : isVolcano(other.drawing) ? [BESIDE_VOLCANO_SPACING_X, BESIDE_VOLCANO_SPACING_Y] : [SPACING_X, SPACING_Y];
+                return Math.hypot(dLon * cos * kmPerDeg / (width * spacingX), (lat - other.lat) * kmPerDeg / (width * spacingY)) < 1;
             }));
             if (!isTaken) {
-                // by its place, so it keeps its drawing at any size
-                const variant = Math.floor(toRandom(Math.round(lon * 100) * 40009 + Math.round(lat * 100))() * COLUMNS);
-                const sign = { lon, lat, km, drawing: (relief < PEAK_FROM_M ? COLUMNS : 0) + variant };
+                const sign = { lon, lat, km, drawing };
                 signs.push(sign);
                 bands.set(band, [...(bands.get(band) ?? []), sign]);
             }
-        });
+        };
+        volcanoes.forEach(([lon, lat, meters, active, shield]) => place(lon, lat, meters, VOLCANO_SCALE, variant => VOLCANO_DRAWING + (shield ? 3 : active ? variant % 2 : 2)));
+        mountains.forEach(([lon, lat, relief]) => place(lon, lat, relief, 1, variant => (relief < PEAK_FROM_M ? COLUMNS : 0) + variant));
         return signs.sort((a, b) => b.lat - a.lat);
     }
 
@@ -145,7 +186,7 @@ export class MountainUtil {
             context.save();
             context.translate(drawing % COLUMNS * CELL_WIDTH, Math.floor(drawing / COLUMNS) * CELL_HEIGHT);
             const random = toRandom(drawing + 11);
-            const draw = drawing < COLUMNS ? drawPeaks : drawHills;
+            const draw = drawing < COLUMNS ? drawPeaks : drawing < VOLCANO_DRAWING ? drawHills : drawVolcanoes;
             draw(context, drawing % COLUMNS, random);
             context.restore();
         }
@@ -276,5 +317,101 @@ const drawHills = (context: TGroundPrintContext, variant: number, random: () => 
             drawHill(context, 285, 482, 180, foot - 4, random);
             drawHill(context, 30, 250, 170, foot, random);
         },
+    ][variant]();
+};
+
+/**
+ * a cloud of smoke rising from a crater and drifting to the east: puffs with one outline around all of them, each with a curl on its shaded side
+ */
+const drawSmoke = (context: TGroundPrintContext, [x0, y0]: TPoint, puffs: [number, number, number][], random: () => number) => {
+    const drawArc = (x: number, y: number, radius: number, from: number, to: number) => {
+        context.beginPath();
+        context.arc(x, y, radius, from, to);
+    };
+    const line = 10;
+    // the outlines first, then the insides, which hide them where the puffs meet
+    [INK, MASK].forEach((color, i) => puffs.forEach(([dx, dy, radius]) => {
+        context.fillStyle = color;
+        drawArc(x0 + dx, y0 + dy, radius + line * (0.5 - i), 0, 2 * Math.PI);
+        context.fill();
+    }));
+    context.strokeStyle = INK;
+    context.lineWidth = 7;
+    puffs.forEach(([dx, dy, radius]) => {
+        const from = -0.35 + 0.3 * random();
+        drawArc(x0 + dx - radius * 0.08, y0 + dy, radius * 0.55, from, from + 1.9);
+        context.stroke();
+    });
+};
+
+/**
+ * one volcano: slopes getting steeper towards an open crater, the eastern side in shadow, gullies running down from the rim
+ *
+ * @param bend how hollow the slopes are, 1 is straight, below 1 they bulge like a shield
+ */
+const drawCone = (context: TGroundPrintContext, [left, right]: TPoint, [middle, top]: TPoint, rim: number, foot: number, bend: number, random: () => number) => {
+    const steps = 10;
+    const toSlope = (x0: number, x1: number): TPoint[] => Array.from({ length: steps + 1 }, (_, i) => {
+        const t = i / steps;
+        const free = i > 0 && i < steps ? (random() - 0.5) * 7 : 0;
+        return [x0 + (x1 - x0) * t, foot - (foot - top) * t ** bend + free];
+    });
+    const west = toSlope(left, middle - rim);
+    const east = toSlope(right, middle + rim).reverse();
+    // the rim seen a little from above, its near edge hanging down
+    const toEdge = (depth: number): TPoint[] => Array.from({ length: 9 }, (_, i) => {
+        const angle = Math.PI * i / 8;
+        return [middle - rim * Math.cos(angle), top + depth * Math.sin(angle)];
+    });
+    const near = toEdge(rim * 0.38);
+    const far = toEdge(-rim * 0.3);
+    context.fillStyle = MASK;
+    trace(context, [...west, ...far, ...east]);
+    context.closePath();
+    context.fill();
+    // the inside of the crater is dark
+    context.fillStyle = INK;
+    trace(context, [...far, ...[...near].reverse()]);
+    context.closePath();
+    context.fill();
+    const count = 5;
+    for (let i = 0; i <= count; i++) {
+        const t = i / count;
+        // from the near edge down to the foot, spreading like the slopes
+        const x0 = middle + rim * (0.1 + 0.8 * t);
+        const x1 = middle + (right - middle) * (0.08 + 0.74 * t);
+        const end = 0.7 + 0.22 * random();
+        // every other one starts lower, they would run together at the rim
+        const start = i % 2 === 0 ? 0 : 0.25;
+        const y0 = top + rim * 0.38 * Math.sqrt(1 - (0.1 + 0.8 * t) ** 2) + 8;
+        stroke(context, Array.from({ length: 6 }, (_, j): TPoint => {
+            const down = start + (end - start) * j / 5;
+            return [x0 + (x1 - x0) * (1 - (1 - down) ** (1 / bend)), y0 + (foot - y0) * down];
+        }), 8);
+    }
+    for (let i = 0; i < 2; i++) {
+        const x0 = middle - rim * (0.35 + 0.35 * i);
+        const x1 = middle + (left - middle) * (0.3 + 0.3 * i);
+        const from = 0.12 + 0.1 * random();
+        stroke(context, [from, from + 0.12, from + 0.24].map((down): TPoint => [x0 + (x1 - x0) * (1 - (1 - down) ** (1 / bend)), top + rim * 0.38 + (foot - top) * down]), 7);
+    }
+    stroke(context, west, 13);
+    stroke(context, east, 13);
+    stroke(context, [...far], 9);
+};
+
+const drawVolcanoes = (context: TGroundPrintContext, variant: number, random: () => number) => {
+    const foot = 340;
+    [
+        () => {
+            drawSmoke(context, [245, 160], [[2, -14, 24], [16, -48, 30], [48, -82, 34], [98, -104, 32], [146, -112, 24]], random);
+            drawCone(context, [55, 435], [245, 165], 36, foot, 1.55, random);
+        },
+        () => {
+            drawSmoke(context, [255, 170], [[0, -14, 26], [-10, -52, 32], [30, -76, 34], [72, -112, 34], [22, -120, 30]], random);
+            drawCone(context, [70, 440], [255, 178], 42, foot, 1.4, random);
+        },
+        () => drawCone(context, [55, 450], [250, 88], 38, foot, 1.6, random),
+        () => drawCone(context, [22, 490], [256, 205], 62, foot, 0.85, random),
     ][variant]();
 };

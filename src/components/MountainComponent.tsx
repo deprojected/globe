@@ -2,7 +2,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { CanvasTexture, LinearMipmapLinearFilter } from "three";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
-import { MountainUtil, TMountain } from "../utils/MountainUtil";
+import { MountainUtil, TMountain, TVolcano } from "../utils/MountainUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import GroundSignsComponent from "./GroundSignsComponent";
 import { IGroundPrintLook } from "./types/ISymbology";
@@ -24,7 +24,7 @@ export interface IMountainProps {
 const RENDER_ORDER = 2.5;
 
 /**
- * the mountains as on old maps, small drawings lying on the ground (see MountainUtil)
+ * the mountains and volcanoes as on old maps, small drawings lying on the ground (see MountainUtil)
  * where signs overlap, the southern one covers what is behind it: it is drawn first and keeps its pixels (see GroundSignsComponent)
  *
  * @author deprojected
@@ -37,14 +37,19 @@ function MountainComponent(props: IMountainProps) {
 
     const gl = useThree(state => state.gl);
 
-    const [mountains, setMountains] = useState<TMountain[]>();
+    const [places, setPlaces] = useState<{ mountains: TMountain[], volcanoes: TVolcano[] }>();
     useEffect(() => {
         let cancelled = false;
         // a rendered frame waits for them
         const done = SceneWorkUtil.begin();
-        MountainUtil.load().then(loaded => {
+        // both at once, the mountains make room for the volcanoes, without which they are still drawn
+        const volcanoesLoaded = MountainUtil.loadVolcanoes().catch((e): TVolcano[] => {
+            console.error('failed to load the volcanoes', e);
+            return [];
+        });
+        Promise.all([MountainUtil.load(), volcanoesLoaded]).then(([mountains, volcanoes]) => {
             if (!cancelled) {
-                setMountains(loaded);
+                setPlaces({ mountains, volcanoes });
             }
         }).catch(e => console.error('failed to load the mountains', e)).finally(done);
         return () => {
@@ -66,7 +71,7 @@ function MountainComponent(props: IMountainProps) {
     }, [gl]);
     useEffect(() => () => texture.dispose(), [texture]);
 
-    const signs = useMemo(() => mountains ? MountainUtil.toMesh(MountainUtil.toSigns(mountains, km)) : undefined, [mountains, km]);
+    const signs = useMemo(() => places ? MountainUtil.toMesh(MountainUtil.toSigns(places.mountains, km, places.volcanoes)) : undefined, [places, km]);
 
     return signs ? <GroundSignsComponent signs={signs} texture={texture} covered="texel.r" ink="texel.g" stencilRef={LineStencilUtil.MOUNTAIN_REF} renderOrder={RENDER_ORDER} look={look} instant={instant} degS={degS} reliefHeight={reliefHeight} dayNight={dayNight} /> : null;
 

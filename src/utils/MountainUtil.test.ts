@@ -1,13 +1,15 @@
-import { MountainUtil, TMountain } from './MountainUtil';
+import { MountainUtil, TMountain, TVolcano } from './MountainUtil';
 import { SymbologyUtil } from './SymbologyUtil';
 
 describe('MountainUtil', () => {
 
     let mountains: TMountain[];
+    let volcanoes: TVolcano[];
     beforeAll(async () => {
         const fs = 'node:fs';
         const { readFileSync } = await import(/* @vite-ignore */ fs);
         mountains = JSON.parse(readFileSync(`public/${MountainUtil.PATH}`, 'utf8'));
+        volcanoes = JSON.parse(readFileSync(`public/${MountainUtil.VOLCANOES_PATH}`, 'utf8'));
     });
 
     const near = (lon: number, lat: number, deg: number) => mountains.filter(([x, y]) => Math.hypot((x - lon) * Math.cos(lat * Math.PI / 180), y - lat) < deg);
@@ -46,7 +48,30 @@ describe('MountainUtil', () => {
         expect(last[0]).toBeLessThan(-178);
         expect(last[1]).toBeCloseTo(10 + 112.5 / 111.195, 2);
         expect(last[2]).toBeCloseTo(0.5, 6);
-        expect(last[3]).toBeCloseTo(0.5, 6);
+        expect(last[3]).toBeCloseTo(2 / 3, 6);
+    });
+
+    it('has the well known volcanoes, with smoke if they erupted since 1900', () => {
+        const find = (lon: number, lat: number) => volcanoes.find(([x, y]) => Math.hypot(x - lon, y - lat) < 0.1);
+        // etna, vesuvius, popocatepetl, erebus
+        [[15, 37.75], [14.43, 40.82], [-98.62, 19.02], [167.17, -77.53]].forEach(([lon, lat]) => expect(find(lon, lat)?.[3]).toBe(1));
+        // fuji, kilimanjaro
+        [[138.73, 35.36], [37.35, -3.07]].forEach(([lon, lat]) => expect(find(lon, lat)?.[3]).toBe(0));
+        // mauna loa
+        expect(find(-155.61, 19.48)?.[4]).toBe(1);
+        expect(volcanoes.every(volcano => volcano.length === 5 && volcano.every(Number.isFinite) && volcano[2] > 0)).toBe(true);
+    });
+
+    it('draws volcanoes first, by their kind, and keeps mountains clear of them', () => {
+        expect(MountainUtil.toSigns([[0.3, 0, 5000], [20, 0, 5000]], 300, [[0, 0, 1000, 1, 0], [40, 0, 3000, 0, 0], [60, 0, 3000, 1, 1]]).map(({ lon, drawing }) => [lon, Math.floor(drawing / 4)]).sort(([a], [b]) => a - b)).toEqual([[0, 2], [20, 0], [40, 2], [60, 2]]);
+        const [smoking, quiet, shield] = [[1, 0], [0, 0], [1, 1]].map(([active, isShield]) => MountainUtil.toSigns([], 300, [[0, 0, 3000, active, isShield]])[0].drawing);
+        expect(smoking).toBeLessThan(10);
+        expect(quiet).toBe(10);
+        expect(shield).toBe(11);
+        const signs = MountainUtil.toSigns(mountains, 300, volcanoes);
+        const count = signs.filter(({ drawing }) => drawing >= 8).length;
+        expect(count).toBeGreaterThan(100);
+        expect(signs.length - count).toBeGreaterThan(count);
     });
 
     it('is hidden where a symbology was stored before there were mountains, in the color of its scale bar', () => {
