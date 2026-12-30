@@ -16,7 +16,7 @@ export interface IGeoJsonLayerFeature {
     properties: Record<string, TGeoJsonValue>;
     /**
      * where the name of a line goes, a copy of it centered at each of these positions on the line (or the nearest point of it), in place of the search along the line
-     * only set by generated layers (i.e. the graticule), not by uploads, not stored
+     * only set by built-in layers (the graticule, the contours and the depth lines, in their files), not by uploads, not stored
      */
     labelAt?: Position[];
     /**
@@ -43,7 +43,7 @@ export type TColorScheme = TCategoricalScheme | TContinuousScheme;
 /**
  * layers that come with the app, they can be styled and hidden but not removed, their features are loaded from the app's assets (not stored)
  */
-export type TBuiltInLayer = 'mgrs' | 'countries' | 'oceans' | 'cities' | 'circles' | 'graticule' | 'rivers';
+export type TBuiltInLayer = 'mgrs' | 'countries' | 'oceans' | 'cities' | 'circles' | 'graticule' | 'rivers' | 'contours' | 'depths';
 
 /**
  * the kind of geometry a layer holds, layers are listed (and drawn) points first, then lines, then polygons, polygons are drawn with a fill symbol

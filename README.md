@@ -15,7 +15,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Toggleable layers: terminator, atmosphere (visibility is kept in local storage)
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
-- GeoJSON layers: the built-in countries, cities and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
+- GeoJSON layers: the built-in countries, cities, contours and depth lines with their numbers, and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
 - Labels, great circles, triangles and drawings snap to points, vertices, lines and their crossings
 - Intersect, union and difference of two polygons, i.e. a buffer cut with a country
 - Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, whose places can be moved later, in named groups that are styled like GeoJSON layers and can be downloaded as GeoJSON files

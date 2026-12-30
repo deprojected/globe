@@ -80,12 +80,13 @@ export const showsGroundNames = (layer: IGeoJsonLayer): boolean => layer.visible
 /**
  * the names on the ground of all layers, placed together so they do not overlap (see GroundNameUtil.place), by layer id
  * the radii of the geodetic buffers too, by BufferLabelUtil.NAMES_ID, before all others
- * the names of large areas first, then the layers in list order: points, then lines, then polygons (see GeoJsonLayerUtil.sortByKind)
+ * the names of large areas first, then the layers in list order: points, then lines, then polygons (see GeoJsonLayerUtil.sortByKind), the numbers of the contours and depth lines after all others
  * placed again only when what is shown changes (layers shown, their features, label fields, ranks, sizes, offsets, fonts and styles, the land once the raster is loaded, the font of the frame info once it is loaded), not when the names are only restyled
  * the names of lines go over the sea where they can, by the elevation raster (placed without it until it is loaded)
  */
 export const useGroundNames = (layers: IGeoJsonLayer[] | undefined, buffers: IBuffer[] | undefined, radiusText: IAreaLabelSymbol): Map<string, IPlacedName[]> => {
-    const shown = (layers ?? []).filter(showsGroundNames);
+    const isLast = ({ builtIn }: IGeoJsonLayer) => builtIn && GeoJsonLayerUtil.BUILT_IN[builtIn].namesLast ? 1 : 0;
+    const shown = (layers ?? []).filter(showsGroundNames).sort((a, b) => isLast(a) - isLast(b));
     const labelled = radiusText.shown ? (buffers ?? []).filter(({ visible }) => visible) : [];
     const fontLoaded = useHudFont();
     const waitsForFont = !fontLoaded && (shown.some(layer => layer.areaLabels.font === 'hud') || labelled.length > 0 && radiusText.font === 'hud');

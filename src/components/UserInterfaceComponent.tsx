@@ -65,7 +65,7 @@ import { useDrawing } from "../utils/useDrawing";
 import { useDrawingEdit } from "../utils/useDrawingEdit";
 import { useDrawingSelect } from "../utils/useDrawingSelect";
 import { useDrawnLayers } from "../utils/useDrawnLayers";
-import { TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
+import { TBuiltInLayer, TGeoJsonLayerKind } from "./types/IGeoJsonLayer";
 import { useMgrsView } from "../utils/useMgrsView";
 
 /**
@@ -439,18 +439,23 @@ function UserInterfaceComponent() {
    * geojson files uploaded through the content panel
    */
   const [geoJsonLayers, setGeoJsonLayers, geoJsonLayersStored] = useStoredList(GeoJsonLayerUtil.load, GeoJsonLayerUtil.save);
-  // the features of the built-in layers come from the app's assets, once
+  // the features of the built-in layers come from the app's assets, once, the large ones when they are first shown
+  const requestedBuiltIns = useRef(new Set<TBuiltInLayer>());
+  const neededBuiltIns = geoJsonLayers.filter(l => l.builtIn && (l.visible || !GeoJsonLayerUtil.BUILT_IN[l.builtIn].onDemand)).map(l => l.builtIn).join();
   useEffect(() => {
-    geoJsonLayers.filter(l => l.builtIn).forEach(({ builtIn }) => {
+    geoJsonLayers.filter(l => l.builtIn && neededBuiltIns.split(',').includes(l.builtIn) && !requestedBuiltIns.current.has(l.builtIn)).forEach(({ builtIn }) => {
+      requestedBuiltIns.current.add(builtIn!);
       GeoJsonLayerUtil.loadBuiltInFeatures(builtIn!).then(features => {
         setGeoJsonLayers(prev => prev.map(l => l.builtIn === builtIn ? { ...l, features } : l));
       }).catch(error => {
         // a failed download is also listed by the loading indicator
         NotificationUtil.error(`the ${builtIn} layer could not be loaded: ${NotificationUtil.toMessage(error)}`, error);
+        // showing it again tries again
+        requestedBuiltIns.current.delete(builtIn!);
       });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [neededBuiltIns]);
 
   /**
    * labels placed on the ground through the content panel

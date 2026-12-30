@@ -77,6 +77,14 @@ interface IBuiltInLayerDefinition {
      * the features depend on the view and are made for it (see MgrsViewUtil), none until then
      */
     viewDependent?: boolean;
+    /**
+     * the file is large, it is only downloaded once the layer is shown
+     */
+    onDemand?: boolean;
+    /**
+     * its names go where those of all other layers left room (numbers on lines, which can be missing anywhere)
+     */
+    namesLast?: boolean;
     rendering?: Partial<IGeoJsonLayerRendering>;
     /**
      * style differing from the defaults of uploaded layers
@@ -383,9 +391,9 @@ const toProperties = (properties: unknown): Record<string, TGeoJsonValue> => {
  * the features of a parsed geojson object (FeatureCollection, Feature or a bare geometry)
  * features that fail to parse are counted, unless all fail, then the reason is thrown
  */
-const toFeatures = (geojson: any): { features: IGeoJsonLayerFeature[], skipped: number } => {
+const toFeatures = (geojson: any, withLabelAt = false): { features: IGeoJsonLayerFeature[], skipped: number } => {
 
-    let rawFeatures: { geometry: unknown, properties: unknown }[];
+    let rawFeatures: { geometry: unknown, properties: unknown, labelAt?: Position[] }[];
     if (geojson?.type === 'FeatureCollection' && Array.isArray(geojson.features)) {
         rawFeatures = geojson.features;
     } else if (geojson?.type === 'Feature') {
@@ -402,7 +410,7 @@ const toFeatures = (geojson: any): { features: IGeoJsonLayerFeature[], skipped: 
     for (const rawFeature of rawFeatures) {
         try {
             const properties = toProperties(rawFeature?.properties);
-            toGeometries(rawFeature?.geometry).forEach(geometry => features.push({ geometry, properties }));
+            toGeometries(rawFeature?.geometry).forEach(geometry => features.push({ geometry, properties, ...(withLabelAt && rawFeature.labelAt ? { labelAt: rawFeature.labelAt } : {}) }));
         } catch (error) {
             // positions that are not lon/lat concern the whole file
             if (error instanceof CoordinateError) {
@@ -585,6 +593,36 @@ export class GeoJsonLayerUtil {
             kind: 'line',
             path: 'images/rivers.json',
             style: { labelField: 'name', labelRank: { field: 'scalerank', descending: false }, symbol: { type: 'line', color: 0x204865, opacity: 0.5, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 } },
+        },
+        // lines of equal elevation at the bounds of the tints, traced from the elevation image by scripts/build-contours.mjs (properties name: the meters as text, elevation), their numbers on the lines
+        // hidden at first, and only downloaded once shown, about 1 MB each
+        contours: {
+            label: 'contours',
+            kind: 'line',
+            path: 'images/contours.json',
+            visible: false,
+            onDemand: true,
+            namesLast: true,
+            style: {
+                labelField: 'name',
+                symbol: { type: 'line', color: 0xe0c09a, opacity: 0.4, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, fontStyle: 'italic', color: 0xe0c09a, opacity: 0.7, size: GeoJsonLayerUtil.LABEL_SIZES.line, offset: 0 },
+            },
+        },
+        // the same below the sea, the names without the sign, on the seafloor but not dimmed by the water, they are what is to be seen of it
+        depths: {
+            label: 'depth lines',
+            kind: 'line',
+            path: 'images/depths.json',
+            visible: false,
+            onDemand: true,
+            namesLast: true,
+            style: {
+                labelField: 'name',
+                symbol: { type: 'line', color: 0x9cc4e4, opacity: 0.4, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, fontStyle: 'italic', color: 0x9cc4e4, opacity: 0.7, size: GeoJsonLayerUtil.LABEL_SIZES.line, offset: 0 },
+            },
+            rendering: { waterDim: false },
         },
     };
 
@@ -776,7 +814,7 @@ export class GeoJsonLayerUtil {
             return definition.generate();
         }
         const geojson = await new JsonLoader().load(AssetUtil.url(definition.path!));
-        return toFeatures(geojson).features;
+        return toFeatures(geojson, true).features;
     }
 
     /**

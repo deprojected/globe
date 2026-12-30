@@ -56,19 +56,19 @@ describe('StyleUtil', () => {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tints: 0 });
-        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
-        expect(style.layers[7].look).not.toHaveProperty('features');
-        expect(style.layers[7].look).not.toHaveProperty('visible');
+        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
+        expect(style.layers[9].look).not.toHaveProperty('features');
+        expect(style.layers[9].look).not.toHaveProperty('visible');
         expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
         expect(style.visibility).toEqual({
             flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {},
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
-        expect(style.layers[7].look.labelField).toBe('name');
+        expect(style.layers[9].look.labelField).toBe('name');
         expect(style.symbology).toEqual(SYMBOLOGY);
         expect(style.symbology).not.toBe(SYMBOLOGY);
-        expect(style.layers[7]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
-        expect(style.layers[7].look.symbol.color).toBe(0x123456);
+        expect(style.layers[9]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
+        expect(style.layers[9].look.symbol.color).toBe(0x123456);
     });
 
     it('holds whether the storms are shown, a style saved before they were part of it leaves them as they are', () => {
@@ -205,6 +205,15 @@ describe('StyleUtil', () => {
         expect(StyleUtil.BUILT_IN.filter(({ display }) => display.tints > 0).map(({ id }) => id)).toEqual(['physical']);
         const { layers } = StyleUtil.BUILT_IN.find(s => s.id === 'physical')!;
         expect(layers.find(l => l.builtIn === 'countries')!.look).toMatchObject({ symbol: { opacity: 0, bandWidth: 0 }, areaLabels: { shown: true } });
+    });
+
+    it('shows contours and depth lines in physical alone, a style saved before there were any leaves them hidden', () => {
+        const shownIn = StyleUtil.BUILT_IN.filter(style => style.layers.some(l => (l.builtIn === 'contours' || l.builtIn === 'depths') && l.visible)).map(s => s.id);
+        expect(shownIn).toEqual(['physical']);
+        const physical = StyleUtil.BUILT_IN.find(s => s.id === 'physical')!;
+        const earlier = { ...physical, layers: physical.layers.filter(l => l.builtIn !== 'contours' && l.builtIn !== 'depths' && l.builtIn !== 'rivers') };
+        const applied = StyleUtil.applyGeoJsonLayers(earlier, builtIns().map(l => ({ ...l, visible: true })));
+        expect(['contours', 'depths', 'rivers'].map(id => applied.find(l => l.id === id)!.visible)).toEqual([false, false, true]);
     });
 
     it('has the wind of satellite in slate, hidden', () => {

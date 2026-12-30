@@ -7,6 +7,7 @@ Node scripts that prepare data in `public/`. They aren't part of the build.
 | [fetch-wind.js](fetch-wind.js) | `npm run fetch:weather -- <from> <to>` (also `fetch:wind`, `fetch:clouds`, `--level <hPa>`, `--force`, `--window <days>` for the live site) | `public/wind/` (main level 250 hPa with storms in blue, `index.json`), `public/wind/<level>/` + `levels.json`, `public/clouds/` (low / middle / high cover in RGB, `index.json`) |
 | [fetch-starlink.js](fetch-starlink.js) | `npm run fetch:starlink` | `public/data/starlink.json` (CelesTrak, at most every 2 h) |
 | [add-map-colors.mjs](add-map-colors.mjs) | `node scripts/add-map-colors.mjs` | `mapcolor` 1..6 on the countries in `public/images/custom.geo6.json`; run again after the countries change |
+| [build-contours.mjs](build-contours.mjs) | `node scripts/build-contours.mjs` (10 s, node 22.18+) | `public/images/contours.json`, `depths.json`: the lines at the bounds of the tints with the places of their numbers, from `elev_merge.png`; run again after the bounds in `HypsometricUtil.CLASSES` or the image change |
 
 ## Weather
 

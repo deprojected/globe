@@ -190,6 +190,19 @@ const ATLAS_LAYERS: TLayerOverrides = {
             areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
         },
     },
+    // hidden, once shown brown and blue like print
+    contours: {
+        look: {
+            symbol: { type: 'line', color: 0x6b4526, opacity: 0.4, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x5a3a20, opacity: 0.7, size: 60, offset: 0 },
+        },
+    },
+    depths: {
+        look: {
+            symbol: { type: 'line', color: 0x24527f, opacity: 0.35, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.6, size: 60, offset: 0 },
+        },
+    },
     countries: {
         look: {
             symbol: {
@@ -284,7 +297,7 @@ export class StyleUtil {
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
-     * physical: atlas colored by elevation (see HypsometricUtil) with its key, the countries as thin borders without fills
+     * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -323,6 +336,9 @@ export class StyleUtil {
             display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1 },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
+                // along the steps of the tints
+                contours: { ...ATLAS_LAYERS.contours, visible: true },
+                depths: { ...ATLAS_LAYERS.depths, visible: true },
                 countries: {
                     look: {
                         // thin dark borders without fills, so the colors are those of the elevation alone
@@ -401,12 +417,12 @@ export class StyleUtil {
     }
 
     /**
-     * the geojson layers with a style applied: the look and visibility of every layer it has them for, layers it does not know keep their look and are shown
+     * the geojson layers with a style applied: the look and visibility of every layer it has them for, layers it does not know keep their look and are shown, but for built-in ones that start hidden (a style saved before there were contours does not show them)
      */
     static applyGeoJsonLayers(style: IStyle, geoJsonLayers: IGeoJsonLayer[]): IGeoJsonLayer[] {
         return geoJsonLayers.map(layer => {
             const styleLayer = findStyleLayer(style, layer);
-            return styleLayer ? { ...layer, ...styleLayer.look, visible: styleLayer.visible } : { ...layer, visible: true };
+            return styleLayer ? { ...layer, ...styleLayer.look, visible: styleLayer.visible } : { ...layer, visible: layer.builtIn ? builtInVisible(layer.builtIn) : true };
         });
     }
 
