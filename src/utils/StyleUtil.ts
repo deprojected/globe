@@ -18,7 +18,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tints'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tints', 'waterlines', 'waterlineColor'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -304,7 +304,7 @@ export class StyleUtil {
     /**
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
@@ -331,7 +331,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tints: 0 },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tints: 0, waterlines: 0.5, waterlineColor: 0x1b2246 },
             layers: builtInLayers(ATLAS_LAYERS),
             symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
@@ -341,7 +341,7 @@ export class StyleUtil {
             name: 'physical',
             builtIn: true,
             // colored by elevation, with more relief than atlas
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1 },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1, waterlines: 0, waterlineColor: 0x1b2246 },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
                 // along the steps of the tints
@@ -367,7 +367,7 @@ export class StyleUtil {
             name: 'slate',
             builtIn: true,
             // the color image washed out entirely, the terrain as high as in nature
-            display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS), storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), wash: 1, washColor: 0x0c1528 },
+            display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS), storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), wash: 1, washColor: 0x0c1528, waterlineColor: 0xb5bbd9 },
             layers: builtInLayers({
                 cities: {
                     look: {

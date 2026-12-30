@@ -65,7 +65,8 @@ describe('PolygonToolUtil', () => {
             });
             expect(wrong, `${source.type} ${radiusKm}`).toEqual([]);
         });
-    });
+    // takes 3 s alone, more than the default limit of 5 s on a busy computer
+    }, 20000);
 
     it('gives the same answer as both polygons do at every place', () => {
         const a = PolygonToolUtil.toBufferParts({ type: 'Point', coordinates: [170, 75] }, 3500);

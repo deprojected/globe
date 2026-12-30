@@ -17,6 +17,7 @@ import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
 import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
 import { GlossUtil } from "../utils/GlossUtil";
 import { HypsometricUtil } from "../utils/HypsometricUtil";
+import { WaterlineUtil } from "../utils/WaterlineUtil";
 import { DeviceUtil } from "../utils/DeviceUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 
@@ -100,7 +101,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, tints, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, tints, waterlines, waterlineColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -187,6 +188,45 @@ function GlobeComponent(props: IGlobeProps) {
         return () => tintMap?.dispose();
     }, [tintMap]);
     /**
+     * the waterlines along the coasts (see WaterlineUtil), their image is downloaded when they are first shown
+     */
+    const [waterlineUniforms] = useState(() => WaterlineUtil.createUniforms());
+    const [waterlineMap, setWaterlineMap] = useState<Texture>();
+    const hasWaterlines = waterlines > 0;
+    useEffect(() => {
+        if (!hasWaterlines || waterlineMap) {
+            return;
+        }
+        let cancelled = false;
+        // a rendered frame waits for it
+        const done = SceneWorkUtil.begin();
+        loadTexture(AssetUtil.url(WaterlineUtil.PATH)).then(texture => {
+            if (cancelled) {
+                texture.dispose();
+                return;
+            }
+            WaterlineUtil.prepareTexture(texture, gl.capabilities.getMaxAnisotropy());
+            // at once, as with the tints
+            waterlineUniforms.uWaterlineMap.value = texture;
+            waterlineUniforms.uWaterlineOpacity.value = waterlines;
+            setWaterlineMap(texture);
+            invalidate();
+        }).catch(e => console.error('failed to draw the waterlines', e)).finally(done);
+        return () => {
+            cancelled = true;
+            done();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [hasWaterlines, waterlineMap]);
+    useEffect(() => {
+        waterlineUniforms.uWaterlineOpacity.value = waterlineMap ? waterlines : 0;
+        waterlineUniforms.uWaterlineColor.value.setHex(waterlineColor);
+        invalidate();
+    }, [waterlines, waterlineColor, waterlineMap, waterlineUniforms, invalidate]);
+    useEffect(() => {
+        return () => waterlineMap?.dispose();
+    }, [waterlineMap]);
+    /**
      * the fill of the triangles (see TriangleFillUtil), uniforms only too
      */
     const [triangleFillUniforms] = useState(() => TriangleFillUtil.createUniforms());
@@ -240,6 +280,8 @@ function GlobeComponent(props: IGlobeProps) {
         ...atmosphereLand,
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
             atmosphereLand.onBeforeCompile(shader);
+            // before the ground fill, so its code runs after it, the lines lie over the fills
+            WaterlineUtil.patchTerrainShader(shader, waterlineUniforms);
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
             // after the ground fill, so their code runs before the fills, the wash before the tints
             HypsometricUtil.patchTerrainShader(shader, tintUniforms);
@@ -247,8 +289,8 @@ function GlobeComponent(props: IGlobeProps) {
             TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms, TERRAIN_OFF_H);
             BufferFillUtil.patchTerrainShader(shader, bufferFillUniforms);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-tints-basestyle-trianglefill-bufferfill`,
-    }), [atmosphereLand, groundFillUniform, tintUniforms, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-waterlines-groundfill-tints-basestyle-trianglefill-bufferfill`,
+    }), [atmosphereLand, waterlineUniforms, groundFillUniform, tintUniforms, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
 
     /**
      * the environment the gloss reflects, created when the gloss is first switched on

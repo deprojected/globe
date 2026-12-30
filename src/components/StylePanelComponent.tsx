@@ -23,6 +23,7 @@ const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight'>, label: str
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
     { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
     { key: 'tints', label: 'tints', title: 'the ground colored by its elevation as in a physical atlas: green lowlands, yellow and brown up to white peaks, darker blues in deeper water, 0 % for none' },
+    { key: 'waterlines', label: 'waterlines', title: 'fine lines along the coasts, one after the other out to sea, as on engraved maps, 0 % for none' },
 ];
 
 export interface IStylePanelProps {
@@ -96,6 +97,12 @@ function StylePanelComponent(props: IStylePanelProps) {
                                                 title="the color the image is washed out towards: white for a bright base, i.e. parchment or a dark slate for others"
                                                 value={layers.washColor}
                                                 onChange={washColor => onLayersChange({ ...layers, washColor })}
+                                            />
+                                        ) : key === 'waterlines' ? (
+                                            <PaneColor
+                                                label="color of the waterlines"
+                                                value={layers.waterlineColor}
+                                                onChange={waterlineColor => onLayersChange({ ...layers, waterlineColor })}
                                             />
                                         ) : undefined}
                                     />

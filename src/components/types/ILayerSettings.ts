@@ -52,6 +52,11 @@ export interface ILayerSettings {
      * 0..1, the ground colored by its elevation as in a physical atlas (see HypsometricUtil), 0 for none
      */
     tints: number;
+    /**
+     * 0..1, the waterlines of engraved maps, fine lines along the coasts (see WaterlineUtil), 0 for none
+     */
+    waterlines: number;
+    waterlineColor: number;
 }
 
 /**
@@ -61,7 +66,7 @@ export type TLayerKey = { [K in keyof ILayerSettings]: ILayerSettings[K] extends
 /**
  * the settings that are a color (0xrrggbb)
  */
-export type TLayerColorKey = 'washColor';
+export type TLayerColorKey = 'washColor' | 'waterlineColor';
 /**
  * the settings set by a slider, 0..1
  */
@@ -73,7 +78,7 @@ export type TLayerAmountKey = Exclude<{ [K in keyof ILayerSettings]: ILayerSetti
 export const FOV_MIN = 10;
 export const FOV_MAX = 120;
 
-const COLOR_KEYS: readonly string[] = ['washColor'] satisfies TLayerColorKey[];
+const COLOR_KEYS: readonly string[] = ['washColor', 'waterlineColor'] satisfies TLayerColorKey[];
 
 export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     terminator: true,
@@ -89,6 +94,8 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     wash: 0,
     washColor: 0xffffff,
     tints: 0,
+    waterlines: 0,
+    waterlineColor: 0xffffff,
 };
 
 /**

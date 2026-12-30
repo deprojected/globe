@@ -23,6 +23,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Weather from NOAA GFS: wind at 250, 500 and 850 hPa as moving particles, storms (simulated radar reflectivity) and clouds in three layers; the live version has the last 14 days and the hours ahead, locally any range from 2021 on can be fetched with `npm run fetch:weather -- <from> <to>`
 - Compass rose lying on the globe, placed anywhere, with rhumb lines (constant bearing) across the sea
 - Hypsometric tints: the ground colored by its elevation as in a physical atlas, the ice sheets white, with a key lying on the globe, placed anywhere
+- Waterlines along the coasts, as on engraved maps
 - Readout next to the pointer (switched in the view tab): coordinates, elevation (detailed from terrain tiles where they can be fetched), local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses
 - Export: single screenshots, MP4 videos encoded in the browser (WebCodecs, via `mediabunny`) and numbered PNG sequences

@@ -45,6 +45,11 @@ export interface IGlobeProps {
      */
     tints: number;
     /**
+     * 0..1, the waterlines of engraved maps, fine lines along the coasts (see WaterlineUtil), 0 for none
+     */
+    waterlines: number;
+    waterlineColor: number;
+    /**
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)
      */
     fillLayers?: IGeoJsonLayer[];
