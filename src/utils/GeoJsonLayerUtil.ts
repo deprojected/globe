@@ -532,6 +532,16 @@ export class GeoJsonLayerUtil {
             },
             rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
+        // about 250 oceans, seas, gulfs and straits from natural earth (properties name, scalerank: 0 the oceans .. 7 small bays and straits), edited to share their coasts with the countries without gaps and overlaps (the caspian sea and 25 large lakes are cut out of the countries by scripts/cut-lakes.mjs, the lakes have the property lake), the fill and the outline start transparent: there for their names, above the countries
+        oceans: {
+            label: 'oceans',
+            kind: 'polygon',
+            path: 'images/oceans.json',
+            style: {
+                labelField: 'name',
+                symbol: { type: 'fill', color: 0x4a7fa8, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x4a7fa8, opacity: 0, width: 1, dashed: false }, outlineFromFill: false },
+            },
+        },
         countries: {
             label: 'countries',
             kind: 'polygon',
@@ -540,16 +550,6 @@ export class GeoJsonLayerUtil {
                 // the short names, i.e. "DR Congo", "Bosnia & Herz.", "Solomon Is." (the full ones are in name)
                 labelField: 'short',
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
-            },
-        },
-        // about 250 oceans, seas, gulfs and straits from natural earth (properties name, scalerank: 0 the oceans .. 7 small bays and straits), edited to share their coasts with the countries without gaps and overlaps, except the caspian sea, which the countries cover, the fill and the outline start transparent: there for their names, below the countries
-        oceans: {
-            label: 'oceans',
-            kind: 'polygon',
-            path: 'images/oceans.json',
-            style: {
-                labelField: 'name',
-                symbol: { type: 'fill', color: 0x4a7fa8, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x4a7fa8, opacity: 0, width: 1, dashed: false }, outlineFromFill: false },
             },
         },
         // points of about 1100 cities (properties name, pop, pop_rank: 1 over 5 million .. 7 under 50000, 0 unknown), small and yellow, on the terrain, their names by population
@@ -1131,6 +1131,16 @@ export class GeoJsonLayerUtil {
         return layers.map((layer, index) => ({ layer, index, rank: rank[GeoJsonLayerUtil.kindOf(layer)] }))
             .sort((a, b) => a.rank - b.rank || a.index - b.index)
             .map(({ layer }) => layer);
+    }
+
+    /**
+     * the layers in the order their names are placed, those placed first keep their room: list order, but the oceans' after the countries', and those of the contours and depth lines after all others (see IBuiltInLayerDefinition.namesLast)
+     */
+    static sortByNames(layers: IGeoJsonLayer[]): IGeoJsonLayer[] {
+        const countries = layers.findIndex(({ builtIn }) => builtIn === 'countries');
+        const toRank = ({ builtIn }: IGeoJsonLayer, index: number) => builtIn && GeoJsonLayerUtil.BUILT_IN[builtIn].namesLast ? layers.length + index
+            : builtIn === 'oceans' ? Math.max(index, countries + 0.5) : index;
+        return layers.map((layer, index) => ({ layer, rank: toRank(layer, index) })).sort((a, b) => a.rank - b.rank).map(({ layer }) => layer);
     }
 
     /**

@@ -32,7 +32,7 @@ const isInside = (rings: number[][][], lon: number, lat: number): boolean => {
 };
 
 /**
- * where there is land, by the countries file (inland waters count as land)
+ * where there is land, by the countries file, inland waters count as land: the large lakes cut out of the countries (see scripts/cut-lakes.mjs) are taken from the oceans file
  *
  * @author deprojected
  * @since 30.12.2026
@@ -45,7 +45,7 @@ export class LandUtil {
      * loaded once, a load that failed is tried again by the next call
      */
     static load(): Promise<ILandArea[]> {
-        LandUtil.loading ??= new JsonLoader().load(AssetUtil.url('images/custom.geo6.json')).then(LandUtil.toAreas).catch(e => {
+        LandUtil.loading ??= Promise.all(['images/custom.geo6.json', 'images/oceans.json'].map(path => new JsonLoader().load(AssetUtil.url(path)))).then(([countries, oceans]) => LandUtil.toAreas(countries, oceans)).catch(e => {
             LandUtil.loading = undefined;
             throw e;
         });
@@ -53,10 +53,11 @@ export class LandUtil {
     }
 
     /**
-     * the polygons of a feature collection with their bounds
+     * the polygons of the countries, of the lakes among the oceans and the caspian sea, with their bounds
      */
-    static toAreas(geojson: any): ILandArea[] {
-        const polygons: number[][][][] = (geojson?.features ?? []).flatMap(({ geometry }: any) => geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : []);
+    static toAreas(countries: any, oceans?: any): ILandArea[] {
+        const lakes = (oceans?.features ?? []).filter(({ properties }: any) => properties?.lake);
+        const polygons: number[][][][] = [...(countries?.features ?? []), ...lakes].flatMap(({ geometry }: any) => geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : []);
         return [...polygons, [CASPIAN]].map(rings => {
             const area = { rings, west: 180, east: -180, south: 90, north: -90 };
             rings[0].forEach(([lon, lat]) => {

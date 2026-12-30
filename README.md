@@ -80,7 +80,7 @@ src/
 ## Data sources
 
 - Earth imagery: [NASA Blue Marble](https://visibleearth.nasa.gov/collection/1484/blue-marble)
-- International date line, oceans: [Natural Earth](https://www.naturalearthdata.com/) (public domain)
+- International date line, oceans, large lakes: [Natural Earth](https://www.naturalearthdata.com/) (public domain)
 - Wind, storms and clouds: [NOAA GFS on AWS Open Data](https://registry.opendata.aws/noaa-gfs-bdp-pds/)
 - Detailed elevation of the readout, fetched while hovering: [Terrain Tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen; sources include SRTM, GMTED2010, ETOPO1 and national elevation models)
 - Flight tracks (not included): [FlightAware](https://www.flightaware.com/)

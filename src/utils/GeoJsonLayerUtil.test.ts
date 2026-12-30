@@ -1,5 +1,6 @@
 import { IFillSymbol, IGeoJsonLayer, IGeoJsonLayerFeature, TBuiltInLayer } from '../components/types/IGeoJsonLayer';
 import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
+import { LandUtil } from './LandUtil';
 import { HypsometricUtil } from './HypsometricUtil';
 
 const collection = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
@@ -37,7 +38,7 @@ describe('GeoJsonLayerUtil', () => {
     it('lists the built-in layers by kind (points, lines, polygons), hidden if their earlier view panel toggle was off', () => {
         useMemoryStorage({ 'globe.layers.v1': JSON.stringify({ borders: false, graticule: true }) });
         const layers = GeoJsonLayerUtil.load();
-        expect(layers.map(l => l.id)).toEqual(['cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'mgrs', 'countries', 'oceans']);
+        expect(layers.map(l => l.id)).toEqual(['cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'mgrs', 'oceans', 'countries']);
         // there was no toggle for the cities
         expect(layers[0]).toMatchObject({ builtIn: 'cities', visible: true, symbol: { type: 'point', color: 0xffff00, size: 4 }, features: [] });
         expect(layers[2]).toMatchObject({ builtIn: 'circles', visible: true, field: 'type', labelField: 'name', symbol: { type: 'line', dashed: true } });
@@ -45,9 +46,9 @@ describe('GeoJsonLayerUtil', () => {
         expect(layers[4]).toMatchObject({ builtIn: 'rivers', visible: true, labelField: 'name', symbol: { type: 'line', color: 0x204865 }, features: [] });
         // the mgrs grid starts hidden, its cells are made for the view
         expect(layers[7]).toMatchObject({ builtIn: 'mgrs', visible: false, labelField: 'id', symbol: { type: 'fill', opacity: 0 }, features: [] });
-        expect(layers[8]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
+        expect(layers[9]).toMatchObject({ builtIn: 'countries', visible: false, symbol: { type: 'fill', opacity: 0, color: 0xaaaaaa }, opacity: 1, features: [] });
         // there was no toggle for the oceans, coarse, so without fill and outline, named
-        expect(layers[9]).toMatchObject({ builtIn: 'oceans', visible: true, labelField: 'name', symbol: { type: 'fill', opacity: 0, outline: { opacity: 0 } }, features: [] });
+        expect(layers[8]).toMatchObject({ builtIn: 'oceans', visible: true, labelField: 'name', symbol: { type: 'fill', opacity: 0, outline: { opacity: 0 } }, features: [] });
     });
 
     it('names features by a field called name by default, keeps none when chosen, also for built-in layers (the countries by their short names)', () => {
@@ -129,6 +130,32 @@ describe('GeoJsonLayerUtil', () => {
         expect(GeoJsonLayerUtil.create('rivers.geojson', [], 0xffffff, 'line').areaLabels.fontStyle).toBe('italic');
     });
 
+    it('has no country in the caspian sea and the large lakes, which are among the oceans', async () => {
+        const fs = 'node:fs';
+        const { readFileSync } = await import(/* @vite-ignore */ fs);
+        const areas = LandUtil.toAreas(JSON.parse(readFileSync('public/images/custom.geo6.json', 'utf8')));
+        // the last one is the box LandUtil adds for the sea itself
+        const isCountry = (lon: number, lat: number) => LandUtil.isLand(areas.slice(0, -1), lon, lat);
+        [[51, 38], [50.5, 42], [51, 45.5], [-87, 47.7], [-87, 43.5], [33, -1], [108, 53.3]].forEach(([lon, lat]) => expect(isCountry(lon, lat)).toBe(false));
+        // aktau's hinterland, baku, rasht, manitoulin island, chicago
+        [[-82.2, 45.75], [-87.9, 41.8], [53, 43.7], [49.5, 40.4], [49.4, 36.9]].forEach(([lon, lat]) => expect(isCountry(lon, lat)).toBe(true));
+    });
+
+    it('takes the lakes for land where only the sea counts', async () => {
+        const fs = 'node:fs';
+        const { readFileSync } = await import(/* @vite-ignore */ fs);
+        const [countries, oceans] = ['custom.geo6', 'oceans'].map(file => JSON.parse(readFileSync(`public/images/${file}.json`, 'utf8')));
+        const areas = LandUtil.toAreas(countries, oceans);
+        [[-87, 47.7], [33, -1], [108, 53.3], [51, 42]].forEach(([lon, lat]) => expect(LandUtil.isLand(areas, lon, lat)).toBe(true));
+        expect(LandUtil.isLand(areas, -30, 0)).toBe(false);
+    });
+
+    it('places the names of the countries before those of the oceans, which lie above them, the numbers of the contours last', () => {
+        const layers = (['cities', 'contours', 'mgrs', 'oceans', 'countries'] as const).map(id => GeoJsonLayerUtil.createBuiltIn(id, true));
+        expect(GeoJsonLayerUtil.sortByNames(layers).map(l => l.id)).toEqual(['cities', 'mgrs', 'countries', 'oceans', 'contours']);
+        expect(GeoJsonLayerUtil.sortByNames(layers.slice(0, 4)).map(l => l.id)).toEqual(['cities', 'mgrs', 'oceans', 'contours']);
+    });
+
     it('has contours and depth lines at the bounds of the tints, hidden at first, with the places of their numbers', async () => {
         const fs = 'node:fs';
         const { readFileSync } = await import(/* @vite-ignore */ fs);
@@ -163,7 +190,7 @@ describe('GeoJsonLayerUtil', () => {
 
         const restored = GeoJsonLayerUtil.load();
         // the upload holds a point, it is listed with the points, after the built-in cities
-        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'mgrs', 'countries', 'oceans']);
+        expect(restored.map(l => l.id)).toEqual(['cities', upload.id, 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'mgrs', 'oceans', 'countries']);
         expect(restored.find(l => l.id === 'countries')).toMatchObject({ symbol: { type: 'fill', opacity: 0.5 }, field: 'iso3cd', features: [] });
         expect(restored.find(l => l.id === upload.id)?.symbol).toEqual({ type: 'point', color: 0x123456, opacity: 0.85, size: 8, bandOpacity: 0.5, bandWidth: 0 });
         expect(restored.find(l => l.id === upload.id)!.features).toHaveLength(1);

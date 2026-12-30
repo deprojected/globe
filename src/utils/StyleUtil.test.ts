@@ -56,7 +56,7 @@ describe('StyleUtil', () => {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
-        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
+        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'oceans', 'countries', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
         expect(style.layers[10].look).not.toHaveProperty('features');
         expect(style.layers[10].look).not.toHaveProperty('visible');
         expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
