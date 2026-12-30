@@ -17,6 +17,10 @@ export interface IHypsometricUniforms {
      * the classes from the deepest up (linear, as set by Color.setHex)
      */
     uTintColors: IUniform<Color[]>;
+    /**
+     * see HypsometricUtil.ICE_COLOR
+     */
+    uTintIce: IUniform<Color>;
 }
 
 /**
@@ -38,6 +42,7 @@ const TOP = 6500;
  *
  * the elevation goes into the shader as a position on the scale of the classes, so 8 bits are enough for sharp steps in the lowlands too (the globe's displacement map has steps of 56 m)
  * with it goes the water mask, so the coast is that of the water and land below sea level is not drawn as sea
+ * the ice of antarctica and greenland is white at any height, it is found in the globe's color image, where it is the only thing that is bright there, so it needs no data of its own
  *
  * @author deprojected
  * @since 30.12.2026
@@ -61,6 +66,11 @@ export class HypsometricUtil {
         { from: 3000, color: 0xaa7046 },
         { from: 5000, color: 0xf6f2ec },
     ];
+
+    /**
+     * the ice sheets of antarctica and greenland with their shelves
+     */
+    static readonly ICE_COLOR = 0xf7fafc;
 
     /**
      * the index of the lowest class of the land
@@ -152,6 +162,7 @@ export class HypsometricUtil {
             uTintOpacity: { value: 0 },
             uTintMap: { value: empty },
             uTintColors: { value: HypsometricUtil.CLASSES.map(({ color }) => new Color(color)) },
+            uTintIce: { value: new Color(HypsometricUtil.ICE_COLOR).multiplyScalar(ICE_GAIN) },
         };
     }
 
@@ -171,10 +182,21 @@ ${FRAGMENT_PARS}`);
 const COUNT = HypsometricUtil.CLASSES.length;
 const SEA_LEVEL = HypsometricUtil.SEA_LEVEL_CLASS;
 
+/**
+ * how bright (linear, the darkest channel) the image is where there is ice: far above rock and sea, below ice in the shade
+ */
+const ICE_LIGHT = 0.26;
+
+/**
+ * the ice is made brighter than white: lit as the other colors are, white comes out as a gray not far from that of the shallow sea
+ */
+const ICE_GAIN = 1.8;
+
 const FRAGMENT_PARS = /* glsl */`
 uniform float uTintOpacity;
 uniform sampler2D uTintMap;
 uniform vec3 uTintColors[ ${COUNT} ];
+uniform vec3 uTintIce;
 
 // the color of a position among the classes first..last, the steps between them one pixel wide
 vec3 toTint( const in float position, const in float pixel, const in int first, const in int last ) {
@@ -182,6 +204,13 @@ vec3 toTint( const in float position, const in float pixel, const in int first, 
     int above = int( bound );
     float share = clamp( ( position - bound ) / max( pixel, 1e-4 ) + 0.5, 0.0, 1.0 );
     return mix( uTintColors[ clamp( above - 1, first, last ) ], uTintColors[ clamp( above, first, last ) ], share );
+}
+
+// whether a place (degrees) belongs to greenland: the limits run through the sea around it, along the straits to ellesmere and baffin island and to iceland
+bool isGreenland( const in float lon, const in float lat ) {
+    float west = -74.0 + ( lat > 78.3 ? ( lat - 78.3 ) * 3.6 : min( ( 78.3 - lat ) * 1.38, 17.0 ) );
+    float east = lat > 68.0 ? -10.0 : -25.0;
+    return lat > 59.0 && lon > west && lon < east;
 }
 `;
 
@@ -197,6 +226,19 @@ const FRAGMENT_MAIN = /* glsl */`
             toTint( tintPosition, tintPixel, 0, ${SEA_LEVEL - 1} ),
             smoothstep( 0.5 - tintCoast, 0.5 + tintCoast, tintTexel.g )
         );
+        // the image itself, diffuseColor is washed already
+        vec3 iceTexel = texture2D( map, vMapUv ).rgb;
+        float iceLight = min( iceTexel.r, min( iceTexel.g, iceTexel.b ) );
+        float iceEdge = clamp( fwidth( iceLight ), 0.01, ${ICE_LIGHT} );
+        float ice = smoothstep( ${ICE_LIGHT} - iceEdge, ${ICE_LIGHT} + iceEdge, iceLight );
+        float iceLat = vMapUv.y * 180.0 - 90.0;
+        if ( iceLat < -60.0 ) {
+            // the land of antarctica as a whole, the coasts of the image and of the water differ a little
+            ice = max( ice, 1.0 - smoothstep( 0.5 - tintCoast, 0.5 + tintCoast, tintTexel.g ) );
+        } else if ( !isGreenland( vMapUv.x * 360.0 - 180.0, iceLat ) ) {
+            ice = 0.0;
+        }
+        tint = mix( tint, uTintIce, ice );
         diffuseColor.rgb = mix( diffuseColor.rgb, tint, uTintOpacity );
     }
 #endif
