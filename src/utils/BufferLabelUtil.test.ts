@@ -39,7 +39,7 @@ describe('BufferLabelUtil', () => {
             // the ring starts somewhere else, so what is left is in two pieces, or in one where it starts in the gap
             expect(pieces.length).toBeGreaterThanOrEqual(1);
             expect(pieces.length).toBeLessThanOrEqual(2);
-            const toLength = (path: TLonLat[]) => path.slice(1).reduce((sum, [lon, lat], k) => sum + Math.hypot((lon - path[k][0]) * Math.cos(lat * Math.PI / 180), lat - path[k][1]) * 111.32, 0);
+            const toLength = (path: TLonLat[]) => path.slice(1).reduce((sum, [lon, lat], k) => sum + Math.hypot((lon - path[k][0]) * Math.cos(lat * Math.PI / 180), lat - path[k][1]) * 111.195, 0);
             const gap = toLength(ring) - pieces.reduce((sum, piece) => sum + toLength(piece), 0);
             const width = GroundNameUtil.toBlockKm(names[i].text, names[i].heightKm).widthKm;
             expect(gap).toBeGreaterThan(width);

@@ -1,7 +1,7 @@
 import { IGeoJsonLayerFeature } from '../components/types/IGeoJsonLayer';
 import { GroundNameUtil, INameBox, INameCandidate, TNameMeasure } from './GroundNameUtil';
 
-const KM_PER_DEG = 111.32;
+const KM_PER_DEG = 111.195;
 
 /**
  * every letter as wide as high, without padding aside

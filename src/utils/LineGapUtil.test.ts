@@ -2,7 +2,7 @@ import { GroundNameUtil, TNameMeasure } from './GroundNameUtil';
 import { LineGapUtil } from './LineGapUtil';
 import { IGeoJsonLayerFeature } from '../components/types/IGeoJsonLayer';
 
-const KM_PER_DEG = 111.32;
+const KM_PER_DEG = 111.195;
 
 const measure: TNameMeasure = (_kind, name) => ({ lines: [name], w: name.length * GroundNameUtil.FONT_PX + GroundNameUtil.PAD_PX * 2, h: GroundNameUtil.FONT_PX + GroundNameUtil.PAD_PX * 2 });
 

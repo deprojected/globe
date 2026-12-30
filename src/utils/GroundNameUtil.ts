@@ -5,7 +5,10 @@ import { IRasterData } from "../raster/IRasterData";
 import { GeoUtil } from "./GeoUtil";
 import { TerrainUtil } from "./TerrainUtil";
 
-const KM_PER_DEG = 111.32;
+/**
+ * kilometers per degree, on the sphere of 6371 km, see AreaLabelUtil
+ */
+const KM_PER_DEG = 111.195;
 const DEG_TO_RAD = Math.PI / 180;
 
 /**
@@ -593,7 +596,7 @@ export class GroundNameUtil {
                     }
                     const heightKm = fullKm * share;
                     const block = GroundNameUtil.toBlockKm(text, heightKm);
-                    if (options.maxSweep !== undefined && block.widthKm > options.maxSweep * GeoUtil.EARTH_RADIUS_KM * Math.cos(anchor.lat * Math.PI / 180)) {
+                    if (options.maxSweep !== undefined && block.widthKm > options.maxSweep * KM_PER_DEG / DEG_TO_RAD * Math.cos(anchor.lat * DEG_TO_RAD)) {
                         continue;
                     }
                     placements.push({

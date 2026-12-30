@@ -4,7 +4,10 @@ import { IPlacedName } from "./GroundNameUtil";
 
 type TLineData = IGeoJsonLayerGeometry['lines'];
 
-const KM_PER_DEG = 111.32;
+/**
+ * kilometers per degree, on the sphere of 6371 km, see AreaLabelUtil
+ */
+const KM_PER_DEG = 111.195;
 const DEG_TO_RAD = Math.PI / 180;
 
 /**

@@ -155,19 +155,19 @@ describe('GroundFillUtil', () => {
         const at = (lon: number, lat: number) => distances[Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))];
         // pixel centers at 0.5°, the border pixels themselves at 0
         expect(at(-49.5, 0.5)).toBe(0);
-        expect(at(-46.5, 0.5)).toBeCloseTo(3 * 111.32 * Math.cos(0.5 * Math.PI / 180), 3);
+        expect(at(-46.5, 0.5)).toBeCloseTo(3 * 111.195 * Math.cos(0.5 * Math.PI / 180), 3);
         // at 60° a degree of longitude is half as long
-        expect(at(-45.5, 60.5)).toBeCloseTo(4 * 111.32 * Math.cos(60.5 * Math.PI / 180), 3);
+        expect(at(-45.5, 60.5)).toBeCloseTo(4 * 111.195 * Math.cos(60.5 * Math.PI / 180), 3);
         // the nearest border above or below
-        expect(at(0.5, -7.5)).toBeCloseTo(2 * 111.32, 3);
+        expect(at(0.5, -7.5)).toBeCloseTo(2 * 111.195, 3);
         // near a corner, the nearer of the two sides
-        expect(at(-48.5, -8.5)).toBeCloseTo(111.32 * Math.cos(8.5 * Math.PI / 180), 3);
+        expect(at(-48.5, -8.5)).toBeCloseTo(111.195 * Math.cos(8.5 * Math.PI / 180), 3);
         // outside, beyond the corner: diagonally to the nearest border pixel (the pixel diagonal to the corner is none, it touches the polygon at a point only), two columns and one row away (a column is narrower than a row here)
-        expect(at(-51.5, -11.5)).toBeCloseTo(Math.hypot(2 * 111.32 * Math.cos(11.5 * Math.PI / 180), 111.32), 3);
+        expect(at(-51.5, -11.5)).toBeCloseTo(Math.hypot(2 * 111.195 * Math.cos(11.5 * Math.PI / 180), 111.195), 3);
     });
 
     it('fades a band smoothly from the border into the polygon, in the color and with the opacity of the symbol', () => {
-        const { alpha, rgba } = bandsOf(layerOf([polygon([[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]])], { color: 0x112233, bandOpacity: 0.8, bandWidth: 6 * 111.32 }));
+        const { alpha, rgba } = bandsOf(layerOf([polygon([[[0, 0], [20, 0], [20, 20], [0, 20], [0, 0]]])], { color: 0x112233, bandOpacity: 0.8, bandWidth: 6 * 111.195 }));
         const row = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 10.5].map(lon => alpha(lon, 10.5));
         expect(row[0]).toBe(Math.round(0.8 * 255));
         // one value per pixel, falling without steps until the band's width
@@ -189,7 +189,7 @@ describe('GroundFillUtil', () => {
             { geometry: { type: 'MultiPolygon', coordinates: [[[[170, 30], [180, 30], [180, 40], [170, 40], [170, 30]]], [[[-180, 30], [-170, 30], [-170, 40], [-180, 40], [-180, 30]]]] }, properties: {} },
             // around the south pole
             polygon([[[-180, -70], [-90, -70], [0, -70], [90, -70], [180, -70]]]),
-        ], { bandOpacity: 1, bandWidth: 2 * 111.32 }));
+        ], { bandOpacity: 1, bandWidth: 2 * 111.195 }));
         expect(alpha(9.5, 5.5)).toBe(255);
         expect(alpha(10.5, 5.5)).toBe(255);
         expect(alpha(179.5, 35.5)).toBe(0);
@@ -226,7 +226,7 @@ describe('GroundFillUtil', () => {
     const lineFeature = (coordinates: number[][], k: string): IGeoJsonLayerFeature => ({ geometry: { type: 'LineString', coordinates }, properties: { k } });
 
     it('draws a band on both sides of a line, fading outwards over its width on each side, across the antimeridian', () => {
-        const layer = strokeLayerOf('line', [lineFeature([[170, 0.5], [190, 0.5]], 'a')], { bandOpacity: 0.8, bandWidth: 4 * 111.32 });
+        const layer = strokeLayerOf('line', [lineFeature([[170, 0.5], [190, 0.5]], 'a')], { bandOpacity: 0.8, bandWidth: 4 * 111.195 });
         expect(GroundFillUtil.isFilled(layer)).toBe(true);
         const { alpha } = strokeBandsOf(layer);
         expect(alpha(175.5, 0.5)).toBe(Math.round(0.8 * 255));
@@ -245,7 +245,7 @@ describe('GroundFillUtil', () => {
 
     it('gives a pixel the band of the nearest line, and bands around points', () => {
         const scheme = GeoJsonLayerUtil.SCHEMES.bold;
-        const lines = strokeLayerOf('line', [lineFeature([[0, 0.5], [20, 0.5]], 'a'), lineFeature([[0, 6.5], [20, 6.5]], 'b')], { bandOpacity: 1, bandWidth: 5 * 111.32 }, { b: { bandWidth: 2 * 111.32 } });
+        const lines = strokeLayerOf('line', [lineFeature([[0, 0.5], [20, 0.5]], 'a'), lineFeature([[0, 6.5], [20, 6.5]], 'b')], { bandOpacity: 1, bandWidth: 5 * 111.195 }, { b: { bandWidth: 2 * 111.195 } });
         const { alpha, color } = strokeBandsOf(lines);
         expect(color(10.5, 2.5)).toBe(scheme[0]);
         expect(color(10.5, 4.5)).toBe(scheme[1]);
@@ -253,7 +253,7 @@ describe('GroundFillUtil', () => {
         expect(alpha(10.5, 4.5)).toBe(0);
         expect(alpha(10.5, 5.5)).toBeGreaterThan(0);
 
-        const points = strokeLayerOf('point', [{ geometry: { type: 'Point', coordinates: [30.5, 30.5] }, properties: { k: 'a' } }], { bandOpacity: 1, bandWidth: 3 * 111.32 });
+        const points = strokeLayerOf('point', [{ geometry: { type: 'Point', coordinates: [30.5, 30.5] }, properties: { k: 'a' } }], { bandOpacity: 1, bandWidth: 3 * 111.195 });
         const around = strokeBandsOf(points).alpha;
         expect(around(30.5, 30.5)).toBe(255);
         expect(around(30.5, 32.5)).toBeGreaterThan(0);

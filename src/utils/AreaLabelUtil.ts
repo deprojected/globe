@@ -3,9 +3,9 @@ import { IGeoJsonLayerFeature } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
 
 /**
- * kilometers per degree of latitude (and of longitude at the equator)
+ * kilometers per degree of latitude (and of longitude at the equator), on the sphere of 6371 km all ground measures use (see GreatCircleUtil.EARTH_RADIUS_KM)
  */
-const KM_PER_DEG = 111.32;
+const KM_PER_DEG = 111.195;
 const DEG_TO_RAD = Math.PI / 180;
 
 /**

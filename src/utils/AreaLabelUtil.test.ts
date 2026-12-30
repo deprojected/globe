@@ -31,8 +31,8 @@ describe('AreaLabelUtil', () => {
         expect(anchor.lon).toBeCloseTo(30, 0);
         expect(anchor.lat).toBeCloseTo(0, 0);
         // about 20° by 10° at the equator
-        expect(anchor.areaKm2 / (20 * 10 * 111.32 * 111.32)).toBeCloseTo(1, 1);
-        expect(anchor.widthKm / (20 * 111.32)).toBeCloseTo(1, 1);
+        expect(anchor.areaKm2 / (20 * 10 * 111.195 * 111.195)).toBeCloseTo(1, 1);
+        expect(anchor.widthKm / (20 * 111.195)).toBeCloseTo(1, 1);
         expect(AreaLabelUtil.toAnchor({ geometry: { type: 'Point', coordinates: [1, 2] }, properties: {} })).toBeUndefined();
     });
 
@@ -58,7 +58,7 @@ describe('AreaLabelUtil', () => {
             polygon([[100, 0], [102, 0], [102, 2], [100, 2], [100, 0]]),
         ];
         const [coastal, neighbor, across, island] = AreaLabelUtil.toAnchors(features);
-        const kmPerDeg = (lat: number) => 111.32 * Math.cos(lat * Math.PI / 180);
+        const kmPerDeg = (lat: number) => 111.195 * Math.cos(lat * Math.PI / 180);
         expect(coastal!.waterKm / kmPerDeg(coastal!.lat)).toBeCloseTo(4, 1);
         // the neighbor: no water on its west (the shared border), none on its east either (the next coast is the land across, a full turn away, capped)
         expect(neighbor!.waterKm / kmPerDeg(neighbor!.lat)).toBeCloseTo(10, 1);
@@ -70,7 +70,7 @@ describe('AreaLabelUtil', () => {
     it('keeps a polygon across the antimeridian whole', () => {
         const anchor = AreaLabelUtil.toAnchor(polygon([[170, -10], [-170, -10], [-170, 10], [170, 10], [170, -10]]))!;
         expect(Math.abs(Math.abs(anchor.lon) - 180)).toBeLessThan(1);
-        expect(anchor.widthKm / (20 * 111.32)).toBeCloseTo(1, 1);
+        expect(anchor.widthKm / (20 * 111.195)).toBeCloseTo(1, 1);
     });
 
     it('wraps long names into balanced lines', () => {

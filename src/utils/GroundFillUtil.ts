@@ -22,9 +22,9 @@ export type TGroundFillContext = Pick<CanvasRenderingContext2D, 'beginPath' | 'm
 };
 
 /**
- * kilometers per degree of latitude (and of longitude at the equator)
+ * kilometers per degree of latitude (and of longitude at the equator), on the sphere of 6371 km all ground measures use (see GreatCircleUtil.EARTH_RADIUS_KM)
  */
-const KM_PER_DEG = 111.32;
+const KM_PER_DEG = 111.195;
 
 /**
  * the band's opacity at a share t of its width in from the border (1 at the border, 0 at its inner edge), easing out into the fill
