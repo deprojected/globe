@@ -5,6 +5,7 @@ import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
 import { DrawingUtil } from "./DrawingUtil";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
+import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 import { PolygonToolUtil, TParts } from "./PolygonToolUtil";
 import { TriangleUtil } from "./TriangleUtil";
 
@@ -84,10 +85,7 @@ const toFaces = (triangle: ITriangle): IGeoJsonLayerFeature[] => {
     return known;
 };
 
-const nameOf = (layer: IGeoJsonLayer, feature: IGeoJsonLayerFeature): string => {
-    const value = layer.labelField ? feature.properties[layer.labelField] : undefined;
-    return value === null || value === undefined || String(value).trim() === '' ? layer.fileName : String(value);
-};
+const nameOf = (layer: IGeoJsonLayer, feature: IGeoJsonLayerFeature): string => GeoJsonLayerUtil.toFeatureName(layer, feature) ?? layer.fileName;
 
 /**
  * the polygons the tools can take: those of the layers shown, drawn ones among them, the buffers, each ring with all inside of it, and the triangles

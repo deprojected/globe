@@ -1,6 +1,7 @@
 import { Position } from "geojson";
 import { IGeoJsonLayer, IGeoJsonLayerFeature } from "../components/types/IGeoJsonLayer";
 import { GeoJsonLayerGeometryUtil } from "./GeoJsonLayerGeometryUtil";
+import { GeoJsonLayerUtil } from "./GeoJsonLayerUtil";
 
 /**
  * screen position (client pixels) of a geographic position, undefined where it can not be seen (the far side of the globe, behind the camera)
@@ -58,19 +59,18 @@ export class LabelPickUtil {
      */
     static pick(layers: IGeoJsonLayer[], x: number, y: number, ground: { lon: number, lat: number } | undefined, project: TLabelProjector, tolerance = LabelPickUtil.TOLERANCE_PX): ILabelPick | undefined {
         for (const layer of layers) {
-            const labelField = layer.labelField;
-            if (!layer.visible || !labelField) {
+            if (!layer.visible || !layer.labelField) {
                 continue;
             }
             let best: (ICandidate & { text: string, feature: IGeoJsonLayerFeature }) | undefined;
             for (const feature of layer.features) {
-                const value = feature.properties[labelField];
-                if (value === null || value === undefined || String(value).trim() === '') {
+                const text = GeoJsonLayerUtil.toFeatureName(layer, feature);
+                if (text === undefined) {
                     continue;
                 }
                 const candidate = LabelPickUtil.measure(feature, x, y, ground, project);
                 if (candidate && candidate.distance <= tolerance && (!best || candidate.distance < best.distance)) {
-                    best = { ...candidate, text: String(value), feature };
+                    best = { ...candidate, text, feature };
                 }
             }
             if (best) {

@@ -2,6 +2,7 @@
  * gives the seas and large lakes in public/images/oceans.json their latin names (property latin), as on maps of the 16th to 18th century, for the style "vintage"
  * names from antiquity or old maps where there are any, i.e. Pontus Euxinus, Mare Germanicum, Fretum Anian (a strait between asia and america, drawn before anyone had seen the bering strait), newly formed ones for the larger seas named later, i.e. Mare Tasmanicum
  * and for the smaller bays, straits and lakes, by the same pattern, after places, people and ships, i.e. Sinus Squalorum for shark bay
+ * and the southern land in public/images/custom.geo6.json, the only one of the countries with one, so it alone is named there
  * run again after a change of the names here or of the oceans: node scripts/name-seas-latin.mjs
  *
  * @author deprojected
@@ -10,6 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const OCEANS = new URL('../public/images/oceans.json', import.meta.url);
+const COUNTRIES = new URL('../public/images/custom.geo6.json', import.meta.url);
 
 const LATIN = {
     // oceans
@@ -324,3 +326,8 @@ oceans.features.forEach(({ properties }) => {
 });
 writeFileSync(OCEANS, JSON.stringify(oceans));
 console.log(`${oceans.features.length} have a latin name`);
+
+// drawn on maps from the 16th century on, long before anyone had seen it
+const countries = JSON.parse(readFileSync(COUNTRIES, 'utf8'));
+countries.features.find(({ properties }) => properties.name === 'Antarctica').properties.latin = 'Terra Australis Incognita';
+writeFileSync(COUNTRIES, JSON.stringify(countries));

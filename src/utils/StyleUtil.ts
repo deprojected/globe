@@ -272,15 +272,16 @@ const inkLines = (opacity: number): TLayerLook['symbol'] =>
  * the layers of vintage, all in ink, land and sea filled like paper, as the satellite image would show through the wash
  */
 const VINTAGE_LAYERS: TLayerOverrides = {
-    // the land in one color, its borders and names off
+    // the land in one color, its borders off, no names but that of the southern land: it alone has a latin one
     countries: {
         look: {
+            labelField: 'latin',
             symbol: {
                 type: 'fill', color: PARCHMENT_LAND, opacity: 0.85, bandOpacity: 0, bandWidth: 120,
                 outline: { color: INK, opacity: 0, width: 1.5, dashed: false },
                 outlineFromFill: false,
             },
-            areaLabels: { ...inkNames(250, 0.85, 'plain', 0.75), shown: false },
+            areaLabels: inkNames(250, 0.85, 'plain', 0.75),
         },
     },
     // named in latin, as on maps of those days
@@ -371,7 +372,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment with a paper grain, written in an old typeface, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), hatched coasts, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
+     * vintage: an old map in brown ink on parchment with a paper grain, written in an old typeface, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), hatched coasts, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries, but the southern land is "terra australis incognita"
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**

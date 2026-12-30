@@ -164,13 +164,7 @@ const isFeatureShown = (layer: IGeoJsonLayer, feature: number): boolean => {
     return isShown(known[feature]);
 };
 
-/**
- * the name of a feature by its layer's label field, undefined without one
- */
-const ownNameOf = (layer: IGeoJsonLayer, feature: number): string | undefined => {
-    const value = layer.labelField ? layer.features[feature].properties[layer.labelField] : undefined;
-    return value === null || value === undefined || String(value).trim() === '' ? undefined : String(value);
-};
+const ownNameOf = (layer: IGeoJsonLayer, feature: number): string | undefined => GeoJsonLayerUtil.toFeatureName(layer, layer.features[feature]);
 
 const nameOf = (layer: IGeoJsonLayer, feature: number): string => {
     return ownNameOf(layer, feature) ?? layer.fileName;

@@ -498,6 +498,18 @@ const storedDataIds = new Set<string>();
 export class GeoJsonLayerUtil {
 
     /**
+     * the name of a feature by its layer's label field, undefined without one
+     * a feature of a built-in layer without a value there goes by the name it has at first: only one of the countries has a latin name, the others can be picked all the same
+     */
+    static toFeatureName(layer: Pick<IGeoJsonLayer, 'labelField' | 'builtIn'>, feature: IGeoJsonLayerFeature): string | undefined {
+        if (!layer.labelField) {
+            return undefined;
+        }
+        const ownField = layer.builtIn && GeoJsonLayerUtil.BUILT_IN[layer.builtIn].style.labelField;
+        return [layer.labelField, ...(ownField ? [ownField] : [])].map(field => feature.properties[field]).filter(value => value !== null && value !== undefined).map(String).find(value => value.trim() !== '');
+    }
+
+    /**
      * largest geojson file accepted for upload
      * the features are kept in local storage, which holds about 5 MB per site, shared with flights, keyframes and labels: 2 MB leaves room for the rest and a second layer
      */
@@ -547,6 +559,7 @@ export class GeoJsonLayerUtil {
             kind: 'polygon',
             path: 'images/custom.geo6.json',
             style: {
+                // latin: that of the southern land alone (see scripts/name-seas-latin.mjs)
                 // the short names, i.e. "DR Congo", "Bosnia & Herz.", "Solomon Is." (the full ones are in name)
                 labelField: 'short',
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
