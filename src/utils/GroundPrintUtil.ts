@@ -1,5 +1,6 @@
 import { IGroundPlace, IGroundPrint } from "../components/types/IGroundPrint";
 import { IGroundPrintLook } from "../components/types/ISymbology";
+import { isTextFont } from "./FontUtil";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 
@@ -131,6 +132,8 @@ export class GroundPrintUtil {
             shown: typeof value?.shown === 'boolean' ? value.shown : defaults.shown,
             color: Number.isInteger(value?.color) && value.color >= 0 && value.color <= 0xffffff ? value.color : defaults.color,
             opacity: Number.isFinite(value?.opacity) ? Math.max(0, Math.min(1, value.opacity)) : defaults.opacity,
+            // the serif is left out, so a look chosen by hand equals one that never had a font
+            font: isTextFont(value?.font) && value.font !== 'serif' ? value.font : undefined,
         };
     }
 

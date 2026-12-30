@@ -1,7 +1,7 @@
 import { invalidate, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
-import { toFontFamily } from "../utils/FontUtil";
+import { toFontFamily, useTextFonts } from "../utils/FontUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { GroundPrintUtil, TGroundPrintDrawing } from "../utils/GroundPrintUtil";
@@ -46,7 +46,9 @@ const RENDER_ORDER = GreatCircleUtil.LINE_RENDER_ORDER - 0.01;
 function GroundPrintComponent(props: IGroundPrintProps) {
 
     const { kind, place, look, degS, reliefHeight, rotation = 0 } = props;
-    const { km } = look;
+    const { km, font = 'serif' } = look;
+    // canvas text does not wait for the font, the print is drawn again once it is there
+    const fontLoaded = useTextFonts([font]);
 
     const gl = useThree(state => state.gl);
     const rasterData = useElevationRaster();
@@ -75,10 +77,10 @@ function GroundPrintComponent(props: IGroundPrintProps) {
     }, [mesh, material, texture]);
 
     useLayoutEffect(() => {
-        kind.draw(canvas.getContext('2d')!, km, toFontFamily('serif'), `#${look.color.toString(16).padStart(6, '0')}`);
+        kind.draw(canvas.getContext('2d')!, km, toFontFamily(font), `#${look.color.toString(16).padStart(6, '0')}`);
         texture.needsUpdate = true;
         invalidate();
-    }, [kind, canvas, texture, km, look.color]);
+    }, [kind, canvas, texture, km, look.color, font, fontLoaded]);
 
     useLayoutEffect(() => {
         const { nx, ny, places } = GroundPrintUtil.toGrid(kind, { ...place, km });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SceneWorkUtil } from "./SceneWorkUtil";
 
 /**
  * the monospace font of panels, help and dialogs, the first one available is used
@@ -35,21 +36,31 @@ export const HUD_FONT_FAMILY = `"B612 Mono", ${FONT_FAMILY}`;
 export const SERIF_FONT_FAMILY = 'Georgia, "Times New Roman", serif';
 
 /**
- * the fonts a text symbol can take (the labels, the names on the ground): the serif or the font of the frame info
+ * the typeface of old maps and books, for the style vintage: the types bishop John Fell brought to Oxford in the 1670s, as they were printed, uneven edges included
+ * IM Fell English by Igino Marini (SIL Open Font License), bundled with the app (@fontsource/im-fell-english, imported in index.tsx) and downloaded once it is used (see loadTextFont)
+ * it has a roman and an italic, the browser thickens them for bold, what it has no glyph for is written in the serif
  */
-export type TTextFont = 'serif' | 'hud';
+export const FELL_FONT_FAMILY = `"IM Fell English", ${SERIF_FONT_FAMILY}`;
+
+/**
+ * the fonts a text symbol can take (the labels, the names on the ground, the texts printed there): the serif, the old typeface or the font of the frame info
+ */
+export type TTextFont = 'serif' | 'fell' | 'hud';
 
 export const TEXT_FONTS: { value: TTextFont, label: string }[] = [
     { value: 'serif', label: 'serif (Georgia)' },
+    { value: 'fell', label: 'old print (IM Fell)' },
     { value: 'hud', label: 'hud (B612 Mono)' },
 ];
 
-export const isTextFont = (value: unknown): value is TTextFont => value === 'serif' || value === 'hud';
+export const isTextFont = (value: unknown): value is TTextFont => TEXT_FONTS.some(font => font.value === value);
 
-export const toFontFamily = (font: TTextFont): string => font === 'hud' ? HUD_FONT_FAMILY : SERIF_FONT_FAMILY;
+const FONT_FAMILIES: Record<TTextFont, string> = { serif: SERIF_FONT_FAMILY, fell: FELL_FONT_FAMILY, hud: HUD_FONT_FAMILY };
+
+export const toFontFamily = (font: TTextFont): string => FONT_FAMILIES[font];
 
 /**
- * the styles a text symbol can take, both fonts have all four (B612 Mono bundled in each, see index.tsx)
+ * the styles a text symbol can take, B612 Mono is bundled in all four (see index.tsx), so are the plain and the italic IM Fell English
  */
 export type TFontStyle = 'plain' | 'italic' | 'bold' | 'boldItalic';
 
@@ -75,48 +86,68 @@ export const isBold = (style: TFontStyle): boolean => style === 'bold' || style 
  */
 export const toFontPrefix = (style: TFontStyle): string => `${isItalic(style) ? 'italic ' : ''}${isBold(style) ? 'bold ' : ''}`;
 
-let hudFontPromise: Promise<void> | undefined;
-let hudFontLoaded = false;
+/**
+ * the styles to load of the fonts that are not on the system
+ */
+const LOADED_STYLES: Partial<Record<TTextFont, string[]>> = {
+    hud: ['', 'bold ', 'italic ', 'italic bold '],
+    fell: ['', 'italic '],
+};
+const fontPromises: Partial<Record<TTextFont, Promise<void>>> = {};
+const loadedFonts = new Set<TTextFont>(['serif']);
+/**
+ * the time for what waited for a font to be drawn in it, before a rendered frame may be taken
+ */
+const REDRAW_MS = 100;
+
+export const isTextFontLoaded = (font: TTextFont): boolean => loadedFonts.has(font);
 
 /**
- * load the regular and the bold weight of the hud font and their italics (the names of lines on the ground, the styles of label text), resolves once all are available to canvas drawing (also if loading failed, the fallback fonts are used then)
- * canvas text does not wait for a font like dom text does, so everything drawing it into a canvas must be redrawn once this resolves (see useHudFont)
+ * load a font in all its styles, once, resolves when they are available to canvas drawing (also if loading failed, the fallback fonts are used then)
+ * canvas text does not wait for a font like dom text does, so everything drawing it into a canvas must be redrawn once this resolves (see useTextFonts)
  */
-export const loadHudFont = (): Promise<void> => {
-    if (!hudFontPromise) {
-        hudFontPromise = typeof document === 'undefined' || !document.fonts
-            ? Promise.resolve()
-            : Promise.all([
-                document.fonts.load(`16px ${HUD_FONT_FAMILY}`),
-                document.fonts.load(`bold 16px ${HUD_FONT_FAMILY}`),
-                document.fonts.load(`italic 16px ${HUD_FONT_FAMILY}`),
-                document.fonts.load(`italic bold 16px ${HUD_FONT_FAMILY}`),
-            ]).then(() => undefined).catch(error => console.warn('the hud font could not be loaded, falling back to the system monospace font', error));
-        hudFontPromise.then(() => {
-            hudFontLoaded = true;
-        });
-    }
-    return hudFontPromise;
+export const loadTextFont = (font: TTextFont): Promise<void> => {
+    const styles = LOADED_STYLES[font];
+    fontPromises[font] ??= !styles || typeof document === 'undefined' || !document.fonts
+        ? Promise.resolve().then(() => {
+            loadedFonts.add(font);
+        })
+        : (() => {
+            const done = SceneWorkUtil.begin();
+            return Promise.all(styles.map(style => document.fonts.load(`${style}16px ${toFontFamily(font)}`)))
+                .then(() => undefined)
+                .catch(error => console.warn(`the font ${font} could not be loaded, falling back to a system font`, error))
+                .then(() => {
+                    loadedFonts.add(font);
+                    setTimeout(done, REDRAW_MS);
+                });
+        })();
+    return fontPromises[font];
 };
 
+export const loadHudFont = (): Promise<void> => loadTextFont('hud');
+
 /**
- * whether the hud font is loaded, for use as a dependency of canvas drawing: false at first, true once the font is available (see loadHudFont)
+ * whether all of the fonts are loaded, for use as a dependency of canvas drawing: false at first, true once they are available (see loadTextFont), which is only started for the fonts given
  */
-export const useHudFont = (): boolean => {
-    const [loaded, setLoaded] = useState<boolean>(hudFontLoaded);
+export const useTextFonts = (fonts: TTextFont[]): boolean => {
+    const missing = [...new Set(fonts)].filter(font => !isTextFontLoaded(font)).sort().join(',');
+    const [, setLoads] = useState<number>(0);
     useEffect(() => {
-        if (loaded) {
+        if (!missing) {
             return;
         }
         let active = true;
-        loadHudFont().then(() => {
+        Promise.all((missing.split(',') as TTextFont[]).map(loadTextFont)).then(() => {
             if (active) {
-                setLoaded(true);
+                setLoads(loads => loads + 1);
             }
         });
         return () => {
             active = false;
         };
-    }, [loaded]);
-    return loaded;
+    }, [missing]);
+    return !missing;
 };
+
+export const useHudFont = (): boolean => useTextFonts(['hud']);

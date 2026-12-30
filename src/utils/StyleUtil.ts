@@ -263,7 +263,7 @@ const PARCHMENT_LAND = 0xd3ab6b;
 const RED_INK = 0x8a2a1c;
 
 const inkNames = (size: number, opacity: number, fontStyle: 'plain' | 'italic', offset: number): TLayerLook['areaLabels'] =>
-    ({ type: 'areaText', shown: true, font: 'serif', fontStyle, color: INK, opacity, size, offset });
+    ({ type: 'areaText', shown: true, font: 'fell', fontStyle, color: INK, opacity, size, offset });
 
 const inkLines = (opacity: number): TLayerLook['symbol'] =>
     ({ type: 'line', color: FADED_INK, opacity, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 });
@@ -371,7 +371,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
+     * vintage: an old map in brown ink on parchment, written in an old typeface, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), waterlines, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -437,11 +437,11 @@ export class StyleUtil {
             layers: builtInLayers(VINTAGE_LAYERS),
             symbology: {
                 ...ATLAS_SYMBOLOGY,
-                scaleBar: { shown: true, color: 0x624627, opacity: 0.8, km: 2000 },
-                tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500 },
-                compassRose: { shown: true, color: 0x5c452b, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND },
+                scaleBar: { shown: true, color: 0x624627, opacity: 0.8, km: 2000, font: 'fell' },
+                tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500, font: 'fell' },
+                compassRose: { shown: true, color: 0x5c452b, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND, font: 'fell' },
                 // small enough for the name of the arctic ocean around it
-                hourDial: { shown: true, color: INK, opacity: 0.7, km: 1200 },
+                hourDial: { shown: true, color: INK, opacity: 0.7, km: 1200, font: 'fell' },
                 mountains: { shown: true, color: INK, opacity: 0.75, km: 300 },
                 creatures: { shown: true, color: INK, opacity: 0.6, km: 1500 },
             },

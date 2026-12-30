@@ -7,6 +7,9 @@ import '@fontsource/b612-mono/400.css'
 import '@fontsource/b612-mono/700.css'
 import '@fontsource/b612-mono/400-italic.css'
 import '@fontsource/b612-mono/700-italic.css'
+// the old typeface of the style vintage, bundled too, only downloaded once something is written in it (see FELL_FONT_FAMILY)
+import '@fontsource/im-fell-english/400.css'
+import '@fontsource/im-fell-english/400-italic.css'
 
 // start loading the font right away, canvas text does not wait for it
 loadHudFont();

@@ -9,7 +9,7 @@ import { GeoJsonLayerUtil } from './GeoJsonLayerUtil';
 import { GreatCircleUtil } from './GreatCircleUtil';
 import { TriangleUtil } from './TriangleUtil';
 import { GroundLabelUtil } from './GroundLabelUtil';
-import { IStyleState, StyleUtil } from './StyleUtil';
+import { IStyle, IStyleState, StyleUtil } from './StyleUtil';
 import { SymbologyUtil } from './SymbologyUtil';
 
 const SYMBOLOGY = SymbologyUtil.defaults();
@@ -237,6 +237,18 @@ describe('StyleUtil', () => {
         // saved before they had a switch: shown where they had an opacity
         expect(StyleUtil.sanitize({ name: 'mine', display: { ...earlier, waterlines: 0.3 } })!.display).toMatchObject({ waterlinesShown: true, waterlines: 0.3 });
         expect(StyleUtil.sanitize({ name: 'mine', display: { ...earlier, waterlines: 0 } })!.display).toMatchObject({ waterlinesShown: false, waterlines: 0.5 });
+    });
+
+    it('writes vintage alone in the old typeface, names and prints, and keeps it when stored', () => {
+        const isFell = ({ layers, symbology: { scaleBar, tintKey, compassRose, hourDial } }: IStyle) => [
+            ...layers.filter(l => l.builtIn !== 'mgrs').map(l => l.look.areaLabels.font), ...[scaleBar, tintKey, compassRose, hourDial].map(({ font }) => font),
+        ].map(font => font === 'fell');
+        StyleUtil.BUILT_IN.forEach(style => expect(new Set(isFell(style))).toEqual(new Set([style.id === 'vintage'])));
+        const vintage = StyleUtil.BUILT_IN.find(s => s.id === 'vintage')!;
+        const stored = JSON.parse(JSON.stringify(vintage));
+        expect(isFell(StyleUtil.sanitize(stored)!)).toEqual(isFell(vintage));
+        stored.symbology.scaleBar.font = 'comic';
+        expect(StyleUtil.sanitize(stored)!.symbology.scaleBar.font).toBeUndefined();
     });
 
     it('has the wind of satellite in slate, hidden', () => {

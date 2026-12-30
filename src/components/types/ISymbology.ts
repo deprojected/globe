@@ -1,3 +1,4 @@
+import { TTextFont } from "../../utils/FontUtil";
 import { IWindStyle } from "../../utils/WindUtil";
 import { IAreaLabelSymbol } from "./IGeoJsonLayer";
 import { ILabelSymbols } from "./ILabelSymbol";
@@ -121,6 +122,10 @@ export interface IGroundPrintLook {
      * 0..1
      */
     opacity: number;
+    /**
+     * the font of its texts, the serif if not set, the mountains and creatures have none
+     */
+    font?: TTextFont;
 }
 
 export interface ICompassRoseLook extends IGroundPrintLook {

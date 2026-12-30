@@ -1,7 +1,7 @@
 import { Box, IconButton, Switch } from "@mui/material";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { CloudUtil, useCloudIndex } from "../utils/CloudUtil";
-import { FONT_FAMILY } from "../utils/FontUtil";
+import { FONT_FAMILY, isTextFont, TEXT_FONTS } from "../utils/FontUtil";
 import { FlightUtil } from "../utils/FlightUtil";
 import { CompassRoseUtil } from "../utils/CompassRoseUtil";
 import { GeoJsonLayerUtil } from "../utils/GeoJsonLayerUtil";
@@ -67,7 +67,7 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string
 const GROUND_PRINTS = { scaleBar: ScaleBarUtil, tintKey: TintKeyUtil, compassRose: CompassRoseUtil, hourDial: HourDialUtil, mountains: MountainUtil, creatures: CreatureUtil };
 
 /**
- * the rows all of them have: size, opacity and color, the children go before the color
+ * the rows all of them have: size, opacity, font (those with texts) and color, the children go before the font
  */
 const GroundPrintRows = (props: { kind: keyof typeof GROUND_PRINTS, name: string, colorTitle: string, look: IGroundPrintLook, onChange: (change: Partial<IGroundPrintLook>) => void, children?: ReactNode }) => {
     const { kind, name, colorTitle, look, onChange, children } = props;
@@ -82,6 +82,14 @@ const GroundPrintRows = (props: { kind: keyof typeof GROUND_PRINTS, name: string
             </PaneRow>
             <PanePercentRow label="opacity" title={`opacity of the ${name}`} value={look.opacity} onChange={opacity => onChange({ opacity })} />
             {children}
+            {kind !== 'mountains' && kind !== 'creatures' ? (
+                <PaneRow>
+                    <PaneLabel title={`the font of the ${name}`}>font</PaneLabel>
+                    <PaneSelect aria-label={`font of the ${name}`} value={look.font ?? 'serif'} onChange={e => isTextFont(e.target.value) && onChange({ font: e.target.value === 'serif' ? undefined : e.target.value })}>
+                        {TEXT_FONTS.map(font => <option key={font.value} value={font.value}>{font.label}</option>)}
+                    </PaneSelect>
+                </PaneRow>
+            ) : null}
             <PaneRow>
                 <PaneLabel>color</PaneLabel>
                 <PaneColor label={`${name} color`} title={colorTitle} value={look.color} onChange={color => onChange({ color })} />

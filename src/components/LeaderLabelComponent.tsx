@@ -2,7 +2,7 @@ import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, Group, LinearFilter, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RepeatWrapping, SRGBColorSpace, Vector3 } from "three";
 import { GeoUtil } from "../utils/GeoUtil";
-import { toFontFamily, toFontPrefix, useHudFont } from "../utils/FontUtil";
+import { toFontFamily, toFontPrefix, useTextFonts } from "../utils/FontUtil";
 import { SceneSelectUtil } from "../utils/SceneSelectUtil";
 import { ILeaderSymbol, ITextSymbol } from "./types/ILabelSymbol";
 import { CaptureFrameUtil } from '../utils/CaptureFrameUtil';
@@ -244,8 +244,8 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     const boxMaterialRef = useRef<MeshBasicMaterial>(null);
 
     // canvas text does not wait for the font, the texture is drawn again once it is there
-    const fontLoaded = useHudFont();
     const { font, fontStyle, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth } = textSymbol;
+    const fontLoaded = useTextFonts([font]);
     const textImage = useMemo(
         () => createTextTexture(text, suffix, { type: 'text', font, fontStyle, color: textColor, opacity: textOpacity, size, haloColor, haloOpacity, haloWidth }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
