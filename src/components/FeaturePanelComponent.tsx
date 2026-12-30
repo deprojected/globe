@@ -768,7 +768,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 onTintKeyShow();
                 onPickingChange(picking === 'tintKey' ? undefined : 'tintKey');
             }}>
-                {tintsShown ? null : <PaneNote>It is on the globe while the ground has tints: style, display.</PaneNote>}
+                {tintsShown ? null : <PaneNote>It is on the globe while the tints are shown: style, tints.</PaneNote>}
             </GroundPrintSection>
             <GroundPrintSection kind={CompassRoseUtil} name="compass rose" place={compassRose} look={compassRoseLook} active={picking === 'compassRose'} disabled={renderActive} onPick={() => {
                 onCompassRoseShow();

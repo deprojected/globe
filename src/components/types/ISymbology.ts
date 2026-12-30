@@ -161,7 +161,7 @@ export interface ISymbology {
     cloud: Record<TCloudLayer, ICloudLayerLook>;
     scaleBar: IGroundPrintLook;
     /**
-     * the key of the tints, only drawn while there are any (ILayerSettings.tints)
+     * the key of the tints, only drawn while there are any (ILayerSettings.tintsShown)
      */
     tintKey: IGroundPrintLook;
     compassRose: ICompassRoseLook;

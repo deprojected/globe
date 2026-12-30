@@ -49,7 +49,11 @@ export interface ILayerSettings {
      */
     washColor: number;
     /**
-     * 0..1, the ground colored by its elevation as in a physical atlas (see HypsometricUtil), 0 for none
+     * the ground colored by its elevation as in a physical atlas (see HypsometricUtil), switched among the items of the style, with the key of the tints (ISymbology.tintKey), off until turned on
+     */
+    tintsShown: boolean;
+    /**
+     * 0..1, the strength of the tints, kept while they are hidden (see toTintStrength)
      */
     tints: number;
     /**
@@ -93,9 +97,26 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     reliefShading: 1,
     wash: 0,
     washColor: 0xffffff,
-    tints: 0,
+    tintsShown: false,
+    tints: 1,
     waterlines: 0,
     waterlineColor: 0xffffff,
+};
+
+/**
+ * the strength the ground is tinted with, 0 while the tints are hidden
+ */
+export const toTintStrength = ({ tintsShown, tints }: Pick<ILayerSettings, 'tintsShown' | 'tints'>): number => tintsShown ? tints : 0;
+
+/**
+ * stored settings from before the tints had a switch of their own: a strength of 0 stood for none, they are at full strength once switched on
+ */
+export const withTintsShown = (stored: any): any => {
+    if (!stored || typeof stored !== 'object' || typeof stored.tintsShown === 'boolean') {
+        return stored;
+    }
+    const tintsShown = stored.tints > 0;
+    return { ...stored, tintsShown, tints: tintsShown ? stored.tints : 1 };
 };
 
 /**

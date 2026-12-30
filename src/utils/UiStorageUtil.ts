@@ -1,5 +1,5 @@
 import { IViewState } from "../components/types/IControlsProps";
-import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
+import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting, withTintsShown } from "../components/types/ILayerSettings";
 import { ISymbology } from "../components/types/ISymbology";
 import { KeyframeStorageUtil } from "./KeyframeStorageUtil";
 import { IStyle, StyleUtil } from "./StyleUtil";
@@ -108,7 +108,7 @@ export class UiStorageUtil {
             return { ...DEFAULT_LAYER_SETTINGS, ...style.display };
         }
         try {
-            const stored = JSON.parse(window.localStorage.getItem(UiStorageUtil.LAYERS_STORAGE_KEY) ?? '{}');
+            const stored = withTintsShown(JSON.parse(window.localStorage.getItem(UiStorageUtil.LAYERS_STORAGE_KEY) ?? '{}'));
             const layers = { ...DEFAULT_LAYER_SETTINGS };
             (Object.keys(layers) as (keyof ILayerSettings)[]).forEach(key => {
                 // booleans for the checkboxes, numbers 0..1 for the sliders, colors

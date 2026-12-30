@@ -55,7 +55,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tints: 0, waterlines: 0, waterlineColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tintsShown: false, tints: 1, waterlines: 0, waterlineColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
         expect(style.layers[10].look).not.toHaveProperty('features');
         expect(style.layers[10].look).not.toHaveProperty('visible');
@@ -201,8 +201,22 @@ describe('StyleUtil', () => {
         others.forEach(({ cloud }) => expect(Object.values(cloud).map(({ shown }) => shown)).toEqual([false, false, false]));
     });
 
+    it('shows the tints of a style saved before they had a switch where they had a strength', () => {
+        const style = StyleUtil.capture('mine', toState(DEFAULT_LAYER_SETTINGS, builtIns()));
+        const load = (tints?: number) => {
+            const { tintsShown, ...display } = { ...style.display, tints };
+            return StyleUtil.sanitize({ ...style, display })!.display;
+        };
+        expect(load(0.4)).toMatchObject({ tintsShown: true, tints: 0.4 });
+        // at full strength once switched on
+        expect(load(0)).toMatchObject({ tintsShown: false, tints: 1 });
+        expect(load()).toMatchObject({ tintsShown: false, tints: 1 });
+        // switched off, the strength stays
+        expect(StyleUtil.sanitize({ ...style, display: { ...style.display, tintsShown: false, tints: 0.4 } })!.display).toMatchObject({ tintsShown: false, tints: 0.4 });
+    });
+
     it('colors physical alone by elevation, without fills over it', () => {
-        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.tints > 0).map(({ id }) => id)).toEqual(['physical']);
+        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.tintsShown).map(({ id }) => id)).toEqual(['physical']);
         const { layers } = StyleUtil.BUILT_IN.find(s => s.id === 'physical')!;
         expect(layers.find(l => l.builtIn === 'countries')!.look).toMatchObject({ symbol: { opacity: 0, bandWidth: 0 }, areaLabels: { shown: true } });
     });

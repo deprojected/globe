@@ -24,6 +24,7 @@ import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, 
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { IAreaLabelSymbol } from "./types/IGeoJsonLayer";
+import { toTintStrength } from "./types/ILayerSettings";
 import { IBufferLook, ICloudLayerLook, IGroundPrintLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
@@ -64,13 +65,38 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string
 const GROUND_PRINTS = { scaleBar: ScaleBarUtil, tintKey: TintKeyUtil, compassRose: CompassRoseUtil, hourDial: HourDialUtil };
 
 /**
+ * the rows all of them have: size, opacity and color, the children go before the color
+ */
+const GroundPrintRows = (props: { kind: keyof typeof GROUND_PRINTS, name: string, colorTitle: string, look: IGroundPrintLook, onChange: (change: Partial<IGroundPrintLook>) => void, children?: ReactNode }) => {
+    const { kind, name, colorTitle, look, onChange, children } = props;
+    const sizeName = kind === 'compassRose' || kind === 'hourDial' ? 'diameter' : 'length';
+    return (
+        <>
+            <PaneRow>
+                <PaneLabel title={`the ${sizeName} of the ${name} on the ground`}>{sizeName}</PaneLabel>
+                <PaneSelect aria-label={`${sizeName} of the ${name}`} value={look.km} onChange={e => onChange({ km: Number(e.target.value) })}>
+                    {GROUND_PRINTS[kind].LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
+                </PaneSelect>
+            </PaneRow>
+            <PanePercentRow label="opacity" title={`opacity of the ${name}`} value={look.opacity} onChange={opacity => onChange({ opacity })} />
+            {children}
+            <PaneRow>
+                <PaneLabel>color</PaneLabel>
+                <PaneColor label={`${name} color`} title={colorTitle} value={look.color} onChange={color => onChange({ color })} />
+            </PaneRow>
+        </>
+    );
+};
+
+/**
  * the page open in place of the list, undefined for the list
  */
 type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
     | { kind: 'buffer' }
-    | { kind: 'scaleBar' | 'tintKey' | 'compassRose' | 'hourDial' }
+    | { kind: 'scaleBar' | 'compassRose' | 'hourDial' }
+    | { kind: 'tints' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -286,6 +312,10 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
     const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, buffers, eclipses } = state;
+
+    // at a strength of 0 they count as hidden, shown again they are at full strength
+    const tinted = toTintStrength(layers) > 0;
+    const toggleTints = () => onChange({ layers: { ...layers, tintsShown: !tinted, tints: layers.tints || 1 } });
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
     const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
@@ -520,37 +550,53 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
-    if (page?.kind === 'scaleBar' || page?.kind === 'tintKey' || page?.kind === 'compassRose' || page?.kind === 'hourDial') {
+    if (page?.kind === 'tints') {
+        const { tintKey } = symbology;
+        const changeKey = (part: Partial<IGroundPrintLook>) => onChange({ symbology: { ...symbology, tintKey: { ...tintKey, ...part } } });
+        return (
+            <Box>
+                <PageHead crumb="style › items" name="tints" onBack={back} eye={{ shown: tinted, onToggle: toggleTints }} />
+                <PaneSection title="look" />
+                <PanePercentRow label="strength" title="the ground colored by its elevation as in a physical atlas: green lowlands, yellow and brown up to white peaks, darker blues in deeper water; 100 % for the colors alone, less lets the image of the ground through" value={layers.tints} onChange={tints => onChange({ layers: { ...layers, tints } })} />
+                <PaneSection title="key" />
+                <PaneRow>
+                    <Box component="label" htmlFor="tint-key" sx={{ flex: 1, cursor: 'pointer' }} title="a column of boxes on the globe with the colors and the elevations where they meet">show the key</Box>
+                    <Switch id="tint-key" checked={tintKey.shown} onChange={e => changeKey({ shown: e.target.checked })} />
+                </PaneRow>
+                {tintKey.shown ? (
+                    <>
+                        <GroundPrintRows kind="tintKey" name="key of the tints" colorTitle="color of the numbers and of the lines around the boxes" look={tintKey} onChange={changeKey} />
+                        <PaneNote>Its place is set in content.</PaneNote>
+                    </>
+                ) : null}
+            </Box>
+        );
+    }
+
+    if (page?.kind === 'scaleBar' || page?.kind === 'compassRose' || page?.kind === 'hourDial') {
         const { kind } = page;
-        const name = kind === 'scaleBar' ? 'scale bar' : kind === 'tintKey' ? 'key of the tints' : kind === 'compassRose' ? 'compass rose' : 'hour dial';
-        const sizeName = kind === 'compassRose' || kind === 'hourDial' ? 'diameter' : 'length';
+        const name = kind === 'scaleBar' ? 'scale bar' : kind === 'compassRose' ? 'compass rose' : 'hour dial';
+        const colorTitle = kind === 'scaleBar' ? 'color of the scale bar and its numbers' : kind === 'compassRose' ? 'color of the compass rose and the rhumb lines' : 'color of the hour dial';
         const look: IGroundPrintLook = symbology[kind];
         const change = (part: Partial<IGroundPrintLook>) => onChange({ symbology: { ...symbology, [kind]: { ...look, ...part } } });
         return (
             <Box>
                 <PageHead crumb="style › items" name={name} onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
                 <PaneSection title="look" />
-                <PaneRow>
-                    <PaneLabel title={`the ${sizeName} of the ${name} on the ground`}>{sizeName}</PaneLabel>
-                    <PaneSelect aria-label={`${sizeName} of the ${name}`} value={look.km} onChange={e => change({ km: Number(e.target.value) })}>
-                        {GROUND_PRINTS[kind].LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
-                    </PaneSelect>
-                </PaneRow>
-                <PanePercentRow label="opacity" title={`opacity of the ${name}`} value={look.opacity} onChange={opacity => change({ opacity })} />
-                {kind === 'compassRose' ? (
-                    <PaneRow>
-                        <PaneLabel title="how far the rhumb lines go from the middle of the compass rose: to the first land each of them meets, or a distance, then they go on behind the land">lines go</PaneLabel>
-                        <PaneSelect aria-label="reach of the rhumb lines" value={symbology.compassRose.reachKm} onChange={e => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, reachKm: Number(e.target.value) } } })}>
-                            {CompassRoseUtil.REACHES_KM.map(km => <option key={km} value={km}>{km === CompassRoseUtil.TO_LAND ? 'to the next land' : `${km} km`}</option>)}
-                        </PaneSelect>
-                    </PaneRow>
-                ) : null}
-                {kind === 'compassRose' ? <PanePercentRow label="rhumb lines" title="opacity of the rhumb lines, 0 % for none" value={symbology.compassRose.lineOpacity} onChange={lineOpacity => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, lineOpacity } } })} /> : null}
-                <PaneRow>
-                    <PaneLabel>color</PaneLabel>
-                    <PaneColor label={`${name} color`} title={kind === 'hourDial' ? 'color of the hour dial' : kind === 'scaleBar' ? 'color of the scale bar and its numbers' : kind === 'compassRose' ? 'color of the compass rose and the rhumb lines' : 'color of the numbers and of the lines around the boxes'} value={look.color} onChange={color => change({ color })} />
-                </PaneRow>
-                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : 'Its place is set in content.'}{kind === 'tintKey' && layers.tints === 0 ? ' It is on the globe while the ground has tints: display.' : ''}</PaneNote>
+                <GroundPrintRows kind={kind} name={name} colorTitle={colorTitle} look={look} onChange={change}>
+                    {kind === 'compassRose' ? (
+                        <>
+                            <PaneRow>
+                                <PaneLabel title="how far the rhumb lines go from the middle of the compass rose: to the first land each of them meets, or a distance, then they go on behind the land">lines go</PaneLabel>
+                                <PaneSelect aria-label="reach of the rhumb lines" value={symbology.compassRose.reachKm} onChange={e => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, reachKm: Number(e.target.value) } } })}>
+                                    {CompassRoseUtil.REACHES_KM.map(km => <option key={km} value={km}>{km === CompassRoseUtil.TO_LAND ? 'to the next land' : `${km} km`}</option>)}
+                                </PaneSelect>
+                            </PaneRow>
+                            <PanePercentRow label="rhumb lines" title="opacity of the rhumb lines, 0 % for none" value={symbology.compassRose.lineOpacity} onChange={lineOpacity => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, lineOpacity } } })} />
+                        </>
+                    ) : null}
+                </GroundPrintRows>
+                <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : 'Its place is set in content.'}</PaneNote>
             </Box>
         );
     }
@@ -623,7 +669,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
             <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
-            <PaneItemRow label="key of the tints" note={layers.tints > 0 ? undefined : 'no tints'} shown={symbology.tintKey.shown && layers.tints > 0} toggleDisabled={layers.tints === 0} onToggle={() => onChange({ symbology: { ...symbology, tintKey: { ...symbology.tintKey, shown: !symbology.tintKey.shown } } })} onOpen={() => setPage({ kind: 'tintKey' })} />
+            <PaneItemRow label="tints" shown={tinted} onToggle={toggleTints} onOpen={() => setPage({ kind: 'tints' })} />
             <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
             <PaneItemRow label="hour dial" shown={symbology.hourDial.shown} onToggle={() => onChange({ symbology: { ...symbology, hourDial: { ...symbology.hourDial, shown: !symbology.hourDial.shown } } })} onOpen={() => setPage({ kind: 'hourDial' })} />
 

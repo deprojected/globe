@@ -50,6 +50,14 @@ describe('UiStorageUtil', () => {
         expect(StyleUtil.isApplied(style, start())).toBe(true);
     });
 
+    it('shows the tints stored before they had a switch where they had a strength', () => {
+        const storage = useMemoryStorage();
+        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0.7 }));
+        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: true, tints: 0.7 });
+        storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ tints: 0 }));
+        expect(UiStorageUtil.loadLayers()).toMatchObject({ tintsShown: false, tints: 1 });
+    });
+
     it('keeps what is stored, missing settings by their defaults, not by the style', () => {
         const storage = useMemoryStorage();
         storage.set(UiStorageUtil.LAYERS_STORAGE_KEY, JSON.stringify({ wash: 0.4 }));

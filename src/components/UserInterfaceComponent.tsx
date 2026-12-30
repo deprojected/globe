@@ -45,7 +45,7 @@ import { SymbologyUtil } from "../utils/SymbologyUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
-import { ILayerSettings } from "./types/ILayerSettings";
+import { ILayerSettings, toTintStrength } from "./types/ILayerSettings";
 import { ISceneProps } from "./types/ISceneProps";
 import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
@@ -863,7 +863,7 @@ function UserInterfaceComponent() {
               tintKey={tintKey}
               tintKeyLook={symbology.tintKey}
               onTintKeyShow={() => setSymbology(prev => ({ ...prev, tintKey: { ...prev.tintKey, shown: true } }))}
-              tintsShown={layers.tints > 0}
+              tintsShown={toTintStrength(layers) > 0}
               compassRose={compassRose}
               compassRoseLook={symbology.compassRose}
               onCompassRoseShow={() => setSymbology(prev => ({ ...prev, compassRose: { ...prev.compassRose, shown: true } }))}

@@ -32,6 +32,7 @@ import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
 import TerminatorComponent from './TerminatorComponent';
 import { IRouteSymbol } from "./types/IRouteSymbol";
+import { toTintStrength } from './types/ILayerSettings';
 import { ISceneProps } from "./types/ISceneProps";
 import { LabelSymbolUtil } from "../utils/LabelSymbolUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
@@ -152,7 +153,7 @@ function SceneComponent(props: ISceneProps) {
                         globeComplete ? <MoonComponent instant={instant} degS={degS} lineVisible={layers.axis} /> : null
                     }
 
-                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} dayNight={layers.dayNight} gloss={!layers.dayNight} reliefHeight={layers.reliefHeight} reliefShading={layers.reliefShading} wash={layers.wash} washColor={layers.washColor} tints={layers.tints} waterlines={layers.waterlines} waterlineColor={layers.waterlineColor} fillLayers={geoJsonLayers} triangles={triangles} triangleFillOpacity={triangleLook.fillOpacity} triangleFillColor={triangleLook.fillColor ?? triangleLook.route.color} buffers={buffers} bufferFillOpacity={bufferLook.fillOpacity} bufferFillColor={bufferLook.fillColor ?? bufferLook.route.color} bufferFillFade={bufferLook.fillFade} bufferFillFeature={bufferLook.featureShown} completeCallback={globeCompleteCallback} />
+                    <GlobeComponent instant={instant} degS={degS} atmosphere={layers.atmosphere} dayNight={layers.dayNight} gloss={!layers.dayNight} reliefHeight={layers.reliefHeight} reliefShading={layers.reliefShading} wash={layers.wash} washColor={layers.washColor} tints={toTintStrength(layers)} waterlines={layers.waterlines} waterlineColor={layers.waterlineColor} fillLayers={geoJsonLayers} triangles={triangles} triangleFillOpacity={triangleLook.fillOpacity} triangleFillColor={triangleLook.fillColor ?? triangleLook.route.color} buffers={buffers} bufferFillOpacity={bufferLook.fillOpacity} bufferFillColor={bufferLook.fillColor ?? bufferLook.route.color} bufferFillFade={bufferLook.fillFade} bufferFillFeature={bufferLook.featureShown} completeCallback={globeCompleteCallback} />
 
                     {/* submarine cables, as geojson to upload as a layer (on the seafloor, dimmed by the water depth): https://services.arcgis.com/bDAhvQYMG4WL8O5o/arcgis/rest/services/Global_Submarine_Cable_Map/FeatureServer/1//query?where=1%3D1&objectIds=&geometry=&geometryType=esriGeometryEnvelope&inSR=&spatialRel=esriSpatialRelIntersects&resultType=none&distance=0.0&units=esriSRUnit_Meter&outDistance=&relationParam=&returnGeodetic=true&outFields=&returnGeometry=true&returnEnvelope=false&featureEncoding=esriDefault&multipatchOption=xyFootprint&maxAllowableOffset=&geometryPrecision=&outSR=4326&defaultSR=&datumTransformation=&applyVCSProjection=false&returnIdsOnly=false&returnUniqueIdsOnly=false&returnCountOnly=false&returnExtentOnly=false&returnQueryGeometry=false&returnDistinctValues=false&cacheHint=false&collation=&orderByFields=&groupByFieldsForStatistics=&returnAggIds=false&outStatistics=&having=&resultOffset=&resultRecordCount=&returnZ=false&returnM=false&returnTrueCurves=false&returnExceededLimitFeatures=true&returnExceededLimitGeometries=true&quantizationParameters=&sqlFormat=none&f=pgeojson&token= */}
 
@@ -197,7 +198,7 @@ function SceneComponent(props: ISceneProps) {
                         globeComplete && scaleBar && symbology.scaleBar.shown ? <GroundPrintComponent kind={ScaleBarUtil} place={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
                     {
-                        globeComplete && tintKey && symbology.tintKey.shown && layers.tints > 0 ? <GroundPrintComponent kind={TintKeyUtil} place={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && tintKey && symbology.tintKey.shown && toTintStrength(layers) > 0 ? <GroundPrintComponent kind={TintKeyUtil} place={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
                     {
                         globeComplete && compassRose && symbology.compassRose.shown ? <CompassRoseComponent place={compassRose} look={symbology.compassRose} degS={degS} reliefHeight={layers.reliefHeight} /> : null
