@@ -10,7 +10,7 @@ const H = 180;
  */
 const recordingContext = () => {
     const calls: string[] = [];
-    const fills: { style: string, alpha: number, subpaths: [number, number][][] }[] = [];
+    const fills: { style: string, alpha: number, operation: string, subpaths: [number, number][][] }[] = [];
     const puts: number[] = [];
     const images: number[] = [];
     let subpaths: [number, number][][] = [];
@@ -19,6 +19,7 @@ const recordingContext = () => {
     const context: TGroundFillContext = {
         fillStyle: '',
         globalAlpha: 1,
+        globalCompositeOperation: 'source-over',
         // nothing is rasterized here, no pixel is covered
         getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
         putImageData: () => { puts.push(context.globalAlpha); },
@@ -26,7 +27,7 @@ const recordingContext = () => {
         moveTo: (x: number, y: number) => { subpaths.push([[round(x), round(y)]]); },
         lineTo: (x: number, y: number) => { subpaths[subpaths.length - 1].push([round(x), round(y)]); },
         closePath: () => { },
-        fill: ((rule?: CanvasFillRule) => { calls.push(`fill ${rule}`); fills.push({ style: context.fillStyle as string, alpha: context.globalAlpha, subpaths }); }) as TGroundFillContext['fill'],
+        fill: ((rule?: CanvasFillRule) => { calls.push(`fill ${rule}`); fills.push({ style: context.fillStyle as string, alpha: context.globalAlpha, operation: context.globalCompositeOperation, subpaths }); }) as TGroundFillContext['fill'],
         clearRect: () => { calls.push('clear'); },
         drawImage: (() => { images.push(context.globalAlpha); }) as TGroundFillContext['drawImage'],
     };
@@ -107,7 +108,7 @@ describe('GroundFillUtil', () => {
         expect(ring.slice(-2)).toEqual([[360, 180], [0, 180]]);
     });
 
-    it('composites the layers from the bottom of the list up, each with its fill opacity, skipping unfilled ones', () => {
+    it('composites the layers from the bottom of the list up, skipping unfilled ones', () => {
         const main = recordingContext();
         const scratch = recordingContext();
         const square = polygon([[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]);
@@ -117,11 +118,14 @@ describe('GroundFillUtil', () => {
             layerOf([square], { opacity: 1 }),
         ], W, H);
         expect(drawn).toBe(true);
-        expect(main.images).toEqual([1, 0.25]);
+        // the opacities are in the pixels
+        expect(main.images).toEqual([1, 1]);
+        expect(scratch.puts).toHaveLength(2);
         expect(main.context.globalAlpha).toBe(1);
-        // the scratch canvas is drawn opaque, the opacity is applied once per layer
+        // the scratch canvas is drawn opaque, the opacity is applied once per layer, each layer once for its coverage (added up) and once for its colors, three copies each
         expect(scratch.fills.every(f => f.alpha === 1)).toBe(true);
-        expect(scratch.calls.filter(c => c === 'clear')).toHaveLength(2);
+        expect(scratch.fills.map(f => f.operation)).toEqual([0, 1].flatMap(() => [...Array(3).fill('lighter'), ...Array(3).fill('source-over')]));
+        expect(scratch.context.globalCompositeOperation).toBe('source-over');
         expect(scratch.calls.filter(c => c.startsWith('fill')).every(c => c === 'fill evenodd')).toBe(true);
     });
 
@@ -131,8 +135,7 @@ describe('GroundFillUtil', () => {
     const bandsOf = (layer: IGeoJsonLayer) => {
         const ids = GroundFillUtil.rasterize(layer, W, H);
         const rgba = new Uint8ClampedArray(W * H * 4);
-        ids.forEach((id, i) => rgba[i * 4 + 3] = id > 0 ? 255 : 0);
-        GroundFillUtil.drawBands(layer, W, H, rgba);
+        GroundFillUtil.drawBands(layer, W, H, Uint8Array.from(ids, id => id > 0 ? 255 : 0), rgba);
         return { ids, alpha: (lon: number, lat: number) => rgba[(Math.floor(GroundFillUtil.toY(lat, H)) * W + Math.floor(GroundFillUtil.toX(lon, W))) * 4 + 3], rgba };
     };
 
@@ -274,15 +277,50 @@ describe('GroundFillUtil', () => {
         expect(GroundFillUtil.toDrawKey([{ ...layer, symbol: { ...layer.symbol, bandWidth: 300 } }])).not.toBe(key);
     });
 
-    it('composites the features of a layer by the opacities of their symbols, faded by the layer opacity', () => {
+    it('draws the features of a layer by the opacities of their symbols, and composites them as one', () => {
         const main = recordingContext();
         const scratch = recordingContext();
         const square = (x: number, k: string) => polygon([[[x, 0], [x + 10, 0], [x + 10, 10], [x, 10], [x, 0]]], { k });
         const layer = layerOf([square(0, 'a'), square(20, 'b'), square(40, 'c')], { opacity: 0.5 }, { field: 'k', overrides: { b: { opacity: 1 }, c: { opacity: 0 } }, opacity: 0.5 });
         GroundFillUtil.draw(main.context, { context: scratch.context, canvas: {} as CanvasImageSource }, [layer], W, H);
-        expect(main.images).toEqual([0.25, 0.5]);
-        // a and b once each, three copies, c not at all
-        expect(scratch.fills).toHaveLength(6);
+        expect(main.images).toEqual([1]);
+        // a and b, coverage and colors, three copies, c not at all
+        expect(scratch.fills).toHaveLength(12);
+    });
+
+    it('adds up the coverage of the polygons that share a pixel, full where rounding leaves a little out', () => {
+        const { context } = recordingContext();
+        const alphas = [0, 100, 243, 246, 255];
+        context.getImageData = () => ({ data: Uint8ClampedArray.from(alphas.flatMap(alpha => [0, 0, 0, alpha])) });
+        expect(Array.from(GroundFillUtil.toCoverage(context, layerOf([]), 5, 1))).toEqual([0, 100, 243, 255, 255]);
+    });
+
+    /**
+     * one pixel with the given fills joined in order
+     */
+    const joined = (...fills: { color: number[], coverage: number, opacity: number }[]) => {
+        const target = new Uint8ClampedArray(4);
+        const covered = new Uint8Array(1);
+        fills.forEach(({ color, coverage, opacity }) => GroundFillUtil.joinFills(target, covered, Uint8ClampedArray.from([...color, 255]), Uint8Array.from([coverage]), opacity));
+        return Array.from(target);
+    };
+
+    it('joins fills along a shared border without a seam, also with different opacities', () => {
+        const [red, blue] = [[200, 0, 0], [0, 0, 200]];
+        expect(joined({ color: red, coverage: 255, opacity: 0.4 })).toEqual([200, 0, 0, 102]);
+        // each a part of the pixel, together all of it
+        expect(joined({ color: red, coverage: 153, opacity: 1 }, { color: blue, coverage: 102, opacity: 1 })).toEqual([120, 0, 80, 255]);
+        expect(joined({ color: red, coverage: 153, opacity: 1 }, { color: red, coverage: 102, opacity: 0.5 })).toEqual([200, 0, 0, 204]);
+        // the edge of a fill stays antialiased
+        expect(joined({ color: red, coverage: 102, opacity: 0.5 })).toEqual([200, 0, 0, 51]);
+    });
+
+    it('lays overlapping fills of different opacities over each other', () => {
+        const [red, blue] = [[200, 0, 0], [0, 0, 200]];
+        expect(joined({ color: red, coverage: 255, opacity: 0.4 }, { color: blue, coverage: 255, opacity: 1 })).toEqual([0, 0, 200, 255]);
+        // 0.4 * 0.5 + 0.5
+        const [, , , alpha] = joined({ color: red, coverage: 255, opacity: 0.4 }, { color: blue, coverage: 255, opacity: 0.5 });
+        expect(Math.abs(alpha - 0.7 * 255)).toBeLessThanOrEqual(1);
     });
 
     it('changes its draw key only with what the fills depend on', () => {
