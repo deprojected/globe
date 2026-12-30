@@ -1,8 +1,8 @@
-import { Box } from "@mui/material";
+import { Box, Switch } from "@mui/material";
 import { useState } from "react";
 import { ElevationUtil } from "../utils/ElevationUtil";
 import { IStyleState } from "../utils/StyleUtil";
-import { Pane, PaneColor, PaneFactorRow, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
+import { Pane, PaneColor, PaneFactorRow, PaneGroupHead, PanePercentRow, PaneRow, PaneToggleChip } from "./PaneUi";
 import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 
@@ -22,6 +22,7 @@ const LAYER_LABELS: { key: TLayerKey, label: string, title?: string }[] = [
 const AMOUNT_LABELS: { key: Exclude<TLayerAmountKey, 'reliefHeight'>, label: string, title: string }[] = [
     { key: 'reliefShading', label: 'shading', title: 'light and shadow on the slopes of the terrain' },
     { key: 'wash', label: 'wash', title: 'the color image washed out towards a faint base of the wash color' },
+    { key: 'tints', label: 'tints', title: 'the ground colored by its elevation as in a physical atlas: green lowlands, yellow and brown up to white peaks, darker blues in deeper water, 0 % for none' },
 ];
 
 export interface IStylePanelProps {
@@ -99,6 +100,12 @@ function StylePanelComponent(props: IStylePanelProps) {
                                         ) : undefined}
                                     />
                                 ))}
+                                {layers.tints > 0 ? (
+                                    <PaneRow>
+                                        <Box component="label" htmlFor="style-tint-key" sx={{ flex: 1, cursor: 'pointer' }} title="which color stands for which elevation, on the left of the frame, also in captured frames">key of the tints</Box>
+                                        <Switch id="style-tint-key" checked={layers.tintKey} onChange={e => onLayersChange({ ...layers, tintKey: e.target.checked })} />
+                                    </PaneRow>
+                                ) : null}
                             </Box>
                         ) : null}
                     </>

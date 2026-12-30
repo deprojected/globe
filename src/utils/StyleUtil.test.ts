@@ -55,7 +55,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tints: 0, tintKey: true });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'cables.geojson']);
         expect(style.layers[7].look).not.toHaveProperty('features');
         expect(style.layers[7].look).not.toHaveProperty('visible');
@@ -86,7 +86,7 @@ describe('StyleUtil', () => {
             expect(StyleUtil.isApplied(earlier, state)).toBe(true);
         });
         // of the built-in ones satellite shows them, the others do not, whatever was shown before
-        [stormy, calm].forEach(state => expect(StyleUtil.BUILT_IN.map(builtIn => [builtIn.id, StyleUtil.apply(builtIn, state).layers.storms])).toEqual([['satellite', true], ['atlas', false], ['slate', false]]));
+        [stormy, calm].forEach(state => expect(StyleUtil.BUILT_IN.map(builtIn => [builtIn.id, StyleUtil.apply(builtIn, state).layers.storms])).toEqual([['satellite', true], ['atlas', false], ['physical', false], ['slate', false]]));
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data and rotation', () => {
@@ -191,7 +191,7 @@ describe('StyleUtil', () => {
     });
 
     it('shows the wind and the clouds in satellite, not in the other built-in styles', () => {
-        const [satellite, ...others] = ['satellite', 'atlas', 'slate'].map(id => StyleUtil.BUILT_IN.find(s => s.id === id)!.symbology);
+        const [satellite, ...others] = ['satellite', 'atlas', 'physical', 'slate'].map(id => StyleUtil.BUILT_IN.find(s => s.id === id)!.symbology);
         ['250', '500', '850'].forEach(level => {
             // the main level is shown unless it is hidden
             expect(satellite.wind[level].shown ?? level === '250').toBe(true);
@@ -199,6 +199,12 @@ describe('StyleUtil', () => {
         });
         expect(Object.values(satellite.cloud).map(({ shown }) => shown)).toEqual([true, true, true]);
         others.forEach(({ cloud }) => expect(Object.values(cloud).map(({ shown }) => shown)).toEqual([false, false, false]));
+    });
+
+    it('colors physical alone by elevation, without fills over it', () => {
+        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.tints > 0).map(({ id }) => id)).toEqual(['physical']);
+        const { layers } = StyleUtil.BUILT_IN.find(s => s.id === 'physical')!;
+        expect(layers.find(l => l.builtIn === 'countries')!.look).toMatchObject({ symbol: { opacity: 0, bandWidth: 0 }, areaLabels: { shown: true } });
     });
 
     it('has the wind of satellite in slate, hidden', () => {

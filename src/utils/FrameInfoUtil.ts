@@ -1,5 +1,6 @@
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_GAUGE_SPACE, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
+import { HypsometricUtil } from "./HypsometricUtil";
 import { MOON_DISC_RADIUS, MoonPhaseUtil } from "./MoonPhaseUtil";
 
 /**
@@ -42,6 +43,10 @@ export interface IFrameInfo {
      * the source of data shown in the frame (i.e. the wind's, see WindUtil.toCredit), drawn after the signature, nothing where not set
      */
     credit?: string;
+    /**
+     * the key of the elevation tints shown (see HypsometricUtil), while the ground is tinted
+     */
+    tintKey?: boolean;
 }
 
 /**
@@ -112,6 +117,14 @@ const CURVE_LENGTH = 2 * Math.PI * MOON_DISC_RADIUS;
  */
 const FOV_GAUGE_GAP = 30;
 const FOV_GAUGE_WIDTH = 105;
+
+/**
+ * the key of the elevation tints above the curvature gauge: the size of a class, the space to the labels and to the gauge's readout
+ */
+const TINT_KEY_WIDTH = 16;
+const TINT_KEY_STEP = 17;
+const TINT_KEY_GAP = 8;
+const TINT_KEY_SPACE = 40;
 
 /**
  * background of the readouts' boxes, darkening the scene behind the values
@@ -206,6 +219,9 @@ export class FrameInfoUtil {
         FrameInfoUtil.drawCurvature(context, info.degS, height);
         if (info.fov !== undefined) {
             FrameInfoUtil.drawFov(context, info.fov, height);
+        }
+        if (info.tintKey) {
+            FrameInfoUtil.drawTintKey(context, height);
         }
         FrameInfoUtil.drawAzimuth(context, view.azimuth * RAD_TO_DEG, width, height);
         FrameInfoUtil.drawTime(context, info.instant, height);
@@ -460,6 +476,44 @@ export class FrameInfoUtil {
 
         // the shape of the surface in the middle of the full circle, as the moon's lit fraction
         MoonPhaseUtil.drawDiscLabel(context, FrameInfoUtil.toShape(degS), cx, y + diameter / 2);
+
+    }
+
+    /**
+     * the colors of the elevation classes as a column, the highest on top, all alike in height, labelled with the elevations in meters they meet at
+     */
+    private static drawTintKey(context: CanvasRenderingContext2D, height: number): void {
+
+        const { CLASSES } = HypsometricUtil;
+        const left = MARGIN_X + 0.5;
+        // above the readout of the curvature gauge (see drawCurvature)
+        const bottom = Math.round(height - MARGIN_Y - HUD_GAUGE_SPACE - CURVE_LENGTH / Math.PI - 30 - TINT_KEY_SPACE) + 0.5;
+        const top = bottom - CLASSES.length * TINT_KEY_STEP;
+
+        // the colors as they are, without the shadow of the lines and the text
+        context.save();
+        context.shadowColor = 'transparent';
+        context.globalAlpha = 1;
+        CLASSES.forEach(({ color }, index) => {
+            context.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+            context.fillRect(left, bottom - (index + 1) * TINT_KEY_STEP, TINT_KEY_WIDTH, TINT_KEY_STEP);
+        });
+        context.restore();
+
+        context.globalAlpha = HUD_DIM_ALPHA;
+        context.lineWidth = TICK_WIDTH;
+        context.strokeRect(left, top, TINT_KEY_WIDTH, bottom - top);
+
+        context.font = `${SCALE_FONT_SIZE}px ${HUD_FONT_FAMILY}`;
+        context.textAlign = 'left';
+        context.textBaseline = 'middle';
+        context.globalAlpha = HUD_ALPHA;
+        CLASSES.forEach(({ from }, index) => {
+            // the lowest bound is only the end of the data
+            if (index > 0) {
+                context.fillText(`${from}${index === CLASSES.length - 1 ? ' m' : ''}`, left + TINT_KEY_WIDTH + TINT_KEY_GAP, bottom - index * TINT_KEY_STEP + 1);
+            }
+        });
 
     }
 

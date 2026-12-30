@@ -18,7 +18,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tints', 'tintKey'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -132,12 +132,97 @@ const hiddenClouds = (color?: number): ISymbology['cloud'] => {
 
 const builtInVisible = (builtIn: TBuiltInLayer): boolean => GeoJsonLayerUtil.BUILT_IN[builtIn].visible ?? true;
 
-const builtInLayers = (overrides: Partial<Record<TBuiltInLayer, { visible?: boolean, look?: Partial<TLayerLook> }>> = {}): IStyleLayer[] =>
+/**
+ * what a built-in style sets for the built-in layers, their defaults for the rest
+ */
+type TLayerOverrides = Partial<Record<TBuiltInLayer, { visible?: boolean, look?: Partial<TLayerLook> }>>;
+
+const builtInLayers = (overrides: TLayerOverrides = {}): IStyleLayer[] =>
     (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(builtIn => ({
         builtIn,
         visible: overrides[builtIn]?.visible ?? builtInVisible(builtIn),
         look: { ...GeoJsonLayerUtil.builtInStyle(builtIn), ...overrides[builtIn]?.look },
     }));
+
+/**
+ * the layers of atlas, and of physical but for the countries: dark, printed on a bright globe
+ */
+const ATLAS_LAYERS: TLayerOverrides = {
+    cities: {
+        look: {
+            symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 4, bandOpacity: 0.75, bandWidth: 20 },
+            scheme: 'bold', reversed: false, overrides: {}, opacity: 1, nightDim: true,
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
+        },
+    },
+    circles: {
+        look: {
+            symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
+            field: 'type', scheme: 'bold', reversed: false,
+            overrides: { 'tropic': { color: 0xffffff }, 'polar circle': { color: 0xa0a0a0 } },
+            opacity: 1, nightDim: true,
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
+        },
+    },
+    graticule: {
+        look: {
+            symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
+            field: 'type', scheme: 'bold', reversed: false,
+            overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.1 } },
+            opacity: 1, nightDim: true,
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
+        },
+    },
+    rivers: {
+        look: {
+            symbol: { type: 'line', color: 0x325167, opacity: 0.25, width: 1, dashed: false, bandOpacity: 0.15, bandWidth: 50 },
+            field: 'scalerank', scheme: 'bold', reversed: false,
+            overrides: {
+                '0': { color: 0x2d3976, opacity: 0.5, width: 1 },
+                '1': { color: 0x2d3976, opacity: 0.45, width: 1 },
+                '2': { color: 0x2d3976, opacity: 0.4, width: 1 },
+                '3': { color: 0x2d3976, opacity: 0.35 },
+                '4': { color: 0x2d3976, opacity: 0.3, dashed: false },
+                '5': { color: 0x2d3976, opacity: 0.25 },
+            },
+            opacity: 0.5, nightDim: true,
+            // on their lines, dark blue
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
+        },
+    },
+    countries: {
+        look: {
+            symbol: {
+                type: 'fill', color: 0xaaaaaa, opacity: 0.33, bandOpacity: 0.75, bandWidth: 200,
+                outline: { color: 0xbfbfbf, opacity: 0.33, width: 1, dashed: false },
+                outlineFromFill: true,
+            },
+            field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
+            // names on the ground, dark and faint like print
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
+        },
+    },
+    oceans: {
+        look: {
+            // only the names, in dark blue, italic and smaller than those of the countries, as water is named on maps
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.5, size: 175, offset: 0.75 },
+        },
+    },
+};
+
+const ATLAS_SYMBOLOGY: ISymbology = {
+    ...SymbologyUtil.defaults(),
+    // hidden, once shown faint, nearly black particles moving far per step, dark on the bright globe
+    wind: {
+        '250': { opacity: 0.06, advance: 5, color: 0x171711, shown: false },
+        '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: false },
+        '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: false },
+    },
+    // hidden as well, once shown black instead of the default colors, shadows on the bright globe rather than white over it
+    cloud: hiddenClouds(0x000000),
+    // printed in the dark blue of the oceans' names
+    scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
+};
 
 /**
  * every element shown, no eclipse
@@ -186,7 +271,7 @@ const toStored = (style: IStyle) => ({
 });
 
 /**
- * named looks of the globe, saved in the browser, exported and imported as json files, three of them come with the app
+ * named looks of the globe, saved in the browser, exported and imported as json files, four of them come with the app
  *
  * @author deprojected
  * @since 12.12.2026
@@ -197,6 +282,7 @@ export class StyleUtil {
      * the styles that come with the app
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
+     * physical: atlas colored by elevation (see HypsometricUtil) with its key, the countries as thin borders without fills
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -222,82 +308,32 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tints: 0, tintKey: true },
+            layers: builtInLayers(ATLAS_LAYERS),
+            symbology: ATLAS_SYMBOLOGY,
+            visibility: emptyVisibility(),
+        },
+        {
+            id: 'physical',
+            name: 'physical',
+            builtIn: true,
+            // colored by elevation, with more relief than atlas
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1, tintKey: true },
             layers: builtInLayers({
-                cities: {
-                    look: {
-                        symbol: { type: 'point', color: 0x5f5f5d, opacity: 0.35, size: 4, bandOpacity: 0.75, bandWidth: 20 },
-                        scheme: 'bold', reversed: false, overrides: {}, opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
-                    },
-                },
-                circles: {
-                    look: {
-                        symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
-                        field: 'type', scheme: 'bold', reversed: false,
-                        overrides: { 'tropic': { color: 0xffffff }, 'polar circle': { color: 0xa0a0a0 } },
-                        opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
-                    },
-                },
-                graticule: {
-                    look: {
-                        symbol: { type: 'line', color: 0xffffff, opacity: 0.15, width: 1, dashed: false, bandOpacity: 0.5, bandWidth: 0 },
-                        field: 'type', scheme: 'bold', reversed: false,
-                        overrides: { '15°': { color: 0xadadad, opacity: 0.3 }, '5°': { color: 0xadadad, opacity: 0.1 } },
-                        opacity: 1, nightDim: true,
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x646464, opacity: 0.5, size: 120, offset: 0 },
-                    },
-                },
-                rivers: {
-                    look: {
-                        symbol: { type: 'line', color: 0x325167, opacity: 0.25, width: 1, dashed: false, bandOpacity: 0.15, bandWidth: 50 },
-                        field: 'scalerank', scheme: 'bold', reversed: false,
-                        overrides: {
-                            '0': { color: 0x2d3976, opacity: 0.5, width: 1 },
-                            '1': { color: 0x2d3976, opacity: 0.45, width: 1 },
-                            '2': { color: 0x2d3976, opacity: 0.4, width: 1 },
-                            '3': { color: 0x2d3976, opacity: 0.35 },
-                            '4': { color: 0x2d3976, opacity: 0.3, dashed: false },
-                            '5': { color: 0x2d3976, opacity: 0.25 },
-                        },
-                        opacity: 0.5, nightDim: true,
-                        // on their lines, dark blue
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1a2247, opacity: 0.5, size: 60, offset: 0 },
-                    },
-                },
+                ...ATLAS_LAYERS,
                 countries: {
                     look: {
+                        // thin dark borders without fills, so the colors are those of the elevation alone
                         symbol: {
-                            type: 'fill', color: 0xaaaaaa, opacity: 0.33, bandOpacity: 0.75, bandWidth: 200,
-                            outline: { color: 0xbfbfbf, opacity: 0.33, width: 1, dashed: false },
-                            outlineFromFill: true,
+                            type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0, bandWidth: 0,
+                            outline: { color: 0x4a3f38, opacity: 0.5, width: 1, dashed: false },
+                            outlineFromFill: false,
                         },
-                        field: 'mapcolor', scheme: 'pastel', reversed: false, overrides: {}, opacity: 1, nightDim: true,
-                        // names on the ground, dark and faint like print
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x3c3c3c, opacity: 0.55, size: 250, offset: 0.75 },
-                    },
-                },
-                oceans: {
-                    look: {
-                        // only the names, in dark blue, italic and smaller than those of the countries, as water is named on maps
-                        areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.5, size: 175, offset: 0.75 },
+                        areaLabels: ATLAS_LAYERS.countries!.look!.areaLabels,
                     },
                 },
             }),
-            symbology: {
-                ...SymbologyUtil.defaults(),
-                // hidden, once shown faint, nearly black particles moving far per step, dark on the bright globe
-                wind: {
-                    '250': { opacity: 0.06, advance: 5, color: 0x171711, shown: false },
-                    '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: false },
-                    '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: false },
-                },
-                // hidden as well, once shown black instead of the default colors, shadows on the bright globe rather than white over it
-                cloud: hiddenClouds(0x000000),
-                // printed in the dark blue of the oceans' names
-                scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
-            },
+            symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
         },
         {

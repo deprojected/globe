@@ -48,6 +48,14 @@ export interface ILayerSettings {
      * the color the image is washed out towards (0xrrggbb), white for a faint, bright base, dark for a dark one
      */
     washColor: number;
+    /**
+     * 0..1, the ground colored by its elevation as in a physical atlas (see HypsometricUtil), 0 for none
+     */
+    tints: number;
+    /**
+     * the key of these colors in the frame info, while they are shown
+     */
+    tintKey: boolean;
 }
 
 /**
@@ -84,6 +92,8 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     reliefShading: 1,
     wash: 0,
     washColor: 0xffffff,
+    tints: 0,
+    tintKey: true,
 };
 
 /**

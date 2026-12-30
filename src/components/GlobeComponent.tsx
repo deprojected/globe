@@ -16,6 +16,9 @@ import { TriangleFillUtil } from "../utils/TriangleFillUtil";
 import { GroundFillUtil, TGroundFillContext } from "../utils/GroundFillUtil";
 import { BaseStyleShaderUtil } from "../utils/BaseStyleShaderUtil";
 import { GlossUtil } from "../utils/GlossUtil";
+import { HypsometricUtil } from "../utils/HypsometricUtil";
+import { DeviceUtil } from "../utils/DeviceUtil";
+import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 
 /**
  * the source images, loaded once
@@ -48,6 +51,12 @@ const WATER_OFF_H = 0.0008;
  * offset of the terrain surface before displacement, puts sea level (elevation value 142 of 255) at about 0
  */
 const TERRAIN_OFF_H = -0.01949;
+
+/**
+ * the longest side of the tints' texture, two bytes per pixel: that of the elevation image, half of it on touch devices
+ */
+const TINT_SIZE = 5400;
+const TINT_SIZE_TOUCH = 2700;
 
 /**
  * pause in milliseconds after a change of the fills before they are drawn again (a draw takes a few hundred milliseconds, see drawGroundFill)
@@ -91,7 +100,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, tints, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -137,6 +146,46 @@ function GlobeComponent(props: IGlobeProps) {
      * the wash of the color image (see BaseStyleShaderUtil), uniforms only, a change does not recompile
      */
     const [baseStyleUniforms] = useState(() => BaseStyleShaderUtil.createUniforms());
+    /**
+     * the ground colored by its elevation (see HypsometricUtil), its texture is made when the tints are first shown
+     */
+    const [tintUniforms] = useState(() => HypsometricUtil.createUniforms());
+    const [tintMap, setTintMap] = useState<Texture>();
+    const tinted = tints > 0;
+    useEffect(() => {
+        if (!tinted || tintMap || !sourceMaps) {
+            return;
+        }
+        let cancelled = false;
+        // a rendered frame waits for it
+        const done = SceneWorkUtil.begin();
+        ElevationUtil.loadSource().then(({ image }) => {
+            if (!cancelled) {
+                const start = performance.now();
+                const size = DeviceUtil.toTextureSize(TINT_SIZE, TINT_SIZE_TOUCH, gl.capabilities.maxTextureSize);
+                const texture = HypsometricUtil.toTexture(image, sourceMaps.specular.image as HTMLImageElement, size);
+                texture.anisotropy = gl.capabilities.getMaxAnisotropy();
+                console.debug(`⛰ elevation tints ${texture.image.width} x ${texture.image.height} in ${(performance.now() - start).toFixed(0)} ms`);
+                // at once, not with the next render, as a frame may be captured right after done
+                tintUniforms.uTintMap.value = texture;
+                tintUniforms.uTintOpacity.value = tints;
+                setTintMap(texture);
+                invalidate();
+            }
+        }).catch(e => console.error('failed to color the ground by its elevation', e)).finally(done);
+        return () => {
+            cancelled = true;
+            done();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tinted, tintMap, sourceMaps]);
+    useEffect(() => {
+        tintUniforms.uTintOpacity.value = tintMap ? tints : 0;
+        invalidate();
+    }, [tints, tintMap, tintUniforms, invalidate]);
+    useEffect(() => {
+        return () => tintMap?.dispose();
+    }, [tintMap]);
     /**
      * the fill of the triangles (see TriangleFillUtil), uniforms only too
      */
@@ -192,13 +241,14 @@ function GlobeComponent(props: IGlobeProps) {
         onBeforeCompile: (shader: Parameters<typeof atmosphereLand.onBeforeCompile>[0]) => {
             atmosphereLand.onBeforeCompile(shader);
             GroundFillUtil.patchTerrainShader(shader, groundFillUniform);
-            // after the ground fill, so its code runs before the fills
+            // after the ground fill, so their code runs before the fills, the wash before the tints
+            HypsometricUtil.patchTerrainShader(shader, tintUniforms);
             BaseStyleShaderUtil.patchTerrainShader(shader, baseStyleUniforms);
             TriangleFillUtil.patchTerrainShader(shader, triangleFillUniforms, TERRAIN_OFF_H);
             BufferFillUtil.patchTerrainShader(shader, bufferFillUniforms);
         },
-        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-basestyle-trianglefill-bufferfill`,
-    }), [atmosphereLand, groundFillUniform, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
+        customProgramCacheKey: () => `${atmosphereLand.customProgramCacheKey()}-groundfill-tints-basestyle-trianglefill-bufferfill`,
+    }), [atmosphereLand, groundFillUniform, tintUniforms, baseStyleUniforms, triangleFillUniforms, bufferFillUniforms]);
 
     /**
      * the environment the gloss reflects, created when the gloss is first switched on

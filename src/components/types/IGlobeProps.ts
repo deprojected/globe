@@ -41,6 +41,10 @@ export interface IGlobeProps {
      */
     washColor: number;
     /**
+     * 0..1, the ground colored by its elevation (see HypsometricUtil)
+     */
+    tints: number;
+    /**
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)
      */
     fillLayers?: IGeoJsonLayer[];

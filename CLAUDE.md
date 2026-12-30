@@ -34,7 +34,7 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
   - `instant`: ms since epoch, drives sun, moon, terminator, wind and flight positions.
   - `degS`: curvature, the angular extent of the sphere cap. 180 is the full globe and values towards 0 give the flat disc. Geometry goes through `GeoUtil.toSphereCapGeo(degS, offH)`. A change of `degS` rebuilds geometry, so it's committed on change, not per keystroke.
 - **Height above ground:** objects use `offH` plus the relief (`reliefHeight`) so they stay above the displaced terrain. Use the helpers in `GeoUtil`/`TerrainUtil`; don't add your own.
-- **Styles:** a style (`StyleUtil`) holds both the look of all content and what's shown. Three are built in (satellite, atlas, slate). Stored styles from older versions must keep loading; see the sanitize functions.
+- **Styles:** a style (`StyleUtil`) holds both the look of all content and what's shown. Four are built in (satellite, atlas, physical, slate). Stored styles from older versions must keep loading; see the sanitize functions.
 - **Persistence:** everything lives in `localStorage` under keys `globe.<name>.v1` (`StorageUtil.clearAll` removes all of them). Loaders sanitize what they read. Never assume stored data has the current shape.
 - **Assets:** always reference files in `public/` through `AssetUtil.url(path)`. It adds the `/globe/` base path on Pages.
 - **Outside requests:** the readout's AWS terrain tiles (`TerrainTileUtil`) are the only data fetched from a third party at runtime. Everything else is served from `public/`. Keep it that way unless asked, and credit any new source in the help and the README.
