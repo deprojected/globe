@@ -28,4 +28,4 @@ export interface IGreatCircle {
 /**
  * what the next click on the globe does: place a label, the start or the end of a great circle, a corner of a triangle, the next corner of a strip of triangles, or the feature a buffer is made from, its radius, or another radius of it, or move the scale bar
  */
-export type TPickMode = 'label' | 'circleFrom' | 'circleTo' | 'triangleA' | 'triangleB' | 'triangleC' | 'triangleNext' | 'bufferSource' | 'bufferRadius' | 'bufferNext' | 'scaleBar' | 'tintKey';
+export type TPickMode = 'label' | 'circleFrom' | 'circleTo' | 'triangleA' | 'triangleB' | 'triangleC' | 'triangleNext' | 'bufferSource' | 'bufferRadius' | 'bufferNext' | 'scaleBar' | 'tintKey' | 'compassRose';

@@ -117,7 +117,7 @@ function HelpComponent(props: IHelpProps) {
                     [<Key>h</Key>, 'show / hide this help'],
                     [<Key>esc</Key>, 'fold the panel while this help is shown, stop placing a label, great circle, triangle or buffer, or drawing, or moving the places of a drawn element, or picking a polygon for a tool, a place being dragged goes back first'],
                     [<><Key>enter</Key> <Key>backspace</Key></>, 'while a line or polygon is drawn: finish it / take its last place back'],
-                    [<Key>shift</Key>, 'held while placing a label, great circle or triangle, drawing or moving places: they do not snap'],
+                    [<Key>shift</Key>, 'held while placing a label, great circle, triangle, the scale bar, the key of the tints or the compass rose, drawing or moving places: they do not snap'],
                     [<><Key>a</Key> <Key>d</Key></>, 'rotate a small step left / right'],
                     [<Key>p</Key>, 'save the current view as a single PNG (camera button in the header of the panel)'],
                 ]} />
@@ -196,7 +196,7 @@ function HelpComponent(props: IHelpProps) {
                     ['opacity', 'of the whole layer, over the opacities of its symbols'],
                 ]} />
                 <P>
-                    Snapping: while labels, great circles, triangles and drawings are placed, the places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off for all of them. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely. The feature and the radii of a buffer do not snap.
+                    Snapping: while labels, great circles, triangles, drawings, the scale bar, the key of the tints and the compass rose are placed, the places snap to what is shown close to the pointer, of the layers, great circles, triangles and buffers: to "points", "vertices" of lines and outlines, and "crossings" of two lines, i.e. on the graticule, whichever is closest, else to the closest place along one of the "lines"; the chips under "snap to" switch each on or off for all of them. With a mouse a mark shows what a click would take: a circle for a point, a square for a vertex, a cross for a crossing, a triangle for a line. Hold shift to place freely. The feature and the radii of a buffer do not snap.
                 </P>
                 <P>
                     Labels: "+ place a label", then click on the globe to place a label there (dragging still turns the view, esc or the button again cancels). The layers are searched from the top of the list down, among those with a label field: the first point or line within 6 pixels of the click, or polygon containing it, names the label, and hovering shows that name first. The label goes onto a named point or line also with snapping switched off, unless shift is held.
@@ -225,12 +225,17 @@ function HelpComponent(props: IHelpProps) {
                     A buffer can have several rings, one inside of the other: "+ add a radius" (unfolded), then every click on the globe adds a ring at its distance, until esc or the button stops it; or type a radius in km into the empty field, a negative one for a ring inside of an area. The other fields change the radius of a ring, their ✕ removes it, one always stays. Each ring has its radius written along its line, next to where the first one was clicked, or where there is room for it. Buffers are remembered in this browser.
                 </P>
                 <P>
-                    Scale bar: it lies on the ground, like printed on a globe, at first in the south pacific, and turns and bends with it. "move the scale bar", then click on the globe where its middle goes (it does not snap); "length" sets how long it is, 1000 to 3000 km.
+                    Scale bar: it lies on the ground, like printed on a globe, at first in the south pacific, and turns and bends with it. "move the scale bar", then click on the globe where its middle goes; "length" sets how long it is, 1000 to 3000 km.
                     It runs along the parallel through its middle, like the lines of the graticule, and its length is measured along it, so it is true at any latitude (a long one stays some way off the poles, where the parallels get too short for it), on the flat map too, where it is stretched as the ground around it: compare it with what is close to it, towards the edge of the globe everything looks shorter.
                     Whether it is shown, its color and its opacity are set in the style's items; its place and length are remembered in this browser.
                 </P>
                 <P>
                     Key of the tints: while the ground is colored by its elevation ("tints" in the style's display), a column of boxes on the ground shows the colors, the deepest sea at its foot, with the elevation in meters where two of them meet. It lies on the globe like the scale bar, at first next to it in the south pacific: "move the key of the tints", then click where the top right corner of its topmost box goes; "length" sets how long it is from its foot to its top, 1500 to 2500 km. Whether it is shown, its opacity and the color of its numbers are set in the style's items; its boxes have the colors by day, without the light and the shading of the ground.
+                </P>
+                <P>
+                    Compass rose: printed on the ground as on old charts, shown in the styles atlas and physical, in the others once switched on, at first in the Atlantic between Brazil and Africa. "move the compass rose", then click where its middle goes; "diameter" is that of its ring, which has a tick every 5°. The lily points north.
+                    The lines from its points are rhumb lines: whoever sails along one keeps the same course by the compass (true north, not magnetic). To the east and west they follow the parallel, to the north and south the meridian, all others wind towards a pole; they are straight on a Mercator map, but longer than the great circle between two places. They are drawn over the sea only and end shortly before the poles; "rhumb lines" sets how far they go: "to the next land" ends each one in the water, shortly before the first land it meets, with a distance from the middle of the rose they go on behind the land.
+                    Whether it is shown, its color, its opacity and that of the lines (0 % for none) are set in the style's items; its place and sizes are remembered in this browser.
                 </P>
                 <P>
                     Drawings: "+ point", "+ line" or "+ polygon", then click the places on the globe. Points are placed one after the other until esc. A line or polygon is finished with enter, "finish" or a click on its last place, a polygon also with a click on its first one; backspace or "undo" takes the last place back, esc cancels. A drag still turns the globe.

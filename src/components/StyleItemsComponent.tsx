@@ -61,7 +61,7 @@ type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
     | { kind: 'buffer' }
-    | { kind: 'scaleBar' | 'tintKey' }
+    | { kind: 'scaleBar' | 'tintKey' | 'compassRose' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -511,9 +511,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
-    if (page?.kind === 'scaleBar' || page?.kind === 'tintKey') {
+    if (page?.kind === 'scaleBar' || page?.kind === 'tintKey' || page?.kind === 'compassRose') {
         const { kind } = page;
-        const name = kind === 'scaleBar' ? 'scale bar' : 'key of the tints';
+        const name = kind === 'scaleBar' ? 'scale bar' : kind === 'tintKey' ? 'key of the tints' : 'compass rose';
         const look = symbology[kind];
         const change = (part: Partial<typeof look>) => onChange({ symbology: { ...symbology, [kind]: { ...look, ...part } } });
         return (
@@ -521,11 +521,12 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 <PageHead crumb="style › items" name={name} onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
                 <PaneSection title="look" />
                 <PanePercentRow label="opacity" title={`opacity of the ${name}`} value={look.opacity} onChange={opacity => change({ opacity })} />
+                {kind === 'compassRose' ? <PanePercentRow label="rhumb lines" title="opacity of the rhumb lines, 0 % for none" value={symbology.compassRose.lineOpacity} onChange={lineOpacity => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, lineOpacity } } })} /> : null}
                 <PaneRow>
                     <PaneLabel>color</PaneLabel>
-                    <PaneColor label={`${name} color`} title={kind === 'scaleBar' ? 'color of the scale bar and its numbers' : 'color of the numbers and of the lines around the boxes'} value={look.color} onChange={color => change({ color })} />
+                    <PaneColor label={`${name} color`} title={kind === 'scaleBar' ? 'color of the scale bar and its numbers' : kind === 'compassRose' ? 'color of the compass rose and the rhumb lines' : 'color of the numbers and of the lines around the boxes'} value={look.color} onChange={color => change({ color })} />
                 </PaneRow>
-                <PaneNote>Its place and its length are set in content.{kind === 'tintKey' && layers.tints === 0 ? ' It is on the globe while the ground has tints: display.' : ''}</PaneNote>
+                <PaneNote>{kind === 'compassRose' ? 'Its place, its size and how far the lines go are set in content.' : 'Its place and its length are set in content.'}{kind === 'tintKey' && layers.tints === 0 ? ' It is on the globe while the ground has tints: display.' : ''}</PaneNote>
             </Box>
         );
     }
@@ -599,6 +600,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
             <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
             <PaneItemRow label="key of the tints" note={layers.tints > 0 ? undefined : 'no tints'} shown={symbology.tintKey.shown && layers.tints > 0} toggleDisabled={layers.tints === 0} onToggle={() => onChange({ symbology: { ...symbology, tintKey: { ...symbology.tintKey, shown: !symbology.tintKey.shown } } })} onOpen={() => setPage({ kind: 'tintKey' })} />
+            <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
 
             {windLevels.length > 0 ? (
                 <>

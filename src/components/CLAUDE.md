@@ -17,6 +17,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
 | `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (the feature itself, outlines, with gaps for the radii, which a `GroundNameComponent` of its own draws; on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
 | `GroundPrintComponent` | what is printed on the ground, the scale bar and the key of the tints (`kind`): one texture on a grid with rows along parallels (place and length are content, `scaleBar` / `tintKey`; look and visibility `symbology.scaleBar` / `.tintKey`; the key only while `layers.tints` > 0) |
+| `CompassRoseComponent` | the compass rose, a `GroundPrintComponent` too, with its rhumb lines over the sea (`compassRose`, `symbology.compassRose`; stencil `RHUMB_REF`) |
 | `RubberbandComponent` | the dashed lines to the mouse while a great circle, a triangle or a buffer is placed, and a line or polygon while it is drawn |
 | `AxisComponent`, `ViewLightComponent`, `ControlsComponent` | axis + ecliptic, the light when day/night is off, orbit controls (no DOM) |
 | `SphereCapComponent`, `SphereWallComponent` | shared geometry pieces: the cap grid (globe, wind, storms, clouds), the wall at the flat disc's rim (globe) |
@@ -53,7 +54,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - Tabs:
   - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles; in keys, which set it with `setView({ fov })` so the camera isn't moved for it), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (item list with eyes, groups for wind, clouds and geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
-  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses, scale bar, key of the tints), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
+  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses, scale bar, key of the tints, compass rose), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
   - **Tools:** `ToolsComponent` (intersect, union, difference of two polygons picked on the globe, `useTools`; the result is a drawing).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.

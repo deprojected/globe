@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
+import { ICompassRose } from "./types/ICompassRose";
 import { IGroundPrint } from "./types/IGroundPrint";
 import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
@@ -51,6 +52,7 @@ import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
 import { GroundPrintUtil } from "../utils/GroundPrintUtil";
+import { CompassRoseUtil } from "../utils/CompassRoseUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
 import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
@@ -492,6 +494,13 @@ function UserInterfaceComponent() {
   useEffect(() => {
     GroundPrintUtil.save(TintKeyUtil, tintKey);
   }, [tintKey]);
+  /**
+   * and for the compass rose, with the reach of its rhumb lines
+   */
+  const [compassRose, setCompassRose] = useState<ICompassRose>(() => GroundPrintUtil.load(CompassRoseUtil, CompassRoseUtil.sanitize));
+  useEffect(() => {
+    GroundPrintUtil.save(CompassRoseUtil, compassRose);
+  }, [compassRose]);
 
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
@@ -539,7 +548,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey, setCompassRose });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
@@ -754,7 +763,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} compassRose={compassRose} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -776,7 +785,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' || picking === 'tintKey' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
         onCancelPicking={stopPlacing}
         cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
@@ -853,6 +862,10 @@ function UserInterfaceComponent() {
               tintKeyShown={symbology.tintKey.shown}
               onTintKeyShow={() => setSymbology(prev => ({ ...prev, tintKey: { ...prev.tintKey, shown: true } }))}
               tintsShown={layers.tints > 0}
+              compassRose={compassRose}
+              onCompassRoseChange={setCompassRose}
+              compassRoseShown={symbology.compassRose.shown}
+              onCompassRoseShow={() => setSymbology(prev => ({ ...prev, compassRose: { ...prev.compassRose, shown: true } }))}
               snap={snap}
               onSnapChange={setSnap}
               drawingsStored={drawingsStored}

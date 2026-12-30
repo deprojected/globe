@@ -19,6 +19,7 @@ import BufferComponent from './BufferComponent';
 import { BufferLabelUtil } from '../utils/BufferLabelUtil';
 import { GeoJsonLayerUtil } from '../utils/GeoJsonLayerUtil';
 import { GreatCircleUtil } from '../utils/GreatCircleUtil';
+import CompassRoseComponent from './CompassRoseComponent';
 import GroundPrintComponent from './GroundPrintComponent';
 import { ScaleBarUtil } from '../utils/ScaleBarUtil';
 import { TintKeyUtil } from '../utils/TintKeyUtil';
@@ -71,7 +72,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, onSelectElement, onClickMissed } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, compassRose, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -190,12 +191,15 @@ function SceneComponent(props: ISceneProps) {
                         ))
                     }
 
-                    {/* the scale bar and the key of the tints, placed through the content panel, printed on the ground */}
+                    {/* the scale bar, the key of the tints and the compass rose, placed through the content panel, printed on the ground */}
                     {
                         globeComplete && scaleBar && symbology.scaleBar.shown ? <GroundPrintComponent kind={ScaleBarUtil} print={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
                     {
                         globeComplete && tintKey && symbology.tintKey.shown && layers.tints > 0 ? <GroundPrintComponent kind={TintKeyUtil} print={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                    }
+                    {
+                        globeComplete && compassRose && symbology.compassRose.shown ? <CompassRoseComponent rose={compassRose} look={symbology.compassRose} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

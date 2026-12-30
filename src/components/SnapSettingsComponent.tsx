@@ -10,7 +10,7 @@ const SNAPS: Record<TSnapKind, { label: string, title: string }> = {
 };
 
 /**
- * the section of the content tab with what the places clicked on the globe snap to, for labels, great circles, triangles and drawings alike
+ * the section of the content tab with what the places clicked on the globe snap to, for labels, great circles, triangles, drawings and what is printed on the ground alike
  *
  * @author deprojected
  * @since 29.12.2026
@@ -22,7 +22,7 @@ function SnapSettingsComponent(props: { snap: TSnapSettings, onChange: (snap: TS
             <PaneSection title="snap to" />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                 {SnapUtil.KINDS.map(kind => (
-                    <PaneToggleChip key={kind} on={snap[kind]} label={SNAPS[kind].label} title={`${SNAPS[kind].title}, while a label, great circle, triangle or drawing is placed; hold shift to place freely`} onToggle={() => onChange({ ...snap, [kind]: !snap[kind] })} />
+                    <PaneToggleChip key={kind} on={snap[kind]} label={SNAPS[kind].label} title={`${SNAPS[kind].title}, while a label, great circle, triangle, drawing, the scale bar, the key of the tints or the compass rose is placed; hold shift to place freely`} onToggle={() => onChange({ ...snap, [kind]: !snap[kind] })} />
                 ))}
             </Box>
         </Box>

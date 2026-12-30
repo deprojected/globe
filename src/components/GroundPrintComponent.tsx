@@ -12,7 +12,7 @@ import { IGroundPrintLook } from "./types/ISymbology";
 
 export interface IGroundPrintProps {
     /**
-     * what is printed: ScaleBarUtil, TintKeyUtil
+     * what is printed: ScaleBarUtil, TintKeyUtil, CompassRoseUtil
      */
     kind: IGroundPrintKind;
     print: IGroundPrint;
@@ -34,7 +34,7 @@ const OFF_H = -0.0182;
 const RENDER_ORDER = GreatCircleUtil.LINE_RENDER_ORDER - 0.01;
 
 /**
- * the scale bar or the key of the tints lying on the ground, like printed on a globe: one texture on a grid following the curvature and the terrain, on the water in the sea
+ * the scale bar, the key of the tints or a compass rose lying on the ground, like printed on a globe: one texture on a grid following the curvature and the terrain, on the water in the sea
  *
  * @author deprojected
  * @since 30.12.2026

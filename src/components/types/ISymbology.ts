@@ -108,7 +108,7 @@ export interface ICloudLayerLook {
 }
 
 /**
- * how something printed on the ground looks, the scale bar or the key of the tints (see GroundPrintUtil), and whether it is shown
+ * how something printed on the ground looks, the scale bar, the key of the tints or the compass rose (see GroundPrintUtil), and whether it is shown
  */
 export interface IGroundPrintLook {
     shown: boolean;
@@ -117,6 +117,13 @@ export interface IGroundPrintLook {
      * 0..1
      */
     opacity: number;
+}
+
+export interface ICompassRoseLook extends IGroundPrintLook {
+    /**
+     * 0..1, of the rhumb lines, 0 for none
+     */
+    lineOpacity: number;
 }
 
 /**
@@ -149,4 +156,5 @@ export interface ISymbology {
      * the key of the tints, only drawn while there are any (ILayerSettings.tints)
      */
     tintKey: IGroundPrintLook;
+    compassRose: ICompassRoseLook;
 }

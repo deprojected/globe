@@ -11,7 +11,8 @@ const GRID_STEP_KM = 28;
 /**
  * what drawing a print needs of a canvas
  */
-export type TGroundPrintContext = Pick<CanvasRenderingContext2D, 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'font' | 'textAlign' | 'textBaseline' | 'clearRect' | 'fillRect' | 'strokeRect' | 'fillText'>;
+export type TGroundPrintContext = Pick<CanvasRenderingContext2D, 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'font' | 'textAlign' | 'textBaseline' | 'clearRect' | 'fillRect' | 'strokeRect' | 'fillText'
+    | 'globalCompositeOperation' | 'lineJoin' | 'beginPath' | 'moveTo' | 'lineTo' | 'bezierCurveTo' | 'arc' | 'closePath' | 'fill' | 'stroke'>;
 
 /**
  * the area a print covers around its place, as shares of its length: to the west, the east, the north and the south
@@ -28,7 +29,7 @@ export interface IGroundPrintLayout {
 }
 
 /**
- * a kind of print: ScaleBarUtil, TintKeyUtil
+ * a kind of print: ScaleBarUtil, TintKeyUtil, CompassRoseUtil
  */
 export interface IGroundPrintKind {
     readonly STORAGE_KEY: string;
@@ -48,7 +49,14 @@ export interface IGroundPrintKind {
      * onto a canvas of GroundPrintUtil.toTextureSize
      */
     draw(context: TGroundPrintContext, km: number, fontFamily: string, color?: string): void;
+    /**
+     * for a print that is not laid out along parallels and meridians: the latitude it is drawn at, and the place of a point of it, x to the east and y to the north of its place in kilometers
+     */
+    toLat?(print: Pick<IGroundPrint, 'lat' | 'km'>): number;
+    toPlace?(print: IGroundPrint, x: number, y: number): [number, number];
 }
+
+type TGroundPrintShape = Pick<IGroundPrintKind, 'LAYOUT' | 'toLat' | 'toPlace'>;
 
 /**
  * what is printed on the ground (see GroundPrintComponent): its rows run along parallels, like the lines of the graticule, its sides along meridians
@@ -61,8 +69,12 @@ export class GroundPrintUtil {
     /**
      * the latitude a print is drawn at: its own, or where that is so close to a pole that the print (with its margins) would reach more than half around it, for an upright one at any of its rows, the closest one where it does not
      */
-    static toLat({ LAYOUT }: Pick<IGroundPrintKind, 'LAYOUT'>, { lat, km }: Pick<IGroundPrint, 'lat' | 'km'>): number {
-        const { west, east, above, below, upright } = LAYOUT;
+    static toLat(kind: TGroundPrintShape, print: Pick<IGroundPrint, 'lat' | 'km'>): number {
+        if (kind.toLat) {
+            return kind.toLat(print);
+        }
+        const { lat, km } = print;
+        const { west, east, above, below, upright } = kind.LAYOUT;
         const maxLat = Math.acos(km * (west + east) / (Math.PI * GreatCircleUtil.EARTH_RADIUS_KM)) * GeoUtil.RAD_TO_GRAD;
         const latSpan = upright ? km / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD : 0;
         return Math.max(-maxLat + below * latSpan, Math.min(maxLat - above * latSpan, lat));
@@ -72,7 +84,7 @@ export class GroundPrintUtil {
      * a grid of places covering the texture, row by row from its lower left corner, nx + 1 places per row
      * the rows run along parallels, the columns along meridians, so an upright print gets narrower towards the pole like the fields of the graticule
      */
-    static toGrid(kind: Pick<IGroundPrintKind, 'LAYOUT'>, print: IGroundPrint): { nx: number, ny: number, places: [number, number][] } {
+    static toGrid(kind: TGroundPrintShape, print: IGroundPrint): { nx: number, ny: number, places: [number, number][] } {
         const { west, east, above, below, upright } = kind.LAYOUT;
         const { lon, km } = print;
         const lat = GroundPrintUtil.toLat(kind, print);
@@ -85,6 +97,10 @@ export class GroundPrintUtil {
         for (let j = 0; j <= ny; j++) {
             const y = lat + (-below + (above + below) * j / ny) * latSpan;
             for (let i = 0; i <= nx; i++) {
+                if (kind.toPlace) {
+                    places.push(kind.toPlace(print, (-west + (west + east) * i / nx) * km, (-below + (above + below) * j / ny) * km));
+                    continue;
+                }
                 const x = lon + (-west + (west + east) * i / nx) * lonSpan;
                 places.push([((x + 180) % 360 + 360) % 360 - 180, y]);
             }
@@ -116,9 +132,12 @@ export class GroundPrintUtil {
         };
     }
 
-    static load(kind: IGroundPrintKind): IGroundPrint {
+    /**
+     * @param sanitize for a print that holds more than its place and length
+     */
+    static load<T extends IGroundPrint = IGroundPrint>(kind: IGroundPrintKind & { DEFAULT: T }, sanitize: (value: any) => T = value => GroundPrintUtil.sanitize(kind, value) as T): T {
         try {
-            return GroundPrintUtil.sanitize(kind, JSON.parse(window.localStorage.getItem(kind.STORAGE_KEY) ?? 'null'));
+            return sanitize(JSON.parse(window.localStorage.getItem(kind.STORAGE_KEY) ?? 'null'));
         } catch {
             return { ...kind.DEFAULT };
         }

@@ -21,6 +21,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, whose places can be moved later, in named groups that are styled like GeoJSON layers and can be downloaded as GeoJSON files
 - Scale bar lying on the ground like printed on a globe, placed anywhere, 1000 to 3000 km long
 - Weather from NOAA GFS: wind at 250, 500 and 850 hPa as moving particles, storms (simulated radar reflectivity) and clouds in three layers; the live version has the last 14 days and the hours ahead, locally any range from 2021 on can be fetched with `npm run fetch:weather -- <from> <to>`
+- Compass rose lying on the globe, placed anywhere, with rhumb lines (constant bearing) across the sea
 - Hypsometric tints: the ground colored by its elevation as in a physical atlas, the ice sheets white, with a key lying on the globe, placed anywhere
 - Readout next to the pointer (switched in the view tab): coordinates, elevation (detailed from terrain tiles where they can be fetched), local solar time and the sun's altitude with the phase of the day
 - Capture panel with screenshots and keyframes to animate camera and time, also along flights, great circles and eclipses

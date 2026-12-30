@@ -223,6 +223,7 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     // printed in the dark blue of the oceans' names
     scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
     tintKey: { shown: true, color: 0x1b2246, opacity: 0.9 },
+    compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4 },
 };
 
 /**
@@ -367,6 +368,7 @@ export class StyleUtil {
                 cloud: hiddenClouds(),
                 // hidden like the names, once shown in the color of the borders
                 scaleBar: { shown: false, color: 0xb5bbd9, opacity: 0.6 },
+                compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4 },
             },
             visibility: emptyVisibility(),
         },

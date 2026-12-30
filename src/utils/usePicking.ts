@@ -4,6 +4,7 @@ import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
+import { ICompassRose } from "../components/types/ICompassRose";
 import { IGroundPrint } from "../components/types/IGroundPrint";
 import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
@@ -41,6 +42,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     bufferNext: 'another radius of the buffer',
     scaleBar: 'the scale bar',
     tintKey: 'the key of the tints',
+    compassRose: 'the compass rose',
 };
 
 export interface IPickHover {
@@ -72,17 +74,18 @@ export interface IPickingProps {
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
     setScaleBar: Dispatch<SetStateAction<IGroundPrint>>;
     setTintKey: Dispatch<SetStateAction<IGroundPrint>>;
+    setCompassRose: Dispatch<SetStateAction<ICompassRose>>;
 }
 
 /**
  * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
- * labels, ends and corners snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer and the scale bar do not
+ * labels, ends, corners and what is printed on the ground (scale bar, key of the tints, compass rose) snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
  * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey, setCompassRose }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -194,6 +197,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
         }
         const subject = PICK_SUBJECTS[picking];
         const pickingRadius = picking === 'bufferRadius' || picking === 'bufferNext';
+        const pickingPrint = picking === 'scaleBar' || picking === 'tintKey' || picking === 'compassRose';
         const canvas = viewApi.getCanvas();
         const previousCursor = canvas.style.cursor;
         canvas.style.cursor = 'crosshair';
@@ -209,7 +213,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             return throughKm !== 0 ? BufferUtil.roundRadius(throughKm) : undefined;
         };
         /**
-         * where a label, an end or a corner goes, and its name if there is one
+         * where a label, an end, a corner or something printed on the ground goes, and its name if there is one; a print has no use for names, it only goes where it snaps to
          */
         const pickPlace = (e: PointerEvent, free: boolean) => {
             const { ground, named } = pick(e.clientX, e.clientY);
@@ -218,7 +222,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
             const found = ground && !free ? SnapUtil.find(layers, e.clientX, e.clientY, ground, project, snapRef.current.snap, SnapUtil.toTolerance(e.pointerType)) : undefined;
             // a place at a crossing of the graticule is more than one of its lines, the coordinates say both
             const isOnGraticule = !!found && found.kind !== 'edge' && geoJsonLayersRef.current.some(l => l.id === named?.layerId && l.builtIn === 'graticule');
-            return SnapUtil.toNamedPlace(ground, isOnGraticule ? undefined : named, found, free);
+            return SnapUtil.toNamedPlace(ground, isOnGraticule || pickingPrint ? undefined : named, found, free);
         };
         // held shift places freely
         let free = false;
@@ -240,11 +244,6 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         const text = picking === 'bufferSource' ? named?.text ?? (ground ? 'no feature with a name here' : undefined)
                             : radiusKm !== undefined ? `${radiusSource?.name} · ${BufferUtil.formatRadius(radiusKm)}` : ground ? `on ${radiusSource?.name}` : undefined;
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
-                        return;
-                    }
-                    if (picking === 'scaleBar' || picking === 'tintKey') {
-                        const { ground } = pick(hoverEvent.clientX, hoverEvent.clientY);
-                        setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: ground && GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) });
                         return;
                     }
                     const place = pickPlace(hoverEvent, free);
@@ -306,12 +305,20 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                 NotificationUtil.info(`click on the globe to place ${subject}`);
                 return;
             }
-            if (picking === 'scaleBar' || picking === 'tintKey') {
-                if (!ground) {
+            if (pickingPrint) {
+                const place = pickPlace(e, e.shiftKey);
+                if (!place) {
                     NotificationUtil.info(`click on the globe to place ${subject}`);
                     return;
                 }
-                (picking === 'scaleBar' ? setScaleBar : setTintKey)(prev => ({ ...prev, lon: ground.lon, lat: ground.lat }));
+                const move = <T extends IGroundPrint>(prev: T): T => ({ ...prev, lon: place.lon, lat: place.lat });
+                if (picking === 'scaleBar') {
+                    setScaleBar(move);
+                } else if (picking === 'tintKey') {
+                    setTintKey(move);
+                } else {
+                    setCompassRose(move);
+                }
                 setPicking(undefined);
                 return;
             }

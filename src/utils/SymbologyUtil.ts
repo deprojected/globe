@@ -9,6 +9,7 @@ import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { WindUtil } from "./WindUtil";
 import { CloudUtil } from "./CloudUtil";
 import { GroundPrintUtil } from "./GroundPrintUtil";
+import { CompassRoseUtil } from "./CompassRoseUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
 import { TintKeyUtil } from "./TintKeyUtil";
 
@@ -79,6 +80,7 @@ export class SymbologyUtil {
             cloud: CloudUtil.defaults(),
             scaleBar: { ...ScaleBarUtil.DEFAULT_LOOK },
             tintKey: { ...TintKeyUtil.DEFAULT_LOOK },
+            compassRose: { ...CompassRoseUtil.DEFAULT_LOOK },
         };
     }
 
@@ -119,6 +121,8 @@ export class SymbologyUtil {
             scaleBar: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar),
             // stored before there was a key on the ground: in the color of the scale bar, which suits the style
             tintKey: GroundPrintUtil.sanitizeLook(value?.tintKey, { ...defaults.tintKey, color: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar).color }),
+            // the same for the compass rose
+            compassRose: CompassRoseUtil.sanitizeLook(value?.compassRose, { ...defaults.compassRose, color: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar).color }),
         };
     }
 
