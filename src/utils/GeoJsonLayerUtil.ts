@@ -4,6 +4,7 @@ import { MgrsUtil } from "./MgrsUtil";
 import { IAreaLabelSymbol, IBand, ILabelRank, IGeoJsonLayer, IGeoJsonLayerFeature, ILineStroke, ISymbolOverride, TBuiltInLayer, TCategoricalScheme, TColorScheme, TContinuousScheme, TGeoJsonLayerGeometry, TGeoJsonLayerKind, TGeoJsonValue, TSymbol, TSymbolType } from "../components/types/IGeoJsonLayer";
 import { ObjectUtil } from "./ObjectUtil";
 import { AssetUtil } from "./AssetUtil";
+import { DateLineUtil } from "./DateLineUtil";
 import { JsonLoader } from "./JsonLoader";
 import { GraticuleUtil } from "./GraticuleUtil";
 import { LatitudeCircleUtil } from "./LatitudeCircleUtil";
@@ -557,6 +558,20 @@ export class GeoJsonLayerUtil {
             kind: 'point',
             path: 'images/cities.json',
             style: { labelField: 'name', labelRank: { field: 'pop', descending: true }, symbol: { type: 'point', color: 0xffff00, opacity: 0.3, size: 4, bandOpacity: 0.5, bandWidth: 0 } },
+        },
+        // the international date line with its zigzags, one dashed line, wider than the circles, at sea level over the clouds like them, above them and the graticule in the list, as it runs along the 180° meridian for long stretches
+        // hidden at first
+        dateline: {
+            label: 'date line',
+            kind: 'line',
+            generate: () => DateLineUtil.toFeatures(),
+            visible: false,
+            style: {
+                symbol: { type: 'line', color: 0xffffff, opacity: 0.6, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
+                labelField: DateLineUtil.NAME_FIELD,
+                areaLabels: { ...GeoJsonLayerUtil.AREA_LABELS, fontStyle: 'italic', size: 120, offset: 0.75 },
+            },
+            rendering: { followTerrain: false, waterDim: false, lineRenderOrder: 5 },
         },
         // dashed tropics (white) and polar circles (light gray), in grays like the graticule, at the obliquity of the date the app loads, at sea level over the clouds like the graticule, above it in the list
         circles: {

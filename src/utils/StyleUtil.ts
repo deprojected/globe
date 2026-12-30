@@ -155,6 +155,14 @@ const ATLAS_LAYERS: TLayerOverrides = {
             areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'plain', color: 0x3c3c3c, opacity: 0.5, size: 75, offset: 0.75 },
         },
     },
+    // dark blue like the names of the oceans, its own name beside it
+    dateline: {
+        visible: true,
+        look: {
+            symbol: { type: 'line', color: 0x1b2246, opacity: 0.6, width: 1.5, dashed: true, bandOpacity: 0.5, bandWidth: 0 },
+            areaLabels: { type: 'areaText', shown: true, font: 'serif', fontStyle: 'italic', color: 0x1b2246, opacity: 0.6, size: 120, offset: 0.75 },
+        },
+    },
     circles: {
         look: {
             symbol: { type: 'line', color: 0xffffff, opacity: 0.35, width: 1, dashed: true, bandOpacity: 0.5, bandWidth: 0 },

@@ -15,7 +15,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Toggleable layers: terminator, atmosphere (visibility is kept in local storage)
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
-- GeoJSON layers: the built-in countries, cities, contours and depth lines with their numbers, and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
+- GeoJSON layers: the built-in countries, cities, contours and depth lines with their numbers, date line, and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
 - Labels, great circles, triangles and drawings snap to points, vertices, lines and their crossings
 - Intersect, union and difference of two polygons, i.e. a buffer cut with a country
 - Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, whose places can be moved later, in named groups that are styled like GeoJSON layers and can be downloaded as GeoJSON files
@@ -77,6 +77,7 @@ src/
 ## Data sources
 
 - Earth imagery: [NASA Blue Marble](https://visibleearth.nasa.gov/collection/1484/blue-marble)
+- International date line, oceans: [Natural Earth](https://www.naturalearthdata.com/) (public domain)
 - Wind, storms and clouds: [NOAA GFS on AWS Open Data](https://registry.opendata.aws/noaa-gfs-bdp-pds/)
 - Detailed elevation of the readout, fetched while hovering: [Terrain Tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/) (Mapzen / Tilezen; sources include SRTM, GMTED2010, ETOPO1 and national elevation models)
 - Flight tracks (not included): [FlightAware](https://www.flightaware.com/)

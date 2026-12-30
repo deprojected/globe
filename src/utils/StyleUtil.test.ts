@@ -56,19 +56,19 @@ describe('StyleUtil', () => {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
         expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, wash: 0.4, washColor: 0xffffff, tints: 0 });
-        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
-        expect(style.layers[9].look).not.toHaveProperty('features');
-        expect(style.layers[9].look).not.toHaveProperty('visible');
+        expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'countries', 'oceans', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
+        expect(style.layers[10].look).not.toHaveProperty('features');
+        expect(style.layers[10].look).not.toHaveProperty('visible');
         expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
         expect(style.visibility).toEqual({
             flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {},
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
-        expect(style.layers[9].look.labelField).toBe('name');
+        expect(style.layers[10].look.labelField).toBe('name');
         expect(style.symbology).toEqual(SYMBOLOGY);
         expect(style.symbology).not.toBe(SYMBOLOGY);
-        expect(style.layers[9]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
-        expect(style.layers[9].look.symbol.color).toBe(0x123456);
+        expect(style.layers[10]).toMatchObject({ fileName: 'cables.geojson', kind: 'point' });
+        expect(style.layers[10].look.symbol.color).toBe(0x123456);
     });
 
     it('holds whether the storms are shown, a style saved before they were part of it leaves them as they are', () => {
