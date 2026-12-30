@@ -9,8 +9,6 @@ import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { WindUtil } from "./WindUtil";
 import { CloudUtil } from "./CloudUtil";
 
-const STORAGE_KEY = 'globe.symbology.v1';
-
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 const isColor = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
@@ -116,9 +114,11 @@ export class SymbologyUtil {
         };
     }
 
+    static readonly STORAGE_KEY = 'globe.symbology.v1';
+
     static load(): ISymbology {
         try {
-            return SymbologyUtil.sanitize(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}'));
+            return SymbologyUtil.sanitize(JSON.parse(window.localStorage.getItem(SymbologyUtil.STORAGE_KEY) ?? '{}'));
         } catch {
             return SymbologyUtil.defaults();
         }
@@ -129,7 +129,7 @@ export class SymbologyUtil {
      */
     static save(symbology: ISymbology): boolean {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(symbology));
+            window.localStorage.setItem(SymbologyUtil.STORAGE_KEY, JSON.stringify(symbology));
             return true;
         } catch (error) {
             console.warn('failed to store the symbology', error);

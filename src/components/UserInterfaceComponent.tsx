@@ -477,11 +477,7 @@ function UserInterfaceComponent() {
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
    */
-  const [symbology, setSymbology] = useState<ISymbology>(() => {
-    // before the symbology is read, the levels of a wind stored as switched off are hidden
-    UiStorageUtil.migrateWindSwitch();
-    return SymbologyUtil.load();
-  });
+  const [symbology, setSymbology] = useState<ISymbology>(UiStorageUtil.loadSymbology);
   useEffect(() => {
     SymbologyUtil.save(symbology);
   }, [symbology]);

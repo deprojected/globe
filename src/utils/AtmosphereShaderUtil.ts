@@ -1,4 +1,5 @@
 import { AdditiveBlending, AlwaysStencilFunc, Color, FrontSide, IUniform, NotEqualStencilFunc, ReplaceStencilOp, ShaderMaterialParameters, StencilFunc, StencilOp, Vector3, WebGLProgramParametersWithUniforms } from "three";
+import { FlightUtil } from "./FlightUtil";
 import { GLSL_ECLIPSE, ITwilightMaterialProps, ITwilightUniforms, TwilightShaderUtil } from "./TwilightShaderUtil";
 
 /**
@@ -14,6 +15,11 @@ export interface IAtmosphereUniforms {
     uMoonRadius: IUniform<number>;
     uSunDistance: IUniform<number>;
     uSunRadius: IUniform<number>;
+    /**
+     * thickness of the shell and the haze per thickness of path, both follow the relief (see toHeight, toDensity)
+     */
+    uAirHeight: IUniform<number>;
+    uAirDensity: IUniform<number>;
     /**
      * 1 / radius of the atmosphere's outer surface, near 0 on the flat version
      */
@@ -67,6 +73,7 @@ export interface ITerrainMaterialProps extends ITwilightMaterialProps {
  * where the cap has an edge (degS < 180) a line of sight heading outward leaves the layer through its cut side, so its path is limited by the distance to the edge
  * on top the haze fades out toward the edge, the layer would otherwise end in a glowing cut
  *
+ * the shell grows with the relief, as the flights and the wind do, so they stay inside the air (see toHeight)
  * the heights are strongly exaggerated, a line of sight near the rim can hit a mountain long before it would reach sea level
  * the path down to sea level would then put the haze of the air behind the mountain on top of it, the mountain looked transparent
  * so the shell is only drawn where no terrain is (the sky beyond the rim and above the horizon), the terrain marks its pixels in the stencil buffer
@@ -78,12 +85,17 @@ export interface ITerrainMaterialProps extends ITwilightMaterialProps {
 export class AtmosphereShaderUtil {
 
     /**
-     * thickness of the shell, above the highest displaced terrain (about 0.0155 above sea level)
+     * smallest thickness of the shell, holds while the relief is low, above the flights and the wind there
      */
-    static readonly HEIGHT = 0.025;
+    static readonly HEIGHT_MIN = 0.025;
 
     /**
-     * haze per shell thickness of path, 1 - exp(-DENSITY * path / HEIGHT) is the haze amount (looking straight down: about DENSITY)
+     * altitude in meters of the top of the shell on the terrain's scale, clearly above flights at cruising altitude (up to about 12500 m) and the wind at 250 hPa (about 10400 m)
+     */
+    static readonly TOP_M = 16500;
+
+    /**
+     * haze per shell thickness of path at HEIGHT_MIN, 1 - exp(-density * path / height) is the haze amount (looking straight down: about the density), see toDensity
      */
     static readonly DENSITY = 0.02;
 
@@ -131,6 +143,21 @@ export class AtmosphereShaderUtil {
     static readonly EDGE_FADE_DEG_S = 10;
 
     /**
+     * thickness of the shell for a relief (reliefHeight, 0..1), on the scale of the flights, the wind and the clouds (see FlightUtil.toAltitudeH), about 0.04 at full relief
+     */
+    static toHeight(reliefHeight: number): number {
+        return Math.max(AtmosphereShaderUtil.HEIGHT_MIN, FlightUtil.toAltitudeH(AtmosphereShaderUtil.TOP_M, reliefHeight));
+    }
+
+    /**
+     * haze per shell thickness of path for a thickness of the shell
+     * the longest path at the rim, in thicknesses, shrinks with the root of the thickness, the density makes up for it, so the rim keeps its strength
+     */
+    static toDensity(height: number): number {
+        return AtmosphereShaderUtil.DENSITY * Math.sqrt(height / AtmosphereShaderUtil.HEIGHT_MIN);
+    }
+
+    /**
      * length of a line of sight through the shell, mirrors atmospherePath() in the shader
      * @param mu cosine between the view direction and the outward normal where the line enters the shell (negative when entering)
      * @param invRadius 1 / radius of the outer surface (0 for a plane)
@@ -169,14 +196,15 @@ export class AtmosphereShaderUtil {
      * length of a line of sight inside the glowing band at the top of the shell, mirrors glowPath() in the shader
      * a line that dips into the band and leaves it again on the far side (passing above the ground) crosses it twice, by symmetry the same length each time
      * a line that ends on the ground crosses it once
+     * @param height thickness of the shell
      */
-    static toGlowPathLength(mu: number, invRadius: number): number {
+    static toGlowPathLength(mu: number, invRadius: number, height: number): number {
         const band = AtmosphereShaderUtil.toPathLength(mu, invRadius, AtmosphereShaderUtil.GLOW_HEIGHT);
         const k = AtmosphereShaderUtil.GLOW_HEIGHT * (2 - AtmosphereShaderUtil.GLOW_HEIGHT * invRadius) * invRadius;
         if (mu * mu - k <= 0) {
             return band; // never reaches the band's lower boundary, the whole chord is inside the band
         }
-        const reachesGround = AtmosphereShaderUtil.toPathLength(mu, invRadius, AtmosphereShaderUtil.HEIGHT) < -2 * mu / invRadius;
+        const reachesGround = AtmosphereShaderUtil.toPathLength(mu, invRadius, height) < -2 * mu / invRadius;
         return reachesGround ? band : 2 * band;
     }
 
@@ -229,6 +257,8 @@ export class AtmosphereShaderUtil {
             uMoonRadius: twilight.uMoonRadius,
             uSunDistance: twilight.uSunDistance,
             uSunRadius: twilight.uSunRadius,
+            uAirHeight: { value: AtmosphereShaderUtil.HEIGHT_MIN },
+            uAirDensity: { value: AtmosphereShaderUtil.DENSITY },
             uInvRadius: { value: 1 },
             uEdgeFade: { value: 0 },
             uArcToEdge: { value: Math.PI },
@@ -248,6 +278,8 @@ export class AtmosphereShaderUtil {
         return {
             onBeforeCompile: (shader: WebGLProgramParametersWithUniforms) => {
                 twilight.onBeforeCompile(shader);
+                shader.uniforms.uAirHeight = uniforms.uAirHeight;
+                shader.uniforms.uAirDensity = uniforms.uAirDensity;
                 shader.uniforms.uInvRadius = uniforms.uInvRadius;
                 shader.uniforms.uEdgeFade = uniforms.uEdgeFade;
                 shader.uniforms.uArcToEdge = uniforms.uArcToEdge;
@@ -309,6 +341,8 @@ const v = (value: Vector3) => `vec3(${f(value.x)}, ${f(value.y)}, ${f(value.z)})
  * declarations shared by the shell and the terrain, expects uSunDir, geoDirection() and eclipseDim() to be declared before
  */
 const GLSL_ATMOSPHERE_PARS = /* glsl */`
+uniform float uAirHeight;
+uniform float uAirDensity;
 uniform float uInvRadius;
 uniform float uEdgeFade;
 uniform float uArcToEdge;
@@ -334,7 +368,7 @@ float atmospherePathToEdge(vec3 dir, vec3 nrm, vec3 axis, float v) {
 }
 // light of the air along a path, path in the whole shell, pathGlow in the glowing band at its top
 vec3 atmosphereLight(float path, float pathGlow, vec2 uv) {
-    float haze = 1.0 - exp(-${f(AtmosphereShaderUtil.DENSITY)} * path / ${f(AtmosphereShaderUtil.HEIGHT)});
+    float haze = 1.0 - exp(-uAirDensity * path / uAirHeight);
     float glow = 1.0 - exp(-${f(AtmosphereShaderUtil.GLOW_DENSITY)} * pathGlow / ${f(AtmosphereShaderUtil.GLOW_HEIGHT)});
 
     // sun height at this point: blue air in daylight (or the wash color), a muted warm tone near the terminator, the glowing band at night
@@ -369,7 +403,7 @@ float glowPath(float mu) {
     if (mu * mu - k <= 0.0) {
         return band;
     }
-    bool reachesGround = atmospherePath(mu, ${f(AtmosphereShaderUtil.HEIGHT)}) < -2.0 * mu / uInvRadius;
+    bool reachesGround = atmospherePath(mu, uAirHeight) < -2.0 * mu / uInvRadius;
     return reachesGround ? band : 2.0 * band;
 }
 void main() {
@@ -377,7 +411,7 @@ void main() {
     vec3 nrm = normalize(vWorldNrm);
     float mu = dot(viewDir, nrm);
     float pathToEdge = atmospherePathToEdge(viewDir, nrm, vWorldAxis, vUv.y);
-    float path = min(atmospherePath(mu, ${f(AtmosphereShaderUtil.HEIGHT)}), pathToEdge);
+    float path = min(atmospherePath(mu, uAirHeight), pathToEdge);
     float pathGlow = min(glowPath(mu), pathToEdge);
     gl_FragColor = vec4(atmosphereLight(path, pathGlow, vUv), 1.0);
     #include <tonemapping_fragment>
@@ -429,7 +463,7 @@ vec3 terrainHaze() {
     vec3 toCamera = normalize(cameraPosition - vAtmoWorldPos);
     vec3 nrm = normalize(vAtmoWorldNrm);
     float cosT = clamp(dot(toCamera, nrm), -1.0, 1.0);
-    float depth = max(0.0, ${f(AtmosphereShaderUtil.HEIGHT)} - (${f(offH)} + vAtmoDisplacement));
+    float depth = max(0.0, uAirHeight - (${f(offH)} + vAtmoDisplacement));
     // the line toward the camera leaves the layer through the cut side when the camera is beyond the edge
     float pathToEdge = atmospherePathToEdge(toCamera, nrm, normalize(vAtmoWorldAxis), vAtmoUv.y);
     float path = min(terrainPath(cosT, depth), pathToEdge);

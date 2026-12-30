@@ -1,4 +1,6 @@
 import { AtmosphereShaderUtil } from './AtmosphereShaderUtil';
+import { FlightUtil } from './FlightUtil';
+import { WindUtil } from './WindUtil';
 
 /**
  * the path through the shell by plain ray / sphere intersection, in double precision
@@ -22,7 +24,7 @@ describe('AtmosphereShaderUtil', () => {
         [1.0, -1.0], [1.0, -0.5], [1.0, -0.2], [1.0, -0.05], [1.0, -0.01],
         [5.0, -0.3], [50.0, -0.03], [50.0, -0.001],
     ])('matches the ray / sphere path (radius %d, mu %d)', (radius, mu) => {
-        const h = AtmosphereShaderUtil.HEIGHT;
+        const h = AtmosphereShaderUtil.HEIGHT_MIN;
         expect(AtmosphereShaderUtil.toPathLength(mu, 1 / radius, h)).toBeCloseTo(referencePath(mu, radius, h), 8);
     });
 
@@ -31,14 +33,14 @@ describe('AtmosphereShaderUtil', () => {
     });
 
     it('becomes the path through a flat layer for a very large radius', () => {
-        const h = AtmosphereShaderUtil.HEIGHT;
+        const h = AtmosphereShaderUtil.HEIGHT_MIN;
         [-1, -0.3, -0.1].forEach(mu => {
             expect(AtmosphereShaderUtil.toPathLength(mu, 1e-6, h)).toBeCloseTo(h / -mu, 5);
         });
     });
 
     it('is longest just above the inner sphere and nothing leaving the shell', () => {
-        const h = AtmosphereShaderUtil.HEIGHT;
+        const h = AtmosphereShaderUtil.HEIGHT_MIN;
         const k = h * (2 - h);
         const grazing = AtmosphereShaderUtil.toPathLength(-Math.sqrt(k) + 1e-9, 1, h);
         expect(grazing).toBeCloseTo(2 * Math.sqrt(k), 4); // the chord tangent to the inner sphere
@@ -69,20 +71,20 @@ describe('AtmosphereShaderUtil glow', () => {
 
     const g = AtmosphereShaderUtil.GLOW_HEIGHT;
     const kGlow = g * (2 - g);
-    const kGround = AtmosphereShaderUtil.HEIGHT * (2 - AtmosphereShaderUtil.HEIGHT);
+    const kGround = AtmosphereShaderUtil.HEIGHT_MIN * (2 - AtmosphereShaderUtil.HEIGHT_MIN);
 
     it('is the band thickness looking straight down', () => {
-        expect(AtmosphereShaderUtil.toGlowPathLength(-1, 1)).toBeCloseTo(g, 10);
+        expect(AtmosphereShaderUtil.toGlowPathLength(-1, 1, AtmosphereShaderUtil.HEIGHT_MIN)).toBeCloseTo(g, 10);
     });
 
     it('has no jump where a line just touches the lower boundary of the band', () => {
         const mu = -Math.sqrt(kGlow);
-        expect(AtmosphereShaderUtil.toGlowPathLength(mu - 1e-12, 1)).toBeCloseTo(AtmosphereShaderUtil.toGlowPathLength(mu + 1e-12, 1), 4);
+        expect(AtmosphereShaderUtil.toGlowPathLength(mu - 1e-12, 1, AtmosphereShaderUtil.HEIGHT_MIN)).toBeCloseTo(AtmosphereShaderUtil.toGlowPathLength(mu + 1e-12, 1, AtmosphereShaderUtil.HEIGHT_MIN), 4);
     });
 
     it('is longest just above the band and much shorter for lines that pass lower, above the ground', () => {
-        const atLine = AtmosphereShaderUtil.toGlowPathLength(-Math.sqrt(kGlow), 1);
-        const lower = AtmosphereShaderUtil.toGlowPathLength(-(Math.sqrt(kGlow) + Math.sqrt(kGround)) / 2, 1);
+        const atLine = AtmosphereShaderUtil.toGlowPathLength(-Math.sqrt(kGlow), 1, AtmosphereShaderUtil.HEIGHT_MIN);
+        const lower = AtmosphereShaderUtil.toGlowPathLength(-(Math.sqrt(kGlow) + Math.sqrt(kGround)) / 2, 1, AtmosphereShaderUtil.HEIGHT_MIN);
         expect(atLine).toBeCloseTo(2 * Math.sqrt(kGlow), 6);
         expect(lower).toBeLessThan(atLine / 2);
     });
@@ -108,7 +110,7 @@ describe('AtmosphereShaderUtil terrain', () => {
     });
 
     it('is the path through the whole shell for a point at sea level', () => {
-        const h = AtmosphereShaderUtil.HEIGHT;
+        const h = AtmosphereShaderUtil.HEIGHT_MIN;
         [1, 0.5, 0.2].forEach(cosT => {
             const mu = -Math.sqrt(1 - (1 - h) ** 2 * (1 - cosT * cosT));
             expect(AtmosphereShaderUtil.toTerrainPathLength(cosT, h, 1)).toBeCloseTo(AtmosphereShaderUtil.toPathLength(mu, 1, h), 10);
@@ -116,7 +118,7 @@ describe('AtmosphereShaderUtil terrain', () => {
     });
 
     it('is much shorter for a mountain at the rim than the path down to sea level', () => {
-        const h = AtmosphereShaderUtil.HEIGHT;
+        const h = AtmosphereShaderUtil.HEIGHT_MIN;
         const grazing = AtmosphereShaderUtil.toPathLength(-Math.sqrt(h * (2 - h)) + 1e-9, 1, h);
         const peak = AtmosphereShaderUtil.toTerrainPathLength(0.05, h - 0.015, 1);
         expect(peak).toBeLessThan(grazing / 2);
@@ -151,6 +153,29 @@ describe('AtmosphereShaderUtil air colors', () => {
         const black = AtmosphereShaderUtil.toAirColors(1, 0x000000);
         expect(luminance(black.day)).toBeCloseTo(luminance(AtmosphereShaderUtil.COLOR_DAY), 6);
         expect(black.day.x).toBeCloseTo(black.day.y, 6);
+    });
+
+});
+
+describe('AtmosphereShaderUtil relief', () => {
+
+    it('keeps flights at cruising altitude and the wind inside the air at any relief', () => {
+        [0, 0.15, 0.5, 0.62, 0.8, 1].forEach(relief => {
+            const height = AtmosphereShaderUtil.toHeight(relief);
+            expect(height).toBeGreaterThan(FlightUtil.ROUTE_OFF_H + FlightUtil.toAltitudeH(12500, relief) + AtmosphereShaderUtil.GLOW_HEIGHT);
+            expect(height).toBeGreaterThan(WindUtil.toOffH(250, relief) + AtmosphereShaderUtil.GLOW_HEIGHT);
+        });
+    });
+
+    it('stays at its smallest height while the relief is low', () => {
+        [0, 0.15, 0.6].forEach(relief => expect(AtmosphereShaderUtil.toHeight(relief)).toBe(AtmosphereShaderUtil.HEIGHT_MIN));
+        expect(AtmosphereShaderUtil.toHeight(1)).toBeCloseTo(0.04, 3);
+        expect(AtmosphereShaderUtil.toDensity(AtmosphereShaderUtil.HEIGHT_MIN)).toBe(AtmosphereShaderUtil.DENSITY);
+    });
+
+    it('keeps the haze at the rim as the shell grows', () => {
+        const toRimHaze = (h: number) => 1 - Math.exp(-AtmosphereShaderUtil.toDensity(h) * AtmosphereShaderUtil.toPathLength(-Math.sqrt(h * (2 - h)) + 1e-9, 1, h) / h);
+        expect(toRimHaze(AtmosphereShaderUtil.toHeight(1))).toBeCloseTo(toRimHaze(AtmosphereShaderUtil.HEIGHT_MIN), 2);
     });
 
 });

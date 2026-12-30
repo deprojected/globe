@@ -83,7 +83,8 @@ describe('StyleUtil', () => {
             expect(StyleUtil.apply(earlier, state).layers.storms).toBe(state.layers.storms);
             expect(StyleUtil.isApplied(earlier, state)).toBe(true);
         });
-        StyleUtil.BUILT_IN.forEach(builtIn => expect(StyleUtil.apply(builtIn, stormy).layers.storms).toBe(false));
+        // of the built-in ones satellite shows them, the others do not, whatever was shown before
+        [stormy, calm].forEach(state => expect(StyleUtil.BUILT_IN.map(builtIn => [builtIn.id, StyleUtil.apply(builtIn, state).layers.storms])).toEqual([['satellite', true], ['atlas', false], ['slate', false]]));
     });
 
     it('applies a style to the layers it has a look for, by built-in id or file name, keeping data and rotation', () => {
@@ -111,33 +112,34 @@ describe('StyleUtil', () => {
 
     it('tells whether the globe looks as a style says', () => {
         const satellite = StyleUtil.BUILT_IN.find(s => s.id === 'satellite')!;
+        const settings: ILayerSettings = { ...DEFAULT_LAYER_SETTINGS, ...satellite.display };
         const layers = builtIns();
         // the symbology of the style itself, unless a test sets another
-        const isApplied = (settings: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}) => StyleUtil.isApplied(satellite, toState(settings, geoJsonLayers, { symbology: satellite.symbology, ...rest }));
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers)).toBe(true);
+        const isApplied = (layerSettings: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}) => StyleUtil.isApplied(satellite, toState(layerSettings, geoJsonLayers, { symbology: satellite.symbology, ...rest }));
+        expect(isApplied(settings, layers)).toBe(true);
         // the rotation and shown layers the style does not know do not count
-        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, [...layers, { ...upload('x.geojson'), visible: false }])).toBe(false);
-        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, wash: 0.5 }, layers)).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
+        expect(isApplied({ ...settings, rotation: false }, [...layers, upload('x.geojson')])).toBe(true);
+        expect(isApplied(settings, [...layers, { ...upload('x.geojson'), visible: false }])).toBe(false);
+        expect(isApplied({ ...settings, wash: 0.5 }, layers)).toBe(false);
+        expect(isApplied(settings, layers.map(l => l.id === 'graticule' ? { ...l, symbol: { ...l.symbol, width: 2 } } : l))).toBe(false);
         // what is shown counts, as does the symbology
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l))).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, flight: { ...satellite.symbology.flight, labelShown: false } } })).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: { ...satellite.symbology, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
+        expect(isApplied(settings, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l))).toBe(false);
+        expect(isApplied(settings, layers, { symbology: { ...satellite.symbology, flight: { ...satellite.symbology.flight, labelShown: false } } })).toBe(false);
+        expect(isApplied(settings, layers, { symbology: { ...satellite.symbology, wind: { '250': { opacity: 0.5 } } } })).toBe(false);
         // a level of the wind shown or hidden as by default is the same look
         const shown = (level: string, value: boolean) => ({ symbology: { ...satellite.symbology, wind: { ...satellite.symbology.wind, [level]: { ...satellite.symbology.wind[level], shown: value } } } });
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('250', true))).toBe(true);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('250', false))).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('700', false))).toBe(true);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, shown('500', false))).toBe(false);
+        expect(isApplied(settings, layers, shown('250', true))).toBe(true);
+        expect(isApplied(settings, layers, shown('250', false))).toBe(false);
+        expect(isApplied(settings, layers, shown('700', false))).toBe(true);
+        expect(isApplied(settings, layers, shown('500', false))).toBe(false);
         // content the style does not know is shown, eclipses only where it lists them
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml')], labels: [GroundLabelUtil.create(1, 2)] })).toBe(true);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { flights: [flight('a.kml', false)] })).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
-        // the storms are part of a style, hidden in the built-in ones
-        expect(isApplied({ ...DEFAULT_LAYER_SETTINGS, storms: true }, layers)).toBe(false);
-        expect(isApplied(DEFAULT_LAYER_SETTINGS, layers, { symbology: SYMBOLOGY })).toBe(false);
+        expect(isApplied(settings, layers, { flights: [flight('a.kml')], labels: [GroundLabelUtil.create(1, 2)] })).toBe(true);
+        expect(isApplied(settings, layers, { flights: [flight('a.kml', false)] })).toBe(false);
+        expect(isApplied(settings, layers, { eclipses: [{ ...EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 }), visible: false }] })).toBe(true);
+        expect(isApplied(settings, layers, { eclipses: [EclipseUtil.createItem({ body: 'solar', kind: 'total', peak: 1000 })] })).toBe(false);
+        // the storms are part of a style, shown in this one
+        expect(isApplied({ ...settings, storms: false }, layers)).toBe(false);
+        expect(isApplied(settings, layers, { symbology: SYMBOLOGY })).toBe(false);
         // override keys in another order are the same look
         const overrides = (o: Record<string, { color: number }>) => layers.map(l => l.id === 'graticule' ? { ...l, overrides: o } : l);
         const saved = StyleUtil.capture('o', toState(DEFAULT_LAYER_SETTINGS, overrides({ a: { color: 1 }, b: { color: 2 } })));
@@ -184,6 +186,17 @@ describe('StyleUtil', () => {
         expect(StyleUtil.toFileName(style)).toBe('globe-style-my-atlas-dark.json');
         expect(() => StyleUtil.fromFileText('{"keys": []}')).toThrow('not a style file');
         expect(() => StyleUtil.fromFileText('nope')).toThrow(SyntaxError);
+    });
+
+    it('shows the wind and the clouds in satellite, not in the other built-in styles', () => {
+        const [satellite, ...others] = ['satellite', 'atlas', 'slate'].map(id => StyleUtil.BUILT_IN.find(s => s.id === id)!.symbology);
+        ['250', '500', '850'].forEach(level => {
+            // the main level is shown unless it is hidden
+            expect(satellite.wind[level].shown ?? level === '250').toBe(true);
+            others.forEach(({ wind }) => expect(wind[level].shown).toBe(false));
+        });
+        expect(Object.values(satellite.cloud).map(({ shown }) => shown)).toEqual([true, true, true]);
+        others.forEach(({ cloud }) => expect(Object.values(cloud).map(({ shown }) => shown)).toEqual([false, false, false]));
     });
 
     it('ignores the own color of an outline that takes its fill\'s color when comparing', () => {

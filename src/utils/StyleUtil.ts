@@ -1,6 +1,7 @@
 import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
+import { ElevationUtil } from "./ElevationUtil";
 import { ObjectUtil } from "./ObjectUtil";
 import { ISymbology } from "../components/types/ISymbology";
 import { WindUtil } from "./WindUtil";
@@ -166,7 +167,7 @@ const toStored = (style: IStyle) => ({
 });
 
 /**
- * named looks of the globe, saved in the browser, exported and imported as json files, two of them come with the app
+ * named looks of the globe, saved in the browser, exported and imported as json files, three of them come with the app
  *
  * @author deprojected
  * @since 12.12.2026
@@ -175,8 +176,9 @@ export class StyleUtil {
 
     /**
      * the styles that come with the app
-     * satellite: the look of the photographic globe with day and night, the layers in their default style, the wind shown, faint at all levels
-     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind shown, faint and dark at all levels, the clouds faint and black
+     * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
+     * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
+     * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
      * the "type" of an exported style file, so a dropped .json is told apart from keyframes and geojson (see FileImportUtil)
@@ -188,7 +190,8 @@ export class StyleUtil {
             id: 'satellite',
             name: 'satellite',
             builtIn: true,
-            display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS) },
+            // the terrain 10 times higher than in nature
+            display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS), storms: true, reliefHeight: ElevationUtil.toReliefHeight(10) },
             layers: builtInLayers(),
             symbology: {
                 ...SymbologyUtil.defaults(),
@@ -270,17 +273,56 @@ export class StyleUtil {
             }),
             symbology: {
                 ...SymbologyUtil.defaults(),
-                // faint, nearly black particles moving far per step, dark on the bright globe
+                // hidden, once shown faint, nearly black particles moving far per step, dark on the bright globe
                 wind: {
-                    '250': { opacity: 0.06, advance: 5, color: 0x171711 },
-                    '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: true },
-                    '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: true },
+                    '250': { opacity: 0.06, advance: 5, color: 0x171711, shown: false },
+                    '500': { opacity: 0.04, advance: 5, color: 0x171711, shown: false },
+                    '850': { opacity: 0.02, advance: 5, color: 0x17170e, shown: false },
                 },
-                // dark clouds, fainter than by default, shadows on the bright globe rather than white over it
+                // hidden as well, once shown dark clouds, fainter than by default, shadows on the bright globe rather than white over it
                 cloud: {
-                    low: { shown: true, opacity: 0.08, color: 0x000000 },
-                    middle: { shown: true, opacity: 0.08, color: 0x000000 },
-                    high: { shown: true, opacity: 0.08, color: 0x000000 },
+                    low: { shown: false, opacity: 0.08, color: 0x000000 },
+                    middle: { shown: false, opacity: 0.08, color: 0x000000 },
+                    high: { shown: false, opacity: 0.08, color: 0x000000 },
+                },
+            },
+            visibility: emptyVisibility(),
+        },
+        {
+            id: 'slate',
+            name: 'slate',
+            builtIn: true,
+            // the color image washed out entirely, the terrain as high as in nature
+            display: { ...ObjectUtil.pick(DEFAULT_LAYER_SETTINGS, STYLE_DISPLAY_KEYS), storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), wash: 1, washColor: 0x0c1528 },
+            layers: builtInLayers({
+                cities: {
+                    look: {
+                        symbol: { type: 'point', color: 0x8a93a8, opacity: 0.35, size: 4, bandOpacity: 0.5, bandWidth: 0 },
+                    },
+                },
+                countries: {
+                    look: {
+                        // all in one color, so they read as land
+                        symbol: {
+                            type: 'fill', color: 0x757b95, opacity: 0.7, bandOpacity: 0.8, bandWidth: 0,
+                            outline: { color: 0xb5bbd9, opacity: 0.25, width: 1, dashed: false },
+                            outlineFromFill: true,
+                        },
+                    },
+                },
+            }),
+            symbology: {
+                ...SymbologyUtil.defaults(),
+                // hidden, once shown faint, light grey particles
+                wind: {
+                    '250': { opacity: 0.06, advance: 5, shown: false },
+                    '500': { advance: 5, color: 0xdcdcdc, shown: false },
+                    '850': { opacity: 0.02, advance: 5, color: 0xbebebe, shown: false },
+                },
+                cloud: {
+                    low: { shown: false, opacity: 0.2, color: 0xffffff },
+                    middle: { shown: false, opacity: 0.2, color: 0xffffff },
+                    high: { shown: false, opacity: 0.2, color: 0xffffff },
                 },
             },
             visibility: emptyVisibility(),

@@ -115,6 +115,8 @@ function GlobeComponent(props: IGlobeProps) {
     const reliefScale = useMemo(() => new Vector2(RELIEF_SCALE * reliefShading, RELIEF_SCALE * reliefShading), [reliefShading]);
 
     const [atmosphereUniforms] = useState(() => AtmosphereShaderUtil.createUniforms(twilightUniforms));
+    // the air reaches higher as the relief grows, so the flights and the wind stay inside it
+    const atmosphereHeight = AtmosphereShaderUtil.toHeight(reliefHeight);
     const atmosphereParameters = useMemo(() => AtmosphereShaderUtil.toMaterialParameters(atmosphereUniforms), [atmosphereUniforms]);
     // the terrain adds the haze of the air in front of it to itself, so mountains at the rim are not covered by the air behind them
     const atmosphereLand = useMemo(() => AtmosphereShaderUtil.toTerrainMaterialProps(twilightLand, atmosphereUniforms, TERRAIN_OFF_H), [twilightLand, atmosphereUniforms]);
@@ -386,14 +388,16 @@ function GlobeComponent(props: IGlobeProps) {
 
     useEffect(() => {
 
-        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, AtmosphereShaderUtil.HEIGHT);
+        const sphereCapGeo = GeoUtil.toSphereCapGeo(degS, atmosphereHeight);
+        atmosphereUniforms.uAirHeight.value = atmosphereHeight;
+        atmosphereUniforms.uAirDensity.value = AtmosphereShaderUtil.toDensity(atmosphereHeight);
         atmosphereUniforms.uInvRadius.value = 1 / (sphereCapGeo.radius * sphereCapGeo.scale);
         atmosphereUniforms.uEdgeFade.value = AtmosphereShaderUtil.toEdgeFade(degS);
         atmosphereUniforms.uArcToEdge.value = sphereCapGeo.radius * sphereCapGeo.scale * sphereCapGeo.degS * GeoUtil.GRAD_TO_RAD;
         invalidate();
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [degS]);
+    }, [degS, atmosphereHeight]);
 
     useEffect(() => {
 
@@ -487,7 +491,7 @@ function GlobeComponent(props: IGlobeProps) {
                 // after the water glint, before the lines, so lines stay crisp on top of the haze
                 // a toggleable layer, hidden rather than unmounted like the other layers
                 drawLandSea ? <mesh visible={atmosphere} renderOrder={2.5} castShadow={false} receiveShadow={false} frustumCulled={false}>
-                    <SphereCapComponent degS={degS} segW={360} segH={180} offH={AtmosphereShaderUtil.HEIGHT} latA={90} latB={-90} />
+                    <SphereCapComponent degS={degS} segW={360} segH={180} offH={atmosphereHeight} latA={90} latB={-90} />
                     <shaderMaterial {...atmosphereParameters} />
                 </mesh> : null
             }

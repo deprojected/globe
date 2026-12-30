@@ -1,6 +1,8 @@
 import { IViewState } from "../components/types/IControlsProps";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
+import { ISymbology } from "../components/types/ISymbology";
 import { KeyframeStorageUtil } from "./KeyframeStorageUtil";
+import { IStyle, StyleUtil } from "./StyleUtil";
 import { SymbologyUtil } from "./SymbologyUtil";
 import { ViewStorageUtil } from "./ViewStorageUtil";
 import { WindUtil } from "./WindUtil";
@@ -72,10 +74,39 @@ export class UiStorageUtil {
     }
 
     /**
-     * layer visibility from local storage, missing or invalid entries fall back to the defaults
+     * the style a first visit starts with, undefined once the layer settings or the symbology are stored (both are, right after the first start)
+     * without storage every visit is a first one
+     */
+    private static toFirstStyle(): IStyle | undefined {
+        try {
+            if ([UiStorageUtil.LAYERS_STORAGE_KEY, SymbologyUtil.STORAGE_KEY].some(key => window.localStorage.getItem(key) !== null)) {
+                return undefined;
+            }
+        } catch {
+            // storage unavailable
+        }
+        return StyleUtil.BUILT_IN.find(s => s.id === StyleUtil.DEFAULT_ID);
+    }
+
+    /**
+     * the symbology from local storage, that of the default style on a first visit
+     */
+    static loadSymbology(): ISymbology {
+        // before the symbology is read, the levels of a wind stored as switched off are hidden
+        UiStorageUtil.migrateWindSwitch();
+        const style = UiStorageUtil.toFirstStyle();
+        return style ? JSON.parse(JSON.stringify(style.symbology)) : SymbologyUtil.load();
+    }
+
+    /**
+     * layer visibility from local storage, missing or invalid entries fall back to the defaults, on a first visit to the default style
      */
     static loadLayers(): ILayerSettings {
         UiStorageUtil.migrateWindSwitch();
+        const style = UiStorageUtil.toFirstStyle();
+        if (style) {
+            return { ...DEFAULT_LAYER_SETTINGS, ...style.display };
+        }
         try {
             const stored = JSON.parse(window.localStorage.getItem(UiStorageUtil.LAYERS_STORAGE_KEY) ?? '{}');
             const layers = { ...DEFAULT_LAYER_SETTINGS };
