@@ -1,5 +1,5 @@
 /**
- * helper type with static methods for the eye of a group of items (the levels of the wind, the layers of the clouds, the geodata), see StyleItemsComponent
+ * helper type with static methods for the eye of a group of items (the weather, in it the levels of the wind and the layers of the clouds, the geodata), see StyleItemsComponent
  * a group has no switch of its own: its eye hides all of its members, and shows those again that were shown before
  *
  * @author deprojected

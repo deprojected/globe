@@ -244,18 +244,21 @@ export const PaneToggleChip = (props: { on: boolean, label: string, title?: stri
 );
 
 /**
- * the head of a group that folds, with a note at its end (i.e. a count)
+ * the head of a group that folds, with a note (i.e. a count) and an eye for all of its members at its end
  */
-export const PaneGroupHead = (props: { open: boolean, title: string, note?: string, onToggle: () => void }) => (
-    <ButtonBase
-        aria-expanded={props.open}
-        onClick={props.onToggle}
-        sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: '8px', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}`, justifyContent: 'flex-start', textAlign: 'left', color: PANEL_TEXT, fontFamily: UI_FONT_FAMILY, fontSize: '14px', fontWeight: 600 }}
-    >
-        {props.open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
-        <Box component="span" sx={{ flex: 1 }}>{props.title}</Box>
-        {props.note ? <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', fontWeight: 400, color: PANEL_TEXT_DIM, pr: '12px' }}>{props.note}</Box> : null}
-    </ButtonBase>
+export const PaneGroupHead = (props: { open: boolean, title: string, note?: string, onToggle: () => void, eye?: { shown: boolean, onToggle: () => void } }) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', minHeight: 48, borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
+        <ButtonBase
+            aria-expanded={props.open}
+            onClick={props.onToggle}
+            sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', minHeight: 48, justifyContent: 'flex-start', textAlign: 'left', color: PANEL_TEXT, fontFamily: UI_FONT_FAMILY, fontSize: '14px', fontWeight: 600 }}
+        >
+            {props.open ? <ChevronDownIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+            <Box component="span" sx={{ flex: 1 }}>{props.title}</Box>
+            {props.note ? <Box component="span" sx={{ fontFamily: FONT_FAMILY, fontSize: '13px', fontWeight: 400, color: PANEL_TEXT_DIM, pr: '12px' }}>{props.note}</Box> : null}
+        </ButtonBase>
+        {props.eye ? <PaneEye shown={props.eye.shown} label={props.title} onToggle={props.eye.onToggle} /> : null}
+    </Box>
 );
 
 /**

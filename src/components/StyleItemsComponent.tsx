@@ -20,7 +20,7 @@ import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
 import LabelSymbolSwatches from "./LabelSymbolComponent";
 import { BackIcon, ResetIcon } from "./PanelIcons";
-import { PaneColor, PaneEye, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSelect, PaneSlider } from "./PaneUi";
+import { PaneColor, PaneEye, PaneGroupHead, PaneItemRow, PaneLabel, PaneNote, PaneNumberField, PanePercentRow, PaneRow, PaneSection, PaneSelect, PaneSlider } from "./PaneUi";
 import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { IAreaLabelSymbol } from "./types/IGeoJsonLayer";
@@ -101,7 +101,10 @@ type TPage =
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
 
-type TGroup = 'wind' | 'clouds' | 'geo';
+/**
+ * the sections of the list, and the wind and the clouds, which unfold within the weather
+ */
+type TGroup = 'content' | 'cartography' | 'weather' | 'geo' | 'wind' | 'clouds';
 
 const count = (shown: number, all: number) => `${shown} / ${all}`;
 
@@ -118,7 +121,7 @@ function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?
     }, []);
     return (
         <Box ref={ref} sx={{ display: 'flex', alignItems: 'center', gap: '10px', py: '10px', borderBottom: `1px solid ${PANEL_DIVIDER}` }}>
-            <IconButton aria-label="back to the items" title="back to the items" onClick={onBack}><BackIcon fontSize="small" /></IconButton>
+            <IconButton aria-label="back to the list" title="back to the list" onClick={onBack}><BackIcon fontSize="small" /></IconButton>
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ fontSize: '12px', color: PANEL_TEXT_DIM }}>{crumb}</Box>
                 <Box sx={{ fontSize: '17px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
@@ -302,7 +305,8 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 }
 
 /**
- * what of the content is shown and how it looks, part of the style: a list of the kinds of items (flights, labels, great circles, triangles, buffers, eclipses) and groups that fold for the levels of the wind and the layers of the clouds, the storms as a single row between them, the layers of the clouds and the geojson layers, each with an eye where it can be shown or hidden
+ * what is shown on the globe and how it looks, part of the style: a list in sections that fold, each row with an eye
+ * content (what is added in the content tab: flights, labels, great circles, triangles, buffers, eclipses), cartography (scale bar, tints, waterlines, compass rose, hour dial), weather (wind and clouds, which unfold to their levels, and the storms) and geodata (the geojson layers, the drawn groups among them), the last two with an eye for all of it
  * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
@@ -320,7 +324,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     const toggleWaterlines = () => onChange({ layers: { ...layers, waterlinesShown: !waterlined, waterlines: layers.waterlines || DEFAULT_LAYER_SETTINGS.waterlines } });
 
     const [page, setPage] = useState<TPage | undefined>(undefined);
-    const [groups, setGroups] = useState<Record<TGroup, boolean>>({ wind: false, clouds: false, geo: false });
+    const [groups, setGroups] = useState<Record<TGroup, boolean>>({ content: true, cartography: true, weather: false, geo: false, wind: false, clouds: false });
     const toggleGroup = (group: TGroup) => setGroups(prev => ({ ...prev, [group]: !prev[group] }));
 
     const windLevels = useWindLevels();
@@ -435,7 +439,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const setLook = (change: IRouteLook) => onChange({ symbology: { ...symbology, [routeKind.kind]: { ...look, ...change } } });
         return (
             <Box>
-                <PageHead crumb="style › items" name={routeKind.name} onBack={back} eye={toEye(routeKind.kind)} />
+                <PageHead crumb="style › content" name={routeKind.name} onBack={back} eye={toEye(routeKind.kind)} />
                 <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} lineRows={routeKind.kind === 'triangle' ? (
                     <>
                         <PaneRow>
@@ -503,7 +507,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     if (page?.kind === 'label') {
         return (
             <Box>
-                <PageHead crumb="style › items" name="labels" onBack={back} eye={toEye('label')} />
+                <PageHead crumb="style › content" name="labels" onBack={back} eye={toEye('label')} />
                 <PaneSection title="look" />
                 <LabelLookRows title="labels" look={symbology.label} onChange={label => onChange({ symbology: { ...symbology, label } })} />
                 <EachRows
@@ -523,7 +527,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const look = symbology.buffer;
         return (
             <Box>
-                <PageHead crumb="style › items" name="buffers" onBack={back} eye={toEye('buffer')} />
+                <PageHead crumb="style › content" name="buffers" onBack={back} eye={toEye('buffer')} />
                 <RouteLookRows name="buffers" owner="buffer" line="the rings" look={look} onChange={({ route, label, labelShown }) => changeBuffer({ ...(route !== look.route ? { route } : {}), label, labelShown })} lineRows={(
                     <>
                         <PaneRow>
@@ -557,7 +561,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const changeKey = (part: Partial<IGroundPrintLook>) => onChange({ symbology: { ...symbology, tintKey: { ...tintKey, ...part } } });
         return (
             <Box>
-                <PageHead crumb="style › items" name="tints" onBack={back} eye={{ shown: tinted, onToggle: toggleTints }} />
+                <PageHead crumb="style › cartography" name="tints" onBack={back} eye={{ shown: tinted, onToggle: toggleTints }} />
                 <PaneSection title="look" />
                 <PanePercentRow label="strength" title="the ground colored by its elevation as in a physical atlas: green lowlands, yellow and brown up to white peaks, darker blues in deeper water; 100 % for the colors alone, less lets the image of the ground through" value={layers.tints} onChange={tints => onChange({ layers: { ...layers, tints } })} />
                 <PaneSection title="key" />
@@ -578,7 +582,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
     if (page?.kind === 'waterlines') {
         return (
             <Box>
-                <PageHead crumb="style › items" name="waterlines" onBack={back} eye={{ shown: waterlined, onToggle: toggleWaterlines }} />
+                <PageHead crumb="style › cartography" name="waterlines" onBack={back} eye={{ shown: waterlined, onToggle: toggleWaterlines }} />
                 <PaneSection title="look" />
                 <PanePercentRow label="opacity" title="opacity of the line next to the coast, those farther out are fainter" value={layers.waterlines} onChange={waterlines => onChange({ layers: { ...layers, waterlines } })} />
                 <PaneRow>
@@ -598,7 +602,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const change = (part: Partial<IGroundPrintLook>) => onChange({ symbology: { ...symbology, [kind]: { ...look, ...part } } });
         return (
             <Box>
-                <PageHead crumb="style › items" name={name} onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
+                <PageHead crumb="style › cartography" name={name} onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
                 <PaneSection title="look" />
                 <GroundPrintRows kind={kind} name={name} colorTitle={colorTitle} look={look} onChange={change}>
                     {kind === 'compassRose' ? (
@@ -623,7 +627,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const look = WindUtil.toLevelLook(symbology.wind, windLevel);
         return (
             <Box>
-                <PageHead crumb="style › wind" name={WindUtil.toLevelLabel(windLevel.level)} onBack={back} eye={{ shown: look.shown, onToggle: () => changeWindLevel(key, { shown: !look.shown }) }} />
+                <PageHead crumb="style › weather › wind" name={WindUtil.toLevelLabel(windLevel.level)} onBack={back} eye={{ shown: look.shown, onToggle: () => changeWindLevel(key, { shown: !look.shown }) }} />
                 <WindLevelRows look={look} set={symbology.wind[key] ?? {}} onChange={change => changeWindLevel(key, change)} autoColor={windAutoColor} />
             </Box>
         );
@@ -633,7 +637,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         const look = symbology.cloud[cloudLayer.key];
         return (
             <Box>
-                <PageHead crumb="style › clouds" name={`${cloudLayer.key} · ${(cloudLayer.altitude / 1000).toFixed(1)} km`} onBack={back} eye={{ shown: look.shown, onToggle: () => changeCloud(cloudLayer.key, { ...look, shown: !look.shown }) }} />
+                <PageHead crumb="style › weather › clouds" name={`${cloudLayer.key} · ${(cloudLayer.altitude / 1000).toFixed(1)} km`} onBack={back} eye={{ shown: look.shown, onToggle: () => changeCloud(cloudLayer.key, { ...look, shown: !look.shown }) }} />
                 <CloudLayerRows name={cloudLayer.key} look={look} onChange={change => changeCloud(cloudLayer.key, change)} />
             </Box>
         );
@@ -675,23 +679,53 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         onChange({ geoJsonLayers: geoJsonLayers.map(l => ({ ...l, visible: shown.includes(l.id) })) });
     };
 
+    // all of the weather, what each part shows by default where nothing was shown before
+    const weatherKeys = [...windLevels.map(index => `wind ${toLevelKey(index)}`), ...(hasStorms ? ['storms'] : []), ...(cloudIndex ? cloudKeys : [])];
+    const weatherShown = weatherKeys.filter(key => key === 'storms' ? layers.storms : windShown.includes(key.replace('wind ', '')) || cloudsShown.some(cloud => cloud === key));
+    const toggleWeather = () => {
+        const mainWind = windLevels.filter(WindUtil.isMain).map(index => `wind ${toLevelKey(index)}`);
+        const shown = GroupEyeUtil.toToggled('weather', weatherKeys, weatherShown, [...mainWind, ...weatherKeys.filter(key => !key.startsWith('wind '))]);
+        const wind = { ...symbology.wind };
+        windLevels.map(toLevelKey).forEach(level => wind[level] = { ...wind[level], shown: shown.includes(`wind ${level}`) });
+        const cloud = { ...symbology.cloud };
+        if (cloudIndex) {
+            cloudKeys.forEach(key => cloud[key] = { ...cloud[key], shown: shown.includes(key) });
+        }
+        onChange({ symbology: { ...symbology, wind, cloud }, ...(hasStorms ? { layers: { ...layers, storms: shown.includes('storms') } } : {}) });
+    };
+
+    const contentKinds = Object.values(kinds);
+    const contentCount = count(contentKinds.reduce((sum, { shown }) => sum + shown, 0), contentKinds.reduce((sum, { all }) => sum + all, 0));
+    const cartography = [symbology.scaleBar.shown, tinted, waterlined, symbology.compassRose.shown, symbology.hourDial.shown];
+
     return (
         <Box>
             {listHead}
-            <PaneSection title="items" />
-            <PaneItemRow label="flights" note={count(kinds.flight.shown, kinds.flight.all)} shown={kinds.flight.all === 0 || kinds.flight.shown > 0} toggleDisabled={kinds.flight.all === 0} onToggle={kinds.flight.toggle} onOpen={() => setPage({ kind: 'route', route: 'flight' })} />
-            <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} toggleDisabled={kinds.label.all === 0} onToggle={kinds.label.toggle} onOpen={() => setPage({ kind: 'label' })} />
-            <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} toggleDisabled={kinds.circle.all === 0} onToggle={kinds.circle.toggle} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
-            <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
-            <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
-            <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
-            <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
-            <PaneItemRow label="tints" shown={tinted} onToggle={toggleTints} onOpen={() => setPage({ kind: 'tints' })} />
-            <PaneItemRow label="waterlines" shown={waterlined} onToggle={toggleWaterlines} onOpen={() => setPage({ kind: 'waterlines' })} />
-            <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
-            <PaneItemRow label="hour dial" shown={symbology.hourDial.shown} onToggle={() => onChange({ symbology: { ...symbology, hourDial: { ...symbology.hourDial, shown: !symbology.hourDial.shown } } })} onOpen={() => setPage({ kind: 'hourDial' })} />
+            <PaneGroupHead open={groups.content} title="content" note={contentCount} onToggle={() => toggleGroup('content')} />
+            {groups.content ? (
+                <>
+                    <PaneItemRow label="flights" note={count(kinds.flight.shown, kinds.flight.all)} shown={kinds.flight.all === 0 || kinds.flight.shown > 0} toggleDisabled={kinds.flight.all === 0} onToggle={kinds.flight.toggle} onOpen={() => setPage({ kind: 'route', route: 'flight' })} />
+                    <PaneItemRow label="labels" note={count(kinds.label.shown, kinds.label.all)} shown={kinds.label.all === 0 || kinds.label.shown > 0} toggleDisabled={kinds.label.all === 0} onToggle={kinds.label.toggle} onOpen={() => setPage({ kind: 'label' })} />
+                    <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} toggleDisabled={kinds.circle.all === 0} onToggle={kinds.circle.toggle} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
+                    <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
+                    <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
+                    <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
+                </>
+            ) : null}
 
-            {windLevels.length > 0 ? (
+            <PaneGroupHead open={groups.cartography} title="cartography" note={count(cartography.filter(shown => shown).length, cartography.length)} onToggle={() => toggleGroup('cartography')} />
+            {groups.cartography ? (
+                <>
+                    <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
+                    <PaneItemRow label="tints" shown={tinted} onToggle={toggleTints} onOpen={() => setPage({ kind: 'tints' })} />
+                    <PaneItemRow label="waterlines" shown={waterlined} onToggle={toggleWaterlines} onOpen={() => setPage({ kind: 'waterlines' })} />
+                    <PaneItemRow label="compass rose" shown={symbology.compassRose.shown} onToggle={() => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, shown: !symbology.compassRose.shown } } })} onOpen={() => setPage({ kind: 'compassRose' })} />
+                    <PaneItemRow label="hour dial" shown={symbology.hourDial.shown} onToggle={() => onChange({ symbology: { ...symbology, hourDial: { ...symbology.hourDial, shown: !symbology.hourDial.shown } } })} onOpen={() => setPage({ kind: 'hourDial' })} />
+                </>
+            ) : null}
+
+            {weatherKeys.length > 0 ? <PaneGroupHead open={groups.weather} title="weather" note={count(weatherShown.length, weatherKeys.length)} onToggle={() => toggleGroup('weather')} eye={{ shown: weatherShown.length > 0, onToggle: toggleWeather }} /> : null}
+            {groups.weather && windLevels.length > 0 ? (
                 <>
                     <PaneItemRow label="wind" note={count(windShown.length, windLevels.length)} shown={windShown.length > 0} onToggle={toggleWind} expanded={groups.wind} onOpen={() => toggleGroup('wind')} />
                     {groups.wind ? windLevels.map(index => {
@@ -701,11 +735,11 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 </>
             ) : null}
 
-            {hasStorms ? (
+            {groups.weather && hasStorms ? (
                 <PaneItemRow label="storms" shown={layers.storms} onToggle={() => onChange({ layers: { ...layers, storms: !layers.storms } })} />
             ) : null}
 
-            {cloudIndex ? (
+            {groups.weather && cloudIndex ? (
                 <>
                     <PaneItemRow label="clouds" note={count(cloudsShown.length, CloudUtil.LAYERS.length)} shown={cloudsShown.length > 0} onToggle={toggleClouds} expanded={groups.clouds} onOpen={() => toggleGroup('clouds')} />
                     {groups.clouds ? CloudUtil.LAYERS.map(({ key, altitude }) => (
@@ -716,9 +750,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
 
             {geoJsonLayers.length > 0 ? (
                 <>
-                    <PaneItemRow label="geodata" note={count(geoShown.length, geoJsonLayers.length)} shown={geoShown.length > 0} onToggle={toggleGeo} expanded={groups.geo} onOpen={() => toggleGroup('geo')} />
+                    <PaneGroupHead open={groups.geo} title="geodata" note={count(geoShown.length, geoJsonLayers.length)} onToggle={() => toggleGroup('geo')} eye={{ shown: geoShown.length > 0, onToggle: toggleGeo }} />
                     {groups.geo ? geoJsonLayers.map(l => (
-                        <PaneItemRow key={l.id} indent label={l.fileName} note={l.drawn ? `drawn ${GeoJsonLayerUtil.kindOf(l)}s` : undefined} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
+                        <PaneItemRow key={l.id} label={l.fileName} note={l.drawn ? `drawn ${GeoJsonLayerUtil.kindOf(l)}s` : undefined} shown={l.visible} onToggle={() => toggleLayer(l.id)} onOpen={() => setPage({ kind: 'geo', id: l.id })} />
                     )) : null}
                 </>
             ) : null}
