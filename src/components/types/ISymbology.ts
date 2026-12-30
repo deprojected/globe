@@ -139,6 +139,13 @@ export interface ICompassRoseLook extends IGroundPrintLook {
     reachKm: number;
 }
 
+export interface ICreatureLook extends IGroundPrintLook {
+    /**
+     * 0..1, how fast the waves around them move from frame to frame of a key sequence, 0 for still ones (see WaveUtil.toSeconds)
+     */
+    motion: number;
+}
+
 /**
  * how the items of the layers panel look, all items of a kind alike, part of a style (see StyleUtil)
  * the layers panel only decides which items are shown, the geojson layers keep their look with them (see IGeoJsonLayer), also part of a style
@@ -181,5 +188,5 @@ export interface ISymbology {
     /**
      * ships and sea creatures on the oceans (see CreatureUtil)
      */
-    creatures: IGroundPrintLook;
+    creatures: ICreatureLook;
 }

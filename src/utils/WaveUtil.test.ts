@@ -46,6 +46,47 @@ describe('WaveUtil', () => {
         expect(fewer[1][0][1] - fewer[0][0][1]).toBeCloseTo(all[1][0][1] - all[0][0][1], 9);
     });
 
+    it('gives each stroke one phase, for all its vertices', () => {
+        const { places, phases, bobDeg } = WaveUtil.toMesh([SOURCE], UNIT_KM, none);
+        expect(phases).toHaveLength(places.length);
+        let first = 0;
+        toRows(places).forEach(row => {
+            expect(new Set(phases.slice(first, first + row.length)).size).toBe(1);
+            first += row.length;
+        });
+        expect(new Set(phases).size).toBeGreaterThan(10);
+        expect(bobDeg).toBeGreaterThan(0);
+    });
+
+    it('moves by the frames of a sequence, stands still outside of one or without motion', () => {
+        expect(WaveUtil.toSeconds(undefined, 1)).toBe(0);
+        expect(WaveUtil.toSeconds(0, 1)).toBe(0);
+        expect(WaveUtil.toSeconds(60, 1)).toBe(2);
+        expect(WaveUtil.toSeconds(60, 0.5)).toBe(1);
+        expect(WaveUtil.toSeconds(60, 0)).toBe(0);
+    });
+
+    it('draws lines that go on at their start', () => {
+        const lines: [number, number][][] = [];
+        WaveUtil.draw({
+            fillStyle: '', strokeStyle: '', lineWidth: 0, lineJoin: 'round', fillRect: () => undefined, stroke: () => undefined,
+            beginPath: () => lines.push([]),
+            moveTo: () => undefined,
+            lineTo: (x, y) => lines.at(-1)!.push([x, y]),
+        });
+        expect(lines).toHaveLength(16);
+        lines.forEach(line => {
+            // the same crests one width further
+            const repeated = line.slice(0, 16).map(([x, y]) => [x + WaveUtil.TEXTURE_WIDTH, y]);
+            line.slice(-16).forEach(([x, y], i) => {
+                expect(x).toBeCloseTo(repeated[i][0], 6);
+                expect(y).toBeCloseTo(repeated[i][1], 6);
+            });
+            expect(line[0][0]).toBeLessThan(0);
+            expect(line.at(-1)![0]).toBeGreaterThan(WaveUtil.TEXTURE_WIDTH);
+        });
+    });
+
     it('goes all around the pole', () => {
         const { places } = WaveUtil.toMesh([{ ...SOURCE, lat: 89.9 }], UNIT_KM, none);
         const quarters = new Set(places.map(([lon]) => Math.floor((lon + 180) / 90) % 4));

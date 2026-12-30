@@ -1,7 +1,8 @@
 import { IGroundPlace } from "../components/types/IGroundPrint";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
-import { IGroundSignMesh, TLonLatUv } from "./GroundSignUtil";
+import { IMovingSignMesh, TLonLatUv } from "./GroundSignUtil";
+import { KeyframeUtil } from "./KeyframeUtil";
 
 /**
  * a drawing in the water, its measures from its middle, in units (see WaveUtil.toMesh)
@@ -55,6 +56,18 @@ const MIN_LENGTH = 25;
  */
 const POLAR_LAT = 75;
 
+/**
+ * at full motion: how fast the crests go along their stroke, in units per second of the video, and how long a stroke takes to the north, south and back, in seconds
+ * a stroke is up to PACE_SPREAD faster or slower than that
+ */
+const CREST_SPEED = 24;
+const BOB_SECONDS = 1.5;
+const PACE_SPREAD = 0.25;
+/**
+ * how far a stroke goes to the north and south, well within SHORE
+ */
+const BOB = 2;
+
 const toNormalLon = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180;
 
 /**
@@ -70,6 +83,7 @@ const toRandom = (seed: number) => () => {
 /**
  * the waves around the ships and sea creatures: broken lines along the parallels, close together by the drawing, fewer and shorter away from it, none on land
  * made for the place a drawing has, so they are new once it is moved or resized; they are of the same size by a small and a large drawing
+ * they move in key sequences (see toSeconds): the crests along their stroke, which stays between its ends, so off the land, and each stroke a little to the north and south
  *
  * @author deprojected
  * @since 30.12.2026
@@ -80,7 +94,37 @@ export class WaveUtil {
     static readonly TEXTURE_HEIGHT = LINES * LINE_HEIGHT * TEXTURE_SCALE;
 
     /**
+     * glsl for the vertices of moving signs (see IMovingSignMesh): aBob is the way to the north, aPhase the phase, uSeconds the time
+     */
+    static readonly VERTEX_PARS = /* glsl */`
+uniform float uSeconds;
+attribute vec3 aBob;
+attribute float aPhase;
+float toWavePace( float phase ) {
+    return 1.0 + ${(2 * PACE_SPREAD).toFixed(4)} * ( fract( phase * 7.0 ) - 0.5 );
+}
+`;
+    /** after uv_vertex, the texture goes east */
+    static readonly VERTEX_UV = /* glsl */`
+    vMapUv.x -= uSeconds * toWavePace( aPhase ) * ${(CREST_SPEED / LINE_LENGTH).toFixed(6)};
+`;
+    /** after begin_vertex */
+    static readonly VERTEX_POSITION = /* glsl */`
+    transformed += aBob * sin( 6.2831853 * ( aPhase + uSeconds * toWavePace( aPhase ) / ${BOB_SECONDS.toFixed(4)} ) );
+`;
+
+    /**
+     * the time of the waves at a frame of a key sequence, by the time of the video, not the simulated one, which may be days per second
+     * the same frame always has the same waves; outside of a sequence they stand still, as in its first frame
+     * @param motion 0..1, see ICreatureLook.motion
+     */
+    static toSeconds(frame: number | undefined, motion: number): number {
+        return (frame ?? 0) / KeyframeUtil.FPS * motion;
+    }
+
+    /**
      * the lines of waves, white on black: small crests with a flat trough between them
+     * the end of each line goes on at its start, so the texture can move along a stroke without end
      */
     static draw(context: TWaveContext): void {
         const random = toRandom(1);
@@ -92,17 +136,26 @@ export class WaveUtil {
             const y = (line + 0.5) * LINE_HEIGHT + 1;
             context.lineWidth = (3 + 1.4 * line / LINES) * TEXTURE_SCALE;
             context.beginPath();
-            context.moveTo(-10 * TEXTURE_SCALE, y * TEXTURE_SCALE);
-            for (let x = -10; x < LINE_LENGTH + 10;) {
+            const crests: { step: number, rise: number }[] = [];
+            let sum = 0;
+            while (sum < LINE_LENGTH - 10) {
                 const step = 20 + 18 * random();
-                const rise = 5 + 6 * random();
+                crests.push({ step, rise: 5 + 6 * random() });
+                sum += step;
+            }
+            // the last crest once more before the first one, and the first one after the last, each cut off by the edge
+            const last = crests[crests.length - 1];
+            let x = -last.step * LINE_LENGTH / sum;
+            context.moveTo(x * TEXTURE_SCALE, y * TEXTURE_SCALE);
+            [last, ...crests, crests[0]].forEach(({ step: length, rise }) => {
+                const step = length * LINE_LENGTH / sum;
                 for (let i = 0; i < 8; i++) {
                     const t = i / 8;
                     const dy = t < 0.55 ? 0.35 * Math.sin(t / 0.55 * Math.PI) : -0.65 * Math.sin((t - 0.55) / 0.45 * Math.PI);
                     context.lineTo((x + step * t) * TEXTURE_SCALE, (y + rise * dy) * TEXTURE_SCALE);
                 }
                 x += step;
-            }
+            });
             context.stroke();
         }
     }
@@ -112,11 +165,14 @@ export class WaveUtil {
      * @param unitKm the length of a unit in kilometers
      * @param isLand whether there is land at a place
      */
-    static toMesh(sources: IWaveSource[], unitKm: number, isLand: (lon: number, lat: number) => boolean): IGroundSignMesh {
+    static toMesh(sources: IWaveSource[], unitKm: number, isLand: (lon: number, lat: number) => boolean): IMovingSignMesh {
         const places: TLonLatUv[] = [];
         const indices: number[] = [];
+        const phases: number[] = [];
         sources.forEach(source => {
             const random = toRandom(source.seed);
+            // a sequence of its own, so the strokes do not depend on it
+            const randomPhase = toRandom(source.seed + 1000);
             const unitDeg = unitKm / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD;
             /**
              * a stroke along the parallel at a latitude, from a longitude to the east, without its parts on land or where it must not be
@@ -124,6 +180,7 @@ export class WaveUtil {
             const addStroke = (lon: number, lat: number, length: number, isFree?: (lon: number, lat: number) => boolean) => {
                 const lonPerUnit = unitDeg / Math.cos(lat * GeoUtil.GRAD_TO_RAD);
                 const line = Math.floor(random() * LINES);
+                const phase = randomPhase();
                 const shift = random() * Math.max(0, LINE_LENGTH - length);
                 const isWet = (x: number) => {
                     const at = toNormalLon(lon + x * lonPerUnit);
@@ -141,6 +198,7 @@ export class WaveUtil {
                         for (let i = 0; i <= n; i++) {
                             const x = from + (to - from) * i / n;
                             places.push([toNormalLon(lon + x * lonPerUnit), lat + side * LINE_HEIGHT * unitDeg, (shift + x) / LINE_LENGTH, 1 - (line + 0.5 - side) / LINES]);
+                            phases.push(phase);
                         }
                     });
                     for (let i = first; i < first + n; i++) {
@@ -169,7 +227,7 @@ export class WaveUtil {
                 WaveUtil.addByFoot(source, unitDeg, random, addStroke);
             }
         });
-        return { places, indices };
+        return { places, indices, phases, bobDeg: BOB * unitKm / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD };
     }
 
     /**

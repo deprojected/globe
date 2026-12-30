@@ -221,7 +221,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* ships and sea creatures on the oceans, unmounted when off */}
                     {
-                        globeComplete && creatures && symbology.creatures.shown ? <CreatureComponent creatures={creatures} look={symbology.creatures} prints={prints} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
+                        globeComplete && creatures && symbology.creatures.shown ? <CreatureComponent creatures={creatures} look={symbology.creatures} prints={prints} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

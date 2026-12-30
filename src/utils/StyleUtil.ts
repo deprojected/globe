@@ -250,7 +250,7 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
     hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 2000 },
     mountains: { shown: false, color: 0x1b2246, opacity: 0.6, km: 250 },
-    creatures: { shown: false, color: 0x1b2246, opacity: 0.6, km: 1000 },
+    creatures: { shown: false, color: 0x1b2246, opacity: 0.6, km: 1000, motion: 0.5 },
 };
 
 /**
@@ -443,7 +443,7 @@ export class StyleUtil {
                 // small enough for the name of the arctic ocean around it
                 hourDial: { shown: true, color: INK, opacity: 0.7, km: 1200, font: 'fell' },
                 mountains: { shown: true, color: INK, opacity: 0.75, km: 300 },
-                creatures: { shown: true, color: INK, opacity: 0.6, km: 1500 },
+                creatures: { shown: true, color: INK, opacity: 0.6, km: 1500, motion: 0.5 },
             },
             visibility: emptyVisibility(),
         },
@@ -480,7 +480,7 @@ export class StyleUtil {
                 compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
                 hourDial: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
                 mountains: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 250 },
-                creatures: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 1000 },
+                creatures: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 1000, motion: 0.5 },
             },
             visibility: emptyVisibility(),
         },

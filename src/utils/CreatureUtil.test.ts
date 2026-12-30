@@ -47,10 +47,11 @@ describe('CreatureUtil', () => {
         // the coasts of norway, new zealand by the date line, and at both poles
         const placed = [...creatures, ...[[8, 60], [179, -38], [30, 78], [0, -89]].map(([lon, lat]) => ({ ...creatures[0], lon, lat }))];
         placed.forEach(creature => {
-            const { places, indices } = CreatureUtil.toWaves([creature], 1000, areas);
+            const { places, indices, phases } = CreatureUtil.toWaves([creature], 1000, areas);
             const what = `${nameOf(creature)} at ${creature.lon}, ${creature.lat}`;
             expect(Math.max(-1, ...indices), what).toBe(places.length - 1);
             expect(places.flat().every(Number.isFinite), what).toBe(true);
+            expect(phases, what).toHaveLength(places.length);
             if (creature.lat === -89) {
                 // almost all of it is land, the ross sea is close
                 expect(places.length).toBeLessThan(50);

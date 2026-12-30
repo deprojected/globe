@@ -633,6 +633,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <PanePercentRow label="rhumb lines" title="opacity of the rhumb lines, 0 % for none" value={symbology.compassRose.lineOpacity} onChange={lineOpacity => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, lineOpacity } } })} />
                         </>
                     ) : null}
+                    {kind === 'creatures' ? (
+                        <PanePercentRow label="motion" title="how fast the waves move in videos and while previewing keys, 0 % for still ones" value={symbology.creatures.motion} onChange={motion => onChange({ symbology: { ...symbology, creatures: { ...symbology.creatures, motion } } })} />
+                    ) : null}
                 </GroundPrintRows>
                 <PaneNote>{kind === 'hourDial' ? 'It lies around the north pole, its 12 towards the sun: a meridian points to the solar time along it.' : kind === 'mountains' ? 'Drawn where the ground rises steeply, the smaller, the more of them.' : kind === 'creatures' ? 'Each is moved, resized or hidden in content. Hidden where the scale bar, the key of the tints or the compass rose lies on it.' : 'Its place is set in content.'}</PaneNote>
             </Box>

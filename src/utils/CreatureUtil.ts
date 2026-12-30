@@ -1,10 +1,10 @@
 import { ICreature } from "../components/types/ICreature";
 import { IGroundPlace } from "../components/types/IGroundPrint";
-import { IGroundPrintLook, ISymbology } from "../components/types/ISymbology";
+import { ICreatureLook, ISymbology } from "../components/types/ISymbology";
 import { CompassRoseUtil } from "./CompassRoseUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
 import { GroundPrintUtil, TGroundPrintDrawing } from "./GroundPrintUtil";
-import { GroundSignUtil, IGroundSignMesh } from "./GroundSignUtil";
+import { GroundSignUtil, IGroundSignMesh, IMovingSignMesh } from "./GroundSignUtil";
 import { ILandArea, LandUtil } from "./LandUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
 import { TintKeyUtil } from "./TintKeyUtil";
@@ -79,7 +79,14 @@ export class CreatureUtil {
      */
     static readonly LENGTHS_KM = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500];
 
-    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: false, color: 0xffffff, opacity: 0.6, km: 1000 };
+    static readonly DEFAULT_LOOK: ICreatureLook = { shown: false, color: 0xffffff, opacity: 0.6, km: 1000, motion: 0.5 };
+
+    static sanitizeLook(value: any, defaults: ICreatureLook = CreatureUtil.DEFAULT_LOOK): ICreatureLook {
+        return {
+            ...GroundPrintUtil.sanitizeLook(CreatureUtil, value, defaults),
+            motion: Number.isFinite(value?.motion) ? Math.max(0, Math.min(1, value.motion)) : defaults.motion,
+        };
+    }
 
     /**
      * the sizes of a single one to choose from, as multiples of the size it has at first
@@ -230,7 +237,7 @@ export class CreatureUtil {
     /**
      * the waves around them, on the sea only, all of the same size, which goes with the size set for all
      */
-    static toWaves(creatures: ICreature[], km: number, land: ILandArea[]): IGroundSignMesh {
+    static toWaves(creatures: ICreature[], km: number, land: ILandArea[]): IMovingSignMesh {
         const unitKm = km / UNITS;
         const meshes = creatures.map(creature => {
             const drawing = CreatureUtil.toDrawing(creature);
@@ -245,7 +252,7 @@ export class CreatureUtil {
             first += places.length;
             return shifted;
         });
-        return { places: meshes.flatMap(({ places }) => places), indices };
+        return { places: meshes.flatMap(({ places }) => places), indices, phases: meshes.flatMap(({ phases }) => phases), bobDeg: meshes[0]?.bobDeg ?? 0 };
     }
 
 }

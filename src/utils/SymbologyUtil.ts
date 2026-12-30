@@ -130,7 +130,7 @@ export class SymbologyUtil {
             // the same for the compass rose, the hour dial, the mountains and the creatures
             hourDial: GroundPrintUtil.sanitizeLook(HourDialUtil, value?.hourDial, { ...defaults.hourDial, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
             mountains: GroundPrintUtil.sanitizeLook(MountainUtil, value?.mountains, { ...defaults.mountains, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
-            creatures: GroundPrintUtil.sanitizeLook(CreatureUtil, value?.creatures, { ...defaults.creatures, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
+            creatures: CreatureUtil.sanitizeLook(value?.creatures, { ...defaults.creatures, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
             compassRose: CompassRoseUtil.sanitizeLook(value?.compassRose, { ...defaults.compassRose, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
         };
     }

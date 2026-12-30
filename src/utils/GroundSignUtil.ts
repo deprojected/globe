@@ -23,6 +23,17 @@ export interface IGroundSignMesh {
 }
 
 /**
+ * signs that move, each vertex with a number 0..1, the same all over a sign, so they do not all move alike (see WaveUtil.VERTEX_MAIN)
+ */
+export interface IMovingSignMesh extends IGroundSignMesh {
+    phases: number[];
+    /**
+     * how far they go to the north and south, in degrees
+     */
+    bobDeg: number;
+}
+
+/**
  * the place x kilometers to the east and y to the north of a sign's middle
  */
 export type TToSignPlace = (sign: Pick<IGroundSign, 'lon' | 'lat'>, x: number, y: number) => [number, number];
