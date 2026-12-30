@@ -5,7 +5,7 @@ import { IFlightTrack } from "./IFlightTrack";
 import { IGeoJsonLayer } from "./IGeoJsonLayer";
 import { IGreatCircle } from "./IGreatCircle";
 import { ITriangle } from "./ITriangle";
-import { IScaleBar } from "./IScaleBar";
+import { IGroundPrint } from "./IGroundPrint";
 import { ISymbology } from "./ISymbology";
 import { IRubberband } from "../../utils/RubberbandUtil";
 import { ISceneSelection } from "../../utils/SceneSelectUtil";
@@ -77,7 +77,11 @@ export interface ISceneProps {
     /**
      * where the scale bar lies on the ground and its length
      */
-    scaleBar?: IScaleBar;
+    scaleBar?: IGroundPrint;
+    /**
+     * the same of the key of the tints
+     */
+    tintKey?: IGroundPrint;
     /**
      * called when a flight, label, great circle, triangle, buffer or eclipse is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */

@@ -19,7 +19,9 @@ import BufferComponent from './BufferComponent';
 import { BufferLabelUtil } from '../utils/BufferLabelUtil';
 import { GeoJsonLayerUtil } from '../utils/GeoJsonLayerUtil';
 import { GreatCircleUtil } from '../utils/GreatCircleUtil';
-import ScaleBarComponent from './ScaleBarComponent';
+import GroundPrintComponent from './GroundPrintComponent';
+import { ScaleBarUtil } from '../utils/ScaleBarUtil';
+import { TintKeyUtil } from '../utils/TintKeyUtil';
 import TriangleComponent from './TriangleComponent';
 import { TriangleUtil } from '../utils/TriangleUtil';
 import GroundLabelComponent from './GroundLabelComponent';
@@ -69,7 +71,7 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, onSelectElement, onClickMissed } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
@@ -188,9 +190,12 @@ function SceneComponent(props: ISceneProps) {
                         ))
                     }
 
-                    {/* the scale bar, placed through the content panel, printed on the ground */}
+                    {/* the scale bar and the key of the tints, placed through the content panel, printed on the ground */}
                     {
-                        globeComplete && scaleBar && symbology.scaleBar.shown ? <ScaleBarComponent scaleBar={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && scaleBar && symbology.scaleBar.shown ? <GroundPrintComponent kind={ScaleBarUtil} print={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                    }
+                    {
+                        globeComplete && tintKey && symbology.tintKey.shown && layers.tints > 0 ? <GroundPrintComponent kind={TintKeyUtil} print={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

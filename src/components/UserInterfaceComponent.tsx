@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
-import { IScaleBar } from "./types/IScaleBar";
+import { IGroundPrint } from "./types/IGroundPrint";
 import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { CaptureSizeContext } from "../utils/useCaptureSize";
@@ -50,7 +50,9 @@ import { ISceneProps } from "./types/ISceneProps";
 import { IInitialState, UiStorageUtil } from "../utils/UiStorageUtil";
 import { useStoredText } from "../utils/useStoredText";
 import { useStoredList } from "../utils/useStoredList";
+import { GroundPrintUtil } from "../utils/GroundPrintUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
+import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { PICK_SUBJECTS, usePicking } from "../utils/usePicking";
 import ToolsComponent from "./ToolsComponent";
 import SnapMarkerComponent from "./SnapMarkerComponent";
@@ -479,10 +481,17 @@ function UserInterfaceComponent() {
   /**
    * where the scale bar lies on the ground and its length, its look and whether it is shown are part of the symbology
    */
-  const [scaleBar, setScaleBar] = useState<IScaleBar>(ScaleBarUtil.load);
+  const [scaleBar, setScaleBar] = useState<IGroundPrint>(() => GroundPrintUtil.load(ScaleBarUtil));
   useEffect(() => {
-    ScaleBarUtil.save(scaleBar);
+    GroundPrintUtil.save(ScaleBarUtil, scaleBar);
   }, [scaleBar]);
+  /**
+   * the same for the key of the tints
+   */
+  const [tintKey, setTintKey] = useState<IGroundPrint>(() => GroundPrintUtil.load(TintKeyUtil));
+  useEffect(() => {
+    GroundPrintUtil.save(TintKeyUtil, tintKey);
+  }, [tintKey]);
 
   /**
    * how the items of the content and the levels of the wind look, all items of a kind alike, set in the style section of the view panel, part of a style
@@ -530,7 +539,7 @@ function UserInterfaceComponent() {
   /**
    * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
@@ -683,9 +692,8 @@ function UserInterfaceComponent() {
       pathDate: framePathDate,
       progress: frameProgress ?? spanProgress,
       credit,
-      tintKey: layers.tints > 0 && layers.tintKey,
     };
-  }, [sceneProps.instant, sceneProps.degS, layers.fov, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit, layers.tints, layers.tintKey]);
+  }, [sceneProps.instant, sceneProps.degS, layers.fov, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);
@@ -746,7 +754,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -768,7 +776,7 @@ function UserInterfaceComponent() {
             <Button aria-label="one hour on" disabled={!!renderProgress?.active} onClick={() => applyState({ instant: sceneProps.instant + HOUR_MS })}>+1 h</Button>
           </Box>
         }
-        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
+        picking={picking ? `Tap ${picking === 'label' || picking === 'scaleBar' || picking === 'tintKey' ? 'the place of ' : ''}${PICK_SUBJECTS[picking]}` : drawing.kind ? drawing.kind === 'point' ? 'Tap places for points' : `Tap places of the ${drawing.kind}` : drawingEdit.drawing ? drawingEdit.drawing.kind === 'point' ? 'Drag the point' : `Drag the places of ${drawingEdit.drawing.name || `the ${drawingEdit.drawing.kind}`}` : tools.slot ? `Tap polygon ${tools.slot.toUpperCase()}` : undefined}
         onCancelPicking={stopPlacing}
         cancelText={drawingEdit.drawing ? 'done' : undefined}
         pickingActions={drawing.kind && drawing.kind !== 'point' ? (
@@ -840,6 +848,11 @@ function UserInterfaceComponent() {
               onScaleBarChange={setScaleBar}
               scaleBarShown={symbology.scaleBar.shown}
               onScaleBarShow={() => setSymbology(prev => ({ ...prev, scaleBar: { ...prev.scaleBar, shown: true } }))}
+              tintKey={tintKey}
+              onTintKeyChange={setTintKey}
+              tintKeyShown={symbology.tintKey.shown}
+              onTintKeyShow={() => setSymbology(prev => ({ ...prev, tintKey: { ...prev.tintKey, shown: true } }))}
+              tintsShown={layers.tints > 0}
               snap={snap}
               onSnapChange={setSnap}
               drawingsStored={drawingsStored}

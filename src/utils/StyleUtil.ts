@@ -18,7 +18,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tints', 'tintKey'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'tints'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -222,6 +222,7 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     cloud: hiddenClouds(0x000000),
     // printed in the dark blue of the oceans' names
     scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
+    tintKey: { shown: true, color: 0x1b2246, opacity: 0.9 },
 };
 
 /**
@@ -308,7 +309,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tints: 0, tintKey: true },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, tints: 0 },
             layers: builtInLayers(ATLAS_LAYERS),
             symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
@@ -318,7 +319,7 @@ export class StyleUtil {
             name: 'physical',
             builtIn: true,
             // colored by elevation, with more relief than atlas
-            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1, tintKey: true },
+            display: { dayNight: false, terminator: false, atmosphere: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, tints: 1 },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
                 countries: {

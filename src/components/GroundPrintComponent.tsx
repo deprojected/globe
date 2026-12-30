@@ -1,18 +1,22 @@
 import { invalidate, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
 import { toFontFamily } from "../utils/FontUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
-import { ScaleBarUtil } from "../utils/ScaleBarUtil";
+import { GroundPrintUtil, IGroundPrintKind } from "../utils/GroundPrintUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
-import { IScaleBar } from "./types/IScaleBar";
-import { IScaleBarLook } from "./types/ISymbology";
+import { IGroundPrint } from "./types/IGroundPrint";
+import { IGroundPrintLook } from "./types/ISymbology";
 
-export interface IScaleBarProps {
-    scaleBar: IScaleBar;
-    look: IScaleBarLook;
+export interface IGroundPrintProps {
+    /**
+     * what is printed: ScaleBarUtil, TintKeyUtil
+     */
+    kind: IGroundPrintKind;
+    print: IGroundPrint;
+    look: IGroundPrintLook;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -30,34 +34,35 @@ const OFF_H = -0.0182;
 const RENDER_ORDER = GreatCircleUtil.LINE_RENDER_ORDER - 0.01;
 
 /**
- * the scale bar lying on the ground, like printed on a globe: one texture on a grid following the curvature and the terrain, on the water in the sea
+ * the scale bar or the key of the tints lying on the ground, like printed on a globe: one texture on a grid following the curvature and the terrain, on the water in the sea
  *
  * @author deprojected
  * @since 30.12.2026
  */
-function ScaleBarComponent(props: IScaleBarProps) {
+function GroundPrintComponent(props: IGroundPrintProps) {
 
-    const { scaleBar, look, degS, reliefHeight } = props;
-    const { km } = scaleBar;
+    const { kind, print, look, degS, reliefHeight } = props;
+    const { km } = print;
 
     const gl = useThree(state => state.gl);
     const rasterData = useElevationRaster();
 
     const { mesh, material, texture, canvas } = useMemo(() => {
         const canvas = document.createElement('canvas');
-        const { width, height } = ScaleBarUtil.toTextureSize();
+        const { width, height } = GroundPrintUtil.toTextureSize(kind);
         canvas.width = width;
         canvas.height = height;
         const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
         texture.minFilter = LinearMipmapLinearFilter;
         // seen at a slant towards the rim
         texture.anisotropy = gl.capabilities.getMaxAnisotropy();
-        const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: DoubleSide });
+        const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: kind.TONE_MAPPED });
         const mesh = new Mesh(new BufferGeometry(), material);
         mesh.frustumCulled = false;
         mesh.renderOrder = RENDER_ORDER;
         return { mesh, material, texture, canvas };
-    }, [gl]);
+    }, [gl, kind]);
     useEffect(() => () => {
         mesh.geometry.dispose();
         material.dispose();
@@ -65,13 +70,13 @@ function ScaleBarComponent(props: IScaleBarProps) {
     }, [mesh, material, texture]);
 
     useLayoutEffect(() => {
-        ScaleBarUtil.draw(canvas.getContext('2d')!, km, toFontFamily('serif'));
+        kind.draw(canvas.getContext('2d')!, km, toFontFamily('serif'), `#${look.color.toString(16).padStart(6, '0')}`);
         texture.needsUpdate = true;
         invalidate();
-    }, [canvas, texture, km]);
+    }, [kind, canvas, texture, km, look.color]);
 
     useLayoutEffect(() => {
-        const { nx, ny, places } = ScaleBarUtil.toGrid(scaleBar);
+        const { nx, ny, places } = GroundPrintUtil.toGrid(kind, print);
         const cap = GeoUtil.toSphereCapGeo(degS, 0);
         const vertexGeo = { ...cap };
         const positions = new Float32Array(places.length * 3);
@@ -98,16 +103,15 @@ function ScaleBarComponent(props: IScaleBarProps) {
         mesh.geometry = geometry;
         previous.dispose();
         invalidate();
-    }, [mesh, scaleBar, degS, reliefHeight, rasterData]);
+    }, [mesh, kind, print, degS, reliefHeight, rasterData]);
 
     useLayoutEffect(() => {
-        material.color.set(look.color);
         material.opacity = look.opacity;
         invalidate();
-    }, [material, look.color, look.opacity]);
+    }, [material, look.opacity]);
 
     return <primitive object={mesh} />;
 
 }
 
-export default ScaleBarComponent;
+export default GroundPrintComponent;

@@ -8,7 +8,9 @@ import { LabelSymbolUtil } from "./LabelSymbolUtil";
 import { RouteSymbolUtil } from "./RouteSymbolUtil";
 import { WindUtil } from "./WindUtil";
 import { CloudUtil } from "./CloudUtil";
+import { GroundPrintUtil } from "./GroundPrintUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
+import { TintKeyUtil } from "./TintKeyUtil";
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -76,6 +78,7 @@ export class SymbologyUtil {
             wind: {},
             cloud: CloudUtil.defaults(),
             scaleBar: { ...ScaleBarUtil.DEFAULT_LOOK },
+            tintKey: { ...TintKeyUtil.DEFAULT_LOOK },
         };
     }
 
@@ -113,7 +116,9 @@ export class SymbologyUtil {
             },
             wind: WindUtil.toSanitizedWind(value?.wind),
             cloud: CloudUtil.sanitize(value?.cloud),
-            scaleBar: ScaleBarUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar),
+            scaleBar: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar),
+            // stored before there was a key on the ground: in the color of the scale bar, which suits the style
+            tintKey: GroundPrintUtil.sanitizeLook(value?.tintKey, { ...defaults.tintKey, color: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar).color }),
         };
     }
 

@@ -108,9 +108,9 @@ export interface ICloudLayerLook {
 }
 
 /**
- * how the scale bar on the ground looks (see ScaleBarUtil), and whether it is shown
+ * how something printed on the ground looks, the scale bar or the key of the tints (see GroundPrintUtil), and whether it is shown
  */
-export interface IScaleBarLook {
+export interface IGroundPrintLook {
     shown: boolean;
     color: number;
     /**
@@ -144,5 +144,9 @@ export interface ISymbology {
      * the clouds, where they were fetched (see CloudUtil), shown whenever there is data for the instant
      */
     cloud: Record<TCloudLayer, ICloudLayerLook>;
-    scaleBar: IScaleBarLook;
+    scaleBar: IGroundPrintLook;
+    /**
+     * the key of the tints, only drawn while there are any (ILayerSettings.tints)
+     */
+    tintKey: IGroundPrintLook;
 }

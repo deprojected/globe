@@ -1,5 +1,5 @@
 import { Box, Button, IconButton, Switch } from "@mui/material";
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { EclipseUtil, IEclipse } from "../utils/EclipseUtil";
 import { FONT_FAMILY } from "../utils/FontUtil";
 import { BufferUtil } from "../utils/BufferUtil";
@@ -24,8 +24,10 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
-import { IScaleBar } from "./types/IScaleBar";
+import { IGroundPrint } from "./types/IGroundPrint";
+import { GroundPrintUtil, IGroundPrintKind } from "../utils/GroundPrintUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
+import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { IGroundLabel } from "./types/IGroundLabel";
 import { ITriangle } from "./types/ITriangle";
 
@@ -66,10 +68,18 @@ export interface IFeaturePanelProps {
     /**
      * the scale bar on the ground, shown or hidden by the style, moving it shows it
      */
-    scaleBar: IScaleBar;
-    onScaleBarChange: (scaleBar: IScaleBar) => void;
+    scaleBar: IGroundPrint;
+    onScaleBarChange: (scaleBar: IGroundPrint) => void;
     scaleBarShown: boolean;
     onScaleBarShow: () => void;
+    tintKey: IGroundPrint;
+    onTintKeyChange: (tintKey: IGroundPrint) => void;
+    tintKeyShown: boolean;
+    onTintKeyShow: () => void;
+    /**
+     * whether the ground is colored by its elevation, the key is only on the globe then
+     */
+    tintsShown: boolean;
     /**
      * the triangle whose next corners are picked, so it grows into a strip, undefined stops
      */
@@ -305,6 +315,37 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
 }
 
 /**
+ * the section of something printed on the ground: the button that moves it (and shows it), its length, where it is
+ */
+const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, print: IGroundPrint, onChange: (print: IGroundPrint) => void, shown: boolean, active: boolean, disabled: boolean, onPick: () => void, children?: ReactNode }) => {
+    const { kind, name, print, onChange, shown, active, disabled, onPick, children } = props;
+    return (
+        <>
+            <PaneSection title={name} />
+            <PanePickButton
+                active={active}
+                disabled={disabled}
+                idle={shown ? `move the ${name}` : `show and move the ${name}`}
+                picking="click its new place"
+                title={`move the ${name}: click this, then click on the globe where ${kind.ANCHOR} goes`}
+                onClick={onPick}
+            />
+            {/* as far from the button as two rows of fields are from each other */}
+            <Box sx={{ mt: '2px' }}>
+                <PaneRow>
+                    <PaneLabel title={`the length of the ${name} on the ground`}>length</PaneLabel>
+                    <PaneSelect aria-label={`length of the ${name}`} value={print.km} onChange={e => onChange({ ...print, km: Number(e.target.value) })}>
+                        {kind.LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
+                    </PaneSelect>
+                    <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(print.lon, GroundPrintUtil.toLat(kind, print))}</Box>
+                </PaneRow>
+            </Box>
+            {children}
+        </>
+    );
+};
+
+/**
  * the content of the globe: flights and geojson layers imported, labels and great circles placed on the globe, and the eclipses
  * which of it is shown and how it looks is part of the style, set in the style tab (see StyleItemsComponent), the eclipses are shown here
  * files are dropped anywhere on the window (see DropOverlayComponent) or chosen by "browse": FlightAware style kml or kmz files (flights) and geojson files (layers, up to GeoJsonLayerUtil.MAX_FILE_BYTES), keyframes and styles go to their tabs; files are read in the browser, nothing is sent to a server
@@ -315,7 +356,7 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, onScaleBarChange, scaleBarShown, onScaleBarShow, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, onScaleBarChange, scaleBarShown, onScaleBarShow, tintKey, onTintKeyChange, tintKeyShown, onTintKeyShow, tintsShown, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -722,25 +763,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             }) : null}
             {warning(!eclipsesStored, 'eclipses')}
 
-            <PaneSection title="scale bar" />
-            <PanePickButton
-                active={picking === 'scaleBar'}
-                disabled={renderActive}
-                idle={scaleBarShown ? 'move the scale bar' : 'show and move the scale bar'}
-                picking="click its new place"
-                title="move the scale bar: click this, then click on the globe where its middle goes"
-                onClick={() => {
-                    onScaleBarShow();
-                    onPickingChange(picking === 'scaleBar' ? undefined : 'scaleBar');
-                }}
-            />
-            <PaneRow>
-                <PaneLabel title="the length of the scale bar on the ground">length</PaneLabel>
-                <PaneSelect aria-label="length of the scale bar" value={scaleBar.km} onChange={e => onScaleBarChange({ ...scaleBar, km: Number(e.target.value) })}>
-                    {ScaleBarUtil.LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
-                </PaneSelect>
-                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(scaleBar.lon, ScaleBarUtil.toLat(scaleBar))}</Box>
-            </PaneRow>
+            <GroundPrintSection kind={ScaleBarUtil} name="scale bar" print={scaleBar} onChange={onScaleBarChange} shown={scaleBarShown} active={picking === 'scaleBar'} disabled={renderActive} onPick={() => {
+                onScaleBarShow();
+                onPickingChange(picking === 'scaleBar' ? undefined : 'scaleBar');
+            }} />
+            <GroundPrintSection kind={TintKeyUtil} name="key of the tints" print={tintKey} onChange={onTintKeyChange} shown={tintKeyShown} active={picking === 'tintKey'} disabled={renderActive || !tintsShown} onPick={() => {
+                onTintKeyShow();
+                onPickingChange(picking === 'tintKey' ? undefined : 'tintKey');
+            }}>
+                {tintsShown ? null : <PaneNote>It is on the globe while the ground has tints: style, display.</PaneNote>}
+            </GroundPrintSection>
 
             <PaneSection title={`geodata files · ${uploadedLayers.length}`} />
             {uploadedLayers.map(layer => (

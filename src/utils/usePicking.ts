@@ -4,7 +4,7 @@ import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
-import { IScaleBar } from "../components/types/IScaleBar";
+import { IGroundPrint } from "../components/types/IGroundPrint";
 import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
@@ -40,6 +40,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     bufferRadius: 'the radius of the buffer',
     bufferNext: 'another radius of the buffer',
     scaleBar: 'the scale bar',
+    tintKey: 'the key of the tints',
 };
 
 export interface IPickHover {
@@ -69,7 +70,8 @@ export interface IPickingProps {
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
-    setScaleBar: Dispatch<SetStateAction<IScaleBar>>;
+    setScaleBar: Dispatch<SetStateAction<IGroundPrint>>;
+    setTintKey: Dispatch<SetStateAction<IGroundPrint>>;
 }
 
 /**
@@ -80,7 +82,7 @@ export interface IPickingProps {
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setScaleBar, setTintKey }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -240,7 +242,7 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                         setPickHover({ ...at, text, named: !!named || radiusKm !== undefined });
                         return;
                     }
-                    if (picking === 'scaleBar') {
+                    if (picking === 'scaleBar' || picking === 'tintKey') {
                         const { ground } = pick(hoverEvent.clientX, hoverEvent.clientY);
                         setPickHover({ x: hoverEvent.clientX, y: hoverEvent.clientY, text: ground && GroundLabelUtil.formatCoordinates(ground.lon, ground.lat) });
                         return;
@@ -304,12 +306,12 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                 NotificationUtil.info(`click on the globe to place ${subject}`);
                 return;
             }
-            if (picking === 'scaleBar') {
+            if (picking === 'scaleBar' || picking === 'tintKey') {
                 if (!ground) {
                     NotificationUtil.info(`click on the globe to place ${subject}`);
                     return;
                 }
-                setScaleBar(prev => ({ ...prev, lon: ground.lon, lat: ground.lat }));
+                (picking === 'scaleBar' ? setScaleBar : setTintKey)(prev => ({ ...prev, lon: ground.lon, lat: ground.lat }));
                 setPicking(undefined);
                 return;
             }

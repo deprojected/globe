@@ -52,10 +52,6 @@ export interface ILayerSettings {
      * 0..1, the ground colored by its elevation as in a physical atlas (see HypsometricUtil), 0 for none
      */
     tints: number;
-    /**
-     * the key of these colors in the frame info, while they are shown
-     */
-    tintKey: boolean;
 }
 
 /**
@@ -93,7 +89,6 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     wash: 0,
     washColor: 0xffffff,
     tints: 0,
-    tintKey: true,
 };
 
 /**

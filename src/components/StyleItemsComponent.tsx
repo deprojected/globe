@@ -61,7 +61,7 @@ type TPage =
     | { kind: 'route', route: TRouteKind }
     | { kind: 'label' }
     | { kind: 'buffer' }
-    | { kind: 'scaleBar' }
+    | { kind: 'scaleBar' | 'tintKey' }
     | { kind: 'wind', level: string }
     | { kind: 'cloud', layer: TCloudLayer }
     | { kind: 'geo', id: string };
@@ -511,19 +511,21 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         );
     }
 
-    if (page?.kind === 'scaleBar') {
-        const look = symbology.scaleBar;
-        const change = (part: Partial<typeof look>) => onChange({ symbology: { ...symbology, scaleBar: { ...look, ...part } } });
+    if (page?.kind === 'scaleBar' || page?.kind === 'tintKey') {
+        const { kind } = page;
+        const name = kind === 'scaleBar' ? 'scale bar' : 'key of the tints';
+        const look = symbology[kind];
+        const change = (part: Partial<typeof look>) => onChange({ symbology: { ...symbology, [kind]: { ...look, ...part } } });
         return (
             <Box>
-                <PageHead crumb="style › items" name="scale bar" onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
+                <PageHead crumb="style › items" name={name} onBack={back} eye={{ shown: look.shown, onToggle: () => change({ shown: !look.shown }) }} />
                 <PaneSection title="look" />
-                <PanePercentRow label="opacity" title="opacity of the scale bar" value={look.opacity} onChange={opacity => change({ opacity })} />
+                <PanePercentRow label="opacity" title={`opacity of the ${name}`} value={look.opacity} onChange={opacity => change({ opacity })} />
                 <PaneRow>
                     <PaneLabel>color</PaneLabel>
-                    <PaneColor label="scale bar color" title="color of the scale bar and its numbers" value={look.color} onChange={color => change({ color })} />
+                    <PaneColor label={`${name} color`} title={kind === 'scaleBar' ? 'color of the scale bar and its numbers' : 'color of the numbers and of the lines around the boxes'} value={look.color} onChange={color => change({ color })} />
                 </PaneRow>
-                <PaneNote>Its place and its length are set in content.</PaneNote>
+                <PaneNote>Its place and its length are set in content.{kind === 'tintKey' && layers.tints === 0 ? ' It is on the globe while the ground has tints: display.' : ''}</PaneNote>
             </Box>
         );
     }
@@ -596,6 +598,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
             <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
             <PaneItemRow label="scale bar" shown={symbology.scaleBar.shown} onToggle={() => onChange({ symbology: { ...symbology, scaleBar: { ...symbology.scaleBar, shown: !symbology.scaleBar.shown } } })} onOpen={() => setPage({ kind: 'scaleBar' })} />
+            <PaneItemRow label="key of the tints" note={layers.tints > 0 ? undefined : 'no tints'} shown={symbology.tintKey.shown && layers.tints > 0} toggleDisabled={layers.tints === 0} onToggle={() => onChange({ symbology: { ...symbology, tintKey: { ...symbology.tintKey, shown: !symbology.tintKey.shown } } })} onOpen={() => setPage({ kind: 'tintKey' })} />
 
             {windLevels.length > 0 ? (
                 <>
