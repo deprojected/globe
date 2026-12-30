@@ -1,4 +1,5 @@
 import { ICompassRose } from "../components/types/ICompassRose";
+import { IGroundPlace } from "../components/types/IGroundPrint";
 import { ICompassRoseLook } from "../components/types/ISymbology";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil, TLonLat } from "./GreatCircleUtil";
@@ -91,9 +92,9 @@ export class CompassRoseUtil {
     /**
      * in the atlantic between brazil and africa, north of the ocean's name, at a crossing of the graticule, so its main points lie on the lines
      */
-    static readonly DEFAULT: ICompassRose = { lon: -20, lat: -15, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
+    static readonly DEFAULT: IGroundPlace = { lon: -20, lat: -15 };
 
-    static readonly DEFAULT_LOOK: ICompassRoseLook = { shown: false, color: 0xffffff, opacity: 0.7, lineOpacity: 0.4 };
+    static readonly DEFAULT_LOOK: ICompassRoseLook = { shown: false, color: 0xffffff, opacity: 0.7, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
 
     static readonly LAYOUT: IGroundPrintLayout = { west: EXTENT / 2, east: EXTENT / 2, above: EXTENT / 2, below: EXTENT / 2 };
 
@@ -294,18 +295,11 @@ export class CompassRoseUtil {
         context.fillRect(left, top, 0.52 * size, 0.07 * size);
     }
 
-    static sanitize(value: any): ICompassRose {
-        const { DEFAULT, REACHES_KM } = CompassRoseUtil;
-        return {
-            ...GroundPrintUtil.sanitize(CompassRoseUtil, value),
-            reachKm: REACHES_KM.includes(value?.reachKm) ? value.reachKm : DEFAULT.reachKm,
-        };
-    }
-
     static sanitizeLook(value: any, defaults: ICompassRoseLook = CompassRoseUtil.DEFAULT_LOOK): ICompassRoseLook {
         return {
-            ...GroundPrintUtil.sanitizeLook(value, defaults),
+            ...GroundPrintUtil.sanitizeLook(CompassRoseUtil, value, defaults),
             lineOpacity: Number.isFinite(value?.lineOpacity) ? Math.max(0, Math.min(1, value.lineOpacity)) : defaults.lineOpacity,
+            reachKm: CompassRoseUtil.REACHES_KM.includes(value?.reachKm) ? value.reachKm : defaults.reachKm,
         };
     }
 

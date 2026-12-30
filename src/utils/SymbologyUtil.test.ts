@@ -5,6 +5,21 @@ import { SymbologyUtil } from './SymbologyUtil';
 
 describe('SymbologyUtil', () => {
 
+    it('takes over the sizes stored with the places of what is printed on the ground, before they were part of the look', () => {
+        const map = new Map([
+            ['globe.symbology.v1', JSON.stringify({ scaleBar: { shown: false, color: 1, opacity: 0.5 }, compassRose: { km: 3000 } })],
+            ['globe.scaleBar.v1', JSON.stringify({ lon: 1, lat: 2, km: 1500 })],
+            ['globe.compassRose.v1', JSON.stringify({ lon: 1, lat: 2, km: 2000, reachKm: 5000 })],
+        ]);
+        (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => map.get(k) ?? null } };
+        const { scaleBar, tintKey, compassRose } = SymbologyUtil.load();
+        expect(scaleBar).toEqual({ shown: false, color: 1, opacity: 0.5, km: 1500 });
+        expect(tintKey.km).toBe(1500);
+        // what the look says goes first
+        expect(compassRose).toMatchObject({ km: 3000, reachKm: 5000 });
+        delete (globalThis as { window?: unknown }).window;
+    });
+
     afterEach(() => {
         delete (globalThis as { window?: unknown }).window;
     });

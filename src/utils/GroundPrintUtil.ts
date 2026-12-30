@@ -1,4 +1,4 @@
-import { IGroundPrint } from "../components/types/IGroundPrint";
+import { IGroundPlace, IGroundPrint } from "../components/types/IGroundPrint";
 import { IGroundPrintLook } from "../components/types/ISymbology";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
@@ -12,7 +12,7 @@ const GRID_STEP_KM = 28;
  * what drawing a print needs of a canvas
  */
 export type TGroundPrintContext = Pick<CanvasRenderingContext2D, 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'font' | 'textAlign' | 'textBaseline' | 'clearRect' | 'fillRect' | 'strokeRect' | 'fillText'
-    | 'globalCompositeOperation' | 'lineJoin' | 'beginPath' | 'moveTo' | 'lineTo' | 'bezierCurveTo' | 'arc' | 'closePath' | 'fill' | 'stroke'>;
+    | 'globalCompositeOperation' | 'lineJoin' | 'beginPath' | 'moveTo' | 'lineTo' | 'bezierCurveTo' | 'arc' | 'closePath' | 'fill' | 'stroke' | 'save' | 'restore' | 'translate' | 'rotate'>;
 
 /**
  * the area a print covers around its place, as shares of its length: to the west, the east, the north and the south
@@ -34,7 +34,7 @@ export interface IGroundPrintLayout {
 export interface IGroundPrintKind {
     readonly STORAGE_KEY: string;
     readonly LENGTHS_KM: number[];
-    readonly DEFAULT: IGroundPrint;
+    readonly DEFAULT: IGroundPlace;
     readonly LAYOUT: IGroundPrintLayout;
     /**
      * what of it lies at its place, for the texts of the panel
@@ -55,6 +55,11 @@ export interface IGroundPrintKind {
     toLat?(print: Pick<IGroundPrint, 'lat' | 'km'>): number;
     toPlace?(print: IGroundPrint, x: number, y: number): [number, number];
 }
+
+/**
+ * what GroundPrintComponent needs of a kind, all but its place and the lengths to choose from
+ */
+export type TGroundPrintDrawing = Pick<IGroundPrintKind, 'LAYOUT' | 'TEXTURE_WIDTH' | 'TONE_MAPPED' | 'draw' | 'toLat' | 'toPlace'>;
 
 type TGroundPrintShape = Pick<IGroundPrintKind, 'LAYOUT' | 'toLat' | 'toPlace'>;
 
@@ -113,39 +118,45 @@ export class GroundPrintUtil {
     }
 
     /**
-     * a stored print, the default for what is not usable
+     * a stored place, the default where it is not usable
      */
-    static sanitize({ DEFAULT, LENGTHS_KM }: Pick<IGroundPrintKind, 'DEFAULT' | 'LENGTHS_KM'>, value: any): IGroundPrint {
+    static sanitize({ DEFAULT }: Pick<IGroundPrintKind, 'DEFAULT'>, value: any): IGroundPlace {
         const placed = Number.isFinite(value?.lon) && Math.abs(value.lon) <= 180 && Number.isFinite(value?.lat) && Math.abs(value.lat) <= 90;
-        return {
-            lon: placed ? value.lon : DEFAULT.lon,
-            lat: placed ? value.lat : DEFAULT.lat,
-            km: LENGTHS_KM.includes(value?.km) ? value.km : DEFAULT.km,
-        };
+        return placed ? { lon: value.lon, lat: value.lat } : { ...DEFAULT };
     }
 
-    static sanitizeLook(value: any, defaults: IGroundPrintLook): IGroundPrintLook {
+    static sanitizeLook({ LENGTHS_KM }: Pick<IGroundPrintKind, 'LENGTHS_KM'>, value: any, defaults: IGroundPrintLook): IGroundPrintLook {
         return {
+            km: LENGTHS_KM.includes(value?.km) ? value.km : defaults.km,
             shown: typeof value?.shown === 'boolean' ? value.shown : defaults.shown,
             color: Number.isInteger(value?.color) && value.color >= 0 && value.color <= 0xffffff ? value.color : defaults.color,
             opacity: Number.isFinite(value?.opacity) ? Math.max(0, Math.min(1, value.opacity)) : defaults.opacity,
         };
     }
 
+    static load(kind: Pick<IGroundPrintKind, 'STORAGE_KEY' | 'DEFAULT'>): IGroundPlace {
+        return GroundPrintUtil.sanitize(kind, GroundPrintUtil.loadStored(kind));
+    }
+
     /**
-     * @param sanitize for a print that holds more than its place and length
+     * a look as stored, with the sizes that were stored with the place before they became part of the style
      */
-    static load<T extends IGroundPrint = IGroundPrint>(kind: IGroundPrintKind & { DEFAULT: T }, sanitize: (value: any) => T = value => GroundPrintUtil.sanitize(kind, value) as T): T {
+    static withEarlierSizes(kind: Pick<IGroundPrintKind, 'STORAGE_KEY'>, look: any): any {
+        const { km, reachKm } = GroundPrintUtil.loadStored(kind) ?? {};
+        return { km, reachKm, ...look };
+    }
+
+    private static loadStored({ STORAGE_KEY }: Pick<IGroundPrintKind, 'STORAGE_KEY'>): any {
         try {
-            return sanitize(JSON.parse(window.localStorage.getItem(kind.STORAGE_KEY) ?? 'null'));
+            return JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null');
         } catch {
-            return { ...kind.DEFAULT };
+            return undefined;
         }
     }
 
-    static save(kind: IGroundPrintKind, print: IGroundPrint): void {
+    static save({ STORAGE_KEY }: Pick<IGroundPrintKind, 'STORAGE_KEY'>, place: IGroundPlace): void {
         try {
-            window.localStorage.setItem(kind.STORAGE_KEY, JSON.stringify(print));
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(place));
         } catch {
             // storage unavailable or full, the print is back at its default place after a reload
         }

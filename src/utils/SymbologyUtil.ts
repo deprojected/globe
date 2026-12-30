@@ -10,6 +10,7 @@ import { WindUtil } from "./WindUtil";
 import { CloudUtil } from "./CloudUtil";
 import { GroundPrintUtil } from "./GroundPrintUtil";
 import { CompassRoseUtil } from "./CompassRoseUtil";
+import { HourDialUtil } from "./HourDialUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
 import { TintKeyUtil } from "./TintKeyUtil";
 
@@ -81,6 +82,7 @@ export class SymbologyUtil {
             scaleBar: { ...ScaleBarUtil.DEFAULT_LOOK },
             tintKey: { ...TintKeyUtil.DEFAULT_LOOK },
             compassRose: { ...CompassRoseUtil.DEFAULT_LOOK },
+            hourDial: { ...HourDialUtil.DEFAULT_LOOK },
         };
     }
 
@@ -118,11 +120,12 @@ export class SymbologyUtil {
             },
             wind: WindUtil.toSanitizedWind(value?.wind),
             cloud: CloudUtil.sanitize(value?.cloud),
-            scaleBar: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar),
+            scaleBar: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar),
             // stored before there was a key on the ground: in the color of the scale bar, which suits the style
-            tintKey: GroundPrintUtil.sanitizeLook(value?.tintKey, { ...defaults.tintKey, color: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar).color }),
-            // the same for the compass rose
-            compassRose: CompassRoseUtil.sanitizeLook(value?.compassRose, { ...defaults.compassRose, color: GroundPrintUtil.sanitizeLook(value?.scaleBar, defaults.scaleBar).color }),
+            tintKey: GroundPrintUtil.sanitizeLook(TintKeyUtil, value?.tintKey, { ...defaults.tintKey, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
+            // the same for the compass rose and the hour dial
+            hourDial: GroundPrintUtil.sanitizeLook(HourDialUtil, value?.hourDial, { ...defaults.hourDial, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
+            compassRose: CompassRoseUtil.sanitizeLook(value?.compassRose, { ...defaults.compassRose, color: GroundPrintUtil.sanitizeLook(ScaleBarUtil, value?.scaleBar, defaults.scaleBar).color }),
         };
     }
 
@@ -130,7 +133,13 @@ export class SymbologyUtil {
 
     static load(): ISymbology {
         try {
-            return SymbologyUtil.sanitize(JSON.parse(window.localStorage.getItem(SymbologyUtil.STORAGE_KEY) ?? '{}'));
+            const stored = JSON.parse(window.localStorage.getItem(SymbologyUtil.STORAGE_KEY) ?? '{}');
+            return SymbologyUtil.sanitize({
+                ...stored,
+                scaleBar: GroundPrintUtil.withEarlierSizes(ScaleBarUtil, stored?.scaleBar),
+                tintKey: GroundPrintUtil.withEarlierSizes(TintKeyUtil, stored?.tintKey),
+                compassRose: GroundPrintUtil.withEarlierSizes(CompassRoseUtil, stored?.compassRose),
+            });
         } catch {
             return SymbologyUtil.defaults();
         }

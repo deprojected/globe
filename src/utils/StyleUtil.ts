@@ -1,6 +1,7 @@
 import { IGeoJsonLayer, TBuiltInLayer, TGeoJsonLayerKind } from "../components/types/IGeoJsonLayer";
 import { DEFAULT_LAYER_SETTINGS, ILayerSettings, sanitizeLayerSetting } from "../components/types/ILayerSettings";
 import { GeoJsonLayerUtil, TGeoJsonLayerStyle } from "./GeoJsonLayerUtil";
+import { CompassRoseUtil } from "./CompassRoseUtil";
 import { ElevationUtil } from "./ElevationUtil";
 import { ObjectUtil } from "./ObjectUtil";
 import { ICloudLayerLook, ISymbology } from "../components/types/ISymbology";
@@ -242,9 +243,10 @@ const ATLAS_SYMBOLOGY: ISymbology = {
     // hidden as well, once shown black instead of the default colors, shadows on the bright globe rather than white over it
     cloud: hiddenClouds(0x000000),
     // printed in the dark blue of the oceans' names
-    scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5 },
-    tintKey: { shown: true, color: 0x1b2246, opacity: 0.9 },
-    compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4 },
+    scaleBar: { shown: true, color: 0x1b2246, opacity: 0.5, km: 2000 },
+    tintKey: { shown: true, color: 0x1b2246, opacity: 0.9, km: 1500 },
+    compassRose: { shown: true, color: 0x1b2246, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
+    hourDial: { shown: true, color: 0x1b2246, opacity: 0.6, km: 2000 },
 };
 
 /**
@@ -391,8 +393,9 @@ export class StyleUtil {
                 wind: WindUtil.toHidden(LIGHT_WIND),
                 cloud: hiddenClouds(),
                 // hidden like the names, once shown in the color of the borders
-                scaleBar: { shown: false, color: 0xb5bbd9, opacity: 0.6 },
-                compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4 },
+                scaleBar: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
+                compassRose: { shown: false, color: 0xb5bbd9, opacity: 0.6, lineOpacity: 0.4, km: 1500, reachKm: CompassRoseUtil.TO_LAND },
+                hourDial: { shown: false, color: 0xb5bbd9, opacity: 0.6, km: 2000 },
             },
             visibility: emptyVisibility(),
         },

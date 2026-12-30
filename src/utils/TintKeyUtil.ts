@@ -1,4 +1,4 @@
-import { IGroundPrint } from "../components/types/IGroundPrint";
+import { IGroundPlace } from "../components/types/IGroundPrint";
 import { IGroundPrintLook } from "../components/types/ISymbology";
 import { GroundPrintUtil, IGroundPrintLayout, TGroundPrintContext } from "./GroundPrintUtil";
 import { HypsometricUtil } from "./HypsometricUtil";
@@ -32,9 +32,9 @@ export class TintKeyUtil {
     /**
      * between the scale bar's default place and south america, east of the graticule's labels at 90° west
      */
-    static readonly DEFAULT: IGroundPrint = { lon: -82, lat: -32, km: 1500 };
+    static readonly DEFAULT: IGroundPlace = { lon: -82, lat: -32 };
 
-    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: true, color: 0xffffff, opacity: 0.9 };
+    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: true, color: 0xffffff, opacity: 0.9, km: 1500 };
 
     /**
      * around the top right corner of the topmost box

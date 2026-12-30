@@ -82,7 +82,7 @@ describe('TintKeyUtil', () => {
 
     it('is printed in the color of the scale bar where a symbology was stored before there was a key', () => {
         expect(SymbologyUtil.sanitize({ scaleBar: { shown: false, color: 0x1b2246, opacity: 0.5 } }).tintKey).toEqual({ ...TintKeyUtil.DEFAULT_LOOK, color: 0x1b2246 });
-        expect(SymbologyUtil.sanitize({ tintKey: { shown: false, color: 0xff0000, opacity: 0.3 } }).tintKey).toEqual({ shown: false, color: 0xff0000, opacity: 0.3 });
+        expect(SymbologyUtil.sanitize({ tintKey: { shown: false, color: 0xff0000, opacity: 0.3 } }).tintKey).toEqual({ shown: false, color: 0xff0000, opacity: 0.3, km: 1500 });
         expect(SymbologyUtil.sanitize({}).tintKey).toEqual(TintKeyUtil.DEFAULT_LOOK);
     });
 

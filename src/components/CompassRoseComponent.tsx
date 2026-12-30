@@ -7,11 +7,11 @@ import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
 import GroundPrintComponent from "./GroundPrintComponent";
-import { ICompassRose } from "./types/ICompassRose";
+import { IGroundPlace } from "./types/IGroundPrint";
 import { ICompassRoseLook } from "./types/ISymbology";
 
 export interface ICompassRoseProps {
-    rose: ICompassRose;
+    place: IGroundPlace;
     look: ICompassRoseLook;
     degS: number;
     /**
@@ -39,7 +39,8 @@ const WIDTH_OTHER = 0.7;
  */
 function CompassRoseComponent(props: ICompassRoseProps) {
 
-    const { rose, look, degS, reliefHeight } = props;
+    const { place, look, degS, reliefHeight } = props;
+    const { km, reachKm } = look;
     const linesShown = look.lineOpacity > 0;
 
     const rasterData = useElevationRaster();
@@ -62,7 +63,7 @@ function CompassRoseComponent(props: ICompassRoseProps) {
         };
     }, [linesShown, isLand]);
 
-    const lines = useMemo(() => linesShown && isLand ? CompassRoseUtil.toRhumbLines(rose, isLand) : [], [rose, linesShown, isLand]);
+    const lines = useMemo(() => linesShown && isLand ? CompassRoseUtil.toRhumbLines({ ...place, km, reachKm }, isLand) : [], [place, km, reachKm, linesShown, isLand]);
     // one geometry per width, pairs of places
     const segments = useMemo(() => [true, false].map(main => {
         const places = lines.filter(line => line.main === main).flatMap(({ runs }) => runs.flatMap(run => run.slice(1).flatMap((place, index) => [run[index], place])));
@@ -74,7 +75,7 @@ function CompassRoseComponent(props: ICompassRoseProps) {
             {segments.map(({ main, points }) => (
                 <Line key={`${main}`} segments points={points} color={look.color} opacity={look.lineOpacity} transparent={true} lineWidth={main ? WIDTH_MAIN : WIDTH_OTHER} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-20} renderOrder={RENDER_ORDER} {...LineStencilUtil.toProps(LineStencilUtil.RHUMB_REF)} />
             ))}
-            <GroundPrintComponent kind={CompassRoseUtil} print={rose} look={look} degS={degS} reliefHeight={reliefHeight} />
+            <GroundPrintComponent kind={CompassRoseUtil} place={place} look={look} degS={degS} reliefHeight={reliefHeight} />
         </group>
     );
 

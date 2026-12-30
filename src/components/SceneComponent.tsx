@@ -20,6 +20,7 @@ import { BufferLabelUtil } from '../utils/BufferLabelUtil';
 import { GeoJsonLayerUtil } from '../utils/GeoJsonLayerUtil';
 import { GreatCircleUtil } from '../utils/GreatCircleUtil';
 import CompassRoseComponent from './CompassRoseComponent';
+import HourDialComponent from './HourDialComponent';
 import GroundPrintComponent from './GroundPrintComponent';
 import { ScaleBarUtil } from '../utils/ScaleBarUtil';
 import { TintKeyUtil } from '../utils/TintKeyUtil';
@@ -193,13 +194,16 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* the scale bar, the key of the tints and the compass rose, placed through the content panel, printed on the ground */}
                     {
-                        globeComplete && scaleBar && symbology.scaleBar.shown ? <GroundPrintComponent kind={ScaleBarUtil} print={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && scaleBar && symbology.scaleBar.shown ? <GroundPrintComponent kind={ScaleBarUtil} place={scaleBar} look={symbology.scaleBar} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
                     {
-                        globeComplete && tintKey && symbology.tintKey.shown && layers.tints > 0 ? <GroundPrintComponent kind={TintKeyUtil} print={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && tintKey && symbology.tintKey.shown && layers.tints > 0 ? <GroundPrintComponent kind={TintKeyUtil} place={tintKey} look={symbology.tintKey} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
                     {
-                        globeComplete && compassRose && symbology.compassRose.shown ? <CompassRoseComponent rose={compassRose} look={symbology.compassRose} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                        globeComplete && compassRose && symbology.compassRose.shown ? <CompassRoseComponent place={compassRose} look={symbology.compassRose} degS={degS} reliefHeight={layers.reliefHeight} /> : null
+                    }
+                    {
+                        globeComplete && symbology.hourDial.shown ? <HourDialComponent look={symbology.hourDial} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} /> : null
                     }
 
                     {/* flights uploaded through the content panel */}

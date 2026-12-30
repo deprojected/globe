@@ -15,7 +15,7 @@ import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TSnapSettings } from "../utils/SnapUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import DrawingsComponent, { IDrawingControl } from "./DrawingsComponent";
-import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PaneLabel, PanePickButton, PaneRow, PaneSection, PaneSelect } from "./PaneUi";
+import { Pane, PaneEye, PaneField, PaneFoldingItem, PaneGroupHead, PaneNote, PaneNumberField, PaneLabel, PanePickButton, PaneRow, PaneSection } from "./PaneUi";
 import { blurOnEnter, WARNING_COLOR } from "./panelStyles";
 import SnapSettingsComponent from "./SnapSettingsComponent";
 import { IBuffer } from "./types/IBuffer";
@@ -24,8 +24,8 @@ import { IEclipseItem } from "./types/IEclipseItem";
 import { IFlightTrack } from "./types/IFlightTrack";
 import { IGeoJsonLayer } from "./types/IGeoJsonLayer";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "./types/IGreatCircle";
-import { ICompassRose } from "./types/ICompassRose";
-import { IGroundPrint } from "./types/IGroundPrint";
+import { IGroundPlace } from "./types/IGroundPrint";
+import { IGroundPrintLook } from "./types/ISymbology";
 import { GroundPrintUtil, IGroundPrintKind } from "../utils/GroundPrintUtil";
 import { CompassRoseUtil } from "../utils/CompassRoseUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
@@ -70,21 +70,18 @@ export interface IFeaturePanelProps {
     /**
      * the scale bar on the ground, shown or hidden by the style, moving it shows it
      */
-    scaleBar: IGroundPrint;
-    onScaleBarChange: (scaleBar: IGroundPrint) => void;
-    scaleBarShown: boolean;
+    scaleBar: IGroundPlace;
+    scaleBarLook: IGroundPrintLook;
     onScaleBarShow: () => void;
-    tintKey: IGroundPrint;
-    onTintKeyChange: (tintKey: IGroundPrint) => void;
-    tintKeyShown: boolean;
+    tintKey: IGroundPlace;
+    tintKeyLook: IGroundPrintLook;
     onTintKeyShow: () => void;
     /**
      * whether the ground is colored by its elevation, the key is only on the globe then
      */
     tintsShown: boolean;
-    compassRose: ICompassRose;
-    onCompassRoseChange: (compassRose: ICompassRose) => void;
-    compassRoseShown: boolean;
+    compassRose: IGroundPlace;
+    compassRoseLook: IGroundPrintLook;
     onCompassRoseShow: () => void;
     /**
      * the triangle whose next corners are picked, so it grows into a strip, undefined stops
@@ -323,29 +320,23 @@ function BufferRadii(props: { buffer: IBuffer, onChange: (buffer: IBuffer) => vo
 /**
  * the section of something printed on the ground: the button that moves it (and shows it), its length (or what it is called for it), where it is
  */
-const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, lengthName?: string, print: IGroundPrint, onChange: (print: IGroundPrint) => void, shown: boolean, active: boolean, disabled: boolean, onPick: () => void, children?: ReactNode }) => {
-    const { kind, name, lengthName = 'length', print, onChange, shown, active, disabled, onPick, children } = props;
+const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place: IGroundPlace, look: IGroundPrintLook, active: boolean, disabled: boolean, onPick: () => void, children?: ReactNode }) => {
+    const { kind, name, place, look, active, disabled, onPick, children } = props;
     return (
         <>
             <PaneSection title={name} />
             <PanePickButton
                 active={active}
                 disabled={disabled}
-                idle={shown ? `move the ${name}` : `show and move the ${name}`}
+                idle={look.shown ? `move the ${name}` : `show and move the ${name}`}
                 picking="click its new place"
                 title={`move the ${name}: click this, then click on the globe where ${kind.ANCHOR} goes`}
                 onClick={onPick}
             />
-            {/* as far from the button as two rows of fields are from each other */}
-            <Box sx={{ mt: '2px' }}>
-                <PaneRow>
-                    <PaneLabel title={`the ${lengthName} of the ${name} on the ground`}>{lengthName}</PaneLabel>
-                    <PaneSelect aria-label={`${lengthName} of the ${name}`} value={print.km} onChange={e => onChange({ ...print, km: Number(e.target.value) })}>
-                        {kind.LENGTHS_KM.map(km => <option key={km} value={km}>{km} km</option>)}
-                    </PaneSelect>
-                    <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(print.lon, GroundPrintUtil.toLat(kind, print))}</Box>
-                </PaneRow>
-            </Box>
+            <PaneRow>
+                <PaneLabel title={`where ${kind.ANCHOR} is`}>place</PaneLabel>
+                <Box component="span" sx={{ color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(place.lon, GroundPrintUtil.toLat(kind, { lat: place.lat, km: look.km }))}</Box>
+            </PaneRow>
             {children}
         </>
     );
@@ -362,7 +353,7 @@ const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, lengt
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, onScaleBarChange, scaleBarShown, onScaleBarShow, tintKey, onTintKeyChange, tintKeyShown, onTintKeyShow, tintsShown, compassRose, onCompassRoseChange, compassRoseShown, onCompassRoseShow, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, scaleBarLook, onScaleBarShow, tintKey, tintKeyLook, onTintKeyShow, tintsShown, compassRose, compassRoseLook, onCompassRoseShow, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -769,27 +760,20 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             }) : null}
             {warning(!eclipsesStored, 'eclipses')}
 
-            <GroundPrintSection kind={ScaleBarUtil} name="scale bar" print={scaleBar} onChange={onScaleBarChange} shown={scaleBarShown} active={picking === 'scaleBar'} disabled={renderActive} onPick={() => {
+            <GroundPrintSection kind={ScaleBarUtil} name="scale bar" place={scaleBar} look={scaleBarLook} active={picking === 'scaleBar'} disabled={renderActive} onPick={() => {
                 onScaleBarShow();
                 onPickingChange(picking === 'scaleBar' ? undefined : 'scaleBar');
             }} />
-            <GroundPrintSection kind={TintKeyUtil} name="key of the tints" print={tintKey} onChange={onTintKeyChange} shown={tintKeyShown} active={picking === 'tintKey'} disabled={renderActive || !tintsShown} onPick={() => {
+            <GroundPrintSection kind={TintKeyUtil} name="key of the tints" place={tintKey} look={tintKeyLook} active={picking === 'tintKey'} disabled={renderActive || !tintsShown} onPick={() => {
                 onTintKeyShow();
                 onPickingChange(picking === 'tintKey' ? undefined : 'tintKey');
             }}>
                 {tintsShown ? null : <PaneNote>It is on the globe while the ground has tints: style, display.</PaneNote>}
             </GroundPrintSection>
-            <GroundPrintSection kind={CompassRoseUtil} name="compass rose" lengthName="diameter" print={compassRose} onChange={print => onCompassRoseChange({ ...compassRose, ...print })} shown={compassRoseShown} active={picking === 'compassRose'} disabled={renderActive} onPick={() => {
+            <GroundPrintSection kind={CompassRoseUtil} name="compass rose" place={compassRose} look={compassRoseLook} active={picking === 'compassRose'} disabled={renderActive} onPick={() => {
                 onCompassRoseShow();
                 onPickingChange(picking === 'compassRose' ? undefined : 'compassRose');
-            }}>
-                <PaneRow>
-                    <PaneLabel title="how far the rhumb lines go from the middle of the compass rose: to the first land each of them meets, or a distance, then they go on behind the land">rhumb lines</PaneLabel>
-                    <PaneSelect aria-label="reach of the rhumb lines" value={compassRose.reachKm} onChange={e => onCompassRoseChange({ ...compassRose, reachKm: Number(e.target.value) })}>
-                        {CompassRoseUtil.REACHES_KM.map(km => <option key={km} value={km}>{km === CompassRoseUtil.TO_LAND ? 'to the next land' : `${km} km`}</option>)}
-                    </PaneSelect>
-                </PaneRow>
-            </GroundPrintSection>
+            }} />
 
             <PaneSection title={`geodata files · ${uploadedLayers.length}`} />
             {uploadedLayers.map(layer => (

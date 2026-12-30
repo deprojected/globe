@@ -1,7 +1,7 @@
 import { IGroundPrint } from "./IGroundPrint";
 
 /**
- * the compass rose on the ground, its length is the diameter of its ring
+ * the compass rose as it is laid out: its place, and its sizes, which are part of the style (see ICompassRoseLook), its length is the diameter of its ring
  *
  * @author deprojected
  * @since 30.12.2026

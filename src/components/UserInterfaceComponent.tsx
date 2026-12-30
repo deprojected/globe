@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IKeyframe, IKeyframeSample, IKeyframeTrack } from "../utils/IKeyframe";
 import { ObjectUtil } from "../utils/ObjectUtil";
 import { IFrameInfo } from "../utils/FrameInfoUtil";
-import { ICompassRose } from "./types/ICompassRose";
-import { IGroundPrint } from "./types/IGroundPrint";
+import { IGroundPlace } from "./types/IGroundPrint";
 import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { ScreenshotUtil, TSequenceOutput } from "../utils/ScreenshotUtil";
 import { CaptureSizeContext } from "../utils/useCaptureSize";
@@ -486,23 +485,23 @@ function UserInterfaceComponent() {
   const [eclipses, setEclipses, eclipsesStored] = useStoredList(EclipseUtil.load, EclipseUtil.save);
 
   /**
-   * where the scale bar lies on the ground and its length, its look and whether it is shown are part of the symbology
+   * where the scale bar lies on the ground, its length, its look and whether it is shown are part of the symbology
    */
-  const [scaleBar, setScaleBar] = useState<IGroundPrint>(() => GroundPrintUtil.load(ScaleBarUtil));
+  const [scaleBar, setScaleBar] = useState<IGroundPlace>(() => GroundPrintUtil.load(ScaleBarUtil));
   useEffect(() => {
     GroundPrintUtil.save(ScaleBarUtil, scaleBar);
   }, [scaleBar]);
   /**
    * the same for the key of the tints
    */
-  const [tintKey, setTintKey] = useState<IGroundPrint>(() => GroundPrintUtil.load(TintKeyUtil));
+  const [tintKey, setTintKey] = useState<IGroundPlace>(() => GroundPrintUtil.load(TintKeyUtil));
   useEffect(() => {
     GroundPrintUtil.save(TintKeyUtil, tintKey);
   }, [tintKey]);
   /**
-   * and for the compass rose, with the reach of its rhumb lines
+   * and for the compass rose
    */
-  const [compassRose, setCompassRose] = useState<ICompassRose>(() => GroundPrintUtil.load(CompassRoseUtil, CompassRoseUtil.sanitize));
+  const [compassRose, setCompassRose] = useState<IGroundPlace>(() => GroundPrintUtil.load(CompassRoseUtil));
   useEffect(() => {
     GroundPrintUtil.save(CompassRoseUtil, compassRose);
   }, [compassRose]);
@@ -859,17 +858,14 @@ function UserInterfaceComponent() {
               onDrawingsChange={setDrawings}
               drawingControl={{ ...drawing, start: startDrawing, editId: drawingEdit.id, edit: editDrawing }}
               scaleBar={scaleBar}
-              onScaleBarChange={setScaleBar}
-              scaleBarShown={symbology.scaleBar.shown}
+              scaleBarLook={symbology.scaleBar}
               onScaleBarShow={() => setSymbology(prev => ({ ...prev, scaleBar: { ...prev.scaleBar, shown: true } }))}
               tintKey={tintKey}
-              onTintKeyChange={setTintKey}
-              tintKeyShown={symbology.tintKey.shown}
+              tintKeyLook={symbology.tintKey}
               onTintKeyShow={() => setSymbology(prev => ({ ...prev, tintKey: { ...prev.tintKey, shown: true } }))}
               tintsShown={layers.tints > 0}
               compassRose={compassRose}
-              onCompassRoseChange={setCompassRose}
-              compassRoseShown={symbology.compassRose.shown}
+              compassRoseLook={symbology.compassRose}
               onCompassRoseShow={() => setSymbology(prev => ({ ...prev, compassRose: { ...prev.compassRose, shown: true } }))}
               snap={snap}
               onSnapChange={setSnap}

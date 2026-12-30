@@ -1,4 +1,4 @@
-import { IGroundPrint } from "../components/types/IGroundPrint";
+import { IGroundPlace } from "../components/types/IGroundPrint";
 import { IGroundPrintLook } from "../components/types/ISymbology";
 import { GroundPrintUtil, IGroundPrintLayout, TGroundPrintContext } from "./GroundPrintUtil";
 
@@ -31,12 +31,12 @@ export class ScaleBarUtil {
     /**
      * in the empty south pacific, where printed globes have it, below the ocean's name
      */
-    static readonly DEFAULT: IGroundPrint = { lon: -118, lat: -48, km: 2000 };
+    static readonly DEFAULT: IGroundPlace = { lon: -118, lat: -48 };
 
     /**
      * white as print on the dark globe
      */
-    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: true, color: 0xffffff, opacity: 0.7 };
+    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: true, color: 0xffffff, opacity: 0.7, km: 2000 };
 
     static readonly LAYOUT: IGroundPrintLayout = { west: 0.5 + MARGIN_X, east: 0.5 + MARGIN_X, above: ABOVE, below: BELOW };
 

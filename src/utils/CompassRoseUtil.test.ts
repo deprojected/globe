@@ -53,7 +53,7 @@ describe('CompassRoseUtil', () => {
     });
 
     it('ends a line to the next land in the water shortly before it', () => {
-        const rose = { ...CompassRoseUtil.DEFAULT, reachKm: CompassRoseUtil.TO_LAND };
+        const rose = { ...CompassRoseUtil.DEFAULT, km: 1500, reachKm: CompassRoseUtil.TO_LAND };
         const lines = CompassRoseUtil.toRhumbLines(rose, isLand);
         const far = CompassRoseUtil.toRhumbLines({ ...rose, reachKm: 15000 }, isLand);
         lines.forEach(({ bearing, runs }, index) => {
@@ -95,11 +95,10 @@ describe('CompassRoseUtil', () => {
     });
 
     it('takes what is usable of a stored rose and look', () => {
-        expect(CompassRoseUtil.sanitize(null)).toEqual(CompassRoseUtil.DEFAULT);
-        expect(CompassRoseUtil.sanitize({ lon: 1, lat: 2, km: 2000, reachKm: 5000 })).toEqual({ lon: 1, lat: 2, km: 2000, reachKm: 5000 });
-        expect(CompassRoseUtil.sanitize({ lon: 1, lat: 2, km: 7, reachKm: 7 })).toEqual({ ...CompassRoseUtil.DEFAULT, lon: 1, lat: 2 });
+        expect(GroundPrintUtil.sanitize(CompassRoseUtil, null)).toEqual(CompassRoseUtil.DEFAULT);
+        expect(GroundPrintUtil.sanitize(CompassRoseUtil, { lon: 1, lat: 2 })).toEqual({ lon: 1, lat: 2 });
         expect(SymbologyUtil.sanitize({}).compassRose).toEqual(CompassRoseUtil.DEFAULT_LOOK);
-        expect(SymbologyUtil.sanitize({ compassRose: { shown: true, color: 1, opacity: 0.5, lineOpacity: 4 } }).compassRose).toEqual({ shown: true, color: 1, opacity: 0.5, lineOpacity: 1 });
+        expect(SymbologyUtil.sanitize({ compassRose: { shown: true, color: 1, opacity: 0.5, lineOpacity: 4, km: 2000, reachKm: 7 } }).compassRose).toEqual({ shown: true, color: 1, opacity: 0.5, lineOpacity: 1, km: 2000, reachKm: CompassRoseUtil.TO_LAND });
     });
 
 });

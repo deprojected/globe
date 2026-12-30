@@ -4,8 +4,7 @@ import { IBuffer } from "../components/types/IBuffer";
 import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJsonLayer";
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
-import { ICompassRose } from "../components/types/ICompassRose";
-import { IGroundPrint } from "../components/types/IGroundPrint";
+import { IGroundPlace } from "../components/types/IGroundPrint";
 import { ITriangle } from "../components/types/ITriangle";
 import { BufferUtil } from "./BufferUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
@@ -72,9 +71,9 @@ export interface IPickingProps {
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
-    setScaleBar: Dispatch<SetStateAction<IGroundPrint>>;
-    setTintKey: Dispatch<SetStateAction<IGroundPrint>>;
-    setCompassRose: Dispatch<SetStateAction<ICompassRose>>;
+    setScaleBar: Dispatch<SetStateAction<IGroundPlace>>;
+    setTintKey: Dispatch<SetStateAction<IGroundPlace>>;
+    setCompassRose: Dispatch<SetStateAction<IGroundPlace>>;
 }
 
 /**
@@ -311,13 +310,13 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                     NotificationUtil.info(`click on the globe to place ${subject}`);
                     return;
                 }
-                const move = <T extends IGroundPrint>(prev: T): T => ({ ...prev, lon: place.lon, lat: place.lat });
+                const to: IGroundPlace = { lon: place.lon, lat: place.lat };
                 if (picking === 'scaleBar') {
-                    setScaleBar(move);
+                    setScaleBar(to);
                 } else if (picking === 'tintKey') {
-                    setTintKey(move);
+                    setTintKey(to);
                 } else {
-                    setCompassRose(move);
+                    setCompassRose(to);
                 }
                 setPicking(undefined);
                 return;

@@ -108,10 +108,14 @@ export interface ICloudLayerLook {
 }
 
 /**
- * how something printed on the ground looks, the scale bar, the key of the tints or the compass rose (see GroundPrintUtil), and whether it is shown
+ * how something printed on the ground looks, the scale bar, the key of the tints, the compass rose or the hour dial (see GroundPrintUtil), and whether it is shown
  */
 export interface IGroundPrintLook {
     shown: boolean;
+    /**
+     * its size on the ground, a length or a diameter, one of the kind's LENGTHS_KM
+     */
+    km: number;
     color: number;
     /**
      * 0..1
@@ -124,6 +128,10 @@ export interface ICompassRoseLook extends IGroundPrintLook {
      * 0..1, of the rhumb lines, 0 for none
      */
     lineOpacity: number;
+    /**
+     * how far the rhumb lines go from its middle, one of CompassRoseUtil.REACHES_KM, 0 (TO_LAND) for up to the next land
+     */
+    reachKm: number;
 }
 
 /**
@@ -157,4 +165,8 @@ export interface ISymbology {
      */
     tintKey: IGroundPrintLook;
     compassRose: ICompassRoseLook;
+    /**
+     * the ring of 24 hours around the north pole
+     */
+    hourDial: IGroundPrintLook;
 }

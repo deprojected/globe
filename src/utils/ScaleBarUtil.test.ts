@@ -62,10 +62,11 @@ describe('ScaleBarUtil', () => {
 
     it('takes what is usable of a stored bar and look', () => {
         expect(GroundPrintUtil.sanitize(ScaleBarUtil, null)).toEqual(ScaleBarUtil.DEFAULT);
-        expect(GroundPrintUtil.sanitize(ScaleBarUtil, { lon: 10, lat: 20, km: 1500 })).toEqual({ lon: 10, lat: 20, km: 1500 });
+        expect(GroundPrintUtil.sanitize(ScaleBarUtil, { lon: 10, lat: 20, km: 1500 })).toEqual({ lon: 10, lat: 20 });
         expect(GroundPrintUtil.sanitize(ScaleBarUtil, { lon: 10, lat: 'x', km: 3 })).toEqual(ScaleBarUtil.DEFAULT);
-        expect(GroundPrintUtil.sanitizeLook(undefined, ScaleBarUtil.DEFAULT_LOOK)).toEqual(ScaleBarUtil.DEFAULT_LOOK);
-        expect(GroundPrintUtil.sanitizeLook({ shown: false, color: 0x102030, opacity: 7 }, ScaleBarUtil.DEFAULT_LOOK)).toEqual({ shown: false, color: 0x102030, opacity: 1 });
+        expect(GroundPrintUtil.sanitizeLook(ScaleBarUtil, undefined, ScaleBarUtil.DEFAULT_LOOK)).toEqual(ScaleBarUtil.DEFAULT_LOOK);
+        expect(GroundPrintUtil.sanitizeLook(ScaleBarUtil, { shown: false, color: 0x102030, opacity: 7, km: 1500 }, ScaleBarUtil.DEFAULT_LOOK)).toEqual({ shown: false, color: 0x102030, opacity: 1, km: 1500 });
+        expect(GroundPrintUtil.sanitizeLook(ScaleBarUtil, { km: 3 }, ScaleBarUtil.DEFAULT_LOOK).km).toBe(2000);
     });
 
 });

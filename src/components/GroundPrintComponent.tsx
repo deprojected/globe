@@ -4,24 +4,28 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearMipma
 import { toFontFamily } from "../utils/FontUtil";
 import { GeoUtil } from "../utils/GeoUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
-import { GroundPrintUtil, IGroundPrintKind } from "../utils/GroundPrintUtil";
+import { GroundPrintUtil, TGroundPrintDrawing } from "../utils/GroundPrintUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
-import { IGroundPrint } from "./types/IGroundPrint";
+import { IGroundPlace } from "./types/IGroundPrint";
 import { IGroundPrintLook } from "./types/ISymbology";
 
 export interface IGroundPrintProps {
     /**
-     * what is printed: ScaleBarUtil, TintKeyUtil, CompassRoseUtil
+     * what is printed: ScaleBarUtil, TintKeyUtil, CompassRoseUtil, HourDialUtil
      */
-    kind: IGroundPrintKind;
-    print: IGroundPrint;
+    kind: TGroundPrintDrawing;
+    place: IGroundPlace;
     look: IGroundPrintLook;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
      */
     reliefHeight: number;
+    /**
+     * the texture turned around its middle, in radians counterclockwise, the mesh stays where it is, so this is cheap enough for every frame
+     */
+    rotation?: number;
 }
 
 /**
@@ -41,8 +45,8 @@ const RENDER_ORDER = GreatCircleUtil.LINE_RENDER_ORDER - 0.01;
  */
 function GroundPrintComponent(props: IGroundPrintProps) {
 
-    const { kind, print, look, degS, reliefHeight } = props;
-    const { km } = print;
+    const { kind, place, look, degS, reliefHeight, rotation = 0 } = props;
+    const { km } = look;
 
     const gl = useThree(state => state.gl);
     const rasterData = useElevationRaster();
@@ -57,6 +61,7 @@ function GroundPrintComponent(props: IGroundPrintProps) {
         texture.minFilter = LinearMipmapLinearFilter;
         // seen at a slant towards the rim
         texture.anisotropy = gl.capabilities.getMaxAnisotropy();
+        texture.center.set(0.5, 0.5);
         const material = new MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: kind.TONE_MAPPED });
         const mesh = new Mesh(new BufferGeometry(), material);
         mesh.frustumCulled = false;
@@ -76,7 +81,7 @@ function GroundPrintComponent(props: IGroundPrintProps) {
     }, [kind, canvas, texture, km, look.color]);
 
     useLayoutEffect(() => {
-        const { nx, ny, places } = GroundPrintUtil.toGrid(kind, print);
+        const { nx, ny, places } = GroundPrintUtil.toGrid(kind, { ...place, km });
         const cap = GeoUtil.toSphereCapGeo(degS, 0);
         const vertexGeo = { ...cap };
         const positions = new Float32Array(places.length * 3);
@@ -103,7 +108,12 @@ function GroundPrintComponent(props: IGroundPrintProps) {
         mesh.geometry = geometry;
         previous.dispose();
         invalidate();
-    }, [mesh, kind, print, degS, reliefHeight, rasterData]);
+    }, [mesh, kind, place, km, degS, reliefHeight, rasterData]);
+
+    useLayoutEffect(() => {
+        texture.rotation = rotation;
+        invalidate();
+    }, [texture, rotation]);
 
     useLayoutEffect(() => {
         material.opacity = look.opacity;
