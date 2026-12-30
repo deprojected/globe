@@ -7,6 +7,7 @@ import SphereWallComponent from "./SphereWallComponent";
 import { IGlobeProps } from "./types/IGlobeProps";
 import { LoadProgressUtil } from "../utils/LoadProgressUtil";
 import { AssetUtil } from "../utils/AssetUtil";
+import { JsonLoader } from "../utils/JsonLoader";
 import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { ElevationUtil } from "../utils/ElevationUtil";
 import { ReliefUtil } from "../utils/ReliefUtil";
@@ -102,7 +103,7 @@ const loadElevation = async (maxTextureSize: number): Promise<[Texture, Texture]
  */
 function GlobeComponent(props: IGlobeProps) {
 
-    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, grain, tints, waterlines, waterlineColor, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
+    const { instant, degS, atmosphere, dayNight, gloss, reliefHeight, reliefShading, wash, washColor, grain, tints, waterlines, waterlineColor, waterlinesHatched, fillLayers, triangles, triangleFillOpacity, triangleFillColor, buffers, bufferFillOpacity, bufferFillColor, bufferFillFade, bufferFillFeature, completeCallback } = props;
 
     const { gl, invalidate } = useThree();
 
@@ -227,6 +228,48 @@ function GlobeComponent(props: IGlobeProps) {
     useEffect(() => {
         return () => waterlineMap?.dispose();
     }, [waterlineMap]);
+    /**
+     * the hatching in their place starts at the land, a mask of it is drawn when it is first shown
+     */
+    const [landMap, setLandMap] = useState<Texture>();
+    const isHatched = hasWaterlines && waterlinesHatched;
+    useEffect(() => {
+        if (!isHatched || landMap) {
+            return;
+        }
+        let cancelled = false;
+        const done = SceneWorkUtil.begin();
+        new JsonLoader().load(AssetUtil.url('images/custom.geo6.json')).then(countries => {
+            if (cancelled) {
+                return;
+            }
+            const start = performance.now();
+            const width = DeviceUtil.toTextureSize(GroundFillUtil.WIDTH_LARGE, GroundFillUtil.WIDTH_SMALL, gl.capabilities.maxTextureSize);
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = width / 2;
+            const land = WaterlineUtil.drawLand(canvas.getContext('2d', { willReadFrequently: true })!, countries, width, width / 2);
+            // released at once, not with the next garbage collection
+            canvas.width = canvas.height = 0;
+            const texture = WaterlineUtil.toLandTexture(land, width, width / 2, gl.capabilities.getMaxAnisotropy());
+            console.debug(`⚙ land for the hatching ${width} x ${width / 2} in ${(performance.now() - start).toFixed(0)} ms`);
+            waterlineUniforms.uLandMap.value = texture;
+            waterlineUniforms.uHatched.value = 1;
+            setLandMap(texture);
+            invalidate();
+        }).catch(e => console.error('failed to draw the hatched coasts', e)).finally(done);
+        return () => {
+            cancelled = true;
+            done();
+        };
+    }, [isHatched, landMap, waterlineUniforms, gl, invalidate]);
+    useEffect(() => {
+        waterlineUniforms.uHatched.value = waterlinesHatched && landMap ? 1 : 0;
+        invalidate();
+    }, [waterlinesHatched, landMap, waterlineUniforms, invalidate]);
+    useEffect(() => {
+        return () => landMap?.dispose();
+    }, [landMap]);
     /**
      * the paper grain (see PaperUtil), its noise is made when it is first shown
      */

@@ -54,6 +54,10 @@ export interface IGlobeProps {
     grain: number;
     waterlineColor: number;
     /**
+     * hatching in place of the lines (see WaterlineUtil)
+     */
+    waterlinesHatched: boolean;
+    /**
      * the geojson layers, their polygon fills are drawn onto the ground (see GroundFillUtil)
      */
     fillLayers?: IGeoJsonLayer[];

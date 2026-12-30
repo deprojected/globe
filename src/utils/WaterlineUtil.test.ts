@@ -13,6 +13,14 @@ describe('WaterlineUtil', () => {
         expect(opacities.slice(1).every((opacity, i) => opacity < opacities[i])).toBe(true);
     });
 
+    it('takes the borders between countries for land, not the coasts', () => {
+        // two countries side by side, their border and their coasts half covered, across the edge of the image too
+        const row = [255, 192, 255, 128, 0, 0, 128, 255];
+        const land = Uint8Array.from([...row, ...row, ...row]);
+        const closed = [255, 255, 255, 128, 0, 0, 128, 255];
+        expect([...WaterlineUtil.closeBorders(land, 8, 3)]).toEqual([...closed, ...closed, ...closed]);
+    });
+
     it('reads the distance to the coast from the image', async () => {
         const fs = 'node:fs';
         const { readFileSync } = await import(/* @vite-ignore */ fs);

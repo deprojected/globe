@@ -594,12 +594,19 @@ function StyleItemsComponent(props: IStyleItemsProps) {
             <Box>
                 <PageHead crumb="style › cartography" name="waterlines" onBack={back} eye={{ shown: waterlined, onToggle: toggleWaterlines }} />
                 <PaneSection title="look" />
-                <PanePercentRow label="opacity" title="opacity of the line next to the coast, those farther out are fainter" value={layers.waterlines} onChange={waterlines => onChange({ layers: { ...layers, waterlines } })} />
+                <PaneRow>
+                    <PaneLabel title="lines along the coasts, or hatching: short strokes from the coast out to sea with a thin line along the coast itself, as on maps of the 16th and 17th century">drawn as</PaneLabel>
+                    <PaneSelect aria-label="how the waterlines are drawn" value={layers.waterlinesHatched ? 'hatching' : 'lines'} onChange={e => onChange({ layers: { ...layers, waterlinesHatched: e.target.value === 'hatching' } })}>
+                        <option value="lines">lines</option>
+                        <option value="hatching">hatching</option>
+                    </PaneSelect>
+                </PaneRow>
+                <PanePercentRow label="opacity" title={layers.waterlinesHatched ? 'opacity of the strokes and the coastline' : 'opacity of the line next to the coast, those farther out are fainter'} value={layers.waterlines} onChange={waterlines => onChange({ layers: { ...layers, waterlines } })} />
                 <PaneRow>
                     <PaneLabel>color</PaneLabel>
                     <PaneColor label="waterlines color" title="color of the waterlines" value={layers.waterlineColor} onChange={waterlineColor => onChange({ layers: { ...layers, waterlineColor } })} />
                 </PaneRow>
-                <PaneNote>Fine lines along the coasts, one after the other out to sea, as on engraved maps.</PaneNote>
+                <PaneNote>{layers.waterlinesHatched ? 'Short strokes along the parallels, from the coast out to sea, as on maps of the 16th and 17th century.' : 'Fine lines along the coasts, one after the other out to sea, as on engraved maps.'}</PaneNote>
             </Box>
         );
     }

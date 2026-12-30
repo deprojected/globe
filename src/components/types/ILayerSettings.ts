@@ -73,6 +73,10 @@ export interface ILayerSettings {
      */
     waterlines: number;
     waterlineColor: number;
+    /**
+     * short strokes along the parallels and a thin coastline in place of the lines, as on older maps
+     */
+    waterlinesHatched: boolean;
 }
 
 /**
@@ -116,6 +120,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     waterlinesShown: false,
     waterlines: 0.5,
     waterlineColor: 0xffffff,
+    waterlinesHatched: false,
 };
 
 /**
