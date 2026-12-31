@@ -68,6 +68,18 @@ const PACE_SPREAD = 0.25;
  */
 const BOB = 2;
 
+/**
+ * the amount of waves (see ICreature.waves) up to which there are only those close by, with more the gaps between them fill and they reach further, up to this share further
+ */
+const CLOSE_AMOUNT = 0.5;
+const FURTHER = 0.9;
+
+/**
+ * adds a stroke along the parallel at a latitude, from a longitude to the east, without its parts on land or where it must not be
+ * drawn if there are more waves than its rank, 0..1; it takes its look out of the sequence given whether it is drawn or not, so the others stay as they are with more or fewer of them
+ */
+type TAddStroke = (lon: number, lat: number, length: number, rank: number, random: () => number, isFree?: (lon: number, lat: number) => boolean) => void;
+
 const toNormalLon = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180;
 
 /**
@@ -89,6 +101,11 @@ const toRandom = (seed: number) => () => {
  * @since 30.12.2026
  */
 export class WaveUtil {
+
+    /**
+     * the amount at first
+     */
+    static readonly DEFAULT_AMOUNT = CLOSE_AMOUNT;
 
     static readonly TEXTURE_WIDTH = LINE_LENGTH * TEXTURE_SCALE;
     static readonly TEXTURE_HEIGHT = LINES * LINE_HEIGHT * TEXTURE_SCALE;
@@ -164,8 +181,9 @@ float toWavePace( float phase ) {
      * the strokes around drawings, each a narrow strip along its parallel
      * @param unitKm the length of a unit in kilometers
      * @param isLand whether there is land at a place
+     * @param amount 0..1, how many of them, see ICreature.waves
      */
-    static toMesh(sources: IWaveSource[], unitKm: number, isLand: (lon: number, lat: number) => boolean): IMovingSignMesh {
+    static toMesh(sources: IWaveSource[], unitKm: number, isLand: (lon: number, lat: number) => boolean, amount = WaveUtil.DEFAULT_AMOUNT): IMovingSignMesh {
         const places: TLonLatUv[] = [];
         const indices: number[] = [];
         const phases: number[] = [];
@@ -173,15 +191,17 @@ float toWavePace( float phase ) {
             const random = toRandom(source.seed);
             // a sequence of its own, so the strokes do not depend on it
             const randomPhase = toRandom(source.seed + 1000);
+            // the ranks and the strokes further out as well
+            const randomMore = toRandom(source.seed + 2000);
             const unitDeg = unitKm / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD;
-            /**
-             * a stroke along the parallel at a latitude, from a longitude to the east, without its parts on land or where it must not be
-             */
-            const addStroke = (lon: number, lat: number, length: number, isFree?: (lon: number, lat: number) => boolean) => {
+            const addStroke: TAddStroke = (lon, lat, length, rank, random, isFree) => {
                 const lonPerUnit = unitDeg / Math.cos(lat * GeoUtil.GRAD_TO_RAD);
                 const line = Math.floor(random() * LINES);
-                const phase = randomPhase();
+                const phase = rank < CLOSE_AMOUNT ? randomPhase() : random();
                 const shift = random() * Math.max(0, LINE_LENGTH - length);
+                if (rank >= amount) {
+                    return;
+                }
                 const isWet = (x: number) => {
                     const at = toNormalLon(lon + x * lonPerUnit);
                     return (!isFree || isFree(at, lat)) && ![0, SHORE, -SHORE].some(y => isLand(at, lat + y * unitDeg));
@@ -222,44 +242,91 @@ float toWavePace( float phase ) {
                 }
             };
             if (Math.abs(source.lat) > POLAR_LAT) {
-                WaveUtil.addAround(source, unitDeg, random, addStroke);
+                WaveUtil.addAround(source, unitDeg, random, randomMore, addStroke);
             } else {
-                WaveUtil.addByFoot(source, unitDeg, random, addStroke);
+                WaveUtil.addByFoot(source, unitDeg, random, randomMore, addStroke);
             }
         });
         return { places, indices, phases, bobDeg: BOB * unitKm / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD };
     }
 
     /**
+     * the rank of a stroke close by, those far from the drawing go first when there are fewer
+     * @param away 0 by the drawing, 1 where the waves end
+     */
+    private static toRank(away: number, random: () => number): number {
+        return Math.min(0.999, 0.65 * random() + 0.35 * away) * CLOSE_AMOUNT;
+    }
+
+    /**
+     * the rank of a stroke that is only there with more waves
+     * @param away 0 where those close by end or in a gap between them, 1 where the last ones are
+     */
+    private static toFurtherRank(away: number, random: () => number): number {
+        return CLOSE_AMOUNT + (1 - CLOSE_AMOUNT) * Math.min(0.999, 0.35 * random() + 0.65 * away);
+    }
+
+    /**
      * rows of strokes around the lower part of a drawing and below it
      */
-    private static addByFoot({ lon, lat, width, height, west, east }: IWaveSource, unitDeg: number, random: () => number, addStroke: (lon: number, lat: number, length: number) => void): void {
+    private static addByFoot({ lon, lat, width, height, west, east }: IWaveSource, unitDeg: number, random: () => number, randomMore: () => number, addStroke: TAddStroke): void {
         const scale = Math.min(1, width / 500);
         const foot = height / 2;
         const above = Math.min(130, height * 0.36);
         const below = 45 + 50 * scale;
-        for (let y = foot - above; y < foot + below; y += 14 + 4 * random()) {
+        // strokes from one place of a row to another, further out than those close by
+        const addFurther = (y: number, from: number, to: number, toAway: (x: number) => number) => {
+            for (let x = from + 30 * randomMore(); x < to - 40;) {
+                const length = Math.max(MIN_LENGTH, Math.min(to - x, 45 + 110 * randomMore()));
+                const away = Math.max(0, Math.min(1, toAway(x + length / 2)));
+                const rowLat = lat - (y + 3 * randomMore()) * unitDeg;
+                if (randomMore() > 0.25 + 0.35 * away && Math.abs(rowLat) < 88) {
+                    addStroke(lon + x * unitDeg / Math.cos(rowLat * GeoUtil.GRAD_TO_RAD), rowLat, length, WaveUtil.toFurtherRank(away, randomMore), randomMore);
+                }
+                x += length + 14 + 44 * randomMore() * (0.4 + away);
+            }
+        };
+        const aside = 110 * (0.4 + 0.6 * scale);
+        for (let y = foot - above - 16; y > foot - above * (1 + FURTHER * 0.6); y -= 14 + 4 * randomMore()) {
+            const up = (foot - above - y) / (above * FURTHER * 0.6);
+            addFurther(y, west - aside * (1 - 0.5 * up), west + 30, () => up);
+            addFurther(y, east - 30, east + aside * (1 - 0.5 * up), () => up);
+        }
+        let y = foot - above;
+        for (; y < foot + below; y += 14 + 4 * random()) {
             // 0 at the foot, 1 where the waves end
             const away = y < foot ? (foot - y) / above : (y - foot) / below;
             const reach = (40 + 110 * Math.sqrt(1 - away)) * (0.4 + 0.6 * scale);
             const inset = y < foot ? 0 : (east - west) * 0.35 * away;
             const end = east - inset + reach * (0.5 + 0.5 * random());
-            for (let x = west + inset - reach * (0.5 + 0.5 * random()); x < end - 40;) {
+            const start = west + inset - reach * (0.5 + 0.5 * random());
+            for (let x = start; x < end - 40;) {
                 const aside = Math.max(0, west + inset - x, x - east + inset) / reach;
                 const length = Math.max(MIN_LENGTH, Math.min(end - x, 45 + 140 * random() * (1 - 0.5 * aside)));
                 const rowLat = lat - (y + 3 * random()) * unitDeg;
-                if (random() > 0.18 + 0.35 * aside + 0.25 * away && Math.abs(rowLat) < 88) {
-                    addStroke(lon + x * unitDeg / Math.cos(rowLat * GeoUtil.GRAD_TO_RAD), rowLat, length);
+                const isClose = random() > 0.18 + 0.35 * aside + 0.25 * away;
+                if (Math.abs(rowLat) < 88) {
+                    const rank = isClose ? WaveUtil.toRank(Math.max(aside, away), randomMore) : WaveUtil.toFurtherRank(0, randomMore);
+                    addStroke(lon + x * unitDeg / Math.cos(rowLat * GeoUtil.GRAD_TO_RAD), rowLat, length, rank, isClose ? random : randomMore);
                 }
                 x += length + 14 + 44 * random() * (0.4 + aside + away);
             }
+            const further = (60 + reach) * FURTHER;
+            addFurther(y, start - 14 - further, start - 14, x => (start - x) / further);
+            addFurther(y, end + 14, end + 14 + further, x => (x - end) / further);
+        }
+        for (; y < foot + below * (1 + FURTHER); y += 14 + 4 * randomMore()) {
+            const down = (y - foot - below) / (below * FURTHER);
+            const half = (east - west) * (0.25 - 0.1 * down) + 60 * (1 - down);
+            addFurther(y, (west + east) / 2 - half, (west + east) / 2 + half, () => down);
         }
     }
 
     /**
      * all around a drawing close to a pole, along the parallels, which are circles there
+     * with more of them only the gaps fill, further out they would cover the numbers of the hour dial
      */
-    private static addAround({ lon, lat, width, height }: IWaveSource, unitDeg: number, random: () => number, addStroke: (lon: number, lat: number, length: number, isFree: (lon: number, lat: number) => boolean) => void): void {
+    private static addAround({ lon, lat, width, height }: IWaveSource, unitDeg: number, random: () => number, randomMore: () => number, addStroke: TAddStroke): void {
         const reach = Math.hypot(width, height) / 2 * 0.85 + 50;
         const toDistance = (atLon: number, atLat: number) => GreatCircleUtil.toDistanceKm({ lon, lat }, { lon: atLon, lat: atLat }) / GreatCircleUtil.EARTH_RADIUS_KM * GeoUtil.RAD_TO_GRAD / unitDeg;
         const isFree = (atLon: number, atLat: number) => toDistance(atLon, atLat) < reach;
@@ -273,7 +340,10 @@ float toWavePace( float phase ) {
                 const at = start + x / around * 360;
                 const away = toDistance(at + length / around * 180, rowLat) / reach;
                 if (random() > 0.2 + 0.4 * away) {
-                    addStroke(at, rowLat, length, isFree);
+                    addStroke(at, rowLat, length, WaveUtil.toRank(Math.min(1, away), randomMore), random, isFree);
+                } else {
+                    // evenly up to the largest amount, as there are none further out
+                    addStroke(at, rowLat, length, WaveUtil.toFurtherRank(randomMore(), randomMore), randomMore, isFree);
                 }
                 x += length + 16 + 40 * random();
             }

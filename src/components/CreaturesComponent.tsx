@@ -33,7 +33,7 @@ const MIN_PERCENT = CreatureUtil.MIN_SIZE * 100;
 const MAX_PERCENT = CreatureUtil.MAX_SIZE * 100;
 
 /**
- * the section of the ships and sea creatures in the content tab: each can be hidden, moved, resized and put back
+ * the section of the ships and sea creatures in the content tab: each can be hidden, moved, resized, given more or fewer waves and put back
  * their overall size and look are part of the style (see StyleItemsComponent)
  *
  * @author deprojected
@@ -74,7 +74,7 @@ function CreaturesComponent(props: ICreaturesProps) {
             {open ? (
                 <>
                     {creatures.map(creature => {
-                        const { id, lon, lat, scale, visible } = creature;
+                        const { id, lon, lat, scale, waves, visible } = creature;
                         const { name, scale: firstScale } = CreatureUtil.toDrawing(creature);
                         const percent = Math.round(scale / firstScale * 100);
                         const setPercent = (percent: number) => change(id, { scale: firstScale * percent / 100 });
@@ -108,16 +108,22 @@ function CreaturesComponent(props: ICreaturesProps) {
                                     <Box component="span" sx={{ color: PANEL_TEXT_DIM, width: 12 }}>%</Box>
                                 </PaneRow>
                                 <PaneRow>
+                                    <PaneLabel title="how many waves there are around it, 0 % for none, 50 % at first; the more, the closer together and the further out">waves</PaneLabel>
+                                    <PaneSlider min={0} max={100} step={5} value={Math.round(waves * 100)} aria-label={`waves around the ${name}`} onChange={(_e, v) => change(id, { waves: (v as number) / 100 })} />
+                                    <PaneNumberField label={`waves around the ${name} in percent`} min={0} max={100} step={1} value={Math.round(waves * 100)} width={64} onChange={v => change(id, { waves: v / 100 })} />
+                                    <Box component="span" sx={{ color: PANEL_TEXT_DIM, width: 12 }}>%</Box>
+                                </PaneRow>
+                                <PaneRow>
                                     <PaneLabel title="where its middle is">place</PaneLabel>
                                     <Box component="span" sx={{ flex: 1, color: PANEL_TEXT_DIM, fontSize: '13px' }}>{GroundLabelUtil.formatCoordinates(lon, lat)}</Box>
-                                    <Button disabled={CreatureUtil.isInPlace(creature)} title="back to its first place and size" onClick={() => onChange(creatures.map(c => c.id === id ? reset(c) : c))}>reset</Button>
+                                    <Button disabled={CreatureUtil.isInPlace(creature)} title="back to its first place, size and waves" onClick={() => onChange(creatures.map(c => c.id === id ? reset(c) : c))}>reset</Button>
                                 </PaneRow>
                             </PaneFoldingItem>
                         );
                     })}
                     {moved.length > 1 ? (
                         <Box sx={{ mt: '6px' }}>
-                            <Button fullWidth title="all back to their first places and sizes" onClick={() => onChange(creatures.map(reset))}>reset all</Button>
+                            <Button fullWidth title="all back to their first places, sizes and waves" onClick={() => onChange(creatures.map(reset))}>reset all</Button>
                         </Box>
                     ) : null}
                     <PaneNote>Their overall size, color and opacity are set in style, under cartography.</PaneNote>

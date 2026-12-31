@@ -121,18 +121,18 @@ export class CreatureUtil {
     }
 
     /**
-     * where it is at first, in its first size
+     * where it is at first, in its first size, with the waves it has at first
      */
     static toDefault({ id, lon, lat, scale }: ICreatureDrawing): ICreature {
-        return { id, lon, lat, scale, visible: true };
+        return { id, lon, lat, scale, waves: WaveUtil.DEFAULT_AMOUNT, visible: true };
     }
 
     /**
-     * whether it is where it was at first, in its first size
+     * whether it is as it was at first: its place, its size and its waves
      */
     static isInPlace(creature: ICreature): boolean {
         const { lon, lat, scale } = CreatureUtil.toDrawing(creature);
-        return Math.abs(creature.lon - lon) < SAME_DEG && Math.abs(creature.lat - lat) < SAME_DEG && Math.abs(creature.scale / scale - 1) < 0.001;
+        return Math.abs(creature.lon - lon) < SAME_DEG && Math.abs(creature.lat - lat) < SAME_DEG && Math.abs(creature.scale / scale - 1) < 0.001 && Math.abs(creature.waves - WaveUtil.DEFAULT_AMOUNT) < 0.001;
     }
 
     /**
@@ -142,11 +142,13 @@ export class CreatureUtil {
         return CreatureUtil.DRAWINGS.map(drawing => {
             const start = CreatureUtil.toDefault(drawing);
             const value = Array.isArray(stored) ? stored.find(v => v?.id === drawing.id) : undefined;
-            const { scale, visible } = value ?? {};
+            const { scale, waves, visible } = value ?? {};
             return {
                 id: drawing.id,
                 ...CreatureUtil.toPlace(GroundPrintUtil.sanitize({ DEFAULT: { lon: start.lon, lat: start.lat } }, value)),
                 scale: Number.isFinite(scale) ? Math.max(CreatureUtil.MIN_SIZE * start.scale, Math.min(CreatureUtil.MAX_SIZE * start.scale, scale)) : start.scale,
+                // none stored: moved before they could be set
+                waves: Number.isFinite(waves) ? Math.max(0, Math.min(1, waves)) : start.waves,
                 visible: visible !== false,
             };
         });
@@ -235,16 +237,16 @@ export class CreatureUtil {
     }
 
     /**
-     * the waves around them, on the sea only, all of the same size, which goes with the size set for all
+     * the waves around them, on the sea only, all of the same size, which goes with the size set for all, as many as set for each
      */
     static toWaves(creatures: ICreature[], km: number, land: ILandArea[]): IMovingSignMesh {
         const unitKm = km / UNITS;
         const meshes = creatures.map(creature => {
             const drawing = CreatureUtil.toDrawing(creature);
-            const { scale } = creature;
+            const { scale, waves } = creature;
             const near = LandUtil.toNear(land, creature, WAVES_DEG);
             const source = { lon: creature.lon, lat: creature.lat, seed: CreatureUtil.DRAWINGS.indexOf(drawing) + 1, width: drawing.width * scale, height: drawing.height * scale, west: drawing.west * scale, east: drawing.east * scale };
-            return WaveUtil.toMesh([source], unitKm, (lon, lat) => LandUtil.isLand(near, lon, lat));
+            return WaveUtil.toMesh([source], unitKm, (lon, lat) => LandUtil.isLand(near, lon, lat), waves);
         });
         let first = 0;
         const indices = meshes.flatMap(({ places, indices }) => {

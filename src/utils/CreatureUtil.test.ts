@@ -95,14 +95,24 @@ describe('CreatureUtil', () => {
         const stored = [{ id: 'seacow', lon: 100, lat: -90, scale: 9, visible: false }, { id: 'seal', lon: 'east', scale: 0.7 }, { id: 'unknown', lon: 1, lat: 1 }, null];
         const loaded = CreatureUtil.sanitize(stored);
         expect(loaded.map(({ id }) => id)).toEqual(CreatureUtil.DRAWINGS.map(({ id }) => id));
-        expect(loaded.find(({ id }) => id === 'seacow')).toEqual({ id: 'seacow', lon: 100, lat: -89.9, scale: 0.85 * CreatureUtil.MAX_SIZE, visible: false });
+        expect(loaded.find(({ id }) => id === 'seacow')).toEqual({ id: 'seacow', lon: 100, lat: -89.9, scale: 0.85 * CreatureUtil.MAX_SIZE, waves: 0.5, visible: false });
         const seal = loaded.find(({ id }) => id === 'seal')!;
-        expect(seal).toEqual({ id: 'seal', lon: 95, lat: -20, scale: 0.7, visible: true });
+        expect(seal).toEqual({ id: 'seal', lon: 95, lat: -20, scale: 0.7, waves: 0.5, visible: true });
         expect(loaded.filter(c => !CreatureUtil.isInPlace(c))).toHaveLength(2);
         // a size from before it was stored as a multiple of the size of all is left out
         expect(CreatureUtil.sanitize([{ id: 'ray', lon: -17.49, lat: -15, size: 1.5 }]).every(CreatureUtil.isInPlace)).toBe(true);
         const [smaller] = CreatureUtil.sanitize([{ id: 'lobster', lon: 0, lat: 89.9, scale: 0.26 }]).filter(({ id }) => id === 'lobster');
         expect(CreatureUtil.isInPlace(smaller)).toBe(false);
+    });
+
+    it('has waves of its own, as many as set for it, stored once they are changed', () => {
+        const all = CreatureUtil.sanitize([{ id: 'seal', waves: 0 }, { id: 'ray', waves: 7 }, { id: 'seacow', waves: 'many' }]);
+        const wavesOf = (id: string) => all.find(c => c.id === id)!.waves;
+        expect(['seal', 'ray', 'seacow', 'lobster'].map(wavesOf)).toEqual([0, 1, 0.5, 0.5]);
+        expect(all.filter(c => !CreatureUtil.isInPlace(c)).map(({ id }) => id).sort()).toEqual(['ray', 'seal']);
+        const count = (waves: number) => CreatureUtil.toWaves([{ ...all[0], waves }], 1000, []).places.length;
+        expect(count(0)).toBe(0);
+        expect(count(1)).toBeGreaterThan(count(0.5));
     });
 
     it('is hidden where a symbology was stored before there were any, in the color of its scale bar', () => {

@@ -46,6 +46,25 @@ describe('WaveUtil', () => {
         expect(fewer[1][0][1] - fewer[0][0][1]).toBeCloseTo(all[1][0][1] - all[0][0][1], 9);
     });
 
+    it('has more or fewer of them by the amount, the ones there stay as they are', () => {
+        [SOURCE, { ...SOURCE, lat: 89 }].forEach(source => {
+            const strokes = [0, 0.2, 0.5, 0.7, 1].map(amount => {
+                const { places, phases } = WaveUtil.toMesh([source], UNIT_KM, none, amount);
+                return new Set(places.map((place, i) => [...place, phases[i]].join()));
+            });
+            expect(strokes[0].size).toBe(0);
+            for (let i = 1; i < strokes.length; i++) {
+                expect(strokes[i].size).toBeGreaterThan(strokes[i - 1].size * 1.1);
+                expect([...strokes[i - 1]].every(vertex => strokes[i].has(vertex))).toBe(true);
+            }
+        });
+        // and they reach further
+        const [some, all] = [0.5, 1].map(amount => WaveUtil.toMesh([SOURCE], UNIT_KM, none, amount).places);
+        expect(Math.min(...all.map(([lon]) => lon))).toBeLessThan(Math.min(...some.map(([lon]) => lon)) - 0.5);
+        expect(Math.min(...all.map(([, lat]) => lat))).toBeLessThan(Math.min(...some.map(([, lat]) => lat)) - 0.5);
+        expect(WaveUtil.toMesh([SOURCE], UNIT_KM, none)).toEqual(WaveUtil.toMesh([SOURCE], UNIT_KM, none, 0.5));
+    });
+
     it('gives each stroke one phase, for all its vertices', () => {
         const { places, phases, bobDeg } = WaveUtil.toMesh([SOURCE], UNIT_KM, none);
         expect(phases).toHaveLength(places.length);
