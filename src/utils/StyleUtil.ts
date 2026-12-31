@@ -447,6 +447,8 @@ export class StyleUtil {
             layers: builtInLayers(VINTAGE_LAYERS),
             symbology: {
                 ...ATLAS_SYMBOLOGY,
+                // the labels placed by hand in the typeface of the names on the ground
+                label: { ...ATLAS_SYMBOLOGY.label, symbols: { ...ATLAS_SYMBOLOGY.label.symbols, text: { ...ATLAS_SYMBOLOGY.label.symbols.text, font: 'fell' } } },
                 scaleBar: { shown: true, color: 0x624627, opacity: 0.8, km: 2000, font: 'fell' },
                 tintKey: { shown: true, color: INK, opacity: 0.9, km: 1500, font: 'fell' },
                 compassRose: { shown: true, color: 0x5c452b, opacity: 0.85, lineOpacity: 0.45, km: 2000, reachKm: CompassRoseUtil.TO_LAND, font: 'fell' },

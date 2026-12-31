@@ -246,9 +246,9 @@ describe('StyleUtil', () => {
         expect(StyleUtil.sanitize({ name: 'mine', display: { ...earlier, waterlines: 0 } })!.display).toMatchObject({ waterlinesShown: false, waterlines: 0.5 });
     });
 
-    it('writes vintage alone in the old typeface, names and prints, and keeps it when stored', () => {
-        const isFell = ({ layers, symbology: { scaleBar, tintKey, compassRose, hourDial } }: IStyle) => [
-            ...layers.filter(l => l.builtIn !== 'mgrs').map(l => l.look.areaLabels.font), ...[scaleBar, tintKey, compassRose, hourDial].map(({ font }) => font),
+    it('writes vintage alone in the old typeface, names, labels and prints, and keeps it when stored', () => {
+        const isFell = ({ layers, symbology: { label, scaleBar, tintKey, compassRose, hourDial } }: IStyle) => [
+            ...layers.filter(l => l.builtIn !== 'mgrs').map(l => l.look.areaLabels.font), ...[label.symbols.text, scaleBar, tintKey, compassRose, hourDial].map(({ font }) => font),
         ].map(font => font === 'fell');
         StyleUtil.BUILT_IN.forEach(style => expect(new Set(isFell(style))).toEqual(new Set([style.id === 'vintage'])));
         const vintage = StyleUtil.BUILT_IN.find(s => s.id === 'vintage')!;
