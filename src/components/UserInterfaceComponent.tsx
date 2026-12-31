@@ -716,8 +716,9 @@ function UserInterfaceComponent() {
       pathDate: framePathDate,
       progress: frameProgress ?? spanProgress,
       credit,
+      cartouche: layers.cartouche,
     };
-  }, [sceneProps.instant, sceneProps.degS, layers.fov, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit]);
+  }, [sceneProps.instant, sceneProps.degS, layers.fov, title, subtitle, frameFlight, framePathDate, keyFlights, keySpans, frameProgress, credit, layers.cartouche]);
   useEffect(() => {
     ScreenshotUtil.getInstance().setFrameInfo(frameInfo);
   }, [frameInfo]);

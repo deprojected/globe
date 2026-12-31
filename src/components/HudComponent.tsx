@@ -3,11 +3,11 @@ import { FrameInfoUtil, IFrameInfo, IFrameView } from "../utils/FrameInfoUtil";
 import { CaptureFrameUtil } from "../utils/CaptureFrameUtil";
 import { useCaptureSize } from "../utils/useCaptureSize";
 import { KeyframeUtil } from "../utils/KeyframeUtil";
-import { useHudFont } from "../utils/FontUtil";
+import { useTextFonts } from "../utils/FontUtil";
 import { IViewApi } from "./types/IControlsProps";
 
 /**
- * the frame info over the scene, in the area captured into frames: title, instruments (azimuth, polar angle, curvature, field of view), time, signature and the moon's phase, as they appear in captured frames (see FrameInfoUtil)
+ * the frame info over the scene, in the area captured into frames: title, instruments (azimuth, polar angle, curvature, field of view), time, signature and the moon's phase, or a cartouche in their place, as they appear in captured frames (see FrameInfoUtil)
  * drawn with the same functions as the captured frames (see ScreenshotUtil), so position, size and lines match the output
  * covers the same area as the scene canvas (both fill their parent) and follows its size, clicks go through to the scene
  *
@@ -48,7 +48,7 @@ function HudComponent(props: { frameInfo: IFrameInfo, getViewApi: () => IViewApi
     }, [getViewApi]);
 
     // canvas text does not wait for the font, draw again once it is there
-    const fontLoaded = useHudFont();
+    const fontLoaded = useTextFonts(frameInfo.cartouche ? ['fell'] : ['hud']);
 
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);

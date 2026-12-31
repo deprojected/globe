@@ -55,7 +55,7 @@ describe('StyleUtil', () => {
         const style = StyleUtil.capture('mine', toState({ ...DEFAULT_LAYER_SETTINGS, rotation: false, wash: 0.4 }, layers.map(l => l.id === 'rivers' ? { ...l, visible: !l.visible } : l), {
             flights: [flight('a.kml'), flight('b.kml', false)], labels: [label], circles: [circle], triangles: [triangle], eclipses: [solar, lunar],
         }));
-        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, grain: 0, wash: 0.4, waterlinesHatched: false, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
+        expect(style.display).toEqual({ dayNight: true, terminator: true, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 1, reliefShading: 1, grain: 0, wash: 0.4, waterlinesHatched: false, cartouche: false, washColor: 0xffffff, tintsShown: false, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0xffffff });
         expect(style.layers.map(l => l.builtIn ?? l.fileName)).toEqual(['mgrs', 'oceans', 'countries', 'cities', 'dateline', 'circles', 'graticule', 'rivers', 'contours', 'depths', 'cables.geojson']);
         expect(style.layers[10].look).not.toHaveProperty('features');
         expect(style.layers[10].look).not.toHaveProperty('visible');
@@ -262,6 +262,12 @@ describe('StyleUtil', () => {
         expect(StyleUtil.BUILT_IN.filter(({ display }) => display.waterlinesHatched).map(({ id }) => id)).toEqual(['vintage']);
         const { waterlinesHatched, ...earlier } = StyleUtil.BUILT_IN.find(s => s.id === 'vintage')!.display;
         expect(StyleUtil.sanitize({ name: 'mine', display: earlier })!.display).toMatchObject({ waterlinesShown: true, waterlinesHatched: false });
+    });
+
+    it('has the cartouche in vintage alone, a style saved before there was one has the instruments', () => {
+        expect(StyleUtil.BUILT_IN.filter(({ display }) => display.cartouche).map(({ id }) => id)).toEqual(['vintage']);
+        const { cartouche, ...earlier } = StyleUtil.BUILT_IN.find(s => s.id === 'vintage')!.display;
+        expect(StyleUtil.sanitize({ name: 'mine', display: earlier })!.display.cartouche).toBe(false);
     });
 
     it('has the wind of satellite in slate, hidden', () => {

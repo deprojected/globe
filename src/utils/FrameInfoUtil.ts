@@ -1,3 +1,4 @@
+import { CartoucheUtil } from "./CartoucheUtil";
 import { HUD_FONT_FAMILY } from "./FontUtil";
 import { HUD_ALPHA, HUD_COLOR, HUD_DIM_ALPHA, HUD_GAUGE_SPACE, HUD_MARGIN_X, HUD_MARGIN_Y, SIGNATURE, applyHudShadow, setLetterSpacing } from "./HudStyle";
 import { MOON_DISC_RADIUS, MoonPhaseUtil } from "./MoonPhaseUtil";
@@ -42,6 +43,10 @@ export interface IFrameInfo {
      * the source of data shown in the frame (i.e. the wind's, see WindUtil.toCredit), drawn after the signature, nothing where not set
      */
     credit?: string;
+    /**
+     * a cartouche in place of the instruments (see ILayerSettings.cartouche and CartoucheUtil)
+     */
+    cartouche?: boolean;
 }
 
 /**
@@ -194,6 +199,11 @@ export class FrameInfoUtil {
      * draw everything onto a frame of the given size (in layout units, the context scaled to the output, see CaptureFrameUtil.toLayout)
      */
     static draw(context: CanvasRenderingContext2D, info: IFrameInfo, view: IFrameView, width: number, height: number): void {
+
+        if (info.cartouche) {
+            CartoucheUtil.draw(context, FrameInfoUtil.toTitle(info), FrameInfoUtil.toTime(info.instant), info.instant, info.progress, info.credit, width, height);
+            return;
+        }
 
         context.save();
         applyHudShadow(context);

@@ -77,6 +77,10 @@ export interface ILayerSettings {
      * short strokes along the parallels and a thin coastline in place of the lines, as on older maps
      */
     waterlinesHatched: boolean;
+    /**
+     * the frame info as a cartouche, the framed title of an old map, in place of the instruments (see CartoucheUtil)
+     */
+    cartouche: boolean;
 }
 
 /**
@@ -121,6 +125,7 @@ export const DEFAULT_LAYER_SETTINGS: ILayerSettings = {
     waterlines: 0.5,
     waterlineColor: 0xffffff,
     waterlinesHatched: false,
+    cartouche: false,
 };
 
 /**

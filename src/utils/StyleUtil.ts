@@ -22,7 +22,7 @@ import { EclipseUtil, IEclipse } from "./EclipseUtil";
 /**
  * the display settings a style holds, the rotation is not among them (it changes how the globe moves, not how it looks)
  */
-export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'gloss', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'grain', 'tintsShown', 'tints', 'waterlinesShown', 'waterlines', 'waterlineColor', 'waterlinesHatched'] as const;
+export const STYLE_DISPLAY_KEYS = ['dayNight', 'terminator', 'atmosphere', 'gloss', 'axis', 'storms', 'reliefHeight', 'reliefShading', 'wash', 'washColor', 'grain', 'tintsShown', 'tints', 'waterlinesShown', 'waterlines', 'waterlineColor', 'waterlinesHatched', 'cartouche'] as const;
 export type TStyleDisplayKey = typeof STYLE_DISPLAY_KEYS[number];
 /**
  * the storms are missing in styles saved before they were part of them, such a style leaves them as they are
@@ -372,7 +372,7 @@ export class StyleUtil {
      * satellite: the look of the photographic globe with day and night, the layers in their default style, the storms and the wind shown, the wind faint at all levels
      * atlas: a globe on a desk, daylight everywhere and glossy, the countries in map colors with a band along their borders, waterlines along the coasts, dark cities, rivers in dark blue by rank, the names of all layers on the ground (the oceans' and rivers' in dark blue, the graticule's and circles' on their lines), the wind and the clouds hidden, faint and dark once they are shown
      * physical: atlas colored by elevation (see HypsometricUtil) with its key, contours and depth lines along the steps, the countries as thin borders without fills
-     * vintage: an old map in brown ink on parchment with a paper grain, written in an old typeface, the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), hatched coasts, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
+     * vintage: an old map in brown ink on parchment with a paper grain, written in an old typeface, the frame info in a cartouche (see CartoucheUtil), the mountains drawn as small peaks (see MountainUtil), ships and creatures on the seas (see CreatureUtil), hatched coasts, the seas, tropics and polar circles named in latin, land and sea in plain fills instead of the image, no cities, no borders and no names of countries
      * slate: a reduced display, the land plain grey on dark blue water, no color image, the terrain to scale, day and night, no names and no weather
      */
     /**
@@ -400,7 +400,7 @@ export class StyleUtil {
             id: 'atlas',
             name: 'atlas',
             builtIn: true,
-            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, grain: 0, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.5, waterlineColor: 0x1b2246, waterlinesHatched: false },
+            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.15, reliefShading: 0.25, wash: 0.9, washColor: 0xffffff, grain: 0, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.5, waterlineColor: 0x1b2246, waterlinesHatched: false, cartouche: false },
             layers: builtInLayers(ATLAS_LAYERS),
             symbology: ATLAS_SYMBOLOGY,
             visibility: emptyVisibility(),
@@ -410,7 +410,7 @@ export class StyleUtil {
             name: 'physical',
             builtIn: true,
             // colored by elevation, with more relief than atlas
-            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, grain: 0, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246, waterlinesHatched: false },
+            display: { dayNight: false, terminator: false, atmosphere: true, gloss: true, axis: false, storms: false, reliefHeight: 0.3, reliefShading: 0.5, wash: 0, washColor: 0xffffff, grain: 0, tintsShown: true, tints: 1, waterlinesShown: false, waterlines: 0.5, waterlineColor: 0x1b2246, waterlinesHatched: false, cartouche: false },
             layers: builtInLayers({
                 ...ATLAS_LAYERS,
                 // stronger than in atlas, over the colors
@@ -443,7 +443,7 @@ export class StyleUtil {
             name: 'vintage',
             builtIn: true,
             // paper instead of varnish, nearly flat, the mountains are drawn
-            display: { dayNight: false, terminator: false, atmosphere: false, gloss: false, axis: false, storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), reliefShading: 0.1, wash: 1, washColor: PARCHMENT, grain: 0.2, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.55, waterlineColor: FADED_INK, waterlinesHatched: true },
+            display: { dayNight: false, terminator: false, atmosphere: false, gloss: false, axis: false, storms: false, reliefHeight: ElevationUtil.toReliefHeight(1), reliefShading: 0.1, wash: 1, washColor: PARCHMENT, grain: 0.2, tintsShown: false, tints: 1, waterlinesShown: true, waterlines: 0.55, waterlineColor: FADED_INK, waterlinesHatched: true, cartouche: true },
             layers: builtInLayers(VINTAGE_LAYERS),
             symbology: {
                 ...ATLAS_SYMBOLOGY,

@@ -2,7 +2,7 @@ import { Box } from "@mui/material";
 import { useState } from "react";
 import { ElevationUtil } from "../utils/ElevationUtil";
 import { IStyleState } from "../utils/StyleUtil";
-import { Pane, PaneColor, PaneFactorRow, PaneGroupHead, PanePercentRow, PaneToggleChip } from "./PaneUi";
+import { Pane, PaneColor, PaneFactorRow, PaneGroupHead, PaneLabel, PanePercentRow, PaneRow, PaneSelect, PaneToggleChip } from "./PaneUi";
 import StyleItemsComponent from "./StyleItemsComponent";
 import { ILayerSettings, TLayerAmountKey, TLayerKey } from "./types/ILayerSettings";
 
@@ -101,6 +101,13 @@ function StylePanelComponent(props: IStylePanelProps) {
                                         ) : undefined}
                                     />
                                 ))}
+                                <PaneRow>
+                                    <PaneLabel title="what is written over the scene and into captured frames: the instruments of the view with title, time and moon, or a cartouche, the framed title of an old map, with title, time and moon">frame info</PaneLabel>
+                                    <PaneSelect aria-label="frame info" value={layers.cartouche ? 'cartouche' : 'instruments'} onChange={e => onLayersChange({ ...layers, cartouche: e.target.value === 'cartouche' })}>
+                                        <option value="instruments">instruments</option>
+                                        <option value="cartouche">cartouche</option>
+                                    </PaneSelect>
+                                </PaneRow>
                             </Box>
                         ) : null}
                     </>
