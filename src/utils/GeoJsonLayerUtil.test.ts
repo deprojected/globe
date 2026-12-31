@@ -142,19 +142,14 @@ describe('GeoJsonLayerUtil', () => {
         [[-82.2, 45.75], [-87.9, 41.8], [53, 43.7], [49.5, 40.4], [49.4, 36.9]].forEach(([lon, lat]) => expect(isCountry(lon, lat)).toBe(true));
     });
 
-    it('names the southern land alone in latin, the other countries still by their own names when picked', async () => {
-        const fs = 'node:fs';
-        const { readFileSync } = await import(/* @vite-ignore */ fs);
-        const { features } = JSON.parse(readFileSync('public/images/custom.geo6.json', 'utf8'));
-        expect(features.flatMap(({ properties }: any) => properties.latin ? [[properties.name, properties.latin]] : [])).toEqual([['Antarctica', 'Terra Australis Incognita']]);
-        const look = StyleUtil.BUILT_IN.find(({ id }) => id === 'vintage')!.layers.find(l => l.builtIn === 'countries')!.look;
-        expect(look).toMatchObject({ labelField: 'latin', areaLabels: { shown: true } });
-        const nameOf = (name: string, labelField: string | undefined) => GeoJsonLayerUtil.toFeatureName({ builtIn: 'countries', labelField }, features.find(({ properties }: any) => properties.name === name));
-        expect(nameOf('Antarctica', 'latin')).toBe('Terra Australis Incognita');
-        expect(nameOf('Germany', 'latin')).toBe('Germany');
-        expect(nameOf('Germany', undefined)).toBeUndefined();
+    it('names no country in the style vintage, those stored with a label field they no longer have still go by their own names when picked', () => {
+        const { look } = StyleUtil.BUILT_IN.find(({ id }) => id === 'vintage')!.layers.find(l => l.builtIn === 'countries')!;
+        expect(look).toMatchObject({ labelField: 'short', areaLabels: { shown: false } });
+        const feature = { geometry: { type: 'Point' as const, coordinates: [0, 0] }, properties: { name: 'Antarctica', short: 'Antarctica', latin: ' ' } };
+        expect(GeoJsonLayerUtil.toFeatureName({ builtIn: 'countries', labelField: 'latin' }, feature)).toBe('Antarctica');
+        expect(GeoJsonLayerUtil.toFeatureName({ builtIn: 'countries', labelField: undefined }, feature)).toBeUndefined();
         // an uploaded layer has no other field to go by
-        expect(GeoJsonLayerUtil.toFeatureName({ labelField: 'latin' }, { geometry: { type: 'Point', coordinates: [0, 0] }, properties: { name: 'x', latin: ' ' } })).toBeUndefined();
+        expect(GeoJsonLayerUtil.toFeatureName({ labelField: 'latin' }, feature)).toBeUndefined();
     });
 
     it('has latin names for all oceans, seas and lakes, those of the style vintage', async () => {

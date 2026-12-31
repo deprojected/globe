@@ -499,7 +499,7 @@ export class GeoJsonLayerUtil {
 
     /**
      * the name of a feature by its layer's label field, undefined without one
-     * a feature of a built-in layer without a value there goes by the name it has at first: only one of the countries has a latin name, the others can be picked all the same
+     * a feature of a built-in layer without a value there goes by the name it has at first: the countries were stored with the field "latin" while antarctica had a latin name in vintage, they can be picked all the same
      */
     static toFeatureName(layer: Pick<IGeoJsonLayer, 'labelField' | 'builtIn'>, feature: IGeoJsonLayerFeature): string | undefined {
         if (!layer.labelField) {
@@ -559,7 +559,6 @@ export class GeoJsonLayerUtil {
             kind: 'polygon',
             path: 'images/custom.geo6.json',
             style: {
-                // latin: that of the southern land alone (see scripts/name-seas-latin.mjs)
                 // the short names, i.e. "DR Congo", "Bosnia & Herz.", "Solomon Is." (the full ones are in name)
                 labelField: 'short',
                 symbol: { type: 'fill', color: 0xaaaaaa, opacity: 0, bandOpacity: 0.8, bandWidth: 0, outline: { color: 0x878787, opacity: 0.33, width: 1, dashed: false }, outlineFromFill: false },
