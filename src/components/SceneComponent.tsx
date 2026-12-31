@@ -216,7 +216,7 @@ function SceneComponent(props: ISceneProps) {
 
                     {/* the mountains as small drawings, below all lines and names, unmounted when off */}
                     {
-                        globeComplete && symbology.mountains.shown ? <MountainComponent look={symbology.mountains} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
+                        globeComplete && symbology.mountains.shown ? <MountainComponent look={symbology.mountains} instant={instant} frame={frame} degS={degS} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} /> : null
                     }
 
                     {/* ships and sea creatures on the oceans, unmounted when off */}

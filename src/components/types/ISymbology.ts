@@ -139,6 +139,13 @@ export interface ICompassRoseLook extends IGroundPrintLook {
     reachKm: number;
 }
 
+export interface IMountainLook extends IGroundPrintLook {
+    /**
+     * 0..1, how fast the smoke of the volcanoes moves from frame to frame of a key sequence, 0 for still smoke (see SmokeUtil)
+     */
+    motion: number;
+}
+
 export interface ICreatureLook extends IGroundPrintLook {
     /**
      * 0..1, how fast the waves around them move from frame to frame of a key sequence, 0 for still ones (see WaveUtil.toSeconds)
@@ -184,7 +191,7 @@ export interface ISymbology {
     /**
      * the mountains as small drawings, its km is about the width of one (see MountainUtil)
      */
-    mountains: IGroundPrintLook;
+    mountains: IMountainLook;
     /**
      * ships and sea creatures on the oceans (see CreatureUtil)
      */

@@ -4,12 +4,17 @@ import { CanvasTexture, LinearMipmapLinearFilter } from "three";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
 import { MountainUtil, TMountain, TVolcano } from "../utils/MountainUtil";
 import { SceneWorkUtil } from "../utils/SceneWorkUtil";
+import { WaveUtil } from "../utils/WaveUtil";
 import GroundSignsComponent from "./GroundSignsComponent";
-import { IGroundPrintLook } from "./types/ISymbology";
+import { IMountainLook } from "./types/ISymbology";
 
 export interface IMountainProps {
-    look: IGroundPrintLook;
+    look: IMountainLook;
     instant: number;
+    /**
+     * the frame of the key sequence shown, the smoke of the volcanoes moves with it, see ISceneProps.frame
+     */
+    frame?: number;
     degS: number;
     /**
      * share of the terrain's relief, see GeoUtil.toTerrainHeight
@@ -24,7 +29,7 @@ export interface IMountainProps {
 const RENDER_ORDER = 2.5;
 
 /**
- * the mountains and volcanoes as on old maps, small drawings lying on the ground (see MountainUtil)
+ * the mountains and volcanoes as on old maps, small drawings lying on the ground (see MountainUtil), the volcanoes with moving smoke (see SmokeUtil)
  * where signs overlap, the southern one covers what is behind it: it is drawn first and keeps its pixels (see GroundSignsComponent)
  *
  * @author deprojected
@@ -32,8 +37,8 @@ const RENDER_ORDER = 2.5;
  */
 function MountainComponent(props: IMountainProps) {
 
-    const { look, instant, degS, reliefHeight, dayNight } = props;
-    const { km } = look;
+    const { look, instant, frame, degS, reliefHeight, dayNight } = props;
+    const { km, motion } = look;
 
     const gl = useThree(state => state.gl);
 
@@ -73,7 +78,7 @@ function MountainComponent(props: IMountainProps) {
 
     const signs = useMemo(() => places ? MountainUtil.toMesh(MountainUtil.toSigns(places.mountains, km, places.volcanoes)) : undefined, [places, km]);
 
-    return signs ? <GroundSignsComponent signs={signs} texture={texture} covered="texel.r" ink="texel.g" stencilRef={LineStencilUtil.MOUNTAIN_REF} renderOrder={RENDER_ORDER} look={look} instant={instant} degS={degS} reliefHeight={reliefHeight} dayNight={dayNight} /> : null;
+    return signs ? <GroundSignsComponent signs={signs} seconds={WaveUtil.toSeconds(frame, motion)} texture={texture} covered="texel.r" ink="texel.g" stencilRef={LineStencilUtil.MOUNTAIN_REF} renderOrder={RENDER_ORDER} look={look} instant={instant} degS={degS} reliefHeight={reliefHeight} dayNight={dayNight} /> : null;
 
 }
 

@@ -633,6 +633,9 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <PanePercentRow label="rhumb lines" title="opacity of the rhumb lines, 0 % for none" value={symbology.compassRose.lineOpacity} onChange={lineOpacity => onChange({ symbology: { ...symbology, compassRose: { ...symbology.compassRose, lineOpacity } } })} />
                         </>
                     ) : null}
+                    {kind === 'mountains' ? (
+                        <PanePercentRow label="motion" title="how fast the smoke of the volcanoes moves in videos and while previewing keys, 0 % for still smoke" value={symbology.mountains.motion} onChange={motion => onChange({ symbology: { ...symbology, mountains: { ...symbology.mountains, motion } } })} />
+                    ) : null}
                     {kind === 'creatures' ? (
                         <PanePercentRow label="motion" title="how fast the waves move in videos and while previewing keys, 0 % for still ones" value={symbology.creatures.motion} onChange={motion => onChange({ symbology: { ...symbology, creatures: { ...symbology.creatures, motion } } })} />
                     ) : null}

@@ -34,6 +34,14 @@ export interface IMovingSignMesh extends IGroundSignMesh {
 }
 
 /**
+ * signs of which some smoke (see SmokeUtil): where each vertex is in its drawing, from the middle of the crater to the east and down in pixels, x and y one after the other, and a number 0..1, the same all over a sign, so they do not all smoke alike, -1 for one without smoke
+ */
+export interface ISmokingSignMesh extends IGroundSignMesh {
+    plumes: number[];
+    plumePhases: number[];
+}
+
+/**
  * the place x kilometers to the east and y to the north of a sign's middle
  */
 export type TToSignPlace = (sign: Pick<IGroundSign, 'lon' | 'lat'>, x: number, y: number) => [number, number];
@@ -87,11 +95,13 @@ export class GroundSignUtil {
 
     /**
      * a grid per sign, in the order given: where two overlap, the one drawn first stays (see GroundSignsComponent)
+     * owners: the index of the sign each vertex belongs to
      */
-    static toMesh(signs: IGroundSign[], toPlace: TToSignPlace): IGroundSignMesh {
+    static toMesh(signs: IGroundSign[], toPlace: TToSignPlace): IGroundSignMesh & { owners: number[] } {
         const places: TLonLatUv[] = [];
+        const owners: number[] = [];
         const indices: number[] = [];
-        signs.forEach(sign => {
+        signs.forEach((sign, owner) => {
             const { width, height, uv: [left, bottom, right, top] } = sign;
             const nx = Math.ceil(width / GRID_STEP_KM);
             const ny = Math.ceil(height / GRID_STEP_KM);
@@ -100,6 +110,7 @@ export class GroundSignUtil {
                 for (let i = 0; i <= nx; i++) {
                     const [lon, lat] = toPlace(sign, (i / nx - 0.5) * width, (j / ny - 0.5) * height);
                     places.push([lon, lat, left + (right - left) * i / nx, bottom + (top - bottom) * j / ny]);
+                    owners.push(owner);
                     if (i < nx && j < ny) {
                         const index = first + j * (nx + 1) + i;
                         const above = index + nx + 1;
@@ -108,7 +119,7 @@ export class GroundSignUtil {
                 }
             }
         });
-        return { places, indices };
+        return { places, indices, owners };
     }
 
 }

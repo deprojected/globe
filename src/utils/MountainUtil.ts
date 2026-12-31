@@ -1,9 +1,9 @@
-import { IGroundPrintLook } from "../components/types/ISymbology";
+import { IMountainLook } from "../components/types/ISymbology";
 import { AssetUtil } from "./AssetUtil";
 import { GeoUtil } from "./GeoUtil";
 import { GreatCircleUtil } from "./GreatCircleUtil";
-import { TGroundPrintContext } from "./GroundPrintUtil";
-import { GroundSignUtil, IGroundSignMesh } from "./GroundSignUtil";
+import { GroundPrintUtil, TGroundPrintContext } from "./GroundPrintUtil";
+import { GroundSignUtil, ISmokingSignMesh } from "./GroundSignUtil";
 import { JsonLoader } from "./JsonLoader";
 
 /**
@@ -93,7 +93,19 @@ export class MountainUtil {
      */
     static readonly LENGTHS_KM = [150, 200, 250, 300, 400, 500];
 
-    static readonly DEFAULT_LOOK: IGroundPrintLook = { shown: false, color: 0xffffff, opacity: 0.6, km: 250 };
+    static readonly DEFAULT_LOOK: IMountainLook = { shown: false, color: 0xffffff, opacity: 0.6, km: 250, motion: 0.5 };
+
+    /**
+     * the middle of the craters in the drawings of the smoking volcanoes, from where the smoke rises (see SmokeUtil)
+     */
+    static readonly CRATERS: TPoint[] = [[245, 165], [255, 178]];
+
+    static sanitizeLook(value: any, defaults: IMountainLook = MountainUtil.DEFAULT_LOOK): IMountainLook {
+        return {
+            ...GroundPrintUtil.sanitizeLook(MountainUtil, value, defaults),
+            motion: Number.isFinite(value?.motion) ? Math.max(0, Math.min(1, value.motion)) : defaults.motion,
+        };
+    }
 
     static readonly TEXTURE_WIDTH = COLUMNS * CELL_WIDTH;
     static readonly TEXTURE_HEIGHT = ROWS * CELL_HEIGHT;
@@ -167,16 +179,25 @@ export class MountainUtil {
     /**
      * the signs from south to north: where two overlap, the one drawn first stays (see GroundSignsComponent)
      */
-    static toMesh(signs: IMountainSign[]): IGroundSignMesh {
-        return GroundSignUtil.toMesh([...signs].reverse().map(({ lon, lat, km, drawing }) => {
+    static toMesh(signs: IMountainSign[]): ISmokingSignMesh {
+        const ordered = [...signs].reverse();
+        const { places, indices, owners } = GroundSignUtil.toMesh(ordered.map(({ lon, lat, km, drawing }) => {
             const column = drawing % COLUMNS;
             const row = Math.floor(drawing / COLUMNS);
             return { lon, lat, width: km, height: km * CELL_HEIGHT / CELL_WIDTH, uv: [column / COLUMNS, 1 - (row + 1) / ROWS, (column + 1) / COLUMNS, 1 - row / ROWS] };
         }), GroundSignUtil.toGridPlace);
+        // by its place, so it smokes alike at any size
+        const phases = ordered.map(({ lon, lat, drawing }) => MountainUtil.CRATERS[drawing - VOLCANO_DRAWING] ? toRandom(Math.round(lon * 100) * 40009 + Math.round(lat * 100) + 1)() : -1);
+        const plumes = places.flatMap(([, , u, v], i) => {
+            const { drawing } = ordered[owners[i]];
+            const [x, y] = MountainUtil.CRATERS[drawing - VOLCANO_DRAWING] ?? [0, 0];
+            return [u * MountainUtil.TEXTURE_WIDTH - drawing % COLUMNS * CELL_WIDTH - x, (1 - v) * MountainUtil.TEXTURE_HEIGHT - Math.floor(drawing / COLUMNS) * CELL_HEIGHT - y];
+        });
+        return { places, indices, plumes, plumePhases: owners.map(owner => phases[owner]) };
     }
 
     /**
-     * the drawings: red where a sign covers what is behind it, green the ink on it
+     * the drawings: red where a sign covers what is behind it, green the ink on it; the smoke is added by the shader, as it moves (see SmokeUtil)
      */
     static draw(context: TGroundPrintContext): void {
         context.fillStyle = '#000000';
@@ -321,30 +342,6 @@ const drawHills = (context: TGroundPrintContext, variant: number, random: () => 
 };
 
 /**
- * a cloud of smoke rising from a crater and drifting to the east: puffs with one outline around all of them, each with a curl on its shaded side
- */
-const drawSmoke = (context: TGroundPrintContext, [x0, y0]: TPoint, puffs: [number, number, number][], random: () => number) => {
-    const drawArc = (x: number, y: number, radius: number, from: number, to: number) => {
-        context.beginPath();
-        context.arc(x, y, radius, from, to);
-    };
-    const line = 10;
-    // the outlines first, then the insides, which hide them where the puffs meet
-    [INK, MASK].forEach((color, i) => puffs.forEach(([dx, dy, radius]) => {
-        context.fillStyle = color;
-        drawArc(x0 + dx, y0 + dy, radius + line * (0.5 - i), 0, 2 * Math.PI);
-        context.fill();
-    }));
-    context.strokeStyle = INK;
-    context.lineWidth = 7;
-    puffs.forEach(([dx, dy, radius]) => {
-        const from = -0.35 + 0.3 * random();
-        drawArc(x0 + dx - radius * 0.08, y0 + dy, radius * 0.55, from, from + 1.9);
-        context.stroke();
-    });
-};
-
-/**
  * one volcano: slopes getting steeper towards an open crater, the eastern side in shadow, gullies running down from the rim
  *
  * @param bend how hollow the slopes are, 1 is straight, below 1 they bulge like a shield
@@ -403,14 +400,8 @@ const drawCone = (context: TGroundPrintContext, [left, right]: TPoint, [middle, 
 const drawVolcanoes = (context: TGroundPrintContext, variant: number, random: () => number) => {
     const foot = 340;
     [
-        () => {
-            drawSmoke(context, [245, 160], [[2, -14, 24], [16, -48, 30], [48, -82, 34], [98, -104, 32], [146, -112, 24]], random);
-            drawCone(context, [55, 435], [245, 165], 36, foot, 1.55, random);
-        },
-        () => {
-            drawSmoke(context, [255, 170], [[0, -14, 26], [-10, -52, 32], [30, -76, 34], [72, -112, 34], [22, -120, 30]], random);
-            drawCone(context, [70, 440], [255, 178], 42, foot, 1.4, random);
-        },
+        () => drawCone(context, [55, 435], MountainUtil.CRATERS[0], 36, foot, 1.55, random),
+        () => drawCone(context, [70, 440], MountainUtil.CRATERS[1], 42, foot, 1.4, random),
         () => drawCone(context, [55, 450], [250, 88], 38, foot, 1.6, random),
         () => drawCone(context, [22, 490], [256, 205], 62, foot, 0.85, random),
     ][variant]();

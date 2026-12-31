@@ -74,6 +74,30 @@ describe('MountainUtil', () => {
         expect(signs.length - count).toBeGreaterThan(count);
     });
 
+    it('has smoke rising from the craters of the active ones only, each with its own phase', () => {
+        const signs = MountainUtil.toSigns([[20, 0, 5000]], 300, [[0, 0, 3000, 1, 0], [40, 0, 3000, 1, 0], [60, 0, 3000, 0, 0]]);
+        const { places, plumes, plumePhases } = MountainUtil.toMesh(signs);
+        expect(plumes.length).toBe(places.length * 2);
+        const toPhases = (lon: number) => new Set(plumePhases.filter((_, i) => Math.abs(places[i][0] - lon) < 5));
+        const [first, second] = [0, 40].map(lon => [...toPhases(lon)]);
+        expect([first.length, second.length]).toEqual([1, 1]);
+        expect(first[0]).toBeGreaterThanOrEqual(0);
+        expect(second[0]).not.toBe(first[0]);
+        [20, 60].forEach(lon => expect([...toPhases(lon)]).toEqual([-1]));
+        // the upper left corner of the drawing is to the west of and above the crater
+        const corner = places.findIndex(([lon, lat]) => lon < 0 && lat > 0 && lat === Math.max(...places.filter(p => Math.abs(p[0]) < 5).map(p => p[1])));
+        const { drawing } = signs.find(({ lon }) => lon === 0)!;
+        const [x, y] = MountainUtil.CRATERS[drawing - 8];
+        expect(plumes[corner * 2]).toBeCloseTo(-x, 6);
+        expect(plumes[corner * 2 + 1]).toBeCloseTo(-y, 6);
+    });
+
+    it('takes the motion of the smoke from what was stored, else the default', () => {
+        expect(MountainUtil.sanitizeLook({ motion: 7 }).motion).toBe(1);
+        expect(MountainUtil.sanitizeLook({ motion: 0 }).motion).toBe(0);
+        expect(MountainUtil.sanitizeLook({ km: 300 })).toEqual({ ...MountainUtil.DEFAULT_LOOK, km: 300 });
+    });
+
     it('is hidden where a symbology was stored before there were mountains, in the color of its scale bar', () => {
         expect(SymbologyUtil.sanitize({ scaleBar: { color: 0x1b2246 } }).mountains).toEqual({ ...MountainUtil.DEFAULT_LOOK, color: 0x1b2246 });
     });

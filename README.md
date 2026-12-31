@@ -22,7 +22,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - Scale bar lying on the ground like printed on a globe, placed anywhere, 1000 to 3000 km long
 - Weather from NOAA GFS: wind at 250, 500 and 850 hPa as moving particles, storms (simulated radar reflectivity) and clouds in three layers; the live version has the last 14 days and the hours ahead, locally any range from 2021 on can be fetched with `npm run fetch:weather -- <from> <to>`
 - Compass rose lying on the globe, placed anywhere, with rhumb lines (constant bearing) across the sea
-- Mountains drawn as small peaks, volcanoes among them as cones with a crater, smoking if they erupted since 1900, ships and sea creatures out of prints of the 16th century, movable and resizable, with waves around them that move in videos, and a style "vintage" in brown ink on parchment with the seas named in Latin, set in IM Fell English, a typeface of the 17th century (Igino Marini, SIL Open Font License)
+- Mountains drawn as small peaks, volcanoes among them as cones with a crater, smoking if they erupted since 1900, the smoke moving in videos, ships and sea creatures out of prints of the 16th century, movable and resizable, with waves around them that move in videos, and a style "vintage" in brown ink on parchment with the seas named in Latin, set in IM Fell English, a typeface of the 17th century (Igino Marini, SIL Open Font License)
 - Hour dial around the north pole: every meridian points to its solar time
 - Hypsometric tints: the ground colored by its elevation as in a physical atlas, the ice sheets white, with a key lying on the globe, placed anywhere
 - Waterlines or hatching along the coasts, as on engraved maps, and a paper grain

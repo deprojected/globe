@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { BufferAttribute, BufferGeometry, Color, FrontSide, Mesh, MeshBasicMaterial, Texture, Vector3 } from "three";
 import { DayNightColorUtil } from "../utils/DayNightColorUtil";
 import { GeoUtil } from "../utils/GeoUtil";
-import { IGroundSignMesh, IMovingSignMesh } from "../utils/GroundSignUtil";
+import { IGroundSignMesh, IMovingSignMesh, ISmokingSignMesh } from "../utils/GroundSignUtil";
 import { LineStencilUtil } from "../utils/LineStencilUtil";
+import { SmokeUtil } from "../utils/SmokeUtil";
 import { TerrainUtil } from "../utils/TerrainUtil";
 import { TwilightShaderUtil } from "../utils/TwilightShaderUtil";
 import { useElevationRaster } from "../utils/useElevationRaster";
@@ -13,11 +14,11 @@ import { IGroundPrintLook } from "./types/ISymbology";
 
 export interface IGroundSignsProps {
     /**
-     * moving ones or not is fixed once mounted
+     * moving or smoking ones or not is fixed once mounted
      */
-    signs: IGroundSignMesh | IMovingSignMesh;
+    signs: IGroundSignMesh | IMovingSignMesh | ISmokingSignMesh;
     /**
-     * the time of moving signs (see WaveUtil.toSeconds)
+     * the time of moving and smoking signs (see WaveUtil.toSeconds)
      */
     seconds?: number;
     texture: Texture;
@@ -64,6 +65,7 @@ function GroundSignsComponent(props: IGroundSignsProps) {
 
     const [{ mesh, material, uSeconds }] = useState(() => {
         const moving = 'phases' in signs;
+        const smoking = 'plumes' in signs;
         const uSeconds = { value: 0 };
         const material = new MeshBasicMaterial({ map: texture, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, side: FrontSide, ...LineStencilUtil.toProps(stencilRef) });
         material.onBeforeCompile = shader => {
@@ -73,14 +75,21 @@ function GroundSignsComponent(props: IGroundSignsProps) {
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <uv_vertex>', `#include <uv_vertex>\n${WaveUtil.VERTEX_UV}`);
                 shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\n${WaveUtil.VERTEX_POSITION}`);
             }
+            if (smoking) {
+                shader.uniforms.uSeconds = uSeconds;
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <common>', `#include <common>\n${SmokeUtil.VERTEX_PARS}`);
+                shader.vertexShader = TwilightShaderUtil.replaceOnce(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\n${SmokeUtil.VERTEX_MAIN}`);
+                shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <common>', `#include <common>\n${SmokeUtil.FRAGMENT_PARS}`);
+            }
             shader.fragmentShader = TwilightShaderUtil.replaceOnce(shader.fragmentShader, '#include <map_fragment>', /* glsl */`
     vec4 texel = texture2D( map, vMapUv );
+${smoking ? SmokeUtil.FRAGMENT_MAIN : ''}
     if ( ${covered} < 0.4 ) discard;
     diffuseColor.a *= ${ink};
 `);
         };
         // the glsl is part of the program
-        material.customProgramCacheKey = () => `${covered}|${ink}|${moving}`;
+        material.customProgramCacheKey = () => `${covered}|${ink}|${moving}|${smoking}`;
         const mesh = new Mesh(new BufferGeometry(), material);
         mesh.frustumCulled = false;
         mesh.renderOrder = renderOrder;
@@ -106,12 +115,13 @@ function GroundSignsComponent(props: IGroundSignsProps) {
     const grid = useMemo(() => {
         const { places, indices } = signs;
         const motion = 'phases' in signs ? { phases: Float32Array.from(signs.phases), bobDeg: signs.bobDeg } : undefined;
+        const smoke = 'plumes' in signs ? { plumes: Float32Array.from(signs.plumes), phases: Float32Array.from(signs.plumePhases) } : undefined;
         const vectors = new Float32Array(places.length * 3);
         places.forEach(([lon, lat], i) => {
             const { x, y, z } = GeoUtil.toUnitVector(lon, lat);
             vectors.set([x, y, z], i * 3);
         });
-        return { places, motion, indices: new Uint32Array(indices), uvs: Float32Array.from(places.flatMap(([, , u, v]) => [u, v])), vectors, colors: new Float32Array(places.length * 3) };
+        return { places, motion, smoke, indices: new Uint32Array(indices), uvs: Float32Array.from(places.flatMap(([, , u, v]) => [u, v])), vectors, colors: new Float32Array(places.length * 3) };
     }, [signs]);
 
     useLayoutEffect(() => {
@@ -119,7 +129,7 @@ function GroundSignsComponent(props: IGroundSignsProps) {
         const vertexGeo = { ...cap };
         const positions = new Float32Array(grid.places.length * 3);
         const target = new Vector3();
-        const { motion } = grid;
+        const { motion, smoke } = grid;
         const bobs = new Float32Array(motion ? positions.length : 0);
         grid.places.forEach(([lon, lat], index) => {
             const value = rasterData ? Math.max(TerrainUtil.toSurfaceValue(lon, lat, rasterData), GeoUtil.TERRAIN_SEA_LEVEL_VALUE) : GeoUtil.TERRAIN_SEA_LEVEL_VALUE;
@@ -141,6 +151,10 @@ function GroundSignsComponent(props: IGroundSignsProps) {
         if (motion) {
             geometry.setAttribute('aBob', new BufferAttribute(bobs, 3));
             geometry.setAttribute('aPhase', new BufferAttribute(motion.phases, 1));
+        }
+        if (smoke) {
+            geometry.setAttribute('aPlume', new BufferAttribute(smoke.plumes, 2));
+            geometry.setAttribute('aPlumePhase', new BufferAttribute(smoke.phases, 1));
         }
         geometry.setIndex(new BufferAttribute(grid.indices, 1));
         const previous = mesh.geometry;
