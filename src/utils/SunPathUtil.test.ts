@@ -53,6 +53,12 @@ describe('SunPathUtil', () => {
         }
     });
 
+    it('is fainter while the sun is down, gradually through civil twilight', () => {
+        [60, 0, SunPathUtil.HORIZON_DEG].forEach(altitude => expect(SunPathUtil.toDayShare(altitude)).toBe(1));
+        [-6, -40].forEach(altitude => expect(SunPathUtil.toDayShare(altitude)).toBe(SunPathUtil.NIGHT_SHARE));
+        expect(SunPathUtil.toDayShare(-2)).toBeGreaterThan(SunPathUtil.toDayShare(-4));
+    });
+
     it('knows polar day and night', () => {
         const summer = SunPathUtil.toDay(Date.parse('2026-06-21T12:00Z'), 15.6, 78.2);
         expect(summer.rise).toBeUndefined();

@@ -89,6 +89,20 @@ export class SunPathUtil {
      */
     static readonly CLEAR_DEG = 20;
 
+    /**
+     * opacity of a sun path at night, as a share of that by day, reached at the end of civil twilight
+     */
+    static readonly NIGHT_SHARE = 0.35;
+    static readonly NIGHT_DEG = -6;
+
+    /**
+     * how strongly a sun path is drawn by the sun's altitude at its place: fully while the sun is up, fainter through civil twilight, so it does not switch in videos
+     */
+    static toDayShare(altitude: number): number {
+        const t = Math.max(0, Math.min(1, (altitude - SunPathUtil.NIGHT_DEG) / (SunPathUtil.HORIZON_DEG - SunPathUtil.NIGHT_DEG)));
+        return SunPathUtil.NIGHT_SHARE + (1 - SunPathUtil.NIGHT_SHARE) * t * t * (3 - 2 * t);
+    }
+
     static toMark(instant: number, lon: number, lat: number): ISunMark {
         const { azimuth, altitude } = SUN_POSITION(new Date(instant), lat, lon);
         return { instant, azimuth: (azimuth * GeoUtil.RAD_TO_GRAD + 540) % 360, altitude: altitude * GeoUtil.RAD_TO_GRAD };

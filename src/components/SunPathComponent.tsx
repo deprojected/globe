@@ -52,6 +52,7 @@ const SUN_DOT_MIN = 9;
 
 /**
  * the course of the sun over a place: its arc over the sky there from sunrise to sunset, a straight line along the horizon to each of them with the daylight side filled between, and, while the sun is up, a straight line in the direction it is seen in, to a dot on the arc
+ * while the sun is down all of it is fainter
  * the directions are true at the place, at every curvature; azimuths, altitudes and times are written at the ends of the lines and at the highest place of the arc
  *
  * @author deprojected
@@ -116,10 +117,12 @@ function SunPathComponent(props: ISunPathProps) {
         return () => fill?.dispose();
     }, [fill]);
 
+    const mark = useMemo(() => SunPathUtil.toMark(instant, lon, lat), [instant, lon, lat]);
     const sun = useMemo(() => {
-        const mark = SunPathUtil.toMark(instant, lon, lat);
         return SunPathUtil.isUp(mark) ? { mark, position: SunPathUtil.toArcPosition(frame, mark, radius) } : undefined;
-    }, [instant, lon, lat, frame, radius]);
+    }, [mark, frame, radius]);
+    // all of it fainter at night
+    const share = SunPathUtil.toDayShare(mark.altitude);
 
     const numberSymbols = useMemo<ILabelSymbols>(() => ({
         text: { ...labelSymbols.text, size: numberSize },
@@ -155,13 +158,13 @@ function SunPathComponent(props: ISunPathProps) {
         text: [text.trim(), ...(timeShown || day.arc.length === 0 ? [SunPathUtil.formatLength(day)] : [])].filter(line => line.length > 0).join('\n'),
     }), [text, timeShown, day, frame, radius, rasterData, reliefHeight]);
 
-    const line = { color: route.color, opacity: route.opacity, transparent: true, lineWidth: route.width, renderOrder: GreatCircleUtil.LINE_RENDER_ORDER, ...stencil, ...selectHandlers };
+    const line = { color: route.color, opacity: route.opacity * share, transparent: true, lineWidth: route.width, renderOrder: GreatCircleUtil.LINE_RENDER_ORDER, ...stencil, ...selectHandlers };
 
     return (
         <group frustumCulled={false}>
             {fill ? (
                 <mesh geometry={fill} renderOrder={FILL_RENDER_ORDER} frustumCulled={false}>
-                    <meshBasicMaterial color={fillColor ?? route.color} opacity={fillOpacity} transparent={true} depthWrite={false} side={DoubleSide} toneMapped={false} />
+                    <meshBasicMaterial color={fillColor ?? route.color} opacity={fillOpacity * share} transparent={true} depthWrite={false} side={DoubleSide} toneMapped={false} />
                 </mesh>
             ) : null}
             {arc.length > 1 ? <Line points={arc} {...line} {...dash} /> : null}
@@ -170,15 +173,15 @@ function SunPathComponent(props: ISunPathProps) {
                 <>
                     <Line points={[frame.origin, sun.position]} {...line} />
                     {/* the sun itself, a dot without a text */}
-                    <LeaderLabelComponent anchor={sun.position} up={sunHorizon.up} horizonDip={sunHorizon.horizonDip} text="" textSymbol={numberSymbols.text} leaderSymbol={numberSymbols.leader} visible={true} length={0} onSelect={onSelect} />
+                    <LeaderLabelComponent opacity={share} anchor={sun.position} up={sunHorizon.up} horizonDip={sunHorizon.horizonDip} text="" textSymbol={numberSymbols.text} leaderSymbol={numberSymbols.leader} visible={true} length={0} onSelect={onSelect} />
                 </>
             ) : null}
             {numbers.map(({ key, position, up, horizonDip, text }) => (
-                <LeaderLabelComponent key={key} anchor={position} up={up} horizonDip={horizonDip} text={text} textSymbol={numberSymbols.text} leaderSymbol={numberSymbols.leader} visible={true} length={0} centered={true} clearOf={frame.origin} beyond={true} onSelect={onSelect} />
+                <LeaderLabelComponent opacity={share} key={key} anchor={position} up={up} horizonDip={horizonDip} text={text} textSymbol={numberSymbols.text} leaderSymbol={numberSymbols.leader} visible={true} length={0} centered={true} clearOf={frame.origin} beyond={true} onSelect={onSelect} />
             ))}
             {/* the dot at the place, and its name */}
-            <LeaderLabelComponent anchor={frame.origin} up={frame.up} text="" textSymbol={labelSymbols.text} leaderSymbol={labelSymbols.leader} visible={true} length={0} onSelect={onSelect} />
-            <LeaderLabelComponent anchor={frame.origin} up={frame.up} text={name.text} textSymbol={labelSymbols.text} leaderSymbol={labelSymbols.leader} visible={labelShown && name.text.length > 0} length={0} centered={true} clearOf={name.sunward} beyond={true} fadeClose={false} onSelect={onSelect} />
+            <LeaderLabelComponent opacity={share} anchor={frame.origin} up={frame.up} text="" textSymbol={labelSymbols.text} leaderSymbol={labelSymbols.leader} visible={true} length={0} onSelect={onSelect} />
+            <LeaderLabelComponent opacity={share} anchor={frame.origin} up={frame.up} text={name.text} textSymbol={labelSymbols.text} leaderSymbol={labelSymbols.leader} visible={labelShown && name.text.length > 0} length={0} centered={true} clearOf={name.sunward} beyond={true} fadeClose={false} onSelect={onSelect} />
         </group>
     );
 

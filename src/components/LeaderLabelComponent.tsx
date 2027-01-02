@@ -56,6 +56,10 @@ export interface ILeaderLabelProps {
      */
     fadeClose?: boolean;
     /**
+     * 0..1, over the opacities of the symbols, for changes from frame to frame, as the text is not drawn anew for it, 1 by default
+     */
+    opacity?: number;
+    /**
      * how far below the horizon of its anchor the label still shows (sine of the angle), for an anchor high above the ground, which is seen from beyond the horizon of the ground
      */
     horizonDip?: number;
@@ -237,7 +241,7 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     const captureSize = useCaptureSize();
-    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, fadeClose = true, horizonDip = 0 } = props;
+    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, fadeClose = true, opacity = 1, horizonDip = 0 } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
@@ -265,7 +269,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
     // the canvas renders on demand
     useEffect(() => {
         invalidate();
-    }, [visible, anchor, up, length, centered, clearOf, beyond, horizonDip, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
+    }, [visible, anchor, up, length, centered, clearOf, beyond, opacity, horizonDip, textImage, color, lineWidth, dashTexture, dotSize, leaderOpacity]);
 
     const toCamera = useMemo(() => new Vector3(), []);
     const viewDirection = useMemo(() => new Vector3(), []);
@@ -306,7 +310,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
         const viewHeight = 2 * depth * Math.tan(perspective.fov * GeoUtil.GRAD_TO_RAD / 2) / (perspective.zoom || 1);
         // layout units over the frame's shorter side
         const unitsPerPixel = viewHeight * CaptureFrameUtil.toFrameShare(perspective.aspect, captureSize) / CaptureFrameUtil.LAYOUT_SIDE * sizeScale;
-        let fade = Math.min(1, (facing + horizonDip) / FADE_RANGE);
+        let fade = opacity * Math.min(1, (facing + horizonDip) / FADE_RANGE);
         if (clearOf) {
             // across the view only, as seen on screen (both are about as far away)
             offset.copy(anchor).sub(clearOf).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
