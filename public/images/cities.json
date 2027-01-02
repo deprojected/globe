@@ -1133,5 +1133,6 @@
 {"type":"Feature","geometry":{"type":"Point","coordinates":[175.273,-37.776]},"properties":{"name":"Hamilton","pop":169300,"pop_rank":5}},
 {"type":"Feature","geometry":{"type":"Point","coordinates":[172.638,-43.524]},"properties":{"name":"Christchurch","pop":388500,"pop_rank":4}},
 {"type":"Feature","geometry":{"type":"Point","coordinates":[170.474,-45.884]},"properties":{"name":"Dunedin","pop":130700,"pop_rank":5}},
-{"type":"Feature","geometry":{"type":"Point","coordinates":[96.209,19.733]},"properties":{"name":"Nay Pyi Taw","pop":642000,"pop_rank":3}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[96.209,19.733]},"properties":{"name":"Nay Pyi Taw","pop":642000,"pop_rank":3}},
+{"type":"Feature","geometry":{"type":"Point","coordinates":[-123.365,48.428]},"properties":{"name":"Victoria","pop":91867,"pop_rank":6}}
 ]}
