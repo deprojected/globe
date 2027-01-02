@@ -64,7 +64,7 @@ export type TLabelSymbol = ITextSymbol | ILeaderSymbol;
 /**
  * the kinds of labels, the text is the same for all, the leader differs (a dot on the ground, the owner's color for flights and eclipses)
  */
-export type TLabelKind = 'ground' | 'flight' | 'circle' | 'triangle' | 'buffer' | 'eclipse';
+export type TLabelKind = 'ground' | 'flight' | 'circle' | 'triangle' | 'buffer' | 'sunPath' | 'eclipse';
 
 export interface ILabelSymbols {
     text: ITextSymbol;

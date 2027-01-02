@@ -1,4 +1,5 @@
 import { IBuffer } from "./IBuffer";
+import { ISunPath } from "./ISunPath";
 import { IControlsProps } from "./IControlsProps";
 import { IEclipseItem } from "./IEclipseItem";
 import { IFlightTrack } from "./IFlightTrack";
@@ -64,6 +65,10 @@ export interface ISceneProps {
      */
     buffers?: IBuffer[];
     /**
+     * the course of the sun over places picked on the globe
+     */
+    sunPaths?: ISunPath[];
+    /**
      * the lines to the mouse while a great circle, a triangle or a buffer is placed, or a line or polygon is drawn
      */
     rubberband?: IRubberband;
@@ -89,7 +94,7 @@ export interface ISceneProps {
      */
     creatures?: ICreature[];
     /**
-     * called when a flight, label, great circle, triangle, buffer, eclipse, ship or creature is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
+     * called when a flight, label, great circle, triangle, buffer, sun path, eclipse, ship or creature is clicked on the globe, to select it in the layers panel, none while nothing can be selected (i.e. while placing a label)
      */
     onSelectElement?: (selection: ISceneSelection) => void;
     /**

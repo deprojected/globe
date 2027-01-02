@@ -29,7 +29,7 @@ index.tsx → App.tsx → UserInterfaceComponent   (owns nearly all app state, ~
                        ├─ HudComponent, CaptureFrameComponent, LoadingComponent, NotificationComponent
 ```
 
-- **State flows down:** `UserInterfaceComponent` holds the layers (`ILayerSettings`), the content (flights, GeoJSON layers, ground labels, great circles, triangles, buffers, drawings, eclipses) and the symbology (`ISymbology`), and passes them as props to `SceneComponent` and the panels. There's no global store.
+- **State flows down:** `UserInterfaceComponent` holds the layers (`ILayerSettings`), the content (flights, GeoJSON layers, ground labels, great circles, triangles, buffers, sun paths, drawings, eclipses) and the symbology (`ISymbology`), and passes them as props to `SceneComponent` and the panels. There's no global store.
 - **Time and curvature are the two scene inputs** that almost every 3D component takes:
   - `instant`: ms since epoch, drives sun, moon, terminator, wind and flight positions.
   - `degS`: curvature, the angular extent of the sphere cap. 180 is the full globe and values towards 0 give the flat disc. Geometry goes through `GeoUtil.toSphereCapGeo(degS, offH)`. A change of `degS` rebuilds geometry, so it's committed on change, not per keystroke.

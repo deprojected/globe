@@ -10,6 +10,7 @@ import { GreatCircleUtil } from './GreatCircleUtil';
 import { TriangleUtil } from './TriangleUtil';
 import { GroundLabelUtil } from './GroundLabelUtil';
 import { IStyle, IStyleState, StyleUtil } from './StyleUtil';
+import { SunPathUtil } from './SunPathUtil';
 import { SymbologyUtil } from './SymbologyUtil';
 
 const SYMBOLOGY = SymbologyUtil.defaults();
@@ -22,7 +23,7 @@ const flight = (fileName: string, visible?: boolean): IFlightTrack => ({ id: fil
  * what a style decides, with nothing but the given layers and settings
  */
 const toState = (layers: ILayerSettings, geoJsonLayers: IGeoJsonLayer[], rest: Partial<IStyleState> = {}): IStyleState => ({
-    layers, geoJsonLayers, symbology: SYMBOLOGY, flights: [], labels: [], circles: [], triangles: [], buffers: [], eclipses: [], ...rest,
+    layers, geoJsonLayers, symbology: SYMBOLOGY, flights: [], labels: [], circles: [], triangles: [], buffers: [], sunPaths: [], eclipses: [], ...rest,
 });
 
 /**
@@ -61,7 +62,7 @@ describe('StyleUtil', () => {
         expect(style.layers[10].look).not.toHaveProperty('visible');
         expect(style.layers.map(l => l.visible)).toEqual(layers.map(l => l.id === 'rivers' ? !l.visible : l.visible));
         expect(style.visibility).toEqual({
-            flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {},
+            flights: { 'a.kml': true, 'b.kml': false }, labels: { [label.id]: true }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {}, sunPaths: {},
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
         expect(style.layers[10].look.labelField).toBe('name');
@@ -166,7 +167,7 @@ describe('StyleUtil', () => {
         expect(loaded[1].display).toMatchObject({ wash: 1, axis: false, washColor: 0xffffff });
         // a style stored before it held the symbology or what is shown takes the defaults
         expect(loaded[1].symbology).toEqual(SYMBOLOGY);
-        expect(loaded[1].visibility).toEqual({ flights: {}, labels: {}, circles: {}, triangles: {}, buffers: {}, eclipses: [] });
+        expect(loaded[1].visibility).toEqual({ flights: {}, labels: {}, circles: {}, triangles: {}, buffers: {}, sunPaths: {}, eclipses: [] });
         // the built-in layer shown as by its default
         expect(loaded[1].layers[0].visible).toBe(true);
         // a look stored before symbols, for an upload of unknown kind, gives a look per kind
@@ -300,6 +301,19 @@ describe('StyleUtil', () => {
         expect(old.layers[1].look.areaLabels).toMatchObject({ shown: true, size: 2000, opacity: GeoJsonLayerUtil.AREA_LABELS.opacity });
     });
 
+    it('remembers which sun paths are shown, a style from before there were any shows them all', () => {
+        const [a, b] = ['a', 'b'].map(name => SunPathUtil.create(16, 48, name));
+        const state = toState(DEFAULT_LAYER_SETTINGS, [], { sunPaths: [a, { ...b, visible: false }] });
+        const allShown = { ...state, sunPaths: [a, b] };
+        const style = StyleUtil.fromFileText(StyleUtil.toFileText(StyleUtil.capture('mine', state)));
+        expect(StyleUtil.isApplied(style, state)).toBe(true);
+        expect(StyleUtil.isApplied(style, allShown)).toBe(false);
+        expect(StyleUtil.apply(style, allShown).sunPaths.map(({ visible }) => visible)).toEqual([true, false]);
+        const { sunPaths: _, ...visibility } = style.visibility;
+        const older = StyleUtil.sanitize({ ...style, visibility })!;
+        expect(StyleUtil.apply(older, state).sunPaths.map(({ visible }) => visible)).toEqual([true, true]);
+    });
+
     it('remembers which buffers are shown, a style from before there were buffers shows them all', () => {
         const [a, b] = ['a', 'b'].map(name => BufferUtil.create(name, { type: 'Point', coordinates: [16, 48] }, 500));
         const state = toState(DEFAULT_LAYER_SETTINGS, [], { buffers: [a, { ...b, visible: false }] });
@@ -320,13 +334,13 @@ describe('StyleUtil', () => {
         const stored = { ...EclipseUtil.createItem({ body: 'lunar', kind: 'partial', peak: 3000 }), visible: true };
         const style = StyleUtil.sanitize({
             name: 'shows', visibility: {
-                flights: { 'b.kml': false, 'x.kml': 'no' }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {},
+                flights: { 'b.kml': false, 'x.kml': 'no' }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {}, sunPaths: {},
                 eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }, { body: 'mars', kind: 'total', peak: 1 }, { body: 'solar', kind: 'annular' }],
                 wind: ['2026-01-01T00:00:00Z', 'never', 7],
             },
         })!;
         expect(style.visibility).toEqual({
-            flights: { 'b.kml': false }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {},
+            flights: { 'b.kml': false }, labels: { [label.id]: false }, circles: { [circle.id]: false }, triangles: { [triangle.id]: false }, buffers: {}, sunPaths: {},
             eclipses: [{ body: 'solar', kind: 'total', peak: 1000 }],
         });
         const applied = StyleUtil.apply(style, toState(DEFAULT_LAYER_SETTINGS, [], {

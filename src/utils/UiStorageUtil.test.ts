@@ -34,7 +34,7 @@ describe('UiStorageUtil', () => {
     const start = () => ({
         layers: UiStorageUtil.loadLayers(), symbology: UiStorageUtil.loadSymbology(),
         geoJsonLayers: (Object.keys(GeoJsonLayerUtil.BUILT_IN) as TBuiltInLayer[]).map(b => GeoJsonLayerUtil.createBuiltIn(b, GeoJsonLayerUtil.BUILT_IN[b].visible ?? true)),
-        flights: [], labels: [], circles: [], triangles: [], buffers: [], eclipses: [],
+        flights: [], labels: [], circles: [], triangles: [], buffers: [], sunPaths: [], eclipses: [],
     });
 
     it('starts a first visit with the default style, the rest of the settings as by default', () => {

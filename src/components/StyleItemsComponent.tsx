@@ -17,6 +17,7 @@ import { SymbolUtil } from "../utils/SymbolUtil";
 import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { PANEL_DIVIDER, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { BufferUtil } from "../utils/BufferUtil";
+import { SunPathUtil } from "../utils/SunPathUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { useWindIndex, useWindLevels, WindUtil } from "../utils/WindUtil";
 import GeoJsonLayerStyleComponent from "./GeoJsonLayerStyleComponent";
@@ -27,7 +28,7 @@ import RouteSymbolSwatch from "./RouteSymbolComponent";
 import { SymbolDialog, SymbolSwatch } from "./SymbolComponent";
 import { IAreaLabelSymbol } from "./types/IGeoJsonLayer";
 import { DEFAULT_LAYER_SETTINGS, toTintStrength, toWaterlineOpacity } from "./types/ILayerSettings";
-import { IBufferLook, ICloudLayerLook, IGroundPrintLook, ILabelLook, IRouteLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
+import { IBufferLook, ICloudLayerLook, IGroundPrintLook, ILabelLook, IRouteLook, ISunPathLook, ITriangleLook, IWindLevelLook, TCloudLayer } from "./types/ISymbology";
 
 export interface IStyleItemsProps {
     /**
@@ -49,7 +50,7 @@ export interface IStyleItemsProps {
     listHead?: ReactNode;
 }
 
-type TRouteKind = 'flight' | 'circle' | 'triangle' | 'eclipse';
+type TRouteKind = 'flight' | 'circle' | 'triangle' | 'sunPath' | 'eclipse';
 
 /**
  * the names of the kinds, in the list and in the dialogs' titles, and of their owners, for the leader's "from ..." color
@@ -58,6 +59,7 @@ const ROUTE_KINDS: { kind: TRouteKind, name: string, owner: string, line: string
     { kind: 'flight', name: 'flights', owner: 'flight', line: 'route and marker' },
     { kind: 'circle', name: 'great circles', owner: 'circle', line: 'between the ends, the rest thinner' },
     { kind: 'triangle', name: 'triangles', owner: 'triangle', line: 'the sides' },
+    { kind: 'sunPath', name: 'sun paths', owner: 'sun path', line: 'arc, rise, set and towards the sun' },
     { kind: 'eclipse', name: 'eclipses', owner: 'eclipse', line: 'center line, limits and shadows' },
 ];
 
@@ -142,10 +144,10 @@ function PageHead(props: { crumb: string, name: string, onBack: () => void, eye?
 }
 
 /**
- * the labels of a kind: shown (unless always, as the labels on the ground), the length of their leader lines, their text and leader symbols
+ * the labels of a kind: shown (unless always, as the labels on the ground), the length of their leader lines (unless they have none, as those of the sun paths), their text and leader symbols
  */
-function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look: ILabelLook) => void, owner?: string, ownerColor?: number, shown?: { checked: boolean, onChange: (shown: boolean) => void } }) {
-    const { title, look, onChange, owner, ownerColor, shown } = props;
+function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look: ILabelLook) => void, owner?: string, ownerColor?: number, leaderless?: boolean, shown?: { checked: boolean, onChange: (shown: boolean) => void } }) {
+    const { title, look, onChange, owner, ownerColor, leaderless, shown } = props;
     return (
         <>
             {shown ? (
@@ -154,11 +156,11 @@ function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look
                     <Switch id={`label-shown-${title}`} checked={shown.checked} onChange={e => shown.onChange(e.target.checked)} />
                 </PaneRow>
             ) : null}
-            <PaneRow>
+            {leaderless ? null : <PaneRow>
                 <PaneLabel title="length of the leader lines, which point away from the surface, in pixels of the exported frame (shorter when seen from above)">leader</PaneLabel>
                 <PaneNumberField label="length of the leader lines in pixels" min={0} step={10} value={look.length} disabled={shown && !shown.checked} onChange={length => onChange({ ...look, length })} />
                 <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
-            </PaneRow>
+            </PaneRow>}
             <PaneRow>
                 <PaneLabel title="the symbols of the text and the leader line">symbols</PaneLabel>
                 <LabelSymbolSwatches title={title} symbols={look.symbols} owner={owner} ownerColor={ownerColor} onChange={symbols => onChange({ ...look, symbols })} />
@@ -168,10 +170,10 @@ function LabelLookRows(props: { title: string, look: ILabelLook, onChange: (look
 }
 
 /**
- * the line of all flights, great circles, triangles or eclipses, and their labels
+ * the line of all flights, great circles, triangles, sun paths or eclipses, and their labels
  */
-function RouteLookRows(props: { name: string, owner: string, line: string, look: IRouteLook, onChange: (look: IRouteLook) => void, lineRows?: ReactNode }) {
-    const { name, owner, line, look, onChange, lineRows } = props;
+function RouteLookRows(props: { name: string, owner: string, line: string, look: IRouteLook, onChange: (look: IRouteLook) => void, lineRows?: ReactNode, leaderless?: boolean }) {
+    const { name, owner, line, look, onChange, lineRows, leaderless } = props;
     return (
         <>
             <PaneSection title="line" />
@@ -187,6 +189,7 @@ function RouteLookRows(props: { name: string, owner: string, line: string, look:
                 onChange={label => onChange({ ...look, label })}
                 owner={owner}
                 ownerColor={look.route.color}
+                leaderless={leaderless}
                 shown={{ checked: look.labelShown, onChange: labelShown => onChange({ ...look, labelShown }) }}
             />
         </>
@@ -194,7 +197,7 @@ function RouteLookRows(props: { name: string, owner: string, line: string, look:
 }
 
 /**
- * the fill of triangles or buffers: its opacity and its color, that of the line until set
+ * the fill of triangles, buffers or sun paths: its opacity and its color, that of the line until set
  */
 function FillRows(props: { opacity: number, color?: number, lineColor: number, line: string, onChange: (change: { fillOpacity?: number, fillColor?: number }) => void }) {
     const { opacity, color, lineColor, line, onChange } = props;
@@ -316,7 +319,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 
 /**
  * what is shown on the globe and how it looks, part of the style: a list in sections that fold, each row with an eye
- * content (what is added in the content tab: flights, labels, great circles, triangles, buffers, eclipses), cartography (scale bar, tints, waterlines, compass rose, hour dial), weather (wind and clouds, which unfold to their levels, and the storms) and geodata (the geojson layers, the drawn groups among them), the last two with an eye for all of it
+ * content (what is added in the content tab: flights, labels, great circles, triangles, buffers, sun paths, eclipses), cartography (scale bar, tints, waterlines, compass rose, hour dial), weather (wind and clouds, which unfold to their levels, and the storms) and geodata (the geojson layers, the drawn groups among them), the last two with an eye for all of it
  * an item opens its own page in place of the list, all items of a kind look the same, the content tab only loads, places and removes them
  *
  * @author deprojected
@@ -325,7 +328,7 @@ function EachRows(props: { empty: string, entries: { key: string, label: string,
 function StyleItemsComponent(props: IStyleItemsProps) {
 
     const { state, onChange, windAutoColor, listHead, layerRequest } = props;
-    const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, buffers, eclipses } = state;
+    const { layers, symbology, geoJsonLayers, flights, labels, circles, triangles, buffers, sunPaths, eclipses } = state;
 
     // at an amount of 0 they count as hidden, shown again they have the default one
     const tinted = toTintStrength(layers) > 0;
@@ -381,6 +384,14 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         }
         onChange({ symbology: { ...symbology, buffer } });
     };
+    const changeSunPath = (change: Partial<ISunPathLook>) => {
+        const sunPath: ISunPathLook = { ...symbology.sunPath, ...change };
+        // the color of the lines again
+        if (sunPath.fillColor === undefined) {
+            delete sunPath.fillColor;
+        }
+        onChange({ symbology: { ...symbology, sunPath } });
+    };
     const toggleLayer = (id: string) => onChange({ geoJsonLayers: geoJsonLayers.map(l => l.id === id ? { ...l, visible: !l.visible } : l) });
 
     /**
@@ -422,6 +433,13 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                 onChange({ buffers: buffers.map(b => ({ ...b, visible })) });
             },
         },
+        sunPath: {
+            shown: sunPaths.filter(p => p.visible).length, all: sunPaths.length,
+            toggle: () => {
+                const visible = !sunPaths.some(p => p.visible);
+                onChange({ sunPaths: sunPaths.map(p => ({ ...p, visible })) });
+            },
+        },
         // those stored, i.e. shown once in content
         eclipse: {
             shown: eclipses.filter(e => e.visible).length, all: eclipses.length,
@@ -450,7 +468,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
         return (
             <Box>
                 <PageHead crumb="style › content" name={routeKind.name} onBack={back} eye={toEye(routeKind.kind)} />
-                <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} lineRows={routeKind.kind === 'triangle' ? (
+                <RouteLookRows name={routeKind.name} owner={routeKind.owner} line={routeKind.line} look={look} onChange={setLook} leaderless={routeKind.kind === 'sunPath'} lineRows={routeKind.kind === 'triangle' ? (
                     <>
                         <PaneRow>
                             <Box component="label" htmlFor="triangle-rest" sx={{ flex: 1, cursor: 'pointer' }} title="the great circles the sides lie on all around the globe, as thin lines in the same color">full great circles</Box>
@@ -467,6 +485,30 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
                         </PaneRow>
                         <FillRows opacity={symbology.triangle.fillOpacity} color={symbology.triangle.fillColor} lineColor={look.route.color} line="sides" onChange={changeTriangle} />
+                    </>
+                ) : routeKind.kind === 'sunPath' ? (
+                    <>
+                        <PaneRow>
+                            <PaneLabel title="the distance of the arc from the place, and the length of the lines to it">size</PaneLabel>
+                            <PaneSelect aria-label="distance of the arc from the place" value={symbology.sunPath.km} onChange={e => changeSunPath({ km: Number(e.target.value) })}>
+                                {SunPathUtil.RADII_KM.map(km => <option key={km} value={km}>{km} km</option>)}
+                            </PaneSelect>
+                        </PaneRow>
+                        <PaneSection title="numbers" />
+                        <PaneRow>
+                            <Box component="label" htmlFor="sun-path-angles" sx={{ flex: 1, cursor: 'pointer' }} title="the azimuth (az, from north, clockwise) of sunrise, sunset and the sun, the altitude (alt, above the horizon) of the sun and of its highest place">angles shown</Box>
+                            <Switch id="sun-path-angles" checked={symbology.sunPath.angleShown} onChange={e => changeSunPath({ angleShown: e.target.checked })} />
+                        </PaneRow>
+                        <PaneRow>
+                            <Box component="label" htmlFor="sun-path-times" sx={{ flex: 1, cursor: 'pointer' }} title="the times of these in UTC, and the length of the day below the name">times shown</Box>
+                            <Switch id="sun-path-times" checked={symbology.sunPath.timeShown} onChange={e => changeSunPath({ timeShown: e.target.checked })} />
+                        </PaneRow>
+                        <PaneRow>
+                            <PaneLabel title="font size of the angles and times, in pixels of the exported frame, otherwise they look like the labels">text size</PaneLabel>
+                            <PaneNumberField label="text size of the angles and times in pixels" min={4} max={100} step={1} value={symbology.sunPath.numberSize} disabled={!symbology.sunPath.angleShown && !symbology.sunPath.timeShown} onChange={numberSize => changeSunPath({ numberSize })} />
+                            <Box component="span" sx={{ color: PANEL_TEXT_DIM }}>px</Box>
+                        </PaneRow>
+                        <FillRows opacity={symbology.sunPath.fillOpacity} color={symbology.sunPath.fillColor} lineColor={look.route.color} line="lines" onChange={changeSunPath} />
                     </>
                 ) : undefined} />
                 {routeKind.kind === 'eclipse' ? (
@@ -506,6 +548,17 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                             label: `${TriangleUtil.toListText(t)} · ${TriangleUtil.formatExcess(TriangleUtil.toTotals(t).excess)}`,
                             shown: t.visible,
                             onToggle: () => onChange({ triangles: triangles.map(o => o.id === t.id ? { ...o, visible: !t.visible } : o) }),
+                        }))}
+                    />
+                ) : null}
+                {routeKind.kind === 'sunPath' ? (
+                    <EachRows
+                        empty="none yet, place one in content"
+                        entries={sunPaths.map(p => ({
+                            key: p.id,
+                            label: p.text || GroundLabelUtil.formatCoordinates(p.lon, p.lat),
+                            shown: p.visible,
+                            onToggle: () => onChange({ sunPaths: sunPaths.map(o => o.id === p.id ? { ...o, visible: !p.visible } : o) }),
                         }))}
                     />
                 ) : null}
@@ -732,6 +785,7 @@ function StyleItemsComponent(props: IStyleItemsProps) {
                     <PaneItemRow label="great circles" note={count(kinds.circle.shown, kinds.circle.all)} shown={kinds.circle.all === 0 || kinds.circle.shown > 0} toggleDisabled={kinds.circle.all === 0} onToggle={kinds.circle.toggle} onOpen={() => setPage({ kind: 'route', route: 'circle' })} />
                     <PaneItemRow label="triangles" note={count(kinds.triangle.shown, kinds.triangle.all)} shown={kinds.triangle.all === 0 || kinds.triangle.shown > 0} toggleDisabled={kinds.triangle.all === 0} onToggle={kinds.triangle.toggle} onOpen={() => setPage({ kind: 'route', route: 'triangle' })} />
                     <PaneItemRow label="buffers" note={count(kinds.buffer.shown, kinds.buffer.all)} shown={kinds.buffer.all === 0 || kinds.buffer.shown > 0} toggleDisabled={kinds.buffer.all === 0} onToggle={kinds.buffer.toggle} onOpen={() => setPage({ kind: 'buffer' })} />
+                    <PaneItemRow label="sun paths" note={count(kinds.sunPath.shown, kinds.sunPath.all)} shown={kinds.sunPath.all === 0 || kinds.sunPath.shown > 0} toggleDisabled={kinds.sunPath.all === 0} onToggle={kinds.sunPath.toggle} onOpen={() => setPage({ kind: 'route', route: 'sunPath' })} />
                     <PaneItemRow label="eclipses" note={count(kinds.eclipse.shown, kinds.eclipse.all)} shown={kinds.eclipse.all === 0 || kinds.eclipse.shown > 0} toggleDisabled={kinds.eclipse.all === 0} onToggle={kinds.eclipse.toggle} onOpen={() => setPage({ kind: 'route', route: 'eclipse' })} />
                 </>
             ) : null}

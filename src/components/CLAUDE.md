@@ -16,6 +16,7 @@ React components: the 3D scene (inside `<Canvas>`) and the panel UI (MUI, outsid
 | `GeoJsonLayerComponent` + `GroundNameComponent` | built-in layers (`TBuiltInLayer`: countries, cities, oceans, rivers, contours + depths (downloaded once shown, `onDemand`), dateline, graticule, circles = tropics and polar circles, mgrs = grid rebuilt for the view) and uploaded layers; names on the ground |
 | `KmlComponent`, `FlightMarkerComponent`, `FlightLabelComponent` | flight route, the moving dart, its label (number + ground speed) |
 | `GroundLabelComponent`, `GreatCircleComponent`, `TriangleComponent` (+ `TriangleArcComponent`), `BufferComponent` (the feature itself, outlines, with gaps for the radii, which a `GroundNameComponent` of its own draws; on the water like great circles, not a GeoJSON layer, whose lines go to the seafloor), `EclipsePathComponent` | user content placed on the ground |
+| `SunPathComponent` | the sun's course over a place on the solar day there: an arc on a dome around it, straight lines along the horizon to rise and set with a fill between, lifted only where the ground is higher, a straight line to the sun (`SunPathUtil`; the day is only worked out again when it changes) |
 | `GroundPrintComponent` | what is printed on the ground, the scale bar and the key of the tints (`kind`): one texture on a grid with rows along parallels (the place is content, `scaleBar` / `tintKey`; size, look and visibility `symbology.scaleBar` / `.tintKey`; the key only while the tints are shown, `toTintStrength(layers)` > 0; the tints and their key are set on the page "tints") |
 | `CompassRoseComponent` | the compass rose, a `GroundPrintComponent` too, with its rhumb lines over the sea (`compassRose`, `symbology.compassRose`; stencil `RHUMB_REF`) |
 | `HourDialComponent` | the ring of 24 hours around the north pole, a `GroundPrintComponent` whose texture is turned with the sun (`rotation`), the mesh stays (`symbology.hourDial`, nothing in content) |
@@ -48,7 +49,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 ## Panel UI
 
 - [UserInterfaceComponent.tsx](UserInterfaceComponent.tsx):
-  - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners, buffers), keyframe rendering.
+  - Root of the app's state: layers, content lists, symbology, style state, picking (labels, great circles, triangle corners, buffers, sun paths), keyframe rendering.
   - Each list comes from `useStoredList` with a `xxxStored` flag (whether it's written to storage).
   - Picking (`usePicking`), drawing (`useDrawing`), moving the places of a drawn element (`useDrawingEdit`; only one of these and the picking of `useTools` is active), the mgrs grid for the view (`useMgrsView`) and what the component stores itself (`UiStorageUtil`) live in src/utils/; the keyframe render loop stays in the component.
   - Requests to the panel are `{ id, count }` objects (`selectRequest`, `followRequest`, `layerRequest`), so the same request can fire twice.
@@ -56,7 +57,7 @@ Shared look of labels and leaders: `LeaderLabelComponent`, `LabelSymbolComponent
 - Tabs:
   - **View:** `ViewPanelComponent` (instant, curvature, azimuth/elevation, field of view (`layers.fov`, applied to the camera in `ControlsComponent`, which moves the camera so the globe keeps its size, `CenterViewUtil.toViewAtFov`; not in styles; in keys, which set it with `setView({ fov })` so the camera isn't moved for it), motion, readout, title/subtitle).
   - **Style:** `StylePanelComponent`, `StyleItemsComponent` (the list with eyes in sections that fold: content, cartography, weather, geodata), `GeoJsonLayerStyleComponent` (page of one layer), `StyleSectionComponent` (style row pinned at the bottom).
-  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, eclipses, scale bar, key of the tints, compass rose), `CreaturesComponent` (its section to move, resize and hide the ships and creatures), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
+  - **Content:** `FeaturePanelComponent` (drop area for `.kml`/`.geojson`, flights, labels, circles, triangles, buffers, sun paths, eclipses, scale bar, key of the tints, compass rose), `CreaturesComponent` (its section to move, resize and hide the ships and creatures), `DrawingsComponent` (its section for drawn points, lines and polygons by group), `SnapSettingsComponent` (the "snap to" chips, for everything placed).
   - **Tools:** `ToolsComponent` (intersect, union, difference of two polygons picked on the globe, `useTools`; the result is a drawing).
   - **Capture:** `KeyframePanelComponent` (keys from the view or along a path, frames between keys, MP4/PNG render).
   - **Help:** `HelpComponent`. Shown on first start. Update it when usage changes.

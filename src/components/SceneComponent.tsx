@@ -33,6 +33,7 @@ import GroundLabelComponent from './GroundLabelComponent';
 import KmlComponent from './KmlComponent';
 import MoonComponent from './MoonComponent';
 import SunCompoment from './SunCompoment';
+import SunPathComponent from './SunPathComponent';
 import TerminatorComponent from './TerminatorComponent';
 import { IRouteSymbol } from "./types/IRouteSymbol";
 import { toTintStrength, toWaterlineOpacity } from './types/ILayerSettings';
@@ -77,14 +78,14 @@ const SUN_VIRTUAL_OBSERVERS: { lat: number, lon: number }[] = Array.from({ lengt
  */
 function SceneComponent(props: ISceneProps) {
 
-    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, rubberband, eclipses, symbology, scaleBar, tintKey, compassRose, creatures, onSelectElement, onClickMissed } = { ...props };
+    const { controlsProps, style, instant, degS, frame, layers, flights, geoJsonLayers, groundLabels, greatCircles, triangles, buffers, sunPaths, rubberband, eclipses, symbology, scaleBar, tintKey, compassRose, creatures, onSelectElement, onClickMissed } = { ...props };
 
     // clicking an element on the globe selects it in the content panel (see SceneSelectUtil)
     const selectOf = (kind: TSceneSelectKind, id: string) => onSelectElement ? () => onSelectElement({ kind, id }) : undefined;
 
 
     // every item of a kind looks the same (see ISymbology), leader lines may take the color of their item's line
-    const { flight: flightLook, label: labelLook, circle: circleLook, triangle: triangleLook, buffer: bufferLook, eclipse: eclipseLook } = symbology;
+    const { flight: flightLook, label: labelLook, circle: circleLook, triangle: triangleLook, buffer: bufferLook, sunPath: sunPathLook, eclipse: eclipseLook } = symbology;
     // the names on the ground of all layers and the radii of the buffers, placed together so they do not overlap
     const groundNames = useGroundNames(geoJsonLayers, buffers, bufferLook.radiusText);
     const radiusLayer = useMemo(() => ({ fileName: 'the buffers', areaLabels: bufferLook.radiusText, opacity: 1, nightDim: false }), [bufferLook.radiusText]);
@@ -94,6 +95,7 @@ function SceneComponent(props: ISceneProps) {
     const triangleLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(triangleLook.label.symbols, triangleLook.route.color), [triangleLook.label.symbols, triangleLook.route.color]);
     // a corner shared by triangles is labelled once
     const triangleLabelled = useMemo(() => TriangleUtil.toLabelled(triangles ?? []), [triangles]);
+    const sunPathLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(sunPathLook.label.symbols, sunPathLook.route.color), [sunPathLook.label.symbols, sunPathLook.route.color]);
     const eclipseLabelSymbols = useMemo(() => LabelSymbolUtil.resolve(eclipseLook.label.symbols, eclipseLook.route.color), [eclipseLook.label.symbols, eclipseLook.route.color]);
 
     const [globeComplete, setGlobeComplete] = useState<boolean>(false);
@@ -255,6 +257,11 @@ function SceneComponent(props: ISceneProps) {
                         buffers?.map((buffer, index) => buffer.visible && <BufferComponent key={buffer.id} buffer={buffer} stencilRef={LineStencilUtil.bufferRef(index)} routeSymbol={bufferLook.route} featureLine={bufferLook.featureShown ? bufferLook.featureLine : undefined} radiusNames={groundNames.get(BufferLabelUtil.NAMES_ID)} labelSymbols={bufferLabelSymbols} labelShown={bufferLook.labelShown} labelLength={bufferLook.label.length} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('buffer', buffer.id)} />)
                     }
                     <GroundNameComponent layer={radiusLayer} kind="line" onWater lineRenderOrder={GreatCircleUtil.LINE_RENDER_ORDER} names={groundNames.get(BufferLabelUtil.NAMES_ID)} instant={instant} degS={degS} orderOffset={0} reliefHeight={layers.reliefHeight} dayNight={layers.dayNight} />
+
+                    {/* the course of the sun over places picked through the content panel, only worked out while shown */}
+                    {
+                        sunPaths?.map((path, index) => path.visible && <SunPathComponent key={path.id} path={path} look={sunPathLook} labelSymbols={sunPathLabelSymbols} stencilRef={LineStencilUtil.sunPathRef(index)} instant={instant} degS={degS} reliefHeight={layers.reliefHeight} onSelect={selectOf('sunPath', path.id)} />)
+                    }
 
                     {/* the lines to the mouse while a great circle, a triangle or a buffer is placed, or a line or polygon is drawn */}
                     {

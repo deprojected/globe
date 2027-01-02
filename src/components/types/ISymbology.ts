@@ -88,6 +88,36 @@ export interface IBufferLook extends IRouteLook {
 }
 
 /**
+ * how all sun paths look: the line of the arc, of sunrise and sunset and towards the sun, the label with the name at the place, the numbers and the fill
+ */
+export interface ISunPathLook extends IRouteLook {
+    /**
+     * the distance of the arc from the place, one of SunPathUtil.RADII_KM
+     */
+    km: number;
+    /**
+     * the azimuths of sunrise, sunset and the sun, the altitudes of the sun and of its highest place shown
+     */
+    angleShown: boolean;
+    /**
+     * the times of these (utc) and the length of the day shown
+     */
+    timeShown: boolean;
+    /**
+     * font size of these numbers in output pixels, otherwise they look like the labels
+     */
+    numberSize: number;
+    /**
+     * 0..1, of the plane of the horizon between sunrise and sunset, 0 for no fill
+     */
+    fillOpacity: number;
+    /**
+     * undefined for the color of the lines
+     */
+    fillColor?: number;
+}
+
+/**
  * how a level of the wind looks, and whether it is shown (wherever the wind was fetched for the instant)
  */
 export interface IWindLevelLook extends IWindStyle {
@@ -169,6 +199,7 @@ export interface ISymbology {
     circle: IRouteLook;
     triangle: ITriangleLook;
     buffer: IBufferLook;
+    sunPath: ISunPathLook;
     eclipse: IEclipseLook;
     /**
      * by level (hPa), what a level sets, the level's defaults for the rest (see WindUtil.toLevelLook)

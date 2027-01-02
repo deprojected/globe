@@ -11,6 +11,7 @@ import { IMPORT_ACCEPT } from "../utils/FileImportUtil";
 import { ISceneSelection } from "../utils/SceneSelectUtil";
 import { PANEL_DIVIDER, PANEL_TEXT, PANEL_TEXT_DIM } from "../utils/ThemeUtil";
 import { NotificationUtil } from "../utils/NotificationUtil";
+import { SunPathUtil } from "../utils/SunPathUtil";
 import { TriangleStripUtil } from "../utils/TriangleStripUtil";
 import { TSnapSettings } from "../utils/SnapUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
@@ -33,6 +34,7 @@ import { CompassRoseUtil } from "../utils/CompassRoseUtil";
 import { ScaleBarUtil } from "../utils/ScaleBarUtil";
 import { TintKeyUtil } from "../utils/TintKeyUtil";
 import { IGroundLabel } from "./types/IGroundLabel";
+import { ISunPath } from "./types/ISunPath";
 import { ITriangle } from "./types/ITriangle";
 
 export interface IFeaturePanelProps {
@@ -65,7 +67,7 @@ export interface IFeaturePanelProps {
      */
     labelsStored?: boolean;
     /**
-     * set while the next click on the globe places a label, the start or end of a great circle, a corner of a triangle, or the feature or the radius of a buffer
+     * set while the next click on the globe places a label, the start or end of a great circle, a corner of a triangle, the feature or the radius of a buffer, or a sun path
      */
     picking?: TPickMode;
     onPickingChange: (picking?: TPickMode) => void;
@@ -148,6 +150,16 @@ export interface IFeaturePanelProps {
     extendBufferId?: string;
     onExtendBuffer: (id?: string) => void;
     /**
+     * the course of the sun over places picked on the globe, on the day there that holds the scene's instant
+     */
+    sunPaths: ISunPath[];
+    onSunPathsChange: (sunPaths: ISunPath[]) => void;
+    /**
+     * false if the sun paths could not be stored (they are lost on reload)
+     */
+    sunPathsStored?: boolean;
+    instant: number;
+    /**
      * points, lines and polygons drawn on the globe, and the drawing itself (see useDrawing)
      */
     drawings: IDrawing[];
@@ -188,7 +200,7 @@ export interface IFeaturePanelProps {
      */
     onStyleLayer: (id: string) => void;
     /**
-     * true while a keyframe sequence renders, no labels, great circles, triangles or buffers can be placed then
+     * true while a keyframe sequence renders, no labels, great circles, triangles, buffers or sun paths can be placed then
      */
     renderActive: boolean;
 }
@@ -377,11 +389,11 @@ const GroundPrintSection = (props: { kind: IGroundPrintKind, name: string, place
  */
 function FeaturePanelComponent(props: IFeaturePanelProps) {
 
-    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, drawings, onDrawingsChange, drawingControl, scaleBar, scaleBarLook, onScaleBarShow, tintKey, tintKeyLook, onTintKeyShow, tintsShown, compassRose, compassRoseLook, onCompassRoseShow, creatures, onCreaturesChange, creaturesStored = true, creaturesLook, onCreaturesShow, moveCreatureId, onMoveCreature, onGoTo, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
+    const { onFiles, flights, onChange, stored = true, geoJsonLayers, onGeoJsonLayersChange, geoJsonLayersStored = true, labels, onLabelsChange, labelsStored = true, picking, onPickingChange, extendTriangleId, onExtendTriangle, focusLabelId, onLabelFocused, greatCircles, onGreatCirclesChange, greatCirclesStored = true, triangles, onTrianglesChange, trianglesStored = true, buffers, onBuffersChange, buffersStored = true, extendBufferId, onExtendBuffer, sunPaths, onSunPathsChange, sunPathsStored = true, instant, drawings, onDrawingsChange, drawingControl, scaleBar, scaleBarLook, onScaleBarShow, tintKey, tintKeyLook, onTintKeyShow, tintsShown, compassRose, compassRoseLook, onCompassRoseShow, creatures, onCreaturesChange, creaturesStored = true, creaturesLook, onCreaturesShow, moveCreatureId, onMoveCreature, onGoTo, snap, onSnapChange, drawingsStored = true, eclipses, onEclipsesChange, eclipsesStored = true, selectRequest, onApply, onFollow, onStyleLayer, renderActive } = props;
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // the flights, great circles, triangles and buffers unfolded, by id
+    // the flights, great circles, triangles, buffers and sun paths unfolded, by id
     const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
     const toggleUnfolded = (id: string) => setUnfolded(prev => {
         const next = new Set(prev);
@@ -399,7 +411,7 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
             return;
         }
         const { kind, id } = selectRequest;
-        if (kind === 'flight' || kind === 'circle' || kind === 'triangle' || kind === 'buffer') {
+        if (kind === 'flight' || kind === 'circle' || kind === 'triangle' || kind === 'buffer' || kind === 'sunPath') {
             setUnfolded(prev => new Set(prev).add(id));
         } else if (kind === 'eclipse') {
             setEclipsesOpen(true);
@@ -415,16 +427,16 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
         return () => cancelAnimationFrame(frame);
     }, [selectRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // a flight, great circle, triangle or buffer just added unfolds
-    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles, ...triangles, ...buffers].map(item => item.id)));
+    // a flight, great circle, triangle, buffer or sun path just added unfolds
+    const knownRef = useRef<Set<string>>(new Set([...flights, ...greatCircles, ...triangles, ...buffers, ...sunPaths].map(item => item.id)));
     useEffect(() => {
-        const items = [...flights, ...greatCircles, ...triangles, ...buffers];
+        const items = [...flights, ...greatCircles, ...triangles, ...buffers, ...sunPaths];
         const added = items.filter(item => !knownRef.current.has(item.id));
         knownRef.current = new Set(items.map(item => item.id));
         if (added.length > 0) {
             setUnfolded(prev => new Set([...prev, ...added.map(item => item.id)]));
         }
-    }, [flights, greatCircles, triangles, buffers]);
+    }, [flights, greatCircles, triangles, buffers, sunPaths]);
 
     // the eclipses around today, searched once (a few milliseconds per eclipse), and those stored, also outside that window
     const eclipseCatalog = useMemo(() => EclipseUtil.list(toYearsFromToday(-ECLIPSE_LIST_YEARS_BACK), toYearsFromToday(ECLIPSE_LIST_YEARS_AHEAD)), []);
@@ -752,6 +764,68 @@ function FeaturePanelComponent(props: IFeaturePanelProps) {
                 </PaneFoldingItem>
             ))}
             {warning(!buffersStored, 'buffers')}
+
+            <PaneSection title={`sun paths · ${sunPaths.length}`} />
+            <PanePickButton
+                active={picking === 'sunPath'}
+                disabled={renderActive}
+                idle="+ place a sun path"
+                picking="click on the globe"
+                title="show the course of the sun over a place: click this, then click the place on the globe"
+                onClick={() => onPickingChange(picking === 'sunPath' ? undefined : 'sunPath')}
+            />
+            {sunPaths.map(path => {
+                const day = SunPathUtil.toDay(instant, path.lon, path.lat);
+                const sun = SunPathUtil.toMark(instant, path.lon, path.lat);
+                const { formatAngle } = SunPathUtil;
+                return (
+                    <PaneFoldingItem
+                        key={path.id}
+                        id={path.id}
+                        kind="sunPath"
+                        open={unfolded.has(path.id)}
+                        onToggle={() => toggleUnfolded(path.id)}
+                        title={(
+                            <Box sx={{ display: 'flex', gap: '8px', alignItems: 'baseline', minWidth: 0 }}>
+                                <Box component="span" sx={{ ...MONO_SX, fontWeight: 500, whiteSpace: 'nowrap' }} title="how long the sun is up on this day">{SunPathUtil.formatLength(day)}</Box>
+                                <Box component="span" sx={{ fontSize: '13px', color: PANEL_TEXT_DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{path.text}</Box>
+                            </Box>
+                        )}
+                        actions={<IconButton aria-label="remove this sun path" title="remove this sun path" onClick={() => onSunPathsChange(sunPaths.filter(p => p.id !== path.id))}>✕</IconButton>}
+                    >
+                        <PaneRow>
+                            <Box component="span" sx={{ width: 52, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>name</Box>
+                            <PaneField
+                                mono={false}
+                                sx={{ flex: 1, minWidth: 0 }}
+                                value={path.text}
+                                placeholder={`label text, ${GroundLabelUtil.formatCoordinates(path.lon, path.lat)}`}
+                                title={GroundLabelUtil.formatCoordinates(path.lon, path.lat)}
+                                inputProps={{ 'aria-label': 'name of the place' }}
+                                onChange={e => onSunPathsChange(sunPaths.map(p => p.id === path.id ? { ...p, text: e.target.value } : p))}
+                                onKeyDown={blurOnEnter}
+                            />
+                        </PaneRow>
+                        {[
+                            { name: 'rise', mark: day.rise, angle: day.rise && formatAngle(day.rise.azimuth), title: 'when the sun rises and its azimuth, from north, clockwise' },
+                            { name: 'highest', mark: day.arc.length > 0 ? day.highest : undefined, angle: formatAngle(day.highest.altitude), title: 'when the sun stands highest and its altitude above the horizon' },
+                            { name: 'set', mark: day.set, angle: day.set && formatAngle(day.set.azimuth), title: 'when the sun sets and its azimuth, from north, clockwise' },
+                        ].map(({ name, mark, angle, title }) => mark ? (
+                            <PaneRow key={name}>
+                                <Box component="span" title={title} sx={{ width: 52, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>{name}</Box>
+                                <Box component="span" title={title} sx={{ ...MONO_SX, flex: 1, minWidth: 0, color: '#c9c6bf' }}>{formatInstant(SunPathUtil.toMinute(mark.instant)).substring(5)}</Box>
+                                <Box component="span" title={title} sx={{ ...MONO_SX, color: '#c9c6bf' }}>{angle}</Box>
+                                <Button disabled={renderActive} title="set the instant to this moment" onClick={() => onApply({ instant: SunPathUtil.toMinute(mark.instant) })}>go</Button>
+                            </PaneRow>
+                        ) : null)}
+                        <PaneRow>
+                            <Box component="span" sx={{ width: 52, flex: 'none', fontSize: '13px', color: PANEL_TEXT_DIM }}>now</Box>
+                            <Box component="span" title="where the sun is at the instant shown: azimuth from north, clockwise, and altitude above the horizon" sx={{ ...MONO_SX, flex: 1, color: '#c9c6bf' }}>{SunPathUtil.isUp(sun) ? `az ${formatAngle(sun.azimuth)} · alt ${formatAngle(sun.altitude)}` : 'below the horizon'}</Box>
+                        </PaneRow>
+                    </PaneFoldingItem>
+                );
+            })}
+            {warning(!sunPathsStored, 'sun paths')}
 
             <DrawingsComponent drawings={drawings} onChange={onDrawingsChange} control={drawingControl} geoJsonLayers={geoJsonLayers} onStyleLayer={onStyleLayer} selectRequest={selectRequest} disabled={renderActive} />
             {warning(!drawingsStored, 'drawings')}

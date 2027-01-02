@@ -35,6 +35,10 @@ export class GroundLabelUtil {
 
     static readonly DEFAULT_LENGTH = 50;
     /**
+     * for everything stored as a place with a name (see also SunPathUtil)
+     */
+    static readonly sanitize = sanitizeLabel;
+    /**
      * color of the leader line and the dot
      */
     static readonly COLOR = 0xe6e6e6;

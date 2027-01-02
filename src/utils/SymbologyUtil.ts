@@ -14,6 +14,7 @@ import { HourDialUtil } from "./HourDialUtil";
 import { CreatureUtil } from "./CreatureUtil";
 import { MountainUtil } from "./MountainUtil";
 import { ScaleBarUtil } from "./ScaleBarUtil";
+import { SunPathUtil } from "./SunPathUtil";
 import { TintKeyUtil } from "./TintKeyUtil";
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -37,6 +38,13 @@ const BUFFER_RADIUS_SIZE = 250;
  * smaller than the labels (17 px)
  */
 const TRIANGLE_ANGLE_SIZE = 14;
+const SUN_PATH_NUMBER_SIZE = 14;
+/**
+ * an amber that shows on dark and on bright ground
+ */
+const SUN_PATH_COLOR = 0xffb52e;
+const SUN_PATH_KM = 1000;
+const SUN_PATH_FILL_OPACITY = 0.15;
 
 const toLabelLook = (kind: TLabelKind): ILabelLook => ({ symbols: LabelSymbolUtil.defaults(kind), length: GroundLabelUtil.DEFAULT_LENGTH });
 
@@ -62,7 +70,7 @@ const sanitizeRouteLook = (value: any, defaults: IRouteLook, kind: TLabelKind): 
 export class SymbologyUtil {
 
     /**
-     * flights in the yellow of the first flight, great circles in its cyan, triangles in orange, buffers in green, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
+     * flights in the yellow of the first flight, great circles in its cyan, triangles in orange, buffers in green, sun paths in amber, eclipses in a dimmed sun, every label of a kind alike (see LabelSymbolUtil), the wind's levels by their defaults
      */
     static defaults(): ISymbology {
         const eclipse: IEclipseLook = { ...toRouteLook('eclipse', EclipseUtil.SOLAR_COLOR), position: 50 };
@@ -78,6 +86,7 @@ export class SymbologyUtil {
                 radiusText: { ...GeoJsonLayerUtil.AREA_LABELS, shown: true, color: FlightUtil.COLORS[3], opacity: 0.95, size: BUFFER_RADIUS_SIZE, offset: 0 },
                 fillOpacity: BUFFER_FILL_OPACITY, fillFade: true,
             },
+            sunPath: { ...toRouteLook('sunPath', SUN_PATH_COLOR), km: SUN_PATH_KM, angleShown: true, timeShown: true, numberSize: SUN_PATH_NUMBER_SIZE, fillOpacity: SUN_PATH_FILL_OPACITY },
             eclipse,
             wind: {},
             cloud: CloudUtil.defaults(),
@@ -117,6 +126,15 @@ export class SymbologyUtil {
                 fillOpacity: isFiniteNumber(value?.buffer?.fillOpacity) ? Math.max(0, Math.min(1, value.buffer.fillOpacity)) : defaults.buffer.fillOpacity,
                 fillFade: typeof value?.buffer?.fillFade === 'boolean' ? value.buffer.fillFade : defaults.buffer.fillFade,
                 ...(isColor(value?.buffer?.fillColor) ? { fillColor: value.buffer.fillColor } : {}),
+            },
+            sunPath: {
+                ...sanitizeRouteLook(value?.sunPath, defaults.sunPath, 'sunPath'),
+                km: SunPathUtil.RADII_KM.includes(value?.sunPath?.km) ? value.sunPath.km : defaults.sunPath.km,
+                angleShown: typeof value?.sunPath?.angleShown === 'boolean' ? value.sunPath.angleShown : defaults.sunPath.angleShown,
+                timeShown: typeof value?.sunPath?.timeShown === 'boolean' ? value.sunPath.timeShown : defaults.sunPath.timeShown,
+                numberSize: isFiniteNumber(value?.sunPath?.numberSize) ? Math.max(4, value.sunPath.numberSize) : defaults.sunPath.numberSize,
+                fillOpacity: isFiniteNumber(value?.sunPath?.fillOpacity) ? Math.max(0, Math.min(1, value.sunPath.fillOpacity)) : defaults.sunPath.fillOpacity,
+                ...(isColor(value?.sunPath?.fillColor) ? { fillColor: value.sunPath.fillColor } : {}),
             },
             eclipse: {
                 ...sanitizeRouteLook(value?.eclipse, defaults.eclipse, 'eclipse'),

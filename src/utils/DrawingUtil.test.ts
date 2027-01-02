@@ -202,7 +202,7 @@ describe('DrawingUtil storage', () => {
     it('is told apart from a file of the same name in a style', () => {
         const [drawn] = DrawingUtil.toLayers([], [], [line('a')], new Map());
         const file = GeoJsonLayerUtil.create('a', [DrawingUtil.toFeature(line('a'))], 0x222222);
-        const state = { layers: DEFAULT_LAYER_SETTINGS, geoJsonLayers: [{ ...drawn, visible: false }, file], symbology: SymbologyUtil.defaults(), flights: [], labels: [], circles: [], triangles: [], buffers: [], eclipses: [] };
+        const state = { layers: DEFAULT_LAYER_SETTINGS, geoJsonLayers: [{ ...drawn, visible: false }, file], symbology: SymbologyUtil.defaults(), flights: [], labels: [], circles: [], triangles: [], buffers: [], sunPaths: [], eclipses: [] };
         const style = StyleUtil.fromFileText(StyleUtil.toFileText(StyleUtil.capture('mine', state)));
         expect(StyleUtil.applyGeoJsonLayers(style, [file, drawn]).map(l => [!!l.drawn, l.visible, l.symbol.color])).toEqual([[false, true, 0x222222], [true, false, drawn.symbol.color]]);
         expect(StyleUtil.isApplied(style, state)).toBe(true);

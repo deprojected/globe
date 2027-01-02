@@ -16,6 +16,7 @@ import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle } from "../components/types/IGreatCircle";
 import { ITriangle } from "../components/types/ITriangle";
 import { IBuffer } from "../components/types/IBuffer";
+import { ISunPath } from "../components/types/ISunPath";
 import { IEclipseItem } from "../components/types/IEclipseItem";
 import { EclipseUtil, IEclipse } from "./EclipseUtil";
 
@@ -62,12 +63,13 @@ export interface IStyleVisibility {
      */
     flights: Record<string, boolean>;
     /**
-     * labels, great circles, triangles and buffers by their id (they are placed in this browser)
+     * labels, great circles, triangles, buffers and sun paths by their id (they are placed in this browser)
      */
     labels: Record<string, boolean>;
     circles: Record<string, boolean>;
     triangles: Record<string, boolean>;
     buffers: Record<string, boolean>;
+    sunPaths: Record<string, boolean>;
     /**
      * the eclipses shown
      */
@@ -86,6 +88,7 @@ export interface IStyleState {
     circles: IGreatCircle[];
     triangles: ITriangle[];
     buffers: IBuffer[];
+    sunPaths: ISunPath[];
     eclipses: IEclipseItem[];
 }
 
@@ -316,7 +319,7 @@ const VINTAGE_LAYERS: TLayerOverrides = {
 /**
  * every element shown, no eclipse
  */
-const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, triangles: {}, buffers: {}, eclipses: [] });
+const emptyVisibility = (): IStyleVisibility => ({ flights: {}, labels: {}, circles: {}, triangles: {}, buffers: {}, sunPaths: {}, eclipses: [] });
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -330,6 +333,7 @@ const sanitizeVisibility = (value: any): IStyleVisibility => ({
     circles: sanitizeFlags(value?.circles),
     triangles: sanitizeFlags(value?.triangles),
     buffers: sanitizeFlags(value?.buffers),
+    sunPaths: sanitizeFlags(value?.sunPaths),
     eclipses: (Array.isArray(value?.eclipses) ? value.eclipses : [])
         .filter((e: any) => (e?.body === 'solar' || e?.body === 'lunar') && typeof e.kind === 'string' && isFiniteNumber(e.peak))
         .map((e: any) => ({ body: e.body, kind: e.kind, peak: e.peak })),
@@ -519,6 +523,7 @@ export class StyleUtil {
                 circles: Object.fromEntries(state.circles.map(c => [c.id, c.visible])),
                 triangles: Object.fromEntries(state.triangles.map(t => [t.id, t.visible])),
                 buffers: Object.fromEntries(state.buffers.map(b => [b.id, b.visible])),
+                sunPaths: Object.fromEntries(state.sunPaths.map(p => [p.id, p.visible])),
                 eclipses: state.eclipses.filter(e => e.visible).map(({ body, kind, peak }) => ({ body, kind, peak })),
             },
         };
@@ -554,6 +559,10 @@ export class StyleUtil {
         return buffers.map(b => ({ ...b, visible: style.visibility.buffers[b.id] ?? true }));
     }
 
+    static applySunPaths(style: IStyle, sunPaths: ISunPath[]): ISunPath[] {
+        return sunPaths.map(p => ({ ...p, visible: style.visibility.sunPaths[p.id] ?? true }));
+    }
+
     /**
      * the eclipses the style lists shown (added where they are not stored yet), all others hidden (they stay stored, with their keys)
      */
@@ -579,6 +588,7 @@ export class StyleUtil {
             circles: StyleUtil.applyCircles(style, state.circles),
             triangles: StyleUtil.applyTriangles(style, state.triangles),
             buffers: StyleUtil.applyBuffers(style, state.buffers),
+            sunPaths: StyleUtil.applySunPaths(style, state.sunPaths),
             eclipses: StyleUtil.applyEclipses(style, state.eclipses),
         };
     }
@@ -601,6 +611,7 @@ export class StyleUtil {
             circles: s.circles.map(c => c.visible),
             triangles: s.triangles.map(t => t.visible),
             buffers: s.buffers.map(b => b.visible),
+            sunPaths: s.sunPaths.map(p => p.visible),
             eclipses: s.eclipses.filter(e => e.visible).map(EclipseUtil.toKey).sort(),
         });
         return toText(applied) === toText(state);

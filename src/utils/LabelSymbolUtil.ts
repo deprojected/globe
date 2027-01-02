@@ -24,6 +24,7 @@ const DEFAULTS: Record<TLabelKind, ILabelSymbols> = {
     circle: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
     triangle: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
     buffer: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
+    sunPath: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, dotSize: 6 } },
     eclipse: { text: DEFAULT_TEXT, leader: { ...DEFAULT_LEADER, colorFromOwner: true } },
 };
 
@@ -65,7 +66,7 @@ const sanitizeProps = <T extends object>(value: any, defaults: T, props: Record<
 };
 
 /**
- * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, triangles, buffers, labels on the ground), all labels of a kind look the same (see ISymbology)
+ * symbols of the labels: defaults per kind of label (flights, eclipses, great circles, triangles, buffers, sun paths, labels on the ground), all labels of a kind look the same (see ISymbology)
  *
  * @author deprojected
  * @since 13.12.2026

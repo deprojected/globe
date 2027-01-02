@@ -6,6 +6,7 @@ import { IGeoJsonLayer, TGeoJsonLayerGeometry } from "../components/types/IGeoJs
 import { IGroundLabel } from "../components/types/IGroundLabel";
 import { IGreatCircle, IGreatCircleEnd, TPickMode } from "../components/types/IGreatCircle";
 import { IGroundPlace } from "../components/types/IGroundPrint";
+import { ISunPath } from "../components/types/ISunPath";
 import { ITriangle } from "../components/types/ITriangle";
 import { CreatureUtil } from "./CreatureUtil";
 import { BufferUtil } from "./BufferUtil";
@@ -15,6 +16,7 @@ import { NotificationUtil } from "./NotificationUtil";
 import { PlacePickUtil } from "./PlacePickUtil";
 import { RubberbandUtil } from "./RubberbandUtil";
 import { SnapUtil, TSnapKind, TSnapSettings } from "./SnapUtil";
+import { SunPathUtil } from "./SunPathUtil";
 import { TJoinRefusal, TriangleStripUtil } from "./TriangleStripUtil";
 import { TFaceCorners, TriangleUtil } from "./TriangleUtil";
 
@@ -41,6 +43,7 @@ export const PICK_SUBJECTS: Record<TPickMode, string> = {
     bufferSource: 'the feature for the buffer',
     bufferRadius: 'the radius of the buffer',
     bufferNext: 'another radius of the buffer',
+    sunPath: 'the sun path',
     scaleBar: 'the scale bar',
     tintKey: 'the key of the tints',
     compassRose: 'the compass rose',
@@ -74,6 +77,7 @@ export interface IPickingProps {
     setGreatCircles: Dispatch<SetStateAction<IGreatCircle[]>>;
     setTriangles: Dispatch<SetStateAction<ITriangle[]>>;
     setBuffers: Dispatch<SetStateAction<IBuffer[]>>;
+    setSunPaths: Dispatch<SetStateAction<ISunPath[]>>;
     /**
      * where what can be moved is now, the ships and creatures by their id
      */
@@ -86,14 +90,14 @@ export interface IPickingProps {
 }
 
 /**
- * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it
- * labels, ends, corners and what is printed on the ground (scale bar, key of the tints, compass rose, ships and creatures) snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
+ * placing content by clicks on the globe: a label, the ends of a great circle, the corners of a triangle and the next corners of a strip, a feature and the radii of the buffer around it, the place of a sun path
+ * labels, ends, corners, sun paths and what is printed on the ground (scale bar, key of the tints, compass rose, ships and creatures) snap to what is shown near them (see SnapUtil), not while shift is held, the feature and the radii of a buffer do not
  * the handlers on the canvas are set up once per picking, the hover text by the pointer comes with the place's name or coordinates, the rubberband with the lines from the places picked so far, or from where something moved lies, to the mouse
  *
  * @author deprojected
  * @since 24.12.2026
  */
-export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, places, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures }: IPickingProps) => {
+export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setSunPaths, places, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures }: IPickingProps) => {
 
     /**
      * while set, the next click on the globe places a label, the start or the end of a great circle, or a corner of a triangle (a drag still rotates the view)
@@ -384,6 +388,10 @@ export const usePicking = ({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers
                 console.log(`🏷 label placed at ${label.text}`);
                 setGroundLabels(prev => [...prev, label]);
                 setFocusLabelId(label.id);
+                setPicking(undefined);
+            } else if (picking === 'sunPath') {
+                console.log(`☀ sun path placed at ${end.text}`);
+                setSunPaths(prev => [...prev, SunPathUtil.create(end.lon, end.lat, end.text)]);
                 setPicking(undefined);
             } else if (picking === 'circleFrom') {
                 setPicked([end]);

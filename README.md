@@ -1,7 +1,7 @@
 # globe-r3f
 
 An interactive 3D globe built with [React Three Fiber](https://r3f.docs.pmnd.rs/) and [three.js](https://threejs.org/).
-It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML), labels, great circles, geodetic buffers, eclipses, and points, lines and polygons drawn on the globe.
+It renders the Earth with elevation, day/night shading and a sun terminator, and can overlay country borders, a graticule, flight tracks (KML), labels, great circles, geodetic buffers, sun paths, eclipses, and points, lines and polygons drawn on the globe.
 Keyframe animations of the view can be exported as MP4 videos, encoded in the browser, or as PNG sequences.
 
 **Live:** https://deprojected.github.io/globe/
@@ -10,6 +10,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 
 - Textured globe with elevation, specular water and night-side city lights
 - Sun and moon positions for any point in time, day/night terminator with the ends of civil, nautical and astronomical twilight (via `astronomy-engine`)
+- Sun paths: the course of the sun over any place on the day shown, with the directions and times of sunrise and sunset, and the direction the sun is seen in
 - Moon phase graphic, with the earth's shadow during lunar eclipses
 - Title, time and moon in screenshots and videos with the instruments of the view, or in a cartouche, the framed title of an old map, as in the style "vintage"
 - Solar eclipses with their path, the moon's shadow and lines of equal magnitude, lunar eclipses with the track of the place below the moon
@@ -17,7 +18,7 @@ Keyframe animations of the view can be exported as MP4 videos, encoded in the br
 - KML overlays (.kml or .kmz), e.g. flight tracks exported from FlightAware (via `@tmcw/togeojson`)
 - Files dropped anywhere on the window go where they belong: flights and GeoJSON to the content, keyframes to the capture tab, styles to the style row
 - GeoJSON layers: the built-in countries, cities, contours and depth lines with their numbers, date line, and graticule (15° / 5° lines as a styleable attribute), and uploads (up to 2 MB) of points, lines and polygons, each with a single color or a color per distinct value of a field
-- Labels, great circles, triangles and drawings snap to points, vertices, lines and their crossings
+- Labels, great circles, triangles, sun paths and drawings snap to points, vertices, lines and their crossings
 - Intersect, union and difference of two polygons, i.e. a buffer cut with a country
 - Points, lines and polygons drawn on the globe, with edges along great circles or along the grid, whose places can be moved later, in named groups that are styled like GeoJSON layers and can be downloaded as GeoJSON files
 - Scale bar lying on the ground like printed on a globe, placed anywhere, 1000 to 3000 km long

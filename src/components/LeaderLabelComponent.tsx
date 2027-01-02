@@ -52,6 +52,10 @@ export interface ILeaderLabelProps {
      */
     beyond?: boolean;
     /**
+     * false for a centered text that stays however close it gets to clearOf, i.e. the name of a place, true by default
+     */
+    fadeClose?: boolean;
+    /**
      * how far below the horizon of its anchor the label still shows (sine of the angle), for an anchor high above the ground, which is seen from beyond the horizon of the ground
      */
     horizonDip?: number;
@@ -123,7 +127,7 @@ const toRgba = (color: number, alpha: number) => `rgba(${(color >> 16) & 0xff}, 
  * by default the look and font of the frame info: light text with a soft dark halo, readable on the day and the night side
  * the halo is the text's shadow, drawn on its own (the text far outside the canvas, its shadow moved back in), so its opacity does not depend on the text's
  */
-const createTextTexture = (text: string, suffix: string | undefined, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number, textWidth: number } => {
+const createTextTexture = (text: string, suffix: string | undefined, symbol: ITextSymbol): { texture: CanvasTexture, width: number, height: number, textWidth: number, textHeight: number } => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
     const family = toFontFamily(symbol.font);
@@ -180,7 +184,7 @@ const createTextTexture = (text: string, suffix: string | undefined, symbol: ITe
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
     texture.generateMipmaps = false;
-    return { texture, width, height, textWidth: textWidth / SUPERSAMPLE };
+    return { texture, width, height, textWidth: textWidth / SUPERSAMPLE, textHeight: symbol.size * TEXT_HEIGHT + lineHeight * (lines.length - 1) };
 };
 
 /**
@@ -233,7 +237,7 @@ const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
 function LeaderLabelComponent(props: ILeaderLabelProps) {
 
     const captureSize = useCaptureSize();
-    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, horizonDip = 0 } = props;
+    const { anchor, up, text, suffix, textSymbol, leaderSymbol, visible, length, onSelect, centered = false, clearOf, beyond = false, fadeClose = true, horizonDip = 0 } = props;
     const selectHandlers = useMemo(() => SceneSelectUtil.toHandlers(onSelect), [onSelect]);
 
     const groupRef = useRef<Group>(null);
@@ -308,7 +312,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
             offset.copy(anchor).sub(clearOf).applyQuaternion(inverseCamera.copy(cameraRotation).invert());
             const distance = Math.hypot(offset.x, offset.y) / unitsPerPixel / textImage.width;
             const [hidden, shown] = beyond ? [BEYOND_HIDDEN, BEYOND_SHOWN] : [CLEAR_HIDDEN, CLEAR_SHOWN];
-            fade *= Math.max(0, Math.min(1, (distance - hidden) / (shown - hidden)));
+            fade *= fadeClose ? Math.max(0, Math.min(1, (distance - hidden) / (shown - hidden))) : 1;
             if (fade === 0) {
                 group.visible = false;
                 return;
@@ -333,7 +337,7 @@ function LeaderLabelComponent(props: ILeaderLabelProps) {
                 offset.z = 0;
                 const radius = offset.length() / unitsPerPixel;
                 offset.normalize();
-                const reach = toBeyondReach(offset.x, offset.y, radius, textImage.textWidth / 2, size * TEXT_HEIGHT / 2);
+                const reach = toBeyondReach(offset.x, offset.y, radius, textImage.textWidth / 2, textImage.textHeight / 2);
                 box.position.set(offset.x * reach, offset.y * reach, 0);
             }
             return;

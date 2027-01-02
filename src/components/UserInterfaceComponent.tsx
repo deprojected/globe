@@ -36,6 +36,7 @@ import { ViewStorageUtil } from "../utils/ViewStorageUtil";
 import { GroundLabelUtil } from "../utils/GroundLabelUtil";
 import { GreatCircleUtil } from "../utils/GreatCircleUtil";
 import { BufferUtil } from "../utils/BufferUtil";
+import { SunPathUtil } from "../utils/SunPathUtil";
 import { TriangleUtil } from "../utils/TriangleUtil";
 import { EclipseUtil } from "../utils/EclipseUtil";
 import { useWindLevels, WindUtil } from "../utils/WindUtil";
@@ -475,6 +476,10 @@ function UserInterfaceComponent() {
    */
   const [buffers, setBuffers, buffersStored] = useStoredList(BufferUtil.load, BufferUtil.save);
   /**
+   * the course of the sun over places picked on the globe
+   */
+  const [sunPaths, setSunPaths, sunPathsStored] = useStoredList(SunPathUtil.load, SunPathUtil.save);
+  /**
    * points, lines and polygons drawn on the globe, each of their groups is one of the geojson layers
    */
   const [drawings, setDrawings, drawingsStored] = useStoredList(DrawingUtil.load, DrawingUtil.save);
@@ -522,7 +527,7 @@ function UserInterfaceComponent() {
   /**
    * what a style decides about (see StyleUtil): set in the style section of the view panel
    */
-  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, triangles, buffers, eclipses };
+  const styleState: IStyleState = { layers, geoJsonLayers, symbology, flights, labels: groundLabels, circles: greatCircles, triangles, buffers, sunPaths, eclipses };
   const changeStyleState = (change: Partial<IStyleState>) => {
     if (change.layers) setLayers(change.layers);
     if (change.geoJsonLayers) setGeoJsonLayers(change.geoJsonLayers);
@@ -532,6 +537,7 @@ function UserInterfaceComponent() {
     if (change.circles) setGreatCircles(change.circles);
     if (change.triangles) setTriangles(change.triangles);
     if (change.buffers) setBuffers(change.buffers);
+    if (change.sunPaths) setSunPaths(change.sunPaths);
     if (change.eclipses) setEclipses(change.eclipses);
   };
 
@@ -547,6 +553,7 @@ function UserInterfaceComponent() {
     setGreatCircles(prev => StyleUtil.applyCircles(style, prev));
     setTriangles(prev => StyleUtil.applyTriangles(style, prev));
     setBuffers(prev => StyleUtil.applyBuffers(style, prev));
+    setSunPaths(prev => StyleUtil.applySunPaths(style, prev));
     setEclipses(prev => StyleUtil.applyEclipses(style, prev));
   };
 
@@ -555,9 +562,9 @@ function UserInterfaceComponent() {
    */
   const { snap, setSnap, getSnapContent } = useSnapping({ circles: greatCircles, triangles, buffers, symbology });
   /**
-   * placing a label, a great circle, the corners of a triangle or a buffer by clicks on the globe, see usePicking
+   * placing a label, a great circle, the corners of a triangle, a buffer or a sun path by clicks on the globe, see usePicking
    */
-  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, moveCreatureId, handleMoveCreature, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, places: { scaleBar, tintKey, compassRose }, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures });
+  const { picking, setPicking, extendTriangleId, extending, handleExtendTriangle, extendBufferId, extendingBuffer, handleExtendBuffer, moveCreatureId, handleMoveCreature, focusLabelId, setFocusLabelId, pickHover, rubberband } = usePicking({ viewApiRef, degSRef, reliefHeightRef, geoJsonLayers, getSnapContent, snap, triangles, buffers, setGroundLabels, setGreatCircles, setTriangles, setBuffers, setSunPaths, places: { scaleBar, tintKey, compassRose }, creatures, setScaleBar, setTintKey, setCompassRose, setCreatures });
   /**
    * drawing points, lines and polygons, see useDrawing, and moving the places of one, see useDrawingEdit, either one of these or picking
    */
@@ -779,7 +786,7 @@ function UserInterfaceComponent() {
     <CaptureSizeContext.Provider value={captureSize}>
 
       <SceneErrorBoundary>
-        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} compassRose={compassRose} creatures={creatures} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
+        <SceneComponent {...sceneProps} layers={layers} flights={flights} geoJsonLayers={geoJsonLayers} groundLabels={groundLabels} greatCircles={greatCircles} triangles={triangles} buffers={buffers} sunPaths={sunPaths} rubberband={rubberband ?? drawing.rubberband ?? drawingEdit.rubberband ?? tools.rubberband} eclipses={eclipses} symbology={symbology} scaleBar={scaleBar} tintKey={tintKey} compassRose={compassRose} creatures={creatures} onSelectElement={placing || renderProgress?.active ? undefined : handleSelectElement} onClickMissed={handleClickMissed} style={{ height: '100%', width: '100%' }} />
       </SceneErrorBoundary>
       <HudComponent frameInfo={frameInfo} getViewApi={getViewApi} />
       <CaptureFrameComponent />
@@ -864,6 +871,10 @@ function UserInterfaceComponent() {
               buffers={buffers}
               onBuffersChange={setBuffers}
               buffersStored={buffersStored}
+              sunPaths={sunPaths}
+              onSunPathsChange={setSunPaths}
+              sunPathsStored={sunPathsStored}
+              instant={sceneProps.instant}
               extendBufferId={extendingBuffer ? extendBufferId : undefined}
               onExtendBuffer={handleExtendBuffer}
               drawings={drawings}
